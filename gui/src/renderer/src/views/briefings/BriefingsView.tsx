@@ -5,7 +5,7 @@
 // processing history. Below them, the pages Ask Claude saves (`queries/`, `wiki/`), then
 // briefings and research memos by month.
 
-import { Activity, ArrowLeft, Bot, FileText, History, MessageSquareQuote, Network, Search } from 'lucide-react'
+import { Activity, ArrowLeft, Bot, FileText, History, MessageSquareQuote, Network, Search, Send } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { BriefingRow } from '@shared/api'
@@ -37,7 +37,23 @@ const KINDS: { kind: BriefingRow['kind']; label: string; icon: LucideIcon }[] = 
 // Still opened from a link (Activity → Maintenance), so the reader names them.
 const UNLISTED: Partial<Record<BriefingRow['kind'], string>> = { leads: 'Lead sweep', alerts: 'Watchlist alerts' }
 
-const noteKind = (kind: string) => (kind === 'wiki' ? 'Thread page' : 'Saved answer')
+const noteKind = (kind: string) => (kind === 'wiki' ? 'Thread page' : kind === 'request' ? 'Records request draft' : 'Saved answer')
+
+// Pages Ask Claude saves, each kind in its own group.
+const NOTE_GROUPS: { kind: 'wiki' | 'query' | 'request'; label: string; icon: LucideIcon }[] = [
+  { kind: 'wiki', label: 'Threads', icon: Network },
+  { kind: 'query', label: 'Saved answers', icon: MessageSquareQuote },
+  { kind: 'request', label: 'Records requests', icon: Send }
+]
+
+/** Each kind of report has its own colour, so the list can be read at a glance. */
+function KindTile({ kind, icon: Icon }: { kind: string; icon: LucideIcon }) {
+  return (
+    <span className={`bf-tile bf-tile-${kind}`} aria-hidden="true">
+      <Icon />
+    </span>
+  )
+}
 
 const monthKey = (d: string | null) => (d && /^\d{4}-\d{2}/.test(d) ? d.slice(0, 7) : 'undated')
 const monthLabel = (k: string) => (k === 'undated' ? 'Undated' : new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, 1).toLocaleDateString('en-CA', { month: 'long', year: 'numeric' }))
@@ -93,20 +109,23 @@ export default function BriefingsView() {
               </span>
             </button>
           ))}
-          {notes.length > 0 && (
-            <div>
-              <div className="bf-group-label">Saved answers and threads<span className="count-pill quiet">{notes.length}</span></div>
-              {notes.map((n) => (
-                <button key={n.path} className={cx('bf-item', selected === n.path && 'active')} title={n.title} onClick={() => pick(n.path)}>
-                  {n.kind === 'wiki' ? <Network /> : <MessageSquareQuote />}
-                  <span className="bf-item-text">
-                    <span className="bf-item-title">{dot(n.path)}{n.title}</span>
-                    <span className="bf-item-sub">{noteKind(n.kind)} · {fmtDate(n.modified)}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+          {NOTE_GROUPS.map((g) => {
+            const items = notes.filter((n) => n.kind === g.kind)
+            return items.length > 0 ? (
+              <div key={g.kind}>
+                <div className="bf-group-label">{g.label}<span className="count-pill quiet">{items.length}</span></div>
+                {items.map((n) => (
+                  <button key={n.path} className={cx('bf-item', selected === n.path && 'active')} title={n.title} onClick={() => pick(n.path)}>
+                    <KindTile kind={g.kind} icon={g.icon} />
+                    <span className="bf-item-text">
+                      <span className="bf-item-title">{dot(n.path)}{n.title}</span>
+                      <span className="bf-item-sub">{fmtDate(n.modified)}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null
+          })}
           {list.isLoading && <div style={{ padding: 12 }}><Skeleton h={14} /><Skeleton h={14} style={{ marginTop: 8 }} /><Skeleton w="70%" h={14} style={{ marginTop: 8 }} /></div>}
           {list.error && <div style={{ padding: 12 }}><ErrorNote error={list.error} retry={() => void list.refetch()} /></div>}
           {groups.map((g) => (
@@ -117,7 +136,7 @@ export default function BriefingsView() {
                   <div className="bf-month">{monthLabel(m)}</div>
                   {items.map((r) => (
                     <button key={r.path} className={cx('bf-item', selected === r.path && 'active')} title={r.title ?? r.name} onClick={() => pick(r.path)}>
-                      <g.icon />
+                      <KindTile kind={g.kind} icon={g.icon} />
                       <span className="bf-item-text">
                         <span className="bf-item-title">{dot(r.path)}{r.title ?? r.name}</span>
                         <span className="bf-item-sub">{(g.kind === 'briefing' && r.date?.includes('T') ? fmtDateTime(r.date) : fmtDate(r.date)) || r.name}</span>

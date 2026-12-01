@@ -641,6 +641,13 @@ def test_a_saved_answer_without_a_title_is_named_by_its_question_then_its_file_n
     assert titles["queries/kingsway-centre-funding.md"] == "Kingsway centre funding"
 
 
+def test_a_records_request_draft_is_its_own_kind(rich_vault):
+    (rich_vault / "queries").mkdir(exist_ok=True)
+    (rich_vault / "queries" / "request-city-permits.md").write_text("---\ntitle: Permits\n---\n")
+    rows = call("vault.notes", vault=V(rich_vault))
+    assert [(r["path"], r["kind"]) for r in rows] == [("queries/request-city-permits.md", "request")]
+
+
 def test_read_file_allow_list(rich_vault):
     ok = ["context.md", "watchlist.md", "requests.md", "log.md", "timeline.md", "index.md",
           "briefings/leads-2026-03-03.md", "queries/x.md", "wiki/y.md"]

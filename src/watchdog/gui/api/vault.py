@@ -1027,8 +1027,8 @@ def _saved_page_title(fm: dict, body: str, stem: str) -> str:
 
 @method("vault.notes")
 def notes(vault: str) -> list[dict]:
-    """Pages Claude sessions write: saved answers in `queries/` and thread pages in `wiki/`,
-    most recently modified first."""
+    """Pages Claude sessions write: saved answers and records-request drafts (`request-…`) in
+    `queries/`, thread pages in `wiki/`, most recently modified first."""
     v = require_vault(vault)
     out = []
     for folder, kind in (("queries", "query"), ("wiki", "wiki")):
@@ -1040,7 +1040,9 @@ def notes(vault: str) -> list[dict]:
                 continue
             fm, body = vaultio.split_frontmatter(vaultio.read_text(f))
             modified = datetime.datetime.fromtimestamp(f.stat().st_mtime, datetime.timezone.utc)
-            out.append({"path": f.relative_to(v).as_posix(), "kind": kind,
+            # A records-request draft is filed to queries/ as `request-<slug>.md` (watchdog-request).
+            page_kind = "request" if kind == "query" and f.name.startswith("request-") else kind
+            out.append({"path": f.relative_to(v).as_posix(), "kind": page_kind,
                         "title": _saved_page_title(fm, body, f.stem),
                         "modified": modified.isoformat(timespec="seconds")})
     out.sort(key=lambda n: n["modified"], reverse=True)

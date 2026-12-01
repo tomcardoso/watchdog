@@ -23,6 +23,8 @@
 .chat-user { display: flex; justify-content: flex-end; }
 .chat-user-bubble { max-width: 85%; padding: 9px 14px; border-radius: var(--r-lg) var(--r-lg) 4px var(--r-lg); background: var(--surface-sunken); border: 1px solid var(--border); white-space: pre-wrap; line-height: 1.5; }
 .chat-assistant { min-width: 0; }
+/* The same reading size as Reports, so a saved answer reads the same in both places. */
+.chat-assistant .md-compact { font-size: var(--fs-read); line-height: 1.62; }
 .chat-system { align-self: center; font-size: var(--fs-sm); color: var(--text-3); }
 .chat-tool { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); overflow: hidden; }
 .chat-tool.err { border-color: var(--danger); background: var(--danger-soft); }
@@ -108,8 +110,8 @@
 .chat-sample-pill { border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); padding: 6px 12px; font-size: var(--fs-sm); cursor: pointer; text-align: left; transition: border-color var(--dur), background var(--dur); }
 .chat-sample-pill:hover { border-color: var(--border-strong); background: var(--hover); }
 /* A command Claude suggests in an answer (lib/chatLinks.ts): a button that puts it in the box. */
-.chat-cmd-btn { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin: 1px 0; padding: 1px 9px 1px 7px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent-text); font-family: var(--font-ui); font-size: 0.86em; font-weight: 600; line-height: 1.6; vertical-align: 1px; cursor: pointer; transition: border-color var(--dur), background var(--dur); }
+.chat-cmd-btn { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin: 1px 0; padding: 0 9px 0 7px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent-text); font-family: var(--font-ui); font-size: 0.8em; font-weight: 600; line-height: 1.55; vertical-align: -0.06em; cursor: pointer; transition: border-color var(--dur), background var(--dur); }
 .chat-cmd-btn:hover:not(:disabled) { border-color: var(--accent); }
 .chat-cmd-btn:disabled { cursor: default; opacity: 0.7; }
-.chat-cmd-btn svg { width: 12px; height: 12px; flex: none; }
+.chat-cmd-btn svg { width: 11px; height: 11px; flex: none; }
 .chat-cmd-btn-arg { font-weight: 450; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
