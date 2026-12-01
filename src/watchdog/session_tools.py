@@ -385,17 +385,29 @@ class SessionTools:
         from watchdog.gui.vaultio import split_frontmatter
         from watchdog.pipeline import page_notes
         vault = self._require_writable()
+        from watchdog.vault import session_may_write
         rel = str(page or "").strip().replace("\\", "/").lstrip("/")
-        if not re.fullmatch(r"(queries|wiki)/[a-z0-9][a-z0-9-]{0,100}\.md", rel):
+        existing = vault / rel
+        # A new page takes a plain slug; an existing page (a reporter may have renamed it) is
+        # updated under its own name, as long as it is a page in queries/ or wiki/.
+        named_ok = re.fullmatch(r"(queries|wiki)/[a-z0-9][a-z0-9-]{0,100}\.md", rel) or (
+            re.fullmatch(r"(queries|wiki)/[^\x00]+\.md", rel) and ".." not in rel.split("/") and existing.is_file())
+        if not named_ok:
             raise ToolError("Save to queries/<slug>.md (a saved answer or records request) or "
                             "wiki/<slug>.md (a thread page); the slug is lower-case words joined by hyphens.")
+        # The file as it really is, symlinks resolved: a `queries/` or `wiki/` folder that links
+        # elsewhere must not let a session write outside the investigation (as the Write guard).
+        real = Path(os.path.realpath(existing))
+        real_rel = real.relative_to(vault).as_posix() if vault in real.parents else None
+        if real_rel is None or not session_may_write(real_rel):
+            raise ToolError(f"{rel} isn't a page inside this investigation's queries/ or wiki/ folder.")
         text = str(content or "")
         fm, _body = split_frontmatter(text)
         title = fm.get("title") if isinstance(fm, dict) else None
         if not text.startswith("---") or not isinstance(title, str) or not title.strip():
             raise ToolError("Start the page with front matter (--- … ---) that includes a `title`: a "
                             "short headline in plain words. The page was not saved.")
-        file = vault / rel
+        file = real
         with self._recording("save_page", [rel]), page_notes.lock(vault):
             old = file.read_text(encoding="utf-8") if file.is_file() else None
             kept = page_notes.section(old) if old is not None else None
@@ -617,8 +629,8 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
             "top": {**_INT, "minimum": 1, "maximum": 50, "description": "Results per section (default 5)."},
             "threshold": {"type": "number", "description": "Hide passages and notes scoring below this (0 to 1)."},
             "rerank": {"type": "boolean", "description": "Rerank passages with the cross-encoder (default true)."},
-            "exact": {**_STR, "description": "Exact wording to find everywhere: a name, a figure (22,897,716 "
-                                             "also finds 22 897 716), a file number or a short phrase. "
+            "exact": {**_STR, "description": "Exact wording to find everywhere: a name, a figure (41,306,825 "
+                                             "also finds 41 306 825), a file number or a short phrase. "
                                              "Defaults to the quoted phrases in `query`, or to `query` "
                                              "itself when it is four words or fewer."},
             **_DOC_FILTERS,

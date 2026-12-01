@@ -79,18 +79,18 @@ def test_search_result_stays_under_the_tool_result_ceiling(tools, vault, monkeyp
     sha = next(iter(json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())))
     doc = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())[sha]
     page = entity_facts.FactIndex(vault).document_facts(sha)[0]["page"]
-    huge = ("Filler words about nothing. " * 4000) + "Holdings paid Recovery on behalf. " + ("More filler. " * 4000)
+    huge = ("Filler words about nothing. " * 4000) + "Ridgeline paid Northgate on behalf. " + ("More filler. " * 4000)
     fulltext.add_document(vault, doc["filename"], sha, [{"page": page, "markdown": huge}])
     monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 1, "notes": 0, "total": 1})
     monkeypatch.setattr(embed, "search", lambda v, q, top_n=5, min_score=0.0, scope="all", rerank=True: (
         [{"filename": doc["filename"], "page": page, "text": "x" * 30_000, "score": 0.5}] * top_n
         if scope == "corpus" else [{"note_path": "entities/a.md", "preview": "y" * 30_000, "score": 0.4}] * top_n))
 
-    raw = tools.search("Holdings paid Recovery behalf", top=6)
+    raw = tools.search("Ridgeline paid Northgate behalf", top=6)
     assert len(raw) <= session_tools.SEARCH_MAX_CHARS
     out = json.loads(raw)
     hit = next(h for h in out["exact"] if h["kind"] == "corpus")
-    assert hit["text_cut"] and "Holdings paid Recovery" in hit["text"] and len(hit["text"]) < 1_000
+    assert hit["text_cut"] and "Ridgeline paid Northgate" in hit["text"] and len(hit["text"]) < 1_000
     ids = [f["id"] for h in out["passages"] + out["exact"] for f in h.get("facts", [])]
     assert len(ids) == len(set(ids))  # each fact listed once
     assert out["passages"][0]["text_cut"]
@@ -439,16 +439,16 @@ def _doc(vault, name="contract-c-2022-041-pier-9-servicing.pdf"):
 
 
 def test_a_figure_is_one_keyword_as_well_as_its_parts():
-    assert embed._tokenize("paid $22,897,716.") == ["paid", "22", "897", "716", "22897716"]
-    assert "22897716" in embed._tokenize("22 897 716")
+    assert embed._tokenize("paid $41,306,825.") == ["paid", "41", "306", "825", "41306825"]
+    assert "41306825" in embed._tokenize("41 306 825")
     assert "5120000" not in embed._tokenize("Note 5 120,000")     # a plain space parts two numbers
 
 
 def test_exact_wording_is_the_short_query_the_quotes_or_what_is_asked():
     assert session_tools._exact_wording("Northgate Civil", None) == "Northgate Civil"
     assert session_tools._exact_wording('who paid "Ridgeline Holdings" on behalf of whom', None) == '"Ridgeline Holdings"'
-    assert session_tools._exact_wording("Holdings paid on behalf of Recovery Center Healing", None) == ""
-    assert session_tools._exact_wording("long question about the money", "$22,897,716") == "$22,897,716"
+    assert session_tools._exact_wording("Ridgeline paid on behalf of Northgate Housing Corp", None) == ""
+    assert session_tools._exact_wording("long question about the money", "$41,306,825") == "$41,306,825"
 
 
 def test_a_long_question_skips_the_exact_lane_and_says_how_to_run_it(tools, monkeypatch):
@@ -583,3 +583,37 @@ def test_a_page_that_cannot_be_drawn_is_one_sentence(tmp_path):
     bad = tmp_path / "broken.pdf"
     bad.write_bytes(b"%PDF-1.4 not really")
     assert page_image.main([str(bad), "1", "800"]) == 2
+
+
+def test_save_page_refuses_a_folder_that_links_outside_the_investigation(tools, vault, tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    shutil.rmtree(vault / "wiki", ignore_errors=True)
+    (vault / "wiki").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ToolError, match="isn't a page inside"):
+        tools.save_page("wiki/escape.md", "---\ntitle: T\n---\nBody\n")
+    assert not list(outside.iterdir())
+
+
+def test_save_page_updates_an_existing_page_under_its_own_name(tools, vault):
+    (vault / "wiki").mkdir(exist_ok=True)
+    (vault / "wiki" / "Land Deal.md").write_text("---\ntitle: Land deal\n---\nOld\n\n## Notes\n\nMine.\n")
+    out = json.loads(tools.save_page("wiki/Land Deal.md", "---\ntitle: Land deal\n---\nNew\n"))
+    assert not out["created"] and "Mine." in (vault / "wiki" / "Land Deal.md").read_text()
+    with pytest.raises(ToolError, match="slug"):
+        tools.save_page("wiki/New Page.md", "---\ntitle: T\n---\nBody\n")      # a new page needs a slug
+
+
+def test_exact_search_filtered_to_many_documents_filters_after_the_query(vault, monkeypatch):
+    sha, rec = _doc(vault)
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 1, "markdown": "Zanzibarquay."}])
+    monkeypatch.setattr(fulltext, "_KEYS_IN_SQL", 1)
+    hits = fulltext.search(vault, "Zanzibarquay", keys={sha, "other-sha"})
+    assert [h["key"] for h in hits] == [sha]
+    assert fulltext.search(vault, "Zanzibarquay", keys={"other-sha", "third"}) == []
+
+
+def test_the_facts_fold_never_joins_numbers_parted_by_a_plain_space():
+    from watchdog import session_lookup
+    assert session_lookup.fold("Note 5 120,000") == "note 5 120000"
+    assert session_lookup.fold("$41,306,825") == "$41306825"

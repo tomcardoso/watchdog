@@ -65,7 +65,7 @@ _BM25_K1 = 1.5
 _BM25_B = 0.75
 _RRF_K = 60              # reciprocal-rank-fusion constant (standard)
 _TOKEN_RE = re.compile(r"\w[\w'\-]*", re.UNICODE)   # unicode-aware (CJK/Cyrillic/accented)
-# A figure written with thousands separators (22,897,716, or with a no-break or thin space as
+# A figure written with thousands separators (41,306,825, or with a no-break or thin space as
 # French and Canadian documents write it) is also one token, its digits joined, so a search for
 # the figure ranks the pages that hold it, not every page holding 22, 897 and 716 somewhere
 # (D415). A plain space is not taken as a separator: in a table it parts two numbers.

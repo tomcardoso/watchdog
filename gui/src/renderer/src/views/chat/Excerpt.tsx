@@ -142,7 +142,10 @@ export function Excerpt({ data, vault }: { data: ExcerptData; vault: string }) {
     return () => {
       cancelled = true
     }
-  }, [data, vault])
+    // The fields, not the object: the chat parses the tool's result on every render, so `data` is a
+    // new object each time, and the page must be drawn once, not on every streamed chunk.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.sha, data.page, data.quote, data.original, vault])
 
   const open = () => navigate({ view: 'document', sha: data.sha, page: data.page })
   return (

@@ -24,12 +24,14 @@ FACTS_MAX = 200
 FACTS_DEFAULT = 60
 FACTS_REPLY_CHARS = 50_000
 
-_GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?:[,   ]\d{3})+(?!\d)")
+# The same figure rule as the keyword index (`embed._GROUPED_NUMBER_RE`): thousands separated by a
+# comma, a no-break space or a thin space, never a plain space, which in a table parts two numbers.
+_GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?:[,\u00a0\u202f]\d{3})+(?!\d)")
 
 
 def fold(text: str) -> str:
     """Text as a look-up compares it: lower case, white space collapsed, and a figure's thousands
-    separators dropped, so "22897716" finds "$22,897,716" and "22 897 716"."""
+    separators dropped, so "41306825" finds "$41,306,825" (or the figure written with no-break spaces)."""
     text = _GROUPED.sub(lambda m: re.sub(r"\D", "", m.group(0)), text or "")
     return " ".join(text.lower().split())
 

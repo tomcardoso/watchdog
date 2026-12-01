@@ -118,6 +118,9 @@ def build_match(query: str) -> str:
     return " AND ".join(clauses)
 
 
+_KEYS_IN_SQL = 900
+
+
 def search(vault_path: Path, query: str, limit: int = 5, kinds: list[str] | None = None,
            keys: set[str] | None = None) -> list[dict]:
     """Exact/phrase search, best matches first (FTS5 bm25 rank).
@@ -135,17 +138,33 @@ def search(vault_path: Path, query: str, limit: int = 5, kinds: list[str] | None
     if kinds:
         sql += f" AND kind IN ({','.join('?' * len(kinds))})"
         params.extend(kinds)
+    # Only these rows' keys (a document's sha): a session's search limited to some documents. Up to
+    # `_KEYS_IN_SQL` go in the query; more are filtered here, since SQLite before 3.32 binds at most
+    # 999 values in one statement.
+    post_filter = None
     if keys is not None:
-        # Only these rows' keys (a document's sha): a session's search limited to some documents.
         if not keys:
             return []
-        keys = sorted(keys)
-        sql += f" AND key IN ({','.join('?' * len(keys))})"
-        params.extend(keys)
-    sql += " ORDER BY rank LIMIT ?"
-    params.append(limit)
+        if len(keys) <= _KEYS_IN_SQL:
+            ordered = sorted(keys)
+            sql += f" AND key IN ({','.join('?' * len(ordered))})"
+            params.extend(ordered)
+        else:
+            post_filter = set(keys)
+    sql += " ORDER BY rank" + ("" if post_filter is not None else " LIMIT ?")
+    if post_filter is None:
+        params.append(limit)
     with _connection(vault_path) as conn:
-        rows = conn.execute(sql, params).fetchall()
+        cursor = conn.execute(sql, params)
+        if post_filter is None:
+            rows = cursor.fetchall()
+        else:
+            rows = []
+            for r in cursor:            # best first; stop once enough of the allowed rows are in
+                if r[1] in post_filter:
+                    rows.append(r)
+                    if len(rows) >= limit:
+                        break
     return [
         {"kind": r[0], "key": r[1], "title": r[2], "path": r[3], "page": r[4], "text": r[5]}
         for r in rows

@@ -16,6 +16,7 @@ import { fmtDate, fmtDateTime } from '@renderer/lib/format'
 import { navigate, useApp, useVault } from '@renderer/lib/store'
 import { useReports } from '@renderer/lib/reportsRead'
 import { NoteActions, stripFrontmatter } from './NoteView'
+import { NotesEditor, splitNotes } from '@renderer/components/NotesEditor'
 import './briefings.css'
 
 // Not a file: built on request (`vault.currentState`, and `vault.sessionPrimer` for what Claude is
@@ -177,6 +178,8 @@ function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: {
 
   const text = q.data?.text ?? ''
   const body = stripFrontmatter(text)
+  // A saved page's Notes section is the reporter's, edited here as in the note view (D288).
+  const split = note && !isPrimer ? splitNotes(body) : null
   const hasChecks = /^\s*- \[[ xX]\]/m.test(body)
 
   return (
@@ -215,7 +218,12 @@ function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: {
                   Checkboxes here are display only. Mark items handled in <button className="srch-link" onClick={() => navigate({ view: 'review' })}>Review</button>, or tick them in the file and sync them from Review → Handled.
                 </div>
               )}
-              <Markdown text={body} />
+              <Markdown text={split ? split.rest : body} />
+              {split && note && (
+                <div className="bf-notes">
+                  <NotesEditor key={path} vault={vault} path={path} saved={split.notes} label={note.title} promise="Watchdog never writes to this section, and a Claude session that updates this page keeps it as it is." placeholder="Your own thoughts on this page: what to check next, who to call." />
+                </div>
+              )}
             </>
           )}
         </div>

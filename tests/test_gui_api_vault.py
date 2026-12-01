@@ -635,10 +635,10 @@ def test_a_saved_answer_without_a_title_is_named_by_its_question_then_its_file_n
     """Saved answers written before the query skill asked for a `title` showed their file name."""
     (rich_vault / "queries").mkdir(exist_ok=True)
     (rich_vault / "queries" / "lot-14.md").write_text("---\nquestion: Who owns\n  lot 14?\n---\n## Answer\n")
-    (rich_vault / "queries" / "kingsway-centre-funding.md").write_text("---\nid: x\n---\n## Answer\n")
+    (rich_vault / "queries" / "harbour-depot-funding.md").write_text("---\nid: x\n---\n## Answer\n")
     titles = {r["path"]: r["title"] for r in call("vault.notes", vault=V(rich_vault))}
     assert titles["queries/lot-14.md"] == "Who owns lot 14?"
-    assert titles["queries/kingsway-centre-funding.md"] == "Kingsway centre funding"
+    assert titles["queries/harbour-depot-funding.md"] == "Harbour depot funding"
 
 
 def test_a_records_request_draft_is_its_own_kind(rich_vault):
