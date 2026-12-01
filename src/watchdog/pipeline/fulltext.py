@@ -118,7 +118,8 @@ def build_match(query: str) -> str:
     return " AND ".join(clauses)
 
 
-def search(vault_path: Path, query: str, limit: int = 5, kinds: list[str] | None = None) -> list[dict]:
+def search(vault_path: Path, query: str, limit: int = 5, kinds: list[str] | None = None,
+           keys: set[str] | None = None) -> list[dict]:
     """Exact/phrase search, best matches first (FTS5 bm25 rank).
 
     Each hit is ``{kind, key, title, path, page, text}`` — ``text`` is the full indexed
@@ -134,6 +135,13 @@ def search(vault_path: Path, query: str, limit: int = 5, kinds: list[str] | None
     if kinds:
         sql += f" AND kind IN ({','.join('?' * len(kinds))})"
         params.extend(kinds)
+    if keys is not None:
+        # Only these rows' keys (a document's sha): a session's search limited to some documents.
+        if not keys:
+            return []
+        keys = sorted(keys)
+        sql += f" AND key IN ({','.join('?' * len(keys))})"
+        params.extend(keys)
     sql += " ORDER BY rank LIMIT ?"
     params.append(limit)
     with _connection(vault_path) as conn:

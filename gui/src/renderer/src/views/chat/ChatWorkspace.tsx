@@ -12,6 +12,7 @@ import { fmtCost, fmtRelative } from '@renderer/lib/format'
 import { navigate, toast, useApp } from '@renderer/lib/store'
 import { PermissionCard, PermissionRequest, SLASH, splitCommand, Thinking, ToolRow } from './ChatParts'
 import { SAMPLE_LABEL, SampleEmpty, SampleQuestions, useSamplePlayback } from './SamplePlayback'
+import { Excerpt, parseExcerpt } from './Excerpt'
 import './chat.css'
 
 type ModelChoice = 'sonnet' | 'haiku'
@@ -519,7 +520,11 @@ export default function ChatWorkspace(p: Props) {
             {!conversation && !loading && (demo ? <SampleEmpty name={project.name} questions={questions.data ?? []} onPick={(id) => void playback.play(id)} /> : p.empty(api))}
             {loading && <Skeleton h={80} />}
             {msgs.map((m) => {
-              if (m.role === 'tool') return <ToolRow key={m.id} msg={m} vault={vault} />
+              if (m.role === 'tool') {
+                // A passage Claude showed the reporter is drawn from the page, not listed as a call.
+                const excerpt = m.tool?.name === 'mcp__watchdog__show_excerpt' && !m.tool.is_error ? parseExcerpt(m.tool.result) : null
+                return excerpt && vault ? <Excerpt key={m.id} data={excerpt} vault={vault} /> : <ToolRow key={m.id} msg={m} vault={vault} />
+              }
               if (m.role === 'system') return <div key={m.id} className="chat-system">{m.text}</div>
               if (m.role === 'user')
                 return (

@@ -31,8 +31,12 @@ There is no shell in this session. Use the Read, Glob and Grep tools for files, 
 | Operation | How |
 |-----------|-----|
 | Read any file within this vault | Read, Glob, Grep |
-| Write/edit `queries/`, `wiki/`, `briefings/` pages, `context.md`, `.watchdog/research/` | Write, Edit |
-| Search the documents by meaning and exact wording | `mcp__watchdog__search` |
+| Save a saved answer (`queries/<slug>.md`) or thread page (`wiki/<slug>.md`), with a `title`; returns the link to give the journalist | `mcp__watchdog__save_page` |
+| Write/edit other `briefings/` pages, `context.md`, `.watchdog/research/` | Write, Edit |
+| Search the documents by meaning, with `exact` for a name, figure or phrase, and filters for documents, a document type or dates | `mcp__watchdog__search` |
+| Look up recorded facts by entity, words or a figure, documents, document type or dates, each with its citation | `mcp__watchdog__facts` |
+| Read the source text of one to five pages of a document, with their facts | `mcp__watchdog__read_page` |
+| Show the journalist a passage on a page of the original, highlighted, in the conversation | `mcp__watchdog__show_excerpt` |
 | The lead sweep over the entity graph | `mcp__watchdog__leads` |
 | Check a page's fact citations (changes nothing) | `mcp__watchdog__check_citations` |
 | Sources the investigation already has (web research) | `mcp__watchdog__research_seen` |
@@ -46,6 +50,10 @@ These change the investigation's records, so the app asks the journalist first (
 | Record a contradiction | `mcp__watchdog__contradiction_add` — only after the journalist confirms a candidate |
 | Add watchlist terms | `mcp__watchdog__watchlist_add` (used by `/watchdog-context`), one term per item, each a single line |
 | Rebuild `timeline.md` | `mcp__watchdog__timeline` |
+
+**Reading economically.** Start from the notes, `facts` and `search`: they hold what the documents say, with citations, at a fraction of the cost of the documents themselves. When a fact needs its context, or no recorded fact says what you need, read the source with `read_page`, only the pages you need. You can always go back to the full source this way, page by page; do it when the question needs it, not by habit, since a long document costs many tokens. Use `show_excerpt` sparingly, when seeing the page itself helps the journalist: a table, a signature, a figure's layout, wording they should check. It is not needed for every citation.
+
+**Telling the journalist where things are.** Outside code blocks, the app turns a saved page's path (`queries/<slug>.md`, `wiki/<slug>.md`) or its link into a link that opens it in Reports, and a command you suggest (`/watchdog-wiki`) into a button. Keep both outside code blocks.
 
 No other file in the vault can be written from this session: not the notes, `timeline.md`, `watchlist.md`, `.watchdog/` (apart from `.watchdog/research/`), nor `.claude/`.
 
@@ -76,7 +84,7 @@ Watchdog's tools exist only in the app's Ask Claude. Opened in Claude Code outsi
 
 ## Compounding — file what you find
 
-An investigation compounds when findings are written down instead of re-derived from scratch each session. Whenever a question you answer or an analysis you run in this session produces a **substantive** finding — a synthesis across documents, a surfaced connection, a resolved or newly-raised question — file it to `queries/<slug>.md` so it persists (preserve the citations; never touch a `## Notes` section). Skip trivial single-fact lookups. When a finding matures into an angle — at least two entities connected by at least two documents — promote it to a `wiki/` thread with `/watchdog-wiki`. This is the difference between an investigation that accumulates knowledge and one that starts cold every time.
+An investigation compounds when findings are written down instead of re-derived from scratch each session. Whenever a question you answer or an analysis you run in this session produces a **substantive** finding — a synthesis across documents, a surfaced connection, a resolved or newly-raised question — file it to `queries/<slug>.md` with `mcp__watchdog__save_page` so it persists (preserve the citations; the journalist's `## Notes` section is kept for you). Skip trivial single-fact lookups. When a finding matures into an angle — at least two entities connected by at least two documents — promote it to a `wiki/` thread with `/watchdog-wiki`. This is the difference between an investigation that accumulates knowledge and one that starts cold every time.
 
 ---
 

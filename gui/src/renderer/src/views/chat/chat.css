@@ -115,3 +115,11 @@
 .chat-cmd-btn:disabled { cursor: default; opacity: 0.7; }
 .chat-cmd-btn svg { width: 11px; height: 11px; flex: none; }
 .chat-cmd-btn-arg { font-weight: 450; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A passage Claude showed from the original page (Excerpt.tsx, D415). */
+.chat-excerpt { margin: 2px 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.chat-excerpt-head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.chat-excerpt-head > svg { width: 14px; height: 14px; flex: none; color: var(--text-3); }
+.chat-excerpt-page { display: block; width: 100%; padding: 0; border: none; background: var(--pdf-page); cursor: zoom-in; }
+.chat-excerpt-page[data-state='drawing'] { min-height: 90px; }
+.chat-excerpt-page canvas { display: block; width: 100%; height: auto; }
+.chat-excerpt-quote { margin: 0; padding: 12px 16px; font-family: var(--font-read); font-size: var(--fs-read); line-height: 1.55; color: var(--text); background: var(--surface-sunken); }

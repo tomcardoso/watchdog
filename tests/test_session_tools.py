@@ -428,3 +428,99 @@ def test_wayback_archive_keeps_the_keys_and_returns_only_the_link(tools, tmp_pat
     with pytest.raises(ToolError, match="didn't accept"):
         tools.wayback_archive("https://example.org/page")
 
+
+
+# ── the D415 reading tools ──────────────────────────────────────────────────────────────────
+
+def _doc(vault, name="contract-c-2022-041-pier-9-servicing.pdf"):
+    docs = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())
+    sha = next(s for s, d in docs.items() if d["filename"] == name)
+    return sha, docs[sha]
+
+
+def test_a_figure_is_one_keyword_as_well_as_its_parts():
+    assert embed._tokenize("paid $22,897,716.") == ["paid", "22", "897", "716", "22897716"]
+    assert "22897716" in embed._tokenize("22 897 716")
+    assert "5120000" not in embed._tokenize("Note 5 120,000")     # a plain space parts two numbers
+
+
+def test_exact_wording_is_the_short_query_the_quotes_or_what_is_asked():
+    assert session_tools._exact_wording("Northgate Civil", None) == "Northgate Civil"
+    assert session_tools._exact_wording('who paid "Ridgeline Holdings" on behalf of whom', None) == '"Ridgeline Holdings"'
+    assert session_tools._exact_wording("Holdings paid on behalf of Recovery Center Healing", None) == ""
+    assert session_tools._exact_wording("long question about the money", "$22,897,716") == "$22,897,716"
+
+
+def test_a_long_question_skips_the_exact_lane_and_says_how_to_run_it(tools, monkeypatch):
+    monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 1, "notes": 0, "total": 1})
+    monkeypatch.setattr(embed, "search", lambda *a, **k: [])
+    out = json.loads(tools.search("which payments went to which affiliates in each year"))
+    assert out["exact"] == [] and "exact" in out["exact_skipped"]
+
+
+def test_search_filtered_to_documents_limits_passages_and_exact_hits(tools, vault, monkeypatch):
+    sha, rec = _doc(vault)
+    other, orec = _doc(vault, "news-release-pier-9-award.pdf")
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 1, "markdown": "Zanzibarquay clause."}])
+    fulltext.add_document(vault, orec["filename"], other, [{"page": 1, "markdown": "Zanzibarquay news."}])
+    monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 1, "notes": 0, "total": 1})
+    seen = {}
+
+    def fake(v, query, top_n=5, min_score=0.0, scope="all", rerank=True, only=None):
+        seen[scope] = only
+        return []
+    monkeypatch.setattr(embed, "search", fake)
+    out = json.loads(tools.search("Zanzibarquay", documents=["Contract C-2022-041"]))
+    assert seen == {"corpus": {rec["filename"]}}                 # notes aren't one document's
+    assert [h["path"] for h in out["exact"]] and all(h["text"].startswith("Zanzibarquay clause") for h in out["exact"])
+    assert out["filtered_to"] == 1
+    with pytest.raises(ValueError, match="No document matches"):
+        tools.search("x", documents=["no such thing"])
+
+
+def test_facts_by_entity_figure_and_dates(tools):
+    out = json.loads(tools.facts(entity="Robert Delacroix", limit=2))
+    assert out["entity"]["id"] == "robert-delacroix" and out["shown"] == 2 and out["matched"] > 2 and "more" in out
+    assert all(f["cite"].startswith("[[documents/") for f in out["facts"])
+    figure = json.loads(tools.facts(contains="48600000"))          # no separators finds $48,600,000
+    assert figure["matched"] and all("48,600,000" in f["fact"] for f in figure["facts"])
+    dated = json.loads(tools.facts(date_from="2022-04", date_to="2022-04"))
+    # A date given only as a year overlaps the month, so it counts as in range.
+    assert dated["facts"] and all((f["date"] or f["document_date"]) in ("2022", "2022-04") or
+                                  (f["date"] or f["document_date"]).startswith("2022-04") for f in dated["facts"])
+    with pytest.raises(ValueError, match="at least one filter"):
+        tools.facts()
+
+
+def test_read_page_returns_the_page_and_its_facts(tools, vault):
+    sha, rec = _doc(vault)
+    page = entity_facts.FactIndex(vault).document_facts(sha)[0]["page"]
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": page, "markdown": "The page's own words."}])
+    out = json.loads(tools.read_page(rec["title"], page))
+    assert out["pages"][0]["text"] == "The page's own words." and out["pages"][0]["facts"]
+    assert "no page 999" in pytest.raises(ToolError, tools.read_page, rec["filename"], 999).value.args[0]
+
+
+def test_show_excerpt_checks_the_words_are_on_the_page(tools, vault):
+    sha, rec = _doc(vault)
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 2, "markdown": "The contract value is\n$48,600,000 — firm."}])
+    out = json.loads(tools.show_excerpt(rec["filename"], 2, "contract value is $48,600,000 - firm", "The value"))
+    assert out["shown"] and out["sha"] == sha and out["page"] == 2 and out["caption"] == "The value"
+    with pytest.raises(ToolError, match="not on page 2"):
+        tools.show_excerpt(rec["filename"], 2, "a different figure")
+
+
+def test_save_page_needs_a_title_keeps_the_notes_and_returns_the_link(tools, vault):
+    page = "---\ntitle: Who controls Northgate\nquestion: Who?\n---\n\n## Answer\n\nNobody yet.\n"
+    with pytest.raises(ToolError, match="title"):
+        tools.save_page("queries/who-controls.md", "## Answer\n")
+    with pytest.raises(ToolError, match="queries/<slug>.md"):
+        tools.save_page("entities/person/x.md", page)
+    out = json.loads(tools.save_page("queries/who-controls.md", page))
+    assert out["created"] and out["link"] == "[[queries/who-controls|Who controls Northgate]]"
+    saved = (vault / "queries" / "who-controls.md").read_text()
+    assert "## Notes" in saved                                     # a new page gets the section
+    (vault / "queries" / "who-controls.md").write_text(saved.replace("never overwritten. -->", "never overwritten. -->\nMy lead."))
+    json.loads(tools.save_page("queries/who-controls.md", page + "\n## Notes\n\nOverwritten?\n"))
+    text = (vault / "queries" / "who-controls.md").read_text()
+    assert "My lead." in text and "Overwritten?" not in text

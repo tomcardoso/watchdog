@@ -200,6 +200,22 @@ def _read_tool(t: Turn, rel: str) -> None:
     t.script.tool("Read", tool_input, result, run_ms=500)
 
 
+def _excerpt_tool(t: Turn, doc: str, phrase: str, caption: str) -> None:
+    """Show the reporter the passage behind a fact on its page (`show_excerpt`, D415), as a
+    session would: the tool's input and its result, in the tool's shape."""
+    f = t.facts.get(doc, phrase)
+    passage = " ".join((f.get("passage") or "").split())
+    if not passage:
+        return
+    page = f.get("passage_page") or f.get("page")
+    tool_input = {"document": f.get("title"), "page": page, "quote": passage, "caption": caption}
+    result = json.dumps({"shown": True, "sha": f["sha"], "page": page, "quote": passage,
+                         "caption": caption, "document": f.get("title"), "original": f.get("morgue"),
+                         "note": "The reporter now sees this passage on the page, highlighted."},
+                        ensure_ascii=False, indent=1)
+    t.script.tool("mcp__watchdog__show_excerpt", tool_input, result, run_ms=400)
+
+
 def _waiting(vault: Path) -> int:
     """Files added to the investigation's folder but not in its notes yet: in `incoming/`, or
     queued for processing."""
@@ -236,6 +252,7 @@ def _change_orders(t: Turn) -> None:
         picks.insert(0, (CHANGE_ORDER, "approved Change Order 3"))
     _search_tool(t, "Pier 9 contract change order approval", picks)
     _read_tool(t, "entities/person/leonard-pike.md")
+    _excerpt_tool(t, CONTRACT, "require only a written change order", "The contract’s change-order clause")
 
     authority = (
         f"- **His authority.** The contract itself gives it to him: payments above the Total Contract "
