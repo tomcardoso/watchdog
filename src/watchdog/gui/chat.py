@@ -397,6 +397,7 @@ _WATCHDOG_TOOL_TITLES = {
     "search": "Search the documents",
     "facts": "Look up facts",
     "read_page": "Read a page of a document",
+    "view_page": "Look at a page of a document",
     "show_excerpt": "Show you a passage on a page",
     "save_page": "Save a page to Reports",
     "leads": "List leads",

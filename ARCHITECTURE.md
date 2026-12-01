@@ -825,7 +825,8 @@ runs a command, starts agents, schedules prompts, runs workflows or changes fold
 permission card, never Claude Code's own judge. What it needs from Watchdog is a tool of the
 in-process MCP server `watchdog` (`watchdog/session_tools.py`): `search` (filters by document, type
 and date; an `exact` lane run only for short or quoted wording; a result trimmed to fit one reply,
-D414), `facts`, `read_page` and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
+D414), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
+in a subprocess, D416) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
 excerpt is checked against the page's stored text and drawn by the app from the original, D415),
 `leads`, `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are

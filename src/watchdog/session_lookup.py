@@ -239,3 +239,16 @@ def quote_on_page(text: str, quote: str) -> bool:
         return re.sub(r"[“”„‟″«»]", '"', s)
     q = f(quote)
     return bool(q) and q in f(text)
+
+
+def page_reading(vault: Path, sha: str, rec: dict) -> dict[int, str]:
+    """How processing read each page that wasn't read from the file's own text layer: `OCR`
+    (a full-page OCR pass, whose saved line positions mark it, D289), or `unreadable text` (the
+    page's text is codes or symbols, D392). A page not listed was read from its text layer."""
+    from watchdog.pipeline import text_positions
+    out = {p: "OCR" for p in text_positions.available_pages(vault, sha)}
+    unreadable = rec.get("unreadable_text") if isinstance(rec.get("unreadable_text"), dict) else {}
+    for p in unreadable.get("pages") or []:
+        if isinstance(p, int):
+            out[p] = "unreadable text"
+    return out

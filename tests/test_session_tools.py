@@ -524,3 +524,62 @@ def test_save_page_needs_a_title_keeps_the_notes_and_returns_the_link(tools, vau
     json.loads(tools.save_page("queries/who-controls.md", page + "\n## Notes\n\nOverwritten?\n"))
     text = (vault / "queries" / "who-controls.md").read_text()
     assert "My lead." in text and "Overwritten?" not in text
+
+
+# ── view_page (D416) ────────────────────────────────────────────────────────────────────────
+
+def test_view_page_returns_the_page_as_an_image(tools, vault):
+    pytest.importorskip("pypdfium2")
+    import base64
+    _, rec = _doc(vault)
+    out = tools.view_page(rec["filename"], 1)
+    text, image = out["content"]
+    info = json.loads(text["text"])
+    assert info["page"] == 1 and info["read_by"] in ("text layer", "OCR")
+    assert image["type"] == "image" and image["mimeType"] in ("image/png", "image/jpeg")
+    data = base64.b64decode(image["data"])
+    from PIL import Image
+    import io
+    with Image.open(io.BytesIO(data)) as im:
+        assert max(im.size) <= session_tools.VIEW_LONG_EDGE
+    with pytest.raises(ToolError, match="no page 99"):
+        tools.view_page(rec["filename"], 99)
+
+
+def test_view_page_draws_an_image_original_and_refuses_a_file_without_pages(tools, vault):
+    pytest.importorskip("pypdfium2")
+    docs = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())
+    png = next(d for d in docs.values() if d["filename"].endswith(".png"))
+    assert tools.view_page(png["filename"], 1)["content"][1]["type"] == "image"
+    sha, rec = next((s, d) for s, d in docs.items() if d["filename"].endswith(".pdf"))
+    text = vault / "morgue" / "notes.txt"
+    text.write_text("plain")
+    docs[sha] = {**rec, "morgue_path": "morgue/notes.txt"}
+    (vault / ".watchdog" / "registry" / "documents.json").write_text(json.dumps(docs))
+    with pytest.raises(ToolError, match="no fixed pages"):
+        tools.view_page(rec["filename"], 1)
+
+
+def test_view_page_result_passes_through_the_server_as_an_image(tools, vault):
+    pytest.importorskip("pypdfium2")
+    _, rec = _doc(vault)
+    out = asyncio.run(session_tools.call(tools, "view_page", {"document": rec["filename"], "page": 1}))
+    assert [c["type"] for c in out["content"]] == ["text", "image"] and not out.get("is_error")
+
+
+def test_read_page_says_how_each_page_was_read(tools, vault):
+    sha, rec = _doc(vault)
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 1, "markdown": "One."}, {"page": 2, "markdown": "Two."}])
+    docs = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())
+    docs[sha]["unreadable_text"] = {"pages": [2], "page_count": 2}
+    (vault / ".watchdog" / "registry" / "documents.json").write_text(json.dumps(docs))
+    out = json.loads(tools.read_page(rec["filename"], 1, 2))
+    assert [p["read_by"] for p in out["pages"]] == ["text layer", "unreadable text"]
+    assert "view_page" in out["reading_note"]
+
+
+def test_a_page_that_cannot_be_drawn_is_one_sentence(tmp_path):
+    from watchdog import page_image
+    bad = tmp_path / "broken.pdf"
+    bad.write_bytes(b"%PDF-1.4 not really")
+    assert page_image.main([str(bad), "1", "800"]) == 2

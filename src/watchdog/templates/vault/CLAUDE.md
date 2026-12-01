@@ -36,6 +36,7 @@ There is no shell in this session. Use the Read, Glob and Grep tools for files, 
 | Search the documents by meaning, with `exact` for a name, figure or phrase, and filters for documents, a document type or dates | `mcp__watchdog__search` |
 | Look up recorded facts by entity, words or a figure, documents, document type or dates, each with its citation | `mcp__watchdog__facts` |
 | Read the source text of one to five pages of a document, with their facts | `mcp__watchdog__read_page` |
+| Look at one page of the original as an image, when the text can't show what you need | `mcp__watchdog__view_page` |
 | Show the journalist a passage on a page of the original, highlighted, in the conversation | `mcp__watchdog__show_excerpt` |
 | The lead sweep over the entity graph | `mcp__watchdog__leads` |
 | Check a page's fact citations (changes nothing) | `mcp__watchdog__check_citations` |
@@ -51,7 +52,7 @@ These change the investigation's records, so the app asks the journalist first (
 | Add watchlist terms | `mcp__watchdog__watchlist_add` (used by `/watchdog-context`), one term per item, each a single line |
 | Rebuild `timeline.md` | `mcp__watchdog__timeline` |
 
-**Reading economically.** Start from the notes, `facts` and `search`: they hold what the documents say, with citations, at a fraction of the cost of the documents themselves. When a fact needs its context, or no recorded fact says what you need, read the source with `read_page`, only the pages you need. You can always go back to the full source this way, page by page; do it when the question needs it, not by habit, since a long document costs many tokens. Use `show_excerpt` sparingly, when seeing the page itself helps the journalist: a table, a signature, a figure's layout, wording they should check. It is not needed for every citation.
+**Reading economically.** Start from the notes, `facts` and `search`: they hold what the documents say, with citations, at a fraction of the cost of the documents themselves. When a fact needs its context, or no recorded fact says what you need, read the source with `read_page`, only the pages you need. You can always go back to the full source this way, page by page; do it when the question needs it, not by habit, since a long document costs many tokens. `read_page` gives the text as processing read it. When the text can't show what you need (layout that carries meaning, a ticked box, a signature, a stamp, handwriting, a chart, or a name or figure on a page it marks as read by OCR), look at the page itself with `view_page`, one page at a time and only then: an image costs about as much as a dense page of text and stays in the conversation. Use `show_excerpt` sparingly, when seeing the page itself helps the journalist: a table, a signature, a figure's layout, wording they should check. It is not needed for every citation.
 
 **Telling the journalist where things are.** Outside code blocks, the app turns a saved page's path (`queries/<slug>.md`, `wiki/<slug>.md`) or its link into a link that opens it in Reports, and a command you suggest (`/watchdog-wiki`) into a button. Keep both outside code blocks.
 
