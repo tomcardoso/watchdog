@@ -50,6 +50,9 @@ dependencies = [
     # expands internal entities, so a hostile .docx could ship a billion-laughs bomb; defusedxml
     # refuses. Any XML parsed out of a document goes through this, never xml.etree.
     "defusedxml>=0.7",
+    # Draws a page of an original as an image for a session's `view_page` (D416). Already installed
+    # by docling; declared so it arrives with the first setup phase, not the large second one.
+    "pypdfium2>=4.0",
     # Local person/org/location detection for the extraction candidate harvest (#361, D123) —
     # mandatory since D223: torch/transformers/onnxruntime are already forced in by docling and
     # fastembed above, so this adds ~5MB of packages plus a one-time ~1.1GB model download, not

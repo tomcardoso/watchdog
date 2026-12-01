@@ -107,7 +107,7 @@ def build_options(session: "Session", can_use_tool):
                   # Only the read-only Watchdog tools run without asking; the four that write go
                   # through `can_use_tool`, the app's permission card (D304). A research session
                   # also searches and reads the web without asking (D344).
-                  allowed_tools=[session_tools.tool_name(t) for t in session_tools.READ_TOOLS]
+                  allowed_tools=[session_tools.tool_name(t) for t in session_tools.PREAPPROVED]
                   + (list(RESEARCH_WEB_TOOLS) if session.mode == "research" else []),
                   disallowed_tools=list(DISALLOWED_TOOLS))
     kwargs["env"] = session_auth_env(session)
@@ -395,6 +395,11 @@ _WATCHDOG_TOOL_TITLES = {
     "watchlist_add": "Add to the watchlist",
     "contradiction_add": "Record a contradiction",
     "search": "Search the documents",
+    "facts": "Look up facts",
+    "read_page": "Read a page of a document",
+    "view_page": "Look at a page of a document",
+    "show_excerpt": "Show you a passage on a page",
+    "save_page": "Save a page to Reports",
     "leads": "List leads",
     "check_citations": "Check citations",
     "research_seen": "List sources already captured",

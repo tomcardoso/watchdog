@@ -11,6 +11,7 @@ import { finishSetup, useEngineGate } from '@renderer/lib/engine'
 import { Route, useApp, ViewName } from '@renderer/lib/store'
 import { plural } from '@renderer/lib/format'
 import type { Project } from '@shared/api'
+import { useReports } from '@renderer/lib/reportsRead'
 
 /** Two-letter monogram and a stable colour pair per investigation, so each one is recognizable. */
 export function ProjectMark({ project, size = 32 }: { project: Pick<Project, 'name' | 'slug'>; size?: number }) {
@@ -74,6 +75,7 @@ export function Sidebar() {
   const { data: summary } = useRpc('vault.summary', project ? { vault: project.path } : null, { refetchInterval: 30_000 })
   // Judgement items only, like the Overview's headline number (D327); tidy-up is counted in Review.
   const reviewCount = summary ? summary.judgement ?? 0 : 0
+  const reports = useReports(project?.path ?? '')
   const backend = useApp((s) => s.project) // re-render on project change
   void backend
 
@@ -133,7 +135,16 @@ export function Sidebar() {
             </div>
             <div className="nav-group">
               <div className="nav-label">Work</div>
-              {WORK.map((n) => item(n, n.view === 'review' && reviewCount > 0 ? <span className="count-pill">{reviewCount}</span> : undefined))}
+              {WORK.map((n) =>
+                item(
+                  n,
+                  n.view === 'review' && reviewCount > 0 ? (
+                    <span className="count-pill">{reviewCount}</span>
+                  ) : n.view === 'briefings' && reports.unread.size > 0 ? (
+                    <span className="count-pill" data-tip="Reports you haven’t opened yet">{reports.unread.size}</span>
+                  ) : undefined
+                )
+              )}
             </div>
           </>
         )}

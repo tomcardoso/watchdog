@@ -9,6 +9,7 @@ import { NotesEditor, splitNotes } from '@renderer/components/NotesEditor'
 import { HistoryButton } from '@renderer/components/FileHistory'
 import { call, useRpc } from '@renderer/lib/rpc'
 import { navigate, useApp, useVault } from '@renderer/lib/store'
+import { useReports } from '@renderer/lib/reportsRead'
 import './briefings.css'
 
 export function stripFrontmatter(text: string): string {
@@ -48,6 +49,11 @@ export default function NoteView() {
   const path = route.view === 'note' ? route.path : ''
   const q = useRpc('vault.note', vault && path ? { vault, path } : null)
   const note = q.data
+  // A report opened here (from a link) counts as read, as it does in Reports.
+  const { markRead } = useReports(vault)
+  useEffect(() => {
+    if (note?.exists) markRead(note.path)
+  })
 
   useEffect(() => {
     if (!note || !note.exists) return

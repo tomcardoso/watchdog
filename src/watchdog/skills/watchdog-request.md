@@ -85,7 +85,7 @@ Close with the signature placeholders.
 
 ## 5. File the draft to `queries/`
 
-Write `queries/request-<slug>.md`, where the slug names the body and the record (`request-city-planning-inspection-reports`). If a page for the same body and records exists, update it instead of creating another.
+Save `queries/request-<slug>.md` with the `mcp__watchdog__save_page` tool (`page`, and the whole page as `content`), where the slug names the body and the record (`request-city-planning-inspection-reports`). If a page for the same body and records exists, update it instead of creating another. The tool keeps the journalist's `## Notes` and checks the citations.
 
 ```yaml
 ---
@@ -119,9 +119,9 @@ last_updated: <today>
 <!-- Journalist annotations — never overwritten. -->
 ```
 
-Before telling the journalist, check the page's citations with the `mcp__watchdog__check_citations` tool, `pages` set to `["queries/request-<slug>.md"]`, and fix any it reports as "source not found".
+Fix any citation `save_page` reports under `fix` as "source not found" and save again.
 
-Then tell the journalist: `Draft filed to queries/request-<slug>.md`, followed by the open points from "Before you file". Remind them to mark the requests handled in Review → Requests once filed, so they leave `requests.md`.
+Then tell the journalist, outside any code block, with the `link` it returned: `Draft filed to [[queries/request-<slug>|<title>]]`, followed by the open points from "Before you file". Remind them to mark the requests handled in Review → Requests once filed, so they leave `requests.md`.
 
 ---
 

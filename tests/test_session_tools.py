@@ -73,6 +73,39 @@ def test_search_returns_the_query_skills_json_with_citable_facts(tools, vault, m
     assert any(h["kind"] == "corpus" and h["page"] == page for h in out["exact"])
 
 
+def test_search_result_stays_under_the_tool_result_ceiling(tools, vault, monkeypatch):
+    """A long multi-word query matched whole notes in the exact lane and repeated each page's facts
+    under every hit, so the result ran past Claude Code's limit and was saved to a file instead."""
+    sha = next(iter(json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())))
+    doc = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())[sha]
+    page = entity_facts.FactIndex(vault).document_facts(sha)[0]["page"]
+    huge = ("Filler words about nothing. " * 4000) + "Ridgeline paid Northgate on behalf. " + ("More filler. " * 4000)
+    fulltext.add_document(vault, doc["filename"], sha, [{"page": page, "markdown": huge}])
+    monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 1, "notes": 0, "total": 1})
+    monkeypatch.setattr(embed, "search", lambda v, q, top_n=5, min_score=0.0, scope="all", rerank=True: (
+        [{"filename": doc["filename"], "page": page, "text": "x" * 30_000, "score": 0.5}] * top_n
+        if scope == "corpus" else [{"note_path": "entities/a.md", "preview": "y" * 30_000, "score": 0.4}] * top_n))
+
+    raw = tools.search("Ridgeline paid Northgate behalf", top=6)
+    assert len(raw) <= session_tools.SEARCH_MAX_CHARS
+    out = json.loads(raw)
+    hit = next(h for h in out["exact"] if h["kind"] == "corpus")
+    assert hit["text_cut"] and "Ridgeline paid Northgate" in hit["text"] and len(hit["text"]) < 1_000
+    ids = [f["id"] for h in out["passages"] + out["exact"] for f in h.get("facts", [])]
+    assert len(ids) == len(set(ids))  # each fact listed once
+    assert out["passages"][0]["text_cut"]
+
+
+def test_fit_search_trims_facts_then_hits_and_says_so():
+    fact = lambda i: {"id": f"f-{i}", "cite": f"[[documents/d#^f-{i}|p. 1]]", "fact": "z" * 500, "page": 1, "mark": None}  # noqa: E731
+    out = {"query": "q", "notes": [], "exact": [],
+           "passages": [{"filename": "d.pdf", "page": i, "text": "t", "score": 0.5,
+                         "facts": [fact(i * 100 + j) for j in range(12)]} for i in range(12)]}
+    fitted = session_tools._fit_search(out, "q")
+    assert len(session_tools._json(fitted)) <= session_tools.SEARCH_MAX_CHARS
+    assert "cut" in fitted and fitted["passages"][0]["facts_more"] > 0
+
+
 def test_search_on_an_unindexed_investigation_says_so(tools, monkeypatch):
     monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 0, "notes": 0, "total": 0})
     out = json.loads(tools.search("anything"))
@@ -395,3 +428,192 @@ def test_wayback_archive_keeps_the_keys_and_returns_only_the_link(tools, tmp_pat
     with pytest.raises(ToolError, match="didn't accept"):
         tools.wayback_archive("https://example.org/page")
 
+
+
+# ── the D415 reading tools ──────────────────────────────────────────────────────────────────
+
+def _doc(vault, name="contract-c-2022-041-pier-9-servicing.pdf"):
+    docs = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())
+    sha = next(s for s, d in docs.items() if d["filename"] == name)
+    return sha, docs[sha]
+
+
+def test_a_figure_is_one_keyword_as_well_as_its_parts():
+    assert embed._tokenize("paid $41,306,825.") == ["paid", "41", "306", "825", "41306825"]
+    assert "41306825" in embed._tokenize("41 306 825")
+    assert "5120000" not in embed._tokenize("Note 5 120,000")     # a plain space parts two numbers
+
+
+def test_exact_wording_is_the_short_query_the_quotes_or_what_is_asked():
+    assert session_tools._exact_wording("Northgate Civil", None) == "Northgate Civil"
+    assert session_tools._exact_wording('who paid "Ridgeline Holdings" on behalf of whom', None) == '"Ridgeline Holdings"'
+    assert session_tools._exact_wording("Ridgeline paid on behalf of Northgate Housing Corp", None) == ""
+    assert session_tools._exact_wording("long question about the money", "$41,306,825") == "$41,306,825"
+
+
+def test_a_long_question_skips_the_exact_lane_and_says_how_to_run_it(tools, monkeypatch):
+    monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 1, "notes": 0, "total": 1})
+    monkeypatch.setattr(embed, "search", lambda *a, **k: [])
+    out = json.loads(tools.search("which payments went to which affiliates in each year"))
+    assert out["exact"] == [] and "exact" in out["exact_skipped"]
+
+
+def test_search_filtered_to_documents_limits_passages_and_exact_hits(tools, vault, monkeypatch):
+    sha, rec = _doc(vault)
+    other, orec = _doc(vault, "news-release-pier-9-award.pdf")
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 1, "markdown": "Zanzibarquay clause."}])
+    fulltext.add_document(vault, orec["filename"], other, [{"page": 1, "markdown": "Zanzibarquay news."}])
+    monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 1, "notes": 0, "total": 1})
+    seen = {}
+
+    def fake(v, query, top_n=5, min_score=0.0, scope="all", rerank=True, only=None):
+        seen[scope] = only
+        return []
+    monkeypatch.setattr(embed, "search", fake)
+    out = json.loads(tools.search("Zanzibarquay", documents=["Contract C-2022-041"]))
+    assert seen == {"corpus": {rec["filename"]}}                 # notes aren't one document's
+    assert [h["path"] for h in out["exact"]] and all(h["text"].startswith("Zanzibarquay clause") for h in out["exact"])
+    assert out["filtered_to"] == 1
+    with pytest.raises(ValueError, match="No document matches"):
+        tools.search("x", documents=["no such thing"])
+
+
+def test_facts_by_entity_figure_and_dates(tools):
+    out = json.loads(tools.facts(entity="Robert Delacroix", limit=2))
+    assert out["entity"]["id"] == "robert-delacroix" and out["shown"] == 2 and out["matched"] > 2 and "more" in out
+    assert all(f["cite"].startswith("[[documents/") for f in out["facts"])
+    figure = json.loads(tools.facts(contains="48600000"))          # no separators finds $48,600,000
+    assert figure["matched"] and all("48,600,000" in f["fact"] for f in figure["facts"])
+    dated = json.loads(tools.facts(date_from="2022-04", date_to="2022-04"))
+    # A date given only as a year overlaps the month, so it counts as in range.
+    assert dated["facts"] and all((f["date"] or f["document_date"]) in ("2022", "2022-04") or
+                                  (f["date"] or f["document_date"]).startswith("2022-04") for f in dated["facts"])
+    with pytest.raises(ValueError, match="at least one filter"):
+        tools.facts()
+
+
+def test_read_page_returns_the_page_and_its_facts(tools, vault):
+    sha, rec = _doc(vault)
+    page = entity_facts.FactIndex(vault).document_facts(sha)[0]["page"]
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": page, "markdown": "The page's own words."}])
+    out = json.loads(tools.read_page(rec["title"], page))
+    assert out["pages"][0]["text"] == "The page's own words." and out["pages"][0]["facts"]
+    assert "no page 999" in pytest.raises(ToolError, tools.read_page, rec["filename"], 999).value.args[0]
+
+
+def test_show_excerpt_checks_the_words_are_on_the_page(tools, vault):
+    sha, rec = _doc(vault)
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 2, "markdown": "The contract value is\n$48,600,000 — firm."}])
+    out = json.loads(tools.show_excerpt(rec["filename"], 2, "contract value is $48,600,000 - firm", "The value"))
+    assert out["shown"] and out["sha"] == sha and out["page"] == 2 and out["caption"] == "The value"
+    with pytest.raises(ToolError, match="not on page 2"):
+        tools.show_excerpt(rec["filename"], 2, "a different figure")
+
+
+def test_save_page_needs_a_title_keeps_the_notes_and_returns_the_link(tools, vault):
+    page = "---\ntitle: Who controls Northgate\nquestion: Who?\n---\n\n## Answer\n\nNobody yet.\n"
+    with pytest.raises(ToolError, match="title"):
+        tools.save_page("queries/who-controls.md", "## Answer\n")
+    with pytest.raises(ToolError, match="queries/<slug>.md"):
+        tools.save_page("entities/person/x.md", page)
+    out = json.loads(tools.save_page("queries/who-controls.md", page))
+    assert out["created"] and out["link"] == "[[queries/who-controls|Who controls Northgate]]"
+    saved = (vault / "queries" / "who-controls.md").read_text()
+    assert "## Notes" in saved                                     # a new page gets the section
+    (vault / "queries" / "who-controls.md").write_text(saved.replace("never overwritten. -->", "never overwritten. -->\nMy lead."))
+    json.loads(tools.save_page("queries/who-controls.md", page + "\n## Notes\n\nOverwritten?\n"))
+    text = (vault / "queries" / "who-controls.md").read_text()
+    assert "My lead." in text and "Overwritten?" not in text
+
+
+# ── view_page (D416) ────────────────────────────────────────────────────────────────────────
+
+def test_view_page_returns_the_page_as_an_image(tools, vault):
+    pytest.importorskip("pypdfium2")
+    import base64
+    _, rec = _doc(vault)
+    out = tools.view_page(rec["filename"], 1)
+    text, image = out["content"]
+    info = json.loads(text["text"])
+    assert info["page"] == 1 and info["read_by"] in ("text layer", "OCR")
+    assert image["type"] == "image" and image["mimeType"] in ("image/png", "image/jpeg")
+    data = base64.b64decode(image["data"])
+    from PIL import Image
+    import io
+    with Image.open(io.BytesIO(data)) as im:
+        assert max(im.size) <= session_tools.VIEW_LONG_EDGE
+    with pytest.raises(ToolError, match="no page 99"):
+        tools.view_page(rec["filename"], 99)
+
+
+def test_view_page_draws_an_image_original_and_refuses_a_file_without_pages(tools, vault):
+    pytest.importorskip("pypdfium2")
+    docs = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())
+    png = next(d for d in docs.values() if d["filename"].endswith(".png"))
+    assert tools.view_page(png["filename"], 1)["content"][1]["type"] == "image"
+    sha, rec = next((s, d) for s, d in docs.items() if d["filename"].endswith(".pdf"))
+    text = vault / "morgue" / "notes.txt"
+    text.write_text("plain")
+    docs[sha] = {**rec, "morgue_path": "morgue/notes.txt"}
+    (vault / ".watchdog" / "registry" / "documents.json").write_text(json.dumps(docs))
+    with pytest.raises(ToolError, match="no fixed pages"):
+        tools.view_page(rec["filename"], 1)
+
+
+def test_view_page_result_passes_through_the_server_as_an_image(tools, vault):
+    pytest.importorskip("pypdfium2")
+    _, rec = _doc(vault)
+    out = asyncio.run(session_tools.call(tools, "view_page", {"document": rec["filename"], "page": 1}))
+    assert [c["type"] for c in out["content"]] == ["text", "image"] and not out.get("is_error")
+
+
+def test_read_page_says_how_each_page_was_read(tools, vault):
+    sha, rec = _doc(vault)
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 1, "markdown": "One."}, {"page": 2, "markdown": "Two."}])
+    docs = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())
+    docs[sha]["unreadable_text"] = {"pages": [2], "page_count": 2}
+    (vault / ".watchdog" / "registry" / "documents.json").write_text(json.dumps(docs))
+    out = json.loads(tools.read_page(rec["filename"], 1, 2))
+    assert [p["read_by"] for p in out["pages"]] == ["text layer", "unreadable text"]
+    assert "view_page" in out["reading_note"]
+
+
+def test_a_page_that_cannot_be_drawn_is_one_sentence(tmp_path):
+    from watchdog import page_image
+    bad = tmp_path / "broken.pdf"
+    bad.write_bytes(b"%PDF-1.4 not really")
+    assert page_image.main([str(bad), "1", "800"]) == 2
+
+
+def test_save_page_refuses_a_folder_that_links_outside_the_investigation(tools, vault, tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    shutil.rmtree(vault / "wiki", ignore_errors=True)
+    (vault / "wiki").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ToolError, match="isn't a page inside"):
+        tools.save_page("wiki/escape.md", "---\ntitle: T\n---\nBody\n")
+    assert not list(outside.iterdir())
+
+
+def test_save_page_updates_an_existing_page_under_its_own_name(tools, vault):
+    (vault / "wiki").mkdir(exist_ok=True)
+    (vault / "wiki" / "Land Deal.md").write_text("---\ntitle: Land deal\n---\nOld\n\n## Notes\n\nMine.\n")
+    out = json.loads(tools.save_page("wiki/Land Deal.md", "---\ntitle: Land deal\n---\nNew\n"))
+    assert not out["created"] and "Mine." in (vault / "wiki" / "Land Deal.md").read_text()
+    with pytest.raises(ToolError, match="slug"):
+        tools.save_page("wiki/New Page.md", "---\ntitle: T\n---\nBody\n")      # a new page needs a slug
+
+
+def test_exact_search_filtered_to_many_documents_filters_after_the_query(vault, monkeypatch):
+    sha, rec = _doc(vault)
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 1, "markdown": "Zanzibarquay."}])
+    monkeypatch.setattr(fulltext, "_KEYS_IN_SQL", 1)
+    hits = fulltext.search(vault, "Zanzibarquay", keys={sha, "other-sha"})
+    assert [h["key"] for h in hits] == [sha]
+    assert fulltext.search(vault, "Zanzibarquay", keys={"other-sha", "third"}) == []
+
+
+def test_the_facts_fold_never_joins_numbers_parted_by_a_plain_space():
+    from watchdog import session_lookup
+    assert session_lookup.fold("Note 5 120,000") == "note 5 120000"
+    assert session_lookup.fold("$41,306,825") == "$41306825"

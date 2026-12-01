@@ -65,6 +65,13 @@ _BM25_K1 = 1.5
 _BM25_B = 0.75
 _RRF_K = 60              # reciprocal-rank-fusion constant (standard)
 _TOKEN_RE = re.compile(r"\w[\w'\-]*", re.UNICODE)   # unicode-aware (CJK/Cyrillic/accented)
+# A figure written with thousands separators (41,306,825, or with a no-break or thin space as
+# French and Canadian documents write it) is also one token, its digits joined, so a search for
+# the figure ranks the pages that hold it, not every page holding 22, 897 and 716 somewhere
+# (D415). A plain space is not taken as a separator: in a table it parts two numbers.
+_GROUPED_NUMBER_RE = re.compile(r"(?<![\d.,])\d{1,3}(?:[,\u00a0\u202f]\d{3})+(?!\d)")
+# Part of the cache fingerprint: a tokenizer change rebuilds the keyword index on the next search.
+_TOKENIZER_VERSION = "2"
 
 _embedder = None
 _reranker = None
@@ -127,7 +134,9 @@ def _get_reranker():
 
 
 def _tokenize(text: str) -> list[str]:
-    return _TOKEN_RE.findall(text.lower())
+    tokens = _TOKEN_RE.findall(text.lower())
+    tokens += [re.sub(r"\D", "", m) for m in _GROUPED_NUMBER_RE.findall(text)]
+    return tokens
 
 
 def _rrf(*rankings: list[int]) -> list[int]:
@@ -334,6 +343,7 @@ def _invalidate_cache(vault_path: Path) -> None:
 def _fingerprint(vault_path: Path) -> str:
     """Name, size and mtime of every per-file index entry — any add, rewrite or delete changes it."""
     h = hashlib.sha256()
+    h.update(f"tokenizer {_TOKENIZER_VERSION}\n".encode())
     for d in (_docs_dir(vault_path), _notes_dir(vault_path)):
         if not d.exists():
             continue
@@ -460,7 +470,8 @@ def _embed_query(query: str) -> "np.ndarray | None":
 
 
 def search(vault_path: Path, query: str, top_n: int = 5,
-           min_score: float = 0.0, scope: str = "all", rerank: bool = True) -> list[dict]:
+           min_score: float = 0.0, scope: str = "all", rerank: bool = True,
+           only: set[str] | None = None) -> list[dict]:
     """Return the top_n best entries for the query.
 
     ``scope`` is ``"corpus"`` (source passages only), ``"notes"`` (entity/document notes
@@ -471,6 +482,9 @@ def search(vault_path: Path, query: str, top_n: int = 5,
     Each result's ``score`` is the cosine similarity (so ``min_score`` / a search's
     ``threshold`` keep their dense-cutoff meaning), even when the *order* is set by
     fusion + rerank.
+
+    ``only`` (corpus scope) keeps passages from those filenames, before ranking, so a filtered
+    search still returns ``top_n`` when the documents hold that many.
     """
     index = _load_index(vault_path)
     if index is None:
@@ -481,7 +495,7 @@ def search(vault_path: Path, query: str, top_n: int = 5,
         return []
     dense = index.vectors @ q
     if scope == "corpus":
-        return _hybrid_corpus_search(query, dense, meta, top_n, min_score, rerank, index=index)
+        return _hybrid_corpus_search(query, dense, meta, top_n, min_score, rerank, index=index, only=only)
     # notes / all: cosine ranking (synthesized prose; the dense signal is what matters)
     results: list[dict] = []
     for i in np.argsort(dense)[::-1]:
@@ -498,7 +512,8 @@ def search(vault_path: Path, query: str, top_n: int = 5,
 
 def _hybrid_corpus_search(query: str, dense: "np.ndarray", meta: list[dict],
                           top_n: int, min_score: float, rerank: bool,
-                          index: "_CorpusIndex | None" = None) -> list[dict]:
+                          index: "_CorpusIndex | None" = None,
+                          only: set[str] | None = None) -> list[dict]:
     if index is None:
         index = _CorpusIndex.build(None, meta)
     cidx = [int(i) for i in index.cidx]
@@ -509,6 +524,10 @@ def _hybrid_corpus_search(query: str, dense: "np.ndarray", meta: list[dict],
     dense_order = np.argsort(-dense[index.cidx], kind="stable").tolist()
     bm = index.bm25(_tokenize(query))
     bm25_order = [j for j in np.argsort(-bm, kind="stable").tolist() if bm[j] > 0]
+    if only is not None:
+        keep = [meta[g].get("filename") in only for g in cidx]
+        dense_order = [j for j in dense_order if keep[j]]
+        bm25_order = [j for j in bm25_order if keep[j]]
     order = _rrf(dense_order, bm25_order) if bm25_order else dense_order
     pool = order[:_RERANK_POOL]
     if rerank and _rerank_enabled() and len(pool) > 1:

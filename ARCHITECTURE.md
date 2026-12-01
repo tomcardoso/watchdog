@@ -823,9 +823,16 @@ Edit, NotebookEdit, WebFetch, WebSearch, TodoWrite, Skill) behind a denylist of 
 runs a command, starts agents, schedules prompts, runs workflows or changes folder
 (`DISALLOWED_TOOLS`); `permission_mode` is `default`, so a call not pre-approved reaches the app's
 permission card, never Claude Code's own judge. What it needs from Watchdog is a tool of the
-in-process MCP server `watchdog` (`watchdog/session_tools.py`): `search`, `leads`, `check_citations`,
-`research_seen` and `read_background` (a `context/` file converted by pre-processing in a
-subprocess, page by page with its OCR'd pages named, D353) read and are pre-approved; `timeline`, `write_entity`, `watchlist_add` and
+in-process MCP server `watchdog` (`watchdog/session_tools.py`): `search` (filters by document, type
+and date; an `exact` lane run only for short or quoted wording; a result trimmed to fit one reply,
+D414), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
+in a subprocess, D416) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
+excerpt is checked against the page's stored text and drawn by the app from the original, D415),
+`leads`, `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
+pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are
+pre-approved; so is `save_page`, which writes only `queries/` and `wiki/` pages (a `title`
+required, the reporter's Notes kept under the page-notes lock, citations checked, D415), as Write
+and Edit there are; `timeline`, `write_entity`, `watchlist_add` and
 `contradiction_add` write and ask the reporter every time; `wayback_archive` writes nothing but
 submits a page to the Wayback Machine with the archive.org keys, which stay in the backend (D341),
 and asks too (D345). Each tool set is bound to the session's

@@ -571,7 +571,7 @@ def test_a_sessions_options_carry_watchdogs_tools_the_primer_and_no_shell(env):
     opts = FakeClient.instances[0].options
     assert set(opts.mcp_servers) == {"watchdog"} and opts.mcp_servers["watchdog"]["type"] == "sdk"
     # Only the read-only tools run without asking; the four that write go through the card (D304).
-    assert opts.allowed_tools == [f"mcp__watchdog__{t}" for t in session_tools.READ_TOOLS]
+    assert opts.allowed_tools == [f"mcp__watchdog__{t}" for t in session_tools.PREAPPROVED]
     assert "WebFetch" not in opts.allowed_tools and "WebSearch" not in opts.allowed_tools
     assert {"Bash", "PowerShell", "Monitor"} <= set(opts.disallowed_tools) and opts.sandbox is None
     assert opts.system_prompt["preset"] == "claude_code"

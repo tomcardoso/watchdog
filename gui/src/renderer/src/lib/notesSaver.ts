@@ -104,7 +104,8 @@ export async function flush(key: string): Promise<void> {
       schedule(key, 0)
     }
     useDrafts.setState({ savedAt: { ...useDrafts.getState().savedAt, [key]: Date.now() } })
-    invalidate('vault.entity', 'vault.document', 'vault.note', 'history.')
+    // `vault.note` also covers `vault.notes` (Reports' list); `vault.readFile` is the Reports reader's page.
+    invalidate('vault.entity', 'vault.document', 'vault.note', 'vault.readFile', 'history.')
   } catch (e) {
     inflight.delete(key)
     const code = (e as RpcFailure).code

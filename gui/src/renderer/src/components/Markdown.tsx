@@ -62,7 +62,7 @@ function remarkCallouts() {
   }
 }
 
-const urlTransform = (url: string) => (/^(wikilink:|https?:|mailto:|#)/i.test(url) ? url : '')
+const urlTransform = (url: string) => (/^(wikilink:|wdcmd:|https?:|mailto:|#)/i.test(url) ? url : '')
 
 /** Follow a wikilink target inside the open vault: entity, document (with page), or any note. */
 export function useOpenWikilink(): (target: string) => Promise<void> {
@@ -76,6 +76,9 @@ export function useOpenWikilink(): (target: string) => Promise<void> {
           navigate({ view: 'entity', id })
         } else if ((r.kind === 'document' || r.kind === 'original' || r.kind === 'fulltext') && r.sha) {
           navigate({ view: 'document', sha: r.sha, page: r.page ?? undefined })
+        } else if (r.path && (r.kind === 'query' || r.kind === 'wiki' || r.kind === 'briefing')) {
+          // A saved answer, thread page or briefing opens in Reports, beside the others.
+          navigate({ view: 'briefings', path: r.path })
         } else if (r.path) {
           navigate({ view: 'note', path: r.path })
         } else {
@@ -89,7 +92,7 @@ export function useOpenWikilink(): (target: string) => Promise<void> {
   )
 }
 
-function MarkdownImpl({ text, className, onWikilink, compact }: { text: string; className?: string; onWikilink?: (target: string) => void; compact?: boolean }) {
+function MarkdownImpl({ text, className, onWikilink, compact, command }: { text: string; className?: string; onWikilink?: (target: string) => void; compact?: boolean; command?: (href: string, children: ReactNode) => ReactNode }) {
   const open = useOpenWikilink()
   const vault = useVault()
   const follow = onWikilink ?? ((t: string) => void open(t))
@@ -97,6 +100,8 @@ function MarkdownImpl({ text, className, onWikilink, compact }: { text: string; 
   const cites = useRpc('vault.citations', vault && keys.length ? { vault, links: keys } : null, { staleTime: 30_000 })
   const components: Components = {
     a: ({ href, children }) => {
+      // A slash command Claude suggested (`wdcmd:`, made by the chat screen), drawn by the caller.
+      if (href?.startsWith('wdcmd:')) return command ? command(href, children) : <>{children}</>
       if (href?.startsWith('wikilink:')) {
         const target = decodeURIComponent(href.slice('wikilink:'.length))
         const key = citationKey(target)
