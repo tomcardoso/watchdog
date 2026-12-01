@@ -631,6 +631,16 @@ def test_notes_lists_queries_and_wiki_pages_newest_first(rich_vault):
         ("queries/who-signed.md", "query", "Who signed the loan?")]
 
 
+def test_a_saved_answer_without_a_title_is_named_by_its_question_then_its_file_name(rich_vault):
+    """Saved answers written before the query skill asked for a `title` showed their file name."""
+    (rich_vault / "queries").mkdir(exist_ok=True)
+    (rich_vault / "queries" / "lot-14.md").write_text("---\nquestion: Who owns\n  lot 14?\n---\n## Answer\n")
+    (rich_vault / "queries" / "kingsway-centre-funding.md").write_text("---\nid: x\n---\n## Answer\n")
+    titles = {r["path"]: r["title"] for r in call("vault.notes", vault=V(rich_vault))}
+    assert titles["queries/lot-14.md"] == "Who owns lot 14?"
+    assert titles["queries/kingsway-centre-funding.md"] == "Kingsway centre funding"
+
+
 def test_read_file_allow_list(rich_vault):
     ok = ["context.md", "watchlist.md", "requests.md", "log.md", "timeline.md", "index.md",
           "briefings/leads-2026-03-03.md", "queries/x.md", "wiki/y.md"]

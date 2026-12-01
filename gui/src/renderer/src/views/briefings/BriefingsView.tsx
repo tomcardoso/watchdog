@@ -14,6 +14,7 @@ import { Markdown } from '@renderer/components/Markdown'
 import { useRpc } from '@renderer/lib/rpc'
 import { fmtDate, fmtDateTime } from '@renderer/lib/format'
 import { navigate, useApp, useVault } from '@renderer/lib/store'
+import { useReports } from '@renderer/lib/reportsRead'
 import { NoteActions, stripFrontmatter } from './NoteView'
 import './briefings.css'
 
@@ -67,6 +68,12 @@ export default function BriefingsView() {
   }, [rows, filter])
 
   const pick = (path: string) => navigate({ view: 'briefings', path })
+  const { unread, markRead } = useReports(vault)
+  // Opening a report marks this version of it read; one Claude updates later is unread again.
+  useEffect(() => {
+    if (!PINNED.some((p) => p.path === selected)) markRead(selected)
+  })
+  const dot = (path: string) => (unread.has(path) && path !== selected ? <span className="bf-unread" aria-label="Not opened yet" /> : null)
 
   return (
     <div className="bf">
@@ -93,7 +100,7 @@ export default function BriefingsView() {
                 <button key={n.path} className={cx('bf-item', selected === n.path && 'active')} title={n.title} onClick={() => pick(n.path)}>
                   {n.kind === 'wiki' ? <Network /> : <MessageSquareQuote />}
                   <span className="bf-item-text">
-                    <span className="bf-item-title">{n.title}</span>
+                    <span className="bf-item-title">{dot(n.path)}{n.title}</span>
                     <span className="bf-item-sub">{noteKind(n.kind)} · {fmtDate(n.modified)}</span>
                   </span>
                 </button>
@@ -112,7 +119,7 @@ export default function BriefingsView() {
                     <button key={r.path} className={cx('bf-item', selected === r.path && 'active')} title={r.title ?? r.name} onClick={() => pick(r.path)}>
                       <g.icon />
                       <span className="bf-item-text">
-                        <span className="bf-item-title">{r.title ?? r.name}</span>
+                        <span className="bf-item-title">{dot(r.path)}{r.title ?? r.name}</span>
                         <span className="bf-item-sub">{(g.kind === 'briefing' && r.date?.includes('T') ? fmtDateTime(r.date) : fmtDate(r.date)) || r.name}</span>
                       </span>
                     </button>

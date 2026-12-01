@@ -3581,3 +3581,9 @@ The dialog had two step lists (Choose → Read → Confirm → Add, then Read �
 
 Tradeoff: `POST_STAGES` must be kept in step with the order `_finalize` and `_post_ingest` emit stages; `test_progress.py` checks a run's stages against it, but only those a mocked run reaches. The track shows no time remaining, and a section can sit still while one long document or step runs. No stored records change, so no migration.
 
+### D414 — The session `search` tool fits its result in one reply; Reports counts what is unread
+
+*2026-12-01.* A long multi-word query made `search` return over 200,000 characters: the exact lane's `text` is a whole page or a whole note, and every hit repeated the facts of its page. Claude Code refuses an MCP result over about 25,000 tokens and saves it to a file the session can't read whole. `session_tools._fit_search` now lists each fact once (under the first hit on its page), cuts an exact hit to an excerpt around the match and a passage to 2,000 characters, and, if the whole is still over `SEARCH_MAX_CHARS` (50,000, about three characters a token), lists fewer facts per hit and then drops the lowest-ranked hits, saying so in `cut`. The app's search screen keeps the full text; only the session's copy is trimmed. Tradeoff: a session sees an excerpt, not the page, and opens the note for more.
+
+Reports' unread count is kept in the app's preferences (`reportsSeen`: per investigation, path → the version opened), not in the investigation, since it is one reader's state; an investigation seen for the first time starts with everything read, so the count is for what arrives from then on. A saved answer with no `title` is listed by its `question`, then its file name in words; the query skill now writes a `title`, and existing pages need no migration since only the listing reads it (I19).
+

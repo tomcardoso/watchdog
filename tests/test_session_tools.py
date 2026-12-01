@@ -73,6 +73,39 @@ def test_search_returns_the_query_skills_json_with_citable_facts(tools, vault, m
     assert any(h["kind"] == "corpus" and h["page"] == page for h in out["exact"])
 
 
+def test_search_result_stays_under_the_tool_result_ceiling(tools, vault, monkeypatch):
+    """A long multi-word query matched whole notes in the exact lane and repeated each page's facts
+    under every hit, so the result ran past Claude Code's limit and was saved to a file instead."""
+    sha = next(iter(json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())))
+    doc = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())[sha]
+    page = entity_facts.FactIndex(vault).document_facts(sha)[0]["page"]
+    huge = ("Filler words about nothing. " * 4000) + "Holdings paid Recovery on behalf. " + ("More filler. " * 4000)
+    fulltext.add_document(vault, doc["filename"], sha, [{"page": page, "markdown": huge}])
+    monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 1, "notes": 0, "total": 1})
+    monkeypatch.setattr(embed, "search", lambda v, q, top_n=5, min_score=0.0, scope="all", rerank=True: (
+        [{"filename": doc["filename"], "page": page, "text": "x" * 30_000, "score": 0.5}] * top_n
+        if scope == "corpus" else [{"note_path": "entities/a.md", "preview": "y" * 30_000, "score": 0.4}] * top_n))
+
+    raw = tools.search("Holdings paid Recovery behalf", top=6)
+    assert len(raw) <= session_tools.SEARCH_MAX_CHARS
+    out = json.loads(raw)
+    hit = next(h for h in out["exact"] if h["kind"] == "corpus")
+    assert hit["text_cut"] and "Holdings paid Recovery" in hit["text"] and len(hit["text"]) < 1_000
+    ids = [f["id"] for h in out["passages"] + out["exact"] for f in h.get("facts", [])]
+    assert len(ids) == len(set(ids))  # each fact listed once
+    assert out["passages"][0]["text_cut"]
+
+
+def test_fit_search_trims_facts_then_hits_and_says_so():
+    fact = lambda i: {"id": f"f-{i}", "cite": f"[[documents/d#^f-{i}|p. 1]]", "fact": "z" * 500, "page": 1, "mark": None}  # noqa: E731
+    out = {"query": "q", "notes": [], "exact": [],
+           "passages": [{"filename": "d.pdf", "page": i, "text": "t", "score": 0.5,
+                         "facts": [fact(i * 100 + j) for j in range(12)]} for i in range(12)]}
+    fitted = session_tools._fit_search(out, "q")
+    assert len(session_tools._json(fitted)) <= session_tools.SEARCH_MAX_CHARS
+    assert "cut" in fitted and fitted["passages"][0]["facts_more"] > 0
+
+
 def test_search_on_an_unindexed_investigation_says_so(tools, monkeypatch):
     monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 0, "notes": 0, "total": 0})
     out = json.loads(tools.search("anything"))

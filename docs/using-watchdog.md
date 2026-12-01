@@ -300,6 +300,8 @@ Start from a question in plain language or one of the shortcuts below, shown as 
 - **Check the investigation** checks for orphaned notes, broken links and open contradictions.
 - **Draft a records request** drafts a records request (freedom of information, access to information or public records) for documents in [Requests](#requests), or for any record you name. It takes the record's title, dates and file numbers from your documents, asks where you will file it, and saves the draft to [Reports](#reports) with a list of what to check before filing. The draft names no law, fee or deadline unless you give it one, since those differ from place to place. A request letter tells the body what you know, so Claude points out any detail that comes from a document that is not public and asks before using it. Claude never files anything.
 
+When Claude suggests one of these shortcuts in an answer, it appears as a button: click it to put the shortcut in the box, then add to it or press Enter. A page Claude saves is named in its answer as a link that opens the page in [Reports](#reports).
+
 A selector chooses the Claude model for new conversations: Sonnet, the default, or Haiku, which is cheaper and suits simpler questions. Ask Claude always runs on Claude, whatever the other steps use.
 
 ### Web research
@@ -310,7 +312,7 @@ Web research never writes to the investigation. It queues the sources it keeps, 
 
 ## Reports
 
-**Reports** gathers everything Watchdog and Claude write for you to read. Pinned at the top are **Current state** (where the whole investigation stands, built from its records) and the processing history. Below them, **Saved answers and threads** holds the pages Claude has saved from Ask Claude: answers, records requests and thread pages. Then come the briefing from each run and the research memos, grouped by month. A briefing is listed by what its run added, such as "4 documents added · 8 new entities", with the date and time below; a research memo is listed by the subject it researched. Leads, gaps and watchlist alerts are not listed here: you work through them in [Review](#review). The number beside each heading counts its items. The investigation's brief has its own screen, [Context](#context).
+**Reports** gathers everything Watchdog and Claude write for you to read. Pinned at the top are **Current state** (where the whole investigation stands, built from its records) and the processing history. Below them, **Saved answers and threads** holds the pages Claude has saved from Ask Claude: answers, records requests and thread pages. Then come the briefing from each run and the research memos, grouped by month. A briefing is listed by what its run added, such as "4 documents added · 8 new entities", with the date and time below; a research memo is listed by the subject it researched. Leads, gaps and watchlist alerts are not listed here: you work through them in [Review](#review). The number beside each heading counts its items. A saved answer is listed by its title, or by the question it answers. A report you have not opened yet has a dot beside it, and the number beside **Reports** in the sidebar counts them; a page Claude updates counts as new again. The first time you open an investigation, everything already in it counts as read. The investigation's brief has its own screen, [Context](#context).
 
 ## History and your notes
 

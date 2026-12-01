@@ -175,7 +175,7 @@ If context.md is filled in, prioritise leads that speak directly to the journali
 *Run `/watchdog-query` to dig into any of these. Run `/watchdog-health` to check vault integrity.*
 ```
 
-Print a summary: contradiction count, connection count, anomaly count, gap count.
+Print a summary: contradiction count, connection count, anomaly count, gap count, and the report's path (`briefings/surface-<YYYY-MM-DD>.md`), outside any code block so the app shows it as a link.
 
 ---
 

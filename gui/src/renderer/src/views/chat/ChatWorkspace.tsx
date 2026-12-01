@@ -1,12 +1,13 @@
 // The conversation screen shared by Ask and Research: past sessions on the left, the live
 // conversation on the right, a composer, permissions, tool calls and cost.
 
-import { ArrowUp, FastForward, Plus, Square, Trash2 } from 'lucide-react'
+import { ArrowUp, CornerDownLeft, FastForward, Plus, Square, Trash2 } from 'lucide-react'
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatMessage, ChatMode, ChatSessionRow } from '@shared/api'
 import { Badge, Button, Callout, Segmented, Skeleton, cx } from '@renderer/components/ui'
 import { Markdown } from '@renderer/components/Markdown'
 import { call, errorMessage, invalidate, useEvent, useRpc } from '@renderer/lib/rpc'
+import { chatLinks, commandFromHref } from '@renderer/lib/chatLinks'
 import { fmtCost, fmtRelative } from '@renderer/lib/format'
 import { navigate, toast, useApp } from '@renderer/lib/store'
 import { PermissionCard, PermissionRequest, SLASH, splitCommand, Thinking, ToolRow } from './ChatParts'
@@ -144,7 +145,8 @@ export default function ChatWorkspace(p: Props) {
       liveRef.current = false
     }
     if (s.state === 'error') setFailure(s.detail ?? 'The session stopped with an error.')
-    if (s.state === 'idle' || s.state === 'closed') invalidate('chat.list')
+    // A turn may have saved a page to Reports (a thread, an answer), so its list and count refresh.
+    if (s.state === 'idle' || s.state === 'closed') invalidate('chat.list', 'vault.notes', 'vault.briefings')
   }, [])
   const apply = useCallback(
     (kind: string, data: never) => {
@@ -373,6 +375,9 @@ export default function ChatWorkspace(p: Props) {
     if (!el) return
     el.style.height = 'auto'
     el.style.height = Math.min(el.scrollHeight, 220) + 'px'
+    // A scrollbar only once the box is at its tallest: below that, a fraction of a pixel of
+    // rounding between the line height and scrollHeight drew one beside a single line.
+    el.style.overflowY = el.scrollHeight > 220 ? 'auto' : 'hidden'
   }
   useEffect(resize, [text])
   const send = () => {
@@ -410,6 +415,34 @@ export default function ChatWorkspace(p: Props) {
       return n
     }
   }
+
+  // A command Claude suggests in an answer is a button that puts it in the box, ready to send (or
+  // to add to first); a page it saved is a link to it in Reports (lib/chatLinks.ts).
+  const commandButton = useCallback(
+    (href: string) => {
+      const text = commandFromHref(href)
+      const { command, rest } = splitCommand(text)
+      if (!command) return <code>{text}</code>
+      return (
+        <button
+          type="button"
+          className="chat-cmd-btn"
+          disabled={demo || project.sample}
+          data-tip={`Puts ${command.name} in the box below. ${command.text}`}
+          onClick={() => {
+            setText(`${command.name} ${rest}`.trimEnd() + ' ')
+            setTimeout(() => composer.current?.focus(), 0)
+          }}
+        >
+          <CornerDownLeft />
+          {command.label}
+          {rest && <span className="chat-cmd-btn-arg">{rest}</span>}
+        </button>
+      )
+    },
+    [demo, project.sample]
+  )
+  const slashNames = useMemo(() => SLASH.map((c) => c.name), [])
 
   const rows = (sessions.data ?? []).filter((r) => p.modes.includes(r.mode))
   const cc = info.data?.claude_code
@@ -496,7 +529,7 @@ export default function ChatWorkspace(p: Props) {
                 )
               return m.text.trim() ? (
                 <div key={m.id} className="chat-assistant">
-                  <Markdown text={m.text} compact />
+                  <Markdown text={chatLinks(m.text, slashNames)} compact command={commandButton} />
                 </div>
               ) : null
             })}

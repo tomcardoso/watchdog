@@ -40,3 +40,5 @@
   padding-top: 18px;
   border-top: 1px solid var(--border);
 }
+/* A report not opened yet (lib/reportsRead.ts). */
+.bf-unread { display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--accent); vertical-align: middle; }

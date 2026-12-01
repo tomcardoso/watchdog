@@ -102,18 +102,11 @@ last_updated: <today>
 
 ## 4. Report
 
-Print a summary:
+Tell the journalist what changed, as ordinary text, not a code block: the app turns a page's path into a link that opens it in Reports, and a suggested command into a button, but only outside code blocks. Say how many threads you created and updated, then list each one on its own line as its path and title:
 
-```
-Wiki update — <date>
-====================
-Threads created:  <n>
-Threads updated:  <n>
+- `wiki/<slug>.md` — <thread title>
 
-<list of thread titles with path, one line each>
-
-Run /watchdog-surface for a fresh connection analysis.
-```
+End by suggesting `/watchdog-surface` for a fresh connection analysis.
 
 ---
 
