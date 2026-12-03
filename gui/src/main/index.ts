@@ -109,7 +109,10 @@ async function createWindow(): Promise<void> {
     trafficLightPosition: { x: 18, y: 18 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
+      // Electron's default, kept explicit: the preload needs only contextBridge, ipcRenderer,
+      // webUtils and process.platform, all available sandboxed, and it must stay one CommonJS
+      // file that requires nothing but `electron` (D417).
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: SPELLCHECK
