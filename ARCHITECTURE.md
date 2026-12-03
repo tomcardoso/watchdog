@@ -1120,6 +1120,9 @@ See D45–D48.
   pre-approved through `allowed_tools`, the writers asked), the primer in its system prompt, its
   hooks as Python callbacks, an allowlist of built-in tools and no shell (D299, D304). A tool runs
   in the backend's thread pool (`asyncio.to_thread`), with the backend's folder-access hook.
+- **The window (D417).** The renderer runs sandboxed, with context isolation and no Node
+  integration; its only reach outside the page is the preload's bridge, `window.watchdog`
+  (`gui/src/preload/index.ts`), which must stay one CommonJS file requiring nothing but `electron`.
 - **Files.** The renderer reads vault files only through `wdfile://`, which the main process limits
   to registered vault folders, and which answers byte-range requests (206) so a recording can
   seek. Thumbnails are cached in the app's user-data folder. A recording opens in a player above

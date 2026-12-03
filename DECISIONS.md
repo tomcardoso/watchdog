@@ -3599,3 +3599,8 @@ Reports' unread count is kept in the app's preferences (`reportsSeen`: per inves
 
 The tool exists rather than Claude Code's own Read on the morgue PDF because Read sends whole PDFs and drops the oldest past a conversation's media cap without notice (D353). Tradeoffs: a page image stays in the conversation and is paid for on every later turn, so the instructions keep it to cases the text can't answer; Word, web pages and email have no fixed pages and are refused; one page per call.
 
+### D417 — The app's window runs its preload sandboxed
+
+*2026-12-03.* The main window was created with `sandbox: false`, with no reason recorded; it looks inherited from the electron-vite template. The preload needs only `contextBridge`, `ipcRenderer`, `webUtils` and `process.platform`, all of which a sandboxed preload has, and electron-vite builds it as one CommonJS file whose only `require` is `electron`. With the sandbox on, a bug in the renderer or a hostile document that got script running there no longer reaches Node through the preload; it reaches only the bridge (`window.watchdog`). The window now sets `sandbox: true` explicitly rather than relying on Electron's default, so the choice is visible where it is made. Checked on Linux: the end-to-end tests, plus a probe confirming the preload runs sandboxed, the version in About, a real file's path on drop, a PDF drawn and a recording seeking through `wdfile://`.
+
+Tradeoff: the preload can never import a Node module or a second local file; anything it would need moves to the main process behind IPC, or the preload's bundling must inline it. Not yet tried on a signed macOS build or on Windows.
