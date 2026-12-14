@@ -13,6 +13,8 @@ import { addGrant, coveringGrant, isGranted, listGrants, requestGrant, revokeGra
 import { trashUnreadable } from './unreadable'
 import { getThumb, putThumb } from './thumbs'
 import { prepareRequest } from './secrets'
+import { childEnv } from './childEnv'
+import { obsidianNeedsRestart } from './obsidian'
 
 export function registerIpc(backend: PythonBackend, engine: Engine, claude: ClaudeSignIn, getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('rpc', async (_e, method: string, params: unknown) => {
@@ -125,6 +127,21 @@ export function registerIpc(backend: PythonBackend, engine: Engine, claude: Clau
   ipcMain.handle('shell:openInObsidian', async (_e, vault: string, note?: string) => {
     // Obsidian's own URL scheme: obsidian://open?path=<absolute file>
     const target = note ? join(vault, note.endsWith('.md') || /\.[a-z0-9]{2,5}$/i.test(note) ? note : note + '.md') : vault
+    // A running Obsidian that started before this investigation was added to its vault list
+    // cannot find it (#843, D418): say so, rather than let Obsidian show "Vault not found".
+    if (await obsidianNeedsRestart(vault, app.getPath('appData'), childEnv())) {
+      const r = await dialog.showMessageBox(getWindow()!, {
+        type: 'info',
+        title: 'Restart Obsidian',
+        message: 'Quit Obsidian and open it again to see this investigation',
+        detail: 'Obsidian was already open when Watchdog added this investigation to its list of vaults, and it reads that list only when it starts, so it would say "Vault not found". Quit Obsidian (choose Quit from its menu; closing the window is not enough), then choose Open in Obsidian again.',
+        buttons: ['OK', 'Open anyway'],
+        defaultId: 0,
+        cancelId: 0
+      })
+      // Handled: the reporter has been told, so the screens show no "could not be opened" note.
+      if (r.response !== 1) return true
+    }
     try {
       await shell.openExternal('obsidian://open?path=' + encodeURIComponent(target))
       return true
