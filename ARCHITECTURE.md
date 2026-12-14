@@ -177,6 +177,12 @@ Models, efforts, concurrency and classification come from Settings or the run's 
   stay queued and the next `dig` resumes. With `wait` (`RunOptions.wait`) the run sleeps until the
   reported reset and loops, refreshing the lock. The stop message reports the run's observed tokens/min and the provider's
   last reported remaining/limit.
+- **Shared subscription slots (D421).** When extraction runs on a Claude subscription (the Agent
+  SDK on the claude.ai login, `orchestrate._shared_subscription_slots`), each document also takes
+  one of `concurrency` slots shared by every investigation's run on this computer
+  (`machine_lock.ahold`, inside the run's own semaphore), so two runs together send no more than
+  one would. A run waiting for a slot emits a `waiting` event (`reason: "subscription"`) once.
+  Metered keys share nothing: admission control reads the provider's account-wide headers.
 - **Admission control (D185).** A document is held before dispatch when recent tokens/min, plus
   every in-flight document's reservation (`_run.admission_reserved`), plus its own estimate would
   exceed the budget (`extract_token_budget`, else the provider's reported limit, else ungated).
@@ -1375,6 +1381,7 @@ noted as such.
 - **I22 — Runs in different investigations share only what the computer limits.** Every lock a
   run takes for its data is inside its own investigation, so investigations never wait on each
   other for data; what they share is the computer, and that is given out through
-  `machine_lock`'s OS-held slots under `~/.watchdog/locks/` (pre-processing: one at a time),
-  which a process that ends releases however it ends. *History: D420.* Guarded by
+  `machine_lock`'s OS-held slots under `~/.watchdog/locks/` (pre-processing: one at a time;
+  extraction on a Claude subscription: `concurrency` documents at a time across every run),
+  which a process that ends releases however it ends. *History: D420, D421.* Guarded by
   `tests/test_machine_lock.py`.

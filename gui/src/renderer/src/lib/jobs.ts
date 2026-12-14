@@ -40,11 +40,14 @@ export function waitForJob(id: string): Promise<Job> {
 export const isRunning = (j: Job) => j.state === 'running'
 
 /** What a job waits for, in words, while another investigation holds this computer's
- * pre-processing (D420); null when it is not waiting. */
+ * pre-processing (D420) or the Claude subscription's shared extraction slots (D421); null when
+ * it is not waiting. */
 export function waitingText(job: Job | undefined): string | null {
   const w = job?.state === 'running' ? job.progress.waiting : null
   if (!w) return null
-  return w.vault ? `Waiting for pre-processing in ${investigationName(w.vault)} to finish` : 'Waiting for another investigation to finish pre-processing'
+  const other = w.vault ? investigationName(w.vault) : null
+  if (w.reason === 'subscription') return other ? `Waiting for ${other}: runs on a Claude subscription share its limit` : 'Waiting for another investigation: runs on a Claude subscription share its limit'
+  return other ? `Waiting for pre-processing in ${other} to finish` : 'Waiting for another investigation to finish pre-processing'
 }
 
 /** Whether a job is running in investigation `vault`: screens showing run state poll faster then. */
