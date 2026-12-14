@@ -57,6 +57,7 @@ export function JobDock() {
   const jobs = useApp((s) => s.jobs)
   const route = useApp((s) => s.route)
   const navigate = useApp((s) => s.navigate)
+  const openAdd = useApp((s) => s.openAdd)
   // The Add documents flow's track, for the jobs it covers (D413).
   const addTrack = useApp((s) => s.addTrack)
   // Per job: 'min' shows it as a chip, 'hidden' takes it off the dock (it still runs, and Activity
@@ -114,7 +115,13 @@ export function JobDock() {
             <div className="row">
               <span className="spinner" />
               <span className="title grow truncate">{j.label}</span>
-              <Button variant="ghost" size="sm" icon={SquareArrowOutUpRight} tip="Show output" onClick={() => navigate({ view: 'activity', job: j.id })} />
+              {flow ? (
+                // A job of the Add documents flow reopens its dialog, which follows the whole run
+                // (issue 893); Activity still lists the job's own output.
+                <Button variant="ghost" size="sm" icon={SquareArrowOutUpRight} tip="Show progress" onClick={() => openAdd()} />
+              ) : (
+                <Button variant="ghost" size="sm" icon={SquareArrowOutUpRight} tip="Show output" onClick={() => navigate({ view: 'activity', job: j.id })} />
+              )}
               <Button variant="ghost" size="sm" icon={Square} tip="Stop" onClick={() => stopJob(j.id)} />
               <Button variant="ghost" size="sm" icon={Minus} tip="Minimise" onClick={() => set(j.id, 'min')} />
             </div>
