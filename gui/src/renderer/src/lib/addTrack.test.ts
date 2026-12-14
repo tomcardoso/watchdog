@@ -86,3 +86,10 @@ test('a folder added with the run: its reading is Read, and its documents are ex
   assert.equal(extracting.sections[2].state, 'now')
   assert.equal(extracting.headline, 'Extracting · 1 of 30 documents')
 })
+
+test('reading that waits for another investigation says so, until the run ends', () => {
+  const waitingFor = 'Waiting for pre-processing in Harbour contracts to finish'
+  assert.equal(buildTrack({ ...base, phase: 'reading', waitingFor }).headline, waitingFor)
+  assert.equal(buildTrack({ ...base, phase: 'running', confirm: 'auto', run: run({}), waitingFor }).headline, waitingFor)
+  assert.notEqual(buildTrack({ ...base, phase: 'done', confirm: 'auto', run: run({}), runEnded: 'done', waitingFor }).headline, waitingFor)
+})

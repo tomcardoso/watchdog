@@ -495,7 +495,6 @@ def reread_queued(vault: Path, shas: list[str]) -> list[dict]:
     check again, and the text positions file the new lines' boxes. Under the pre-processing lock,
     as everything else that writes the queue. Returns, per document, what was read again."""
     from watchdog.pipeline import locks as _locks
-    from watchdog.pipeline import preprocess
     from watchdog.pipeline.ingest_setup import STALE_SECONDS, busy_message
     from watchdog.vault_paths import preprocessing_lock
     lock_file = preprocessing_lock(vault)
@@ -503,45 +502,59 @@ def reread_queued(vault: Path, shas: list[str]) -> list[dict]:
     if not _locks.acquire_or_take_stale(lock_file, _locks.lock_contents("chew"), STALE_SECONDS):
         sys.exit(f"Error: {busy_message(_locks.held(lock_file, STALE_SECONDS))}")
     done = []
+    from watchdog import machine_lock
     try:
-        for q in language_questions(vault, shas):
-            qf = vault / ".watchdog" / "queue" / f"{q['sha']}.json"
-            result = json.loads(qf.read_text(encoding="utf-8"))
-            source = Path(result.get("source_path") or "")
-            info = result["metadata"]["language"]
-            if not source.is_file():
-                info.setdefault("notes", []).append(
-                    "Its original file was no longer there to read again, so its pages keep their first reading.")
-                info.pop("ask", None)
-                write_json_atomic(qf, result)
-                continue
-            stored = text_positions.path_for(vault, q["sha"])
-            try:
-                result["text_positions"] = json.loads(stored.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                result.pop("text_positions", None)
-            ask = {code: [int(p) for p in pages] for code, pages in info.pop("ask").items()}
-            print(f"  Reading {result.get('filename')} again: "
-                  + "; ".join(f"{language_name(c)} on {len(p)} page{'s' if len(p) != 1 else ''}"
-                              for c, p in ask.items()))
-            outcome = preprocess.reread(source, result, ask)
-            if outcome["reread"]:
-                info["reread"] = {**(info.get("reread") or {}), **outcome["reread"]}
-            if outcome["notes"]:
-                info["notes"] = (info.get("notes") or []) + outcome["notes"]
-                for note in outcome["notes"]:
-                    print(f"     ⚠  {note}")
-            result["char_count"] = sum(len(p.get("markdown", "")) for p in result.get("pages", []))
-            result.pop("harvest", None)
-            add_harvest(result)
-            result["near_dup"] = _compute_near_dup(result, vault)
-            text_positions.write(vault, q["sha"], result.pop("text_positions", None))
-            write_json_atomic(qf, result)
-            done.append({"sha": q["sha"], "filename": result.get("filename"),
-                         "reread": outcome["reread"]})
+        questions = language_questions(vault, shas)
+        if questions:
+            # OCR again, so it takes the computer's pre-processing slot as a chew does (D420).
+            with machine_lock.hold(machine_lock.PREPROCESSING, about=vault,
+                                   on_wait=_waiting_for_preprocessing):
+                _reread(vault, questions, done)
+    except machine_lock.WaitCancelled:
+        print("\n  Cancelled before reading started. The pages keep their first reading.\n")
     finally:
         _locks.release_lock(lock_file)
     return done
+
+
+def _reread(vault: Path, questions: list[dict], done: list[dict]) -> None:
+    """`reread_queued`'s work, under both its locks: appends to `done` as each document finishes."""
+    from watchdog.pipeline import preprocess
+    for q in questions:
+        qf = vault / ".watchdog" / "queue" / f"{q['sha']}.json"
+        result = json.loads(qf.read_text(encoding="utf-8"))
+        source = Path(result.get("source_path") or "")
+        info = result["metadata"]["language"]
+        if not source.is_file():
+            info.setdefault("notes", []).append(
+                "Its original file was no longer there to read again, so its pages keep their first reading.")
+            info.pop("ask", None)
+            write_json_atomic(qf, result)
+            continue
+        stored = text_positions.path_for(vault, q["sha"])
+        try:
+            result["text_positions"] = json.loads(stored.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            result.pop("text_positions", None)
+        ask = {code: [int(p) for p in pages] for code, pages in info.pop("ask").items()}
+        print(f"  Reading {result.get('filename')} again: "
+              + "; ".join(f"{language_name(c)} on {len(p)} page{'s' if len(p) != 1 else ''}"
+                          for c, p in ask.items()))
+        outcome = preprocess.reread(source, result, ask)
+        if outcome["reread"]:
+            info["reread"] = {**(info.get("reread") or {}), **outcome["reread"]}
+        if outcome["notes"]:
+            info["notes"] = (info.get("notes") or []) + outcome["notes"]
+            for note in outcome["notes"]:
+                print(f"     ⚠  {note}")
+        result["char_count"] = sum(len(p.get("markdown", "")) for p in result.get("pages", []))
+        result.pop("harvest", None)
+        add_harvest(result)
+        result["near_dup"] = _compute_near_dup(result, vault)
+        text_positions.write(vault, q["sha"], result.pop("text_positions", None))
+        write_json_atomic(qf, result)
+        done.append({"sha": q["sha"], "filename": result.get("filename"),
+                     "reread": outcome["reread"]})
 
 
 def run_ingest(
@@ -602,6 +615,37 @@ def _run_ingest_inner(
             print("\n  incoming/ is empty — nothing to chew.\n")
         return
 
+    # One pre-processing at a time on this computer, whichever investigation it is for (D420):
+    # each sizes its pool to every core. The investigation's own lock is held meanwhile, so it
+    # still shows as busy.
+    from watchdog import machine_lock
+    try:
+        with machine_lock.hold(machine_lock.PREPROCESSING, about=vault,
+                               on_wait=_waiting_for_preprocessing):
+            _chew_files(vault, incoming, queue, staging, workers, chunk_workers, files)
+    except machine_lock.WaitCancelled:
+        print("\n  Cancelled before pre-processing started. The files remain in incoming/.\n")
+
+
+def _waiting_for_preprocessing(holders: list[dict]) -> None:
+    """Say what this pre-processing waits for: a `waiting` progress event the app names the
+    other investigation from, and a log line."""
+    other = next((h.get("vault") for h in holders if h.get("vault")), None)
+    progress.emit("waiting", stage="chew", reason="pre-processing", vault=other)
+    where = f" in {Path(other).name}" if other else " in another investigation"
+    print(f"\n  Waiting for pre-processing{where} to finish: one investigation pre-processes "
+          f"at a time on this computer.\n", flush=True)
+
+
+def _chew_files(
+    vault: Path,
+    incoming: Path,
+    queue: Path,
+    staging: Path,
+    workers: int | None,
+    chunk_workers: int | None,
+    files: list,
+) -> None:
     total = len(files)
     pre_workers, chunk_workers, adaptive, page_counts = _resolve_workers(files, workers, chunk_workers)
     if page_counts:

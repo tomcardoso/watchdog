@@ -705,6 +705,9 @@ export interface ProgressState {
   files?: ChewFile[]
   /** How many files pre-processing has finished in all. */
   file_count?: number
+  /** Waiting for a slot this computer's investigations share (D420): another investigation's
+   * pre-processing (`vault`, when known). Null once the work starts. */
+  waiting?: { reason: 'pre-processing'; vault: string | null } | null
 }
 export interface ChewFile {
   name: string

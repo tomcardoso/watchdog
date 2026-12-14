@@ -75,6 +75,15 @@ def no_ambient_provider_keys(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def isolate_machine_slots(tmp_path, monkeypatch):
+    """Keep this computer's shared slots (`watchdog.machine_lock`, D420) in `tmp_path`: never the
+    developer's own `~/.watchdog/locks/`, and never shared between tests running side by side,
+    which would make one test's chew wait for another's."""
+    from watchdog import machine_lock
+    monkeypatch.setattr(machine_lock, "lock_dir", lambda: tmp_path / "machine-locks")
+
+
+@pytest.fixture(autouse=True)
 def isolate_job_logs(tmp_path, monkeypatch):
     """Save finished jobs (`watchdog.gui.jobs`) into `tmp_path`, never the developer's own
     `~/.watchdog/jobs/`: most job tests run without `wdg_home`."""

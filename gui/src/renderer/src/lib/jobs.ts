@@ -39,6 +39,14 @@ export function waitForJob(id: string): Promise<Job> {
 
 export const isRunning = (j: Job) => j.state === 'running'
 
+/** What a job waits for, in words, while another investigation holds this computer's
+ * pre-processing (D420); null when it is not waiting. */
+export function waitingText(job: Job | undefined): string | null {
+  const w = job?.state === 'running' ? job.progress.waiting : null
+  if (!w) return null
+  return w.vault ? `Waiting for pre-processing in ${investigationName(w.vault)} to finish` : 'Waiting for another investigation to finish pre-processing'
+}
+
 /** Whether a job is running in investigation `vault`: screens showing run state poll faster then. */
 export function useJobRunningIn(vault: string | null | undefined): boolean {
   return useApp((s) => !!vault && Object.values(s.jobs).some((j) => j.state === 'running' && j.vault === vault))

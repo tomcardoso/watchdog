@@ -196,7 +196,8 @@ class Job:
         # stages that have started, in order; `files`: the latest `FILES_KEEP` files
         # pre-processing finished, and `file_count` how many it has finished in all.
         self.progress = {"stage": None, "done": None, "total": None, "current": None, "note": None,
-                         "docs": {}, "plan": None, "seen": [], "files": [], "file_count": 0}
+                         "docs": {}, "plan": None, "seen": [], "files": [], "file_count": 0,
+                         "waiting": None}
         self.log: collections.deque = collections.deque(maxlen=LOG_LINES)
         self.pending: list[dict] = []
         self.lock = threading.Lock()
@@ -250,6 +251,11 @@ class Job:
         kind = event.get("kind")
         with self.lock:
             p = self.progress
+            # Waiting for a slot another investigation holds (D420) ends with any other event.
+            if kind == "waiting":
+                p["waiting"] = {"reason": event.get("reason"), "vault": event.get("vault")}
+                return
+            p["waiting"] = None
             if kind == "stage":
                 p.update(stage=event.get("stage"), done=event.get("done"), total=event.get("total"))
                 seen = p.setdefault("seen", [])
@@ -405,6 +411,8 @@ class JobManager:
         self._flush(job)
         job.exit_code = code
         job.finished = _now()
+        with job.lock:
+            job.progress["waiting"] = None
         # A stopped job is "cancelled" however it exits: a graceful Ctrl+C stop often exits 0.
         # The record is written before the job shows as finished, so anything that waits for the
         # end finds the record already there, not its write still under way.

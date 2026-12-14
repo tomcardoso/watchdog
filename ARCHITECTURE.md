@@ -58,8 +58,14 @@ process (§14.5); there is no command line (D300). A failed document is set asid
 ## 3. Chew (preprocessing)
 
 **Code:** `pipeline/preprocess.py`, `pipeline/preprocess_batch.py`, `pipeline/near_dup.py`,
-`pipeline/sidecar.py`, `pipeline/file_metadata.py`.
+`pipeline/sidecar.py`, `pipeline/file_metadata.py`, `machine_lock.py`.
 
+- **One at a time per computer (D420).** Investigations run side by side, each under its own
+  locks, but pre-processing sizes its pool to every core and its OCR to the memory there is, so a
+  chew (and `reread-language`) with files to read first takes this computer's single
+  pre-processing slot (`machine_lock.hold`: an OS lock under `~/.watchdog/locks/`, released by
+  the system when its process ends). A second one waits with its investigation's own lock held,
+  emits a `waiting` progress event naming the holder's folder, and stops cleanly on Stop.
 - **Text.** Direct text where the file has it; Docling with OCR otherwise. Output is per-page
   markdown.
 - **Recordings (D273, `pipeline/transcribe.py`).** Audio and video are transcribed locally by
@@ -1366,3 +1372,9 @@ noted as such.
   mark (`WATCHDOG_APP`) the backend and each job also drop every credential or endpoint variable
   themselves (`watchdog.environment.scrub`). *History: D409.* Guarded by
   `gui/src/main/childEnv.test.ts` and `tests/test_billing_route.py`.
+- **I22 — Runs in different investigations share only what the computer limits.** Every lock a
+  run takes for its data is inside its own investigation, so investigations never wait on each
+  other for data; what they share is the computer, and that is given out through
+  `machine_lock`'s OS-held slots under `~/.watchdog/locks/` (pre-processing: one at a time),
+  which a process that ends releases however it ends. *History: D420.* Guarded by
+  `tests/test_machine_lock.py`.
