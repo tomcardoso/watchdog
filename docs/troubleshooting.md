@@ -231,6 +231,10 @@ You chose **Open in Obsidian** and Obsidian showed a "Vault not found" error. Ob
 
 Quit Obsidian completely (use **Quit**, not just close the window), then choose **Open in Obsidian** again.
 
+When Watchdog can tell that Obsidian was already open before the investigation was added, it says so before opening, with the same advice. **Open anyway** opens it regardless.
+
+If the error comes back after a restart, add the investigation in Obsidian yourself: choose **Open another vault**, then **Open folder as vault**, and pick the investigation's folder (**Show in folder** in Watchdog finds it).
+
 ## Getting help
 
 The app keeps a log of what it does. Open **Help → Show Log File** to find it; it is worth attaching when you report a problem. The full output of any run is under **Activity**.
