@@ -51,11 +51,14 @@ def unregister(vault: Path) -> None:
 
 
 def relocate(old: Path | str, new: Path) -> None:
-    """Point Obsidian's entry for `old` at `new` (an investigation renamed or moved)."""
+    """Point Obsidian's entry for `old` at `new` (an investigation renamed or moved). The entry's
+    `ts` becomes now: a running Obsidian has not read the new path, and the app's warning before
+    opening (D418) goes by when the entry was added."""
     def move(vaults: dict) -> dict:
         for v in vaults.values():
             if v.get("path") == str(old):
                 v["path"] = str(new)
+                v["ts"] = int(datetime.now(timezone.utc).timestamp() * 1000)
         return vaults
     _edit(move)
 

@@ -174,7 +174,7 @@ def rename(rep, *, slug: str, name: str) -> dict:
             sys.exit(f"Error: {new_vault} already exists.")
         old_resolved = vault.resolve()
         vault.rename(new_vault)
-        _relocate_telemetry(rep, old_resolved, new_vault)
+        _relocate(rep, old_resolved, new_vault)
         obsidian.relocate(info["path"], new_vault)
     listed[new_slug] = {**info, "name": new_name, "path": str(new_vault)}
     if new_slug != slug:
@@ -227,7 +227,7 @@ def move(rep, *, slug: str, path: str) -> dict:
     listed = projects.load()
     listed[slug]["path"] = str(dst)
     projects.save(listed)
-    _relocate_telemetry(rep, src_resolved, dst)
+    _relocate(rep, src_resolved, dst)
     obsidian.relocate(src, dst)
     rep.log(f"{'Moved' if moved else 'Updated'} {info['name']}: {dst}")
     return _entry(slug)
@@ -282,9 +282,16 @@ def archive(rep, *, slug: str, archived: bool = True) -> dict:
     return {"slug": found, "archived": archived}
 
 
-def _relocate_telemetry(rep, old_resolved: Path, new: Path) -> None:
+def _relocate(rep, old_resolved: Path, new: Path) -> None:
+    """Point what is kept by the investigation's path at its new folder: the usage records and
+    Ask Claude's saved chats."""
     try:
         from watchdog import telemetry_db
         telemetry_db.relocate_vault(old_resolved, new)
     except Exception as e:  # noqa: BLE001
         rep.warn(f"Warning: this investigation's usage records could not be updated: {e}")
+    try:
+        from watchdog.gui import chat
+        chat.relocate_saved(old_resolved, new)
+    except Exception as e:  # noqa: BLE001
+        rep.warn(f"Warning: this investigation's Ask Claude chats could not be updated: {e}")

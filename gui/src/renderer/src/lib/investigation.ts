@@ -4,7 +4,7 @@
 // about whenever that is not the one open.
 
 import type { Project } from '@shared/api'
-import { call, queryClient } from './rpc'
+import { call, invalidate, queryClient } from './rpc'
 import { toast, useApp } from './store'
 
 /** The investigation at `path`, from the open one or the cached investigations list. */
@@ -48,4 +48,53 @@ export async function switchTo(path: string): Promise<boolean> {
   }
   useApp.getState().setProject(p)
   return true
+}
+
+/** The folder that holds `path`. */
+function parentFolder(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, '')
+  const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
+  return cut > 0 ? trimmed.slice(0, cut) : trimmed
+}
+
+/** Close the investigation's open Ask Claude chats before its folder is renamed or moved: each
+ * runs in the folder. They are saved, and resume from the new place. */
+export async function closeChatsIn(p: Project): Promise<void> {
+  await call('chat.closeVault', { vault: p.path })
+}
+
+/** After a rename or move of `old`, point the app at the investigation's new entry if it is the
+ * one open, without leaving the screen the reporter is on. */
+export async function refreshAfterRelocate(old: Project, slug: string): Promise<void> {
+  const open = useApp.getState().project
+  if (open?.slug === old.slug) {
+    const fresh = await call('projects.get', { slug })
+    useApp.setState({ project: fresh })
+    void window.watchdog.prefs.set('lastProject', fresh.slug)
+  }
+  invalidate()
+}
+
+/** Rename an investigation: its name and its folder (`projects-rename`). Renaming the folder needs
+ * folder access to the folder that holds it, which an investigation allowed on its own lacks, so
+ * that is asked for first; declining it renames nothing. */
+export async function renameProject(p: Project, name: string): Promise<void> {
+  const parent = parentFolder(p.path)
+  const allowed = await window.watchdog.access.request(
+    parent,
+    basenameOf(parent),
+    `Renaming “${p.name}” renames its folder, which is in this folder.`
+  )
+  if (!allowed) {
+    throw new Error('Nothing was renamed. Renaming the folder needs Watchdog to be allowed in the folder that holds it.')
+  }
+  await closeChatsIn(p)
+  const r = await call('action.run', { vault: null, op: 'projects-rename', params: { slug: p.slug, name } })
+  if (r.code !== 0) throw new Error(r.error || r.log || 'That did not finish.')
+  await refreshAfterRelocate(p, (r.result as { slug: string }).slug)
+}
+
+function basenameOf(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean)
+  return parts[parts.length - 1] ?? path
 }

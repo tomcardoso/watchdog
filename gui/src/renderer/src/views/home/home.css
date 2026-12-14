@@ -16,6 +16,19 @@
   letter-spacing: -0.025em;
   line-height: 1.15;
 }
+.home-title-row {
+  gap: 6px;
+  align-items: center;
+}
+.home-title-row > .btn {
+  margin-top: 4px;
+  opacity: 0;
+  transition: opacity var(--dur);
+}
+.home-title-row:hover > .btn,
+.home-title-row > .btn:focus-visible {
+  opacity: 1;
+}
 .home-desc {
   display: inline-flex;
   align-items: center;

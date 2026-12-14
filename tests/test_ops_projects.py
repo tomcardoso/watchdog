@@ -670,6 +670,17 @@ def test_rename_updates_registry_and_folder(configured, capsys):
     assert "Renamed" in REP.text
 
 
+def test_rename_moves_the_saved_chats(configured, capsys):
+    from watchdog.gui import chat
+    _new("Shell Co", configured)
+    chat.chats_dir().mkdir(parents=True)
+    (chat.chats_dir() / "abc.json").write_text(json.dumps({"session": "abc", "vault": str(configured / "shell-co")}))
+    (chat.chats_dir() / "xyz.json").write_text(json.dumps({"session": "xyz", "vault": str(configured / "other")}))
+    pops.rename(REP, slug="shell-co", name="Oil Co")
+    assert json.loads((chat.chats_dir() / "abc.json").read_text())["vault"] == str(configured / "oil-co")
+    assert json.loads((chat.chats_dir() / "xyz.json").read_text())["vault"] == str(configured / "other")
+
+
 def test_rename_updates_obsidian_registry(configured, capsys):
     _new("Shell Co", configured)
     vault = configured / "shell-co"
@@ -681,6 +692,7 @@ def test_rename_updates_obsidian_registry(configured, capsys):
     paths = [v["path"] for v in data["vaults"].values()]
     assert str(new_vault) in paths
     assert str(vault) not in paths
+    assert data["vaults"]["abc123"]["ts"] > 0          # a running Obsidian has not seen it (D418)
 
 
 def test_rename_not_blocked_by_an_abandoned_lock(configured, capsys):
