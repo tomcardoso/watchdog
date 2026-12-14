@@ -29,6 +29,14 @@ def close(session) -> dict:
     return chat.MANAGER.close(session)
 
 
+@method("chat.closeVault")
+def close_vault(vault) -> dict:
+    """Close the investigation's open chats before its folder is renamed or moved. The folder is
+    taken as given, not checked: it must still close them when the folder has gone."""
+    from pathlib import Path
+    return {"closed": chat.MANAGER.close_vault(Path(vault))}
+
+
 @method("chat.permission")
 def permission(session, request_id, allow, for_conversation=False) -> dict:
     chat.MANAGER.answer(session, request_id, allow, for_conversation)

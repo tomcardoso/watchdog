@@ -39,6 +39,32 @@ _MISSING_HINT = ("Claude, which comes with Watchdog's engine, could not be start
                  "engine under Settings → Setup, then try again.")
 
 
+def relocate_saved(old: Path, new: Path) -> int:
+    """Point the saved chats of an investigation renamed or moved from `old` to `new`, so Ask
+    Claude still lists them and can resume them. `old` may be resolved before the folder moved.
+    Returns the chats changed. Claude Code finds a session by its id from any folder, so the
+    conversation itself needs nothing."""
+    d = chats_dir()
+    if not d.is_dir():
+        return 0
+    olds = {str(old), str(Path(old).resolve())}
+    changed = 0
+    for path in d.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        saved = data.get("vault") if isinstance(data, dict) else None
+        if not isinstance(saved, str) or not saved or (saved not in olds and str(Path(saved).resolve()) not in olds):
+            continue
+        data["vault"] = str(new)
+        tmp = d / f".{path.stem}.tmp"
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+        changed += 1
+    return changed
+
+
 def _now() -> str:
     return datetime.datetime.now().isoformat(timespec="seconds")
 
@@ -835,6 +861,16 @@ class ChatManager:
         self.sessions.pop(sid, None)
         from watchdog.pipeline import research
         return {"ok": True, "research_queued": research.pending_count(s.vault)}
+
+    def close_vault(self, vault: Path) -> int:
+        """Close every open chat in `vault`, before its folder is renamed or moved: a session's
+        Claude Code process runs in the folder. Each is saved and can be resumed from the new
+        place. Returns how many were closed."""
+        target = Path(vault).resolve()
+        ids = [sid for sid, s in list(self.sessions.items()) if Path(s.vault).resolve() == target]
+        for sid in ids:
+            self.close(sid)
+        return len(ids)
 
     def resume(self, sid: str) -> dict:
         if sid in self.sessions:

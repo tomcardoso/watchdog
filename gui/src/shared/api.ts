@@ -1205,6 +1205,7 @@ export interface Methods {
   'chat.send': [{ session: string; text: string }, { ok: boolean }]
   'chat.interrupt': [{ session: string }, { ok: boolean }]
   'chat.close': [{ session: string }, { ok: boolean; research_queued: number }]
+  'chat.closeVault': [{ vault: string }, { closed: number }]
   'chat.permission': [{ session: string; request_id: string; allow: boolean; for_conversation?: boolean }, { ok: boolean }]
   'chat.list': [{ vault: string }, ChatSessionRow[]]
   'chat.get': [{ session: string }, { session: string; mode: ChatMode; title: string; messages: ChatMessage[] }]

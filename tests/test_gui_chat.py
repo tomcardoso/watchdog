@@ -282,6 +282,27 @@ def test_transcripts_list_get_resume_delete(env, tmp_path):
         api.get(sid)
 
 
+def test_chats_follow_a_renamed_folder(env, tmp_path):
+    """A rename or move closes the investigation's open chats (each runs in the folder), then
+    points the saved chats at the new folder, where they are listed and resume."""
+    vault, events = env
+    FakeClient.scripts = [[_assistant(TextBlock("hello")), _result(session_id="sdk-5")]]
+    sid = api.start(str(vault), "ask", prompt="before the rename")["session"]
+    _wait_state(events)
+    other = tmp_path / "other"
+    (other / ".watchdog" / "registry").mkdir(parents=True)
+    assert api.close_vault(str(other)) == {"closed": 0}
+    assert api.close_vault(str(vault)) == {"closed": 1}
+    assert FakeClient.instances[0].disconnected and sid not in chat.MANAGER.sessions
+    old = vault.resolve()
+    renamed = vault.rename(tmp_path / "renamed")
+    assert chat.relocate_saved(old, renamed) == 1
+    assert chat.relocate_saved(old, renamed) == 0                         # nothing left at the old path
+    assert [c["session"] for c in api.list_chats(str(renamed))] == [sid]
+    assert api.resume(sid) == {"session": sid}
+    assert chat.MANAGER.sessions[sid].vault == renamed
+
+
 def test_missing_cli_and_not_signed_in_are_clear_errors(env, monkeypatch):
     vault, events = env
 

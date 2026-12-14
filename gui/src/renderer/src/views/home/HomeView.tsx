@@ -24,6 +24,7 @@ import { StartHereList, describeAdded } from '@renderer/components/StartHere'
 import { BillingCard } from './BillingCard'
 import { SpendingLimitCard } from './SpendingLimitCard'
 import MigrateModal from '../activity/MigrateModal'
+import { RenameDialog } from '../projects/ProjectsView'
 import './home.css'
 
 /** Until the investigation has a brief, the Overview asks for it first (D342): it is sent with
@@ -220,6 +221,7 @@ export default function HomeView() {
 function Header() {
   const project = useApp((s) => s.project)!
   const [editing, setEditing] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const [text, setText] = useState(project.description ?? '')
   const [saving, setSaving] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -248,7 +250,11 @@ function Header() {
     <header className="home-head">
       <div className="grow">
         <div className="eyebrow">Investigation</div>
-        <h1 className="home-title">{project.name}</h1>
+        <div className="row home-title-row">
+          <h1 className="home-title">{project.name}</h1>
+          <Button variant="ghost" size="sm" icon={Pencil} tip="Rename investigation" onClick={() => setRenaming(true)} />
+        </div>
+        {renaming && <RenameDialog p={project} onClose={() => setRenaming(false)} />}
         {editing ? (
           <div className="row" style={{ marginTop: 6, maxWidth: 640 }}>
             <input

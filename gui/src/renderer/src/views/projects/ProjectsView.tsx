@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react'
 import { Badge, Button, Callout, Dropdown, Empty, ErrorNote, Field, MenuItem, Modal, Skeleton, Switch } from '@renderer/components/ui'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { runAction } from '@renderer/lib/jobs'
+import { closeChatsIn, refreshAfterRelocate, renameProject } from '@renderer/lib/investigation'
 import { fmtBytes, fmtRelative, fmtNum, basename, plural } from '@renderer/lib/format'
 import { toast, useApp } from '@renderer/lib/store'
 import { ProjectMark } from '@renderer/shell/Sidebar'
@@ -312,17 +313,17 @@ function useMutation(onDone: () => void) {
   return { busy, error, run }
 }
 
-function RenameDialog({ p, onClose }: { p: Project; onClose: () => void }) {
+export function RenameDialog({ p, onClose }: { p: Project; onClose: () => void }) {
   const [name, setName] = useState(p.name)
   const m = useMutation(onClose)
   const valid = name.trim().length > 0 && name.trim() !== p.name
-  const go = () => valid && void m.run(() => runAction('projects-rename', { slug: p.slug, name: name.trim() }, null), 'Renamed')
+  const go = () => valid && void m.run(() => renameProject(p, name.trim()), 'Renamed')
   return (
     <Modal
       open
       onClose={onClose}
       title="Rename investigation"
-      sub="The folder on disk is renamed to match."
+      sub="The folder on disk is renamed to match. Any open Ask Claude conversation in it is closed first, and can be resumed."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -378,7 +379,11 @@ function MoveDialog({ p, onClose }: { p: Project; onClose: () => void }) {
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!dest} loading={m.busy} onClick={() => void m.run(() => runAction('projects-move', { slug: p.slug, path: dest }, null), missing ? 'Folder located' : 'Moved')}>
+          <Button variant="primary" disabled={!dest} loading={m.busy} onClick={() => void m.run(async () => {
+            await closeChatsIn(p)
+            const r = await runAction<{ slug: string }>('projects-move', { slug: p.slug, path: dest }, null)
+            await refreshAfterRelocate(p, r.slug)
+          }, missing ? 'Folder located' : 'Moved')}>
             {missing ? 'Use this folder' : 'Move'}
           </Button>
         </>
