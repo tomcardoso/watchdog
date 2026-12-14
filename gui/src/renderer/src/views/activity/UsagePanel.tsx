@@ -5,7 +5,7 @@ import { BadgeInfo, Coins, Wallet } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Badge, Button, Callout, Empty, ErrorNote, Skeleton, Stat, cx } from '@renderer/components/ui'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
-import { fmtCost, fmtDateTime, fmtDuration, fmtNum, fmtTokens, plural } from '@renderer/lib/format'
+import { fmtCost, fmtDateTime, fmtStamp, fmtDuration, fmtNum, fmtTokens, plural } from '@renderer/lib/format'
 import type { KeyCost, UsageKind } from '@shared/api'
 import { useApp } from '@renderer/lib/store'
 
@@ -22,11 +22,6 @@ const stageColor = (s: string) => STAGE_COLOR[s] ?? 'var(--text-3)'
 const STAGE_LABEL: Record<string, string> = { ask: 'Ask Claude', research: 'Web research' }
 const stageLabel = (s: string) => STAGE_LABEL[s] ?? s.charAt(0).toUpperCase() + s.slice(1)
 const kindLabel = (k: UsageKind | undefined) => (k === 'ask' || k === 'research' ? STAGE_LABEL[k] : 'Processing run')
-const tsLabel = (ts: string) => {
-  // 20260809T152301Z or 2026-08-09T15-23-01 — try to make a Date of it, else show as written.
-  const m = /^(\d{4})-?(\d{2})-?(\d{2})[T_-]?(\d{2}):?(\d{2}):?(\d{2})/.exec(ts)
-  return m ? fmtDateTime(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`) : ts
-}
 
 function stageCosts(stages: unknown): [string, number][] {
   if (!stages || Array.isArray(stages) || typeof stages !== 'object') return []
@@ -235,7 +230,7 @@ export default function UsagePanel() {
           return (
             <button key={r.ts} className={cx('act-run', sel === r.ts && 'on')} onClick={() => setSel(r.ts)}>
               <div className="act-run-when">
-                <div>{tsLabel(r.ts)}</div>
+                <div>{fmtStamp(r.ts)}</div>
                 <div className="faint" style={{ fontSize: 'var(--fs-xs)' }} title={r.title ?? undefined}>
                   {r.kind === 'ask' || r.kind === 'research' ? `${kindLabel(r.kind)}${r.title ? ` · ${r.title}` : ''}` : r.backends || '—'}
                 </div>
@@ -260,7 +255,7 @@ export default function UsagePanel() {
         <div className="col" style={{ gap: 10 }}>
           <div className="section-title" style={{ margin: 0 }}>
             <BadgeInfo style={{ width: 16, height: 16, color: 'var(--text-3)' }} />
-            {kindLabel(runs.find((r) => r.ts === sel)?.kind)} of {tsLabel(sel)}
+            {kindLabel(runs.find((r) => r.ts === sel)?.kind)} of {fmtStamp(sel)}
           </div>
           <RunDetail vault={project.path} ts={sel} />
         </div>
