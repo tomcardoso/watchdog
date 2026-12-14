@@ -692,6 +692,7 @@ def test_rename_updates_obsidian_registry(configured, capsys):
     paths = [v["path"] for v in data["vaults"].values()]
     assert str(new_vault) in paths
     assert str(vault) not in paths
+    assert data["vaults"]["abc123"]["ts"] > 0          # a running Obsidian has not seen it (D418)
 
 
 def test_rename_not_blocked_by_an_abandoned_lock(configured, capsys):
