@@ -36,6 +36,8 @@ export interface Toast {
   title: string
   body?: string
   action?: { label: string; run: () => void }
+  /** Stays until dismissed or acted on: something waits for the reporter (D422). */
+  sticky?: boolean
 }
 
 export interface JobView extends Job {
@@ -52,7 +54,9 @@ interface State {
   addOpen: { paths: string[] } | null
   // The Add documents flow's track and the jobs it covers, so the corner card shows the whole
   // flow for them rather than one job's own count (D413).
-  addTrack: { jobs: string[]; track: Track } | null
+  /** Each investigation's Add documents track, for the corner cards of the jobs it covers (D413).
+   * Keyed by investigation folder: every investigation has its own flow (D422). */
+  addTracks: Record<string, { jobs: string[]; track: Track }>
   // Files are being dragged over the window (DropOverlay tracks it; Add documents shows it).
   dragging: boolean
   toasts: Toast[]
@@ -66,7 +70,7 @@ interface State {
   setPalette: (open: boolean) => void
   openAdd: (paths?: string[]) => void
   closeAdd: () => void
-  setAddTrack: (t: { jobs: string[]; track: Track } | null) => void
+  setAddTrack: (vault: string, t: { jobs: string[]; track: Track } | null) => void
   setDragging: (on: boolean) => void
   toast: (t: Omit<Toast, 'id'>) => void
   dismissToast: (id: number) => void
@@ -86,7 +90,7 @@ export const useApp = create<State>((set, get) => ({
   theme: 'system',
   paletteOpen: false,
   addOpen: null,
-  addTrack: null,
+  addTracks: {},
   dragging: false,
   toasts: [],
   jobs: {},
@@ -120,12 +124,18 @@ export const useApp = create<State>((set, get) => ({
   setPalette: (open) => set({ paletteOpen: open }),
   openAdd: (paths = []) => set({ addOpen: { paths } }),
   closeAdd: () => set({ addOpen: null }),
-  setAddTrack: (addTrack) => set({ addTrack }),
+  setAddTrack: (vault, t) =>
+    set((s) => {
+      const next = { ...s.addTracks }
+      if (t) next[vault] = t
+      else delete next[vault]
+      return { addTracks: next }
+    }),
   setDragging: (on) => { if (get().dragging !== on) set({ dragging: on }) },
   toast: (t) => {
     const id = toastId++
     set({ toasts: [...get().toasts.slice(-4), { ...t, id }] })
-    setTimeout(() => get().dismissToast(id), t.kind === 'error' ? 9000 : 5000)
+    if (!t.sticky) setTimeout(() => get().dismissToast(id), t.kind === 'error' ? 9000 : 5000)
   },
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   upsertJob: (j) => {

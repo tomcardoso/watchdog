@@ -102,6 +102,13 @@ export function onJobFinished(job: Job): void {
   window.watchdog.notify(ok ? `${job.label} finished${named}` : `${job.label} needs attention${named}`, 'Watchdog')
 }
 
+/** Open the Add documents flow of investigation `vault`, switching to it first when another
+ * investigation is open: each investigation has its own flow (D422). */
+export async function showAddFlow(vault: string | null | undefined): Promise<void> {
+  if (vault && isElsewhere(vault) && !(await switchTo(vault))) return
+  useApp.getState().openAdd()
+}
+
 /** Stop a job, saying so when the stop could not be sent (the job may have ended already). */
 export function stopJob(id: string): void {
   call('jobs.cancel', { id }).catch((e) => toast({ kind: 'error', title: 'Could not stop it', body: e instanceof Error ? e.message : String(e) }))

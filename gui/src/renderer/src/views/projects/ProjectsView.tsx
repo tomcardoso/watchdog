@@ -14,6 +14,7 @@ import { closeChatsIn, refreshAfterRelocate, renameProject } from '@renderer/lib
 import { fmtBytes, fmtRelative, fmtNum, basename, plural } from '@renderer/lib/format'
 import { toast, useApp } from '@renderer/lib/store'
 import { ProjectMark } from '@renderer/shell/Sidebar'
+import { progressText } from '@renderer/shell/JobDock'
 import { exploreSample, rebuildSample, takeTour } from '@renderer/tour/Tour'
 import type { DoctorIssue, Project } from '@shared/api'
 import './projects.css'
@@ -183,6 +184,8 @@ function healthText(p: Project): string {
 function ProjectCard({ p, menu, onOpen, onFix, onRemove }: { p: Project; menu: MenuItem[]; onOpen: () => void; onFix: () => void; onRemove: () => void }) {
   const s = p.stats
   const inProgress = s.incoming + s.awaiting
+  // A run going in this investigation, whichever one is open: several can run at once (D422).
+  const run = useApp((st) => Object.values(st.jobs).find((j) => j.state === 'running' && j.vault === p.path))
   return (
     <div
       className={'card interactive proj-card' + (p.archived ? ' archived' : '') + (p.health ? ' unhealthy' : '')}
@@ -211,6 +214,12 @@ function ProjectCard({ p, menu, onOpen, onFix, onRemove }: { p: Project; menu: M
       </div>
 
       <p className={'proj-card-desc clamp-2' + (p.description ? '' : ' faint')}>{p.description || 'No description yet.'}</p>
+      {run && (
+        <div className="row gap-8 faint truncate" style={{ fontSize: 'var(--fs-sm)' }} title={run.label}>
+          <span className="spinner" />
+          <span className="truncate">{run.label} · {progressText(run).text}</span>
+        </div>
+      )}
 
       {p.health ? (
         <div className="proj-problem" onClick={(e) => e.stopPropagation()}>

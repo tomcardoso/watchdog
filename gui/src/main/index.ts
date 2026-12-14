@@ -14,6 +14,7 @@ import { loadRoots, registerIpc, resumeEngine } from './ipc'
 import { registerUpdater } from './updater'
 import { provideSecrets } from './secrets'
 import { childEnv } from './childEnv'
+import { confirmQuit } from './quitGuard'
 
 registerSchemePrivileges()
 app.setName('Watchdog')
@@ -48,6 +49,8 @@ let win: BrowserWindow | null = null
 // Quitting closes the window first, so a save of the reporter's notes still in flight reaches the
 // backend (and the renderer can ask to wait) before the backend is stopped.
 let quitting = false
+// Runs going in any investigation stop with the app, so quitting asks first, once per quit (D422).
+let quitConfirmed = false
 
 const send = (event: string, data: unknown) => win?.webContents.send('event', event, data)
 
@@ -128,6 +131,12 @@ async function createWindow(): Promise<void> {
   }
   win.on('resize', save)
   win.on('move', save)
+  // Closing the window quits on Windows and Linux: go through the same question as Quit.
+  win.on('close', (e) => {
+    if (quitting || quitConfirmed || process.platform === 'darwin') return
+    e.preventDefault()
+    app.quit()
+  })
   win.on('closed', () => {
     win = null
     if (quitting) app.quit()
@@ -144,7 +153,10 @@ async function createWindow(): Promise<void> {
       detail: 'Watchdog is still saving notes you wrote. Wait a moment and close again, or close now and lose the last changes.'
     })
     if (choice === 1) e.preventDefault()
-    else quitting = false
+    else {
+      quitting = false
+      quitConfirmed = false
+    }
   })
 
   // Links to the web open in the browser, never inside the app window.
@@ -192,6 +204,18 @@ app.on('window-all-closed', () => {
 app.on('before-quit', (e) => {
   if (win && !quitting) {
     e.preventDefault()
+    if (!quitConfirmed) {
+      void confirmQuit((m, p) => backend.call(m, p), async (q) => {
+        if (!win) return true
+        const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Keep running', 'Stop and quit'], defaultId: 0, cancelId: 0, message: q.message, detail: q.detail })
+        return r.response === 1
+      }).then((ok) => {
+        if (!ok) return
+        quitConfirmed = true
+        app.quit()
+      })
+      return
+    }
     quitting = true
     win.close()
     return
