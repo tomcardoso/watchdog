@@ -11,12 +11,12 @@ import {
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Badge, Button, Callout, Empty, Field, Modal, Skeleton, Spinner, Switch } from '@renderer/components/ui'
 import { basename, fmtCost, plural } from '@renderer/lib/format'
-import { startJob, stopJob, waitForJob, waitingText } from '@renderer/lib/jobs'
+import { showAddFlow, startJob, stopJob, waitForJob, waitingText } from '@renderer/lib/jobs'
 import { useEngineGate } from '@renderer/lib/engine'
 import { EngineWait } from '@renderer/components/EngineWait'
 import { BillingNote, billingBlocked } from '@renderer/components/BillingNote'
 import { call, errorMessage, useRpc } from '@renderer/lib/rpc'
-import { navigate, useApp, useVault } from '@renderer/lib/store'
+import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
 import { ElsewhereNote } from '@renderer/components/ElsewhereNote'
 import { investigationName, isElsewhere, switchTo } from '@renderer/lib/investigation'
 import { progressText, STAGE_LABELS } from '@renderer/shell/JobDock'
@@ -35,12 +35,28 @@ const NEW_PATHS_EVENT = 'wd:add'
 /** A file pre-processing set aside: in incoming/failed (unreadable) or incoming/skipped. */
 type Blocked = { name: string; reason: string | null; failed: boolean }
 
+/** One Add documents flow per investigation (D422): each keeps its own files, pause and run, so
+ * documents can be added to several investigations at once. The open investigation's flow is the
+ * one shown; the others carry on unseen and say when they need the reporter. */
 export function AddDialog() {
   const vault = useVault()
   const addOpen = useApp((s) => s.addOpen)
+  const [flows, setFlows] = useState<string[]>([])
+  useEffect(() => {
+    if (addOpen && vault) setFlows((f) => (f.includes(vault) ? f : [...f, vault]))
+  }, [addOpen, vault])
+  const all = vault && !flows.includes(vault) ? [...flows, vault] : flows
+  return <>{all.map((v) => <AddFlow key={v} vault={v} open={v === vault} />)}</>
+}
+
+function AddFlow({ vault, open }: { vault: string; open: boolean }) {
+  const addOpen = useApp((s) => s.addOpen)
   const jobs = useApp((s) => s.jobs)
   const hasProject = useApp((s) => s.project !== null)
-  const visible = addOpen !== null && hasProject
+  const visible = addOpen !== null && hasProject && open
+  // Whether this flow's investigation is the open one: only that flow takes the dialog's files.
+  const openRef = useRef(open)
+  openRef.current = open
   const engine = useEngineGate()
 
   const [phase, setPhase] = useState<Phase>('choose')
@@ -70,15 +86,12 @@ export function AddDialog() {
   const dragging = useApp((s) => s.dragging)
   const phaseRef = useRef(phase)
   phaseRef.current = phase
-  // The investigation this flow belongs to: every step runs there, even if the reporter switches
-  // investigation while files are read or the gate waits.
-  const flowVault = useRef(vault)
 
   // Opening: start fresh unless a run is under way (the dialog can be closed and reopened). New
   // files at the pause go back to the first step: what was read stays queued, listed as already
   // waiting, and the pause that follows covers it all. During reading or a run they are held.
   useEffect(() => {
-    if (!addOpen) return
+    if (!addOpen || !openRef.current) return
     if (phaseRef.current === 'gate' && addOpen.paths.length) {
       setPhase('choose')
       // Folders found while reading are passed to the run, not read: they go back on the list.
@@ -104,6 +117,7 @@ export function AddDialog() {
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ retry?: boolean; paths?: string[] }>).detail ?? {}
+      if (!openRef.current) return
       if (phaseRef.current === 'choose' || phaseRef.current === 'done') {
         setPhase('choose')
         setRetry(!!d.retry)
@@ -126,20 +140,18 @@ export function AddDialog() {
     if (effective === 'done' && phase === 'running') setPhase('done')
   }, [effective, phase])
 
-  // Another investigation opened: anything not under way belonged to the previous one (a pause
-  // the reporter cancelled included). A flow under way stays with its own investigation and
-  // names it.
-  useEffect(() => {
-    if (flowVault.current === vault) return
-    if (phaseRef.current === 'reading' || phaseRef.current === 'running') return
-    flowVault.current = vault
-    setPhase('choose')
-    setPaths(useApp.getState().addOpen?.paths ?? [])
-    setRetry(false)
-    setGate(null)
-    setAddJob(null)
-    setError('')
-  }, [vault])
+  // The flow needs the reporter (the pause, or files dropped meanwhile to read): the dialog opens
+  // when its investigation is the open one; otherwise a notice says which investigation, with a
+  // way to it (D422).
+  const needYou = (what: string) => {
+    if (openRef.current) {
+      if (!useApp.getState().addOpen) useApp.getState().openAdd()
+      return
+    }
+    const name = investigationName(vault)
+    toast({ kind: 'info', title: `${name}: ${what}`, sticky: true, action: { label: `Switch to ${name}`, run: () => void showAddFlow(vault) } })
+    window.watchdog.notify(`${name}: ${what}`, 'Watchdog')
+  }
 
   // Whatever is already waiting in the investigation.
   const { data: pf0, isLoading: pfLoading, error: pfError } = useRpc('ingest.preflight', visible && phase === 'choose' ? { vault, options: cleanOptions(options) } : null, { staleTime: 0 })
@@ -149,7 +161,6 @@ export function AddDialog() {
   const begin = async () => {
     setError('')
     setBusy(true)
-    flowVault.current = vault
     // Under way from here: an investigation opened from now on must not reset this flow, even
     // before the next render updates the ref.
     phaseRef.current = 'reading'
@@ -201,7 +212,7 @@ export function AddDialog() {
         phaseRef.current = 'choose'
         setPhase('choose')
         setBusy(false)
-        if (!useApp.getState().addOpen) useApp.getState().openAdd()
+        needYou('more files are ready to read')
         return
       }
       const [pf, pipe] = await Promise.all([
@@ -228,7 +239,7 @@ export function AddDialog() {
         setPhase('gate')
         // The gate always needs a person. Reopened with no paths: the flow already holds them, and
         // paths arriving at the gate are new files that send it back to the first step.
-        if (!useApp.getState().addOpen) useApp.getState().openAdd()
+        needYou('ready for you to confirm before anything is sent')
       }
     } catch (e) {
       setError(errorMessage(e))
@@ -242,10 +253,10 @@ export function AddDialog() {
     setError('')
     setRereading(true)
     try {
-      const j = await startJob('reread-language', { shas }, 'Reading pages again in their language', 'reread-language', flowVault.current)
+      const j = await startJob('reread-language', { shas }, 'Reading pages again in their language', 'reread-language', vault)
       const fin = await waitForJob(j.id)
       if (fin.state !== 'done') setError(lastError(useApp.getState().jobs[j.id]?.log ?? []) || 'The pages could not be read again. They keep their first reading.')
-      const pf = await call('ingest.preflight', { vault: flowVault.current, options: cleanOptions(options) })
+      const pf = await call('ingest.preflight', { vault: vault, options: cleanOptions(options) })
       setGate((g) => (g ? { ...g, pf } : g))
     } catch (e) {
       setError(errorMessage(e))
@@ -266,7 +277,7 @@ export function AddDialog() {
       void _b
       const n = countFor(pf, retry, dirs.length)
       const label = n > 0 ? `Adding ${plural(n, 'document')}` : 'Finishing the batch'
-      const j = await startJob('add', { ...cleanOptions(addOpts), skip_warning: acknowledged || undefined, retry: retry || undefined, paths: dirs.length ? dirs : undefined }, label, 'add', flowVault.current)
+      const j = await startJob('add', { ...cleanOptions(addOpts), skip_warning: acknowledged || undefined, retry: retry || undefined, paths: dirs.length ? dirs : undefined }, label, 'add', vault)
       setAddJob(j.id)
       setPhase('running')
     } catch (e) {
@@ -291,8 +302,8 @@ export function AddDialog() {
     nothingToExtract,
     waitingFor: waitingText(effective === 'reading' ? readJob : job)
   }, STAGE_LABELS)
-  // The investigation this flow's steps run in: the run's own once it has started.
-  const flowPath = job?.vault ?? flowVault.current
+  // The investigation this flow's steps run in.
+  const flowPath = vault
   const flowName = investigationName(flowPath)
   const away = effective !== 'choose' && isElsewhere(flowPath)
   const inFlow = away ? ` in ${flowName}` : ''
@@ -404,9 +415,12 @@ export function AddDialog() {
     : effective === 'done' ? 'Drop to add these files.'
     : `Drop to add these files. ${heldNote}`
   return (
+    <>
+    {/* Outside the dialog, so the corner card keeps the track while the dialog is closed or this
+        flow's investigation is not the open one. */}
+    <PublishTrack vault={vault} track={track} jobs={effective === 'reading' ? [readState?.job] : effective === 'running' ? [addJob] : []} />
     <Modal open={visible} onClose={close} title={title} sub={sub} width="wide" footer={footer}>
       <RunTrack track={track} />
-      <PublishTrack track={track} jobs={effective === 'reading' ? [readState?.job] : effective === 'running' ? [addJob] : []} />
       {dragging && effective !== 'choose' && <div className="add-hint over" style={{ marginBottom: 16 }}>{dropNote}</div>}
       {later.length > 0 && (
         <div style={{ marginBottom: 16 }}>
@@ -423,6 +437,7 @@ export function AddDialog() {
       )}
       {body}
     </Modal>
+    </>
   )
 }
 
@@ -475,14 +490,14 @@ function readEntries(job: Job, path: string | null): ReadEntry[] {
 }
 
 /** Hands the track to the corner card, which shows it for the jobs this flow is running. */
-function PublishTrack({ track, jobs }: { track: Track; jobs: (string | null | undefined)[] }) {
+function PublishTrack({ vault, track, jobs }: { vault: string; track: Track; jobs: (string | null | undefined)[] }) {
   const ids = jobs.filter((j): j is string => !!j)
   const key = JSON.stringify([track, ids])
   useEffect(() => {
-    useApp.getState().setAddTrack(ids.length ? { jobs: ids, track } : null)
+    useApp.getState().setAddTrack(vault, ids.length ? { jobs: ids, track } : null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  useEffect(() => () => useApp.getState().setAddTrack(null), [])
+  useEffect(() => () => useApp.getState().setAddTrack(vault, null), [vault])
   return null
 }
 

@@ -3,12 +3,13 @@
 import { ArrowDownToLine, CheckCircle2, Clipboard, OctagonX, PauseCircle, RotateCw, Square, Terminal, XCircle } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Job, LogLine, OpParams } from '@shared/api'
-import { Badge, Button, Empty, Progress, Spinner, cx } from '@renderer/components/ui'
+import { Badge, Button, Empty, Progress, Segmented, Spinner, cx } from '@renderer/components/ui'
 import { call } from '@renderer/lib/rpc'
 import { startJob } from '@renderer/lib/jobs'
 import { basename, fmtDateTime, fmtDuration, fmtRelative } from '@renderer/lib/format'
 import { toast, useApp } from '@renderer/lib/store'
 import { progressText } from '@renderer/shell/JobDock'
+import { investigationName } from '@renderer/lib/investigation'
 import { usePublicRecordsGate } from './PublicRecordsGate'
 
 function useNow(active: boolean): number {
@@ -207,7 +208,12 @@ export default function JobsPanel({ selected, onSelect }: { selected?: string; o
       .finally(() => setLoaded(true))
   }, [])
 
-  const jobs = useMemo(() => Object.values(jobsMap).sort((a, b) => Date.parse(b.started) - Date.parse(a.started)), [jobsMap])
+  // Several investigations can run at once (D422): the list shows every investigation's jobs, or
+  // only the open one's.
+  const [scope, setScope] = useState<'all' | 'here'>('all')
+  const allJobs = useMemo(() => Object.values(jobsMap).sort((a, b) => Date.parse(b.started) - Date.parse(a.started)), [jobsMap])
+  const mixed = allJobs.some((j) => j.vault && j.vault !== project?.path)
+  const jobs = scope === 'here' && mixed ? allJobs.filter((j) => !j.vault || j.vault === project?.path) : allJobs
   const current = jobs.find((j) => j.id === selected) ?? jobs.find((j) => j.state === 'running') ?? jobs[0]
 
   // A job known only from jobs.list has no output yet: fetch what the server kept.
@@ -239,6 +245,10 @@ export default function JobsPanel({ selected, onSelect }: { selected?: string; o
     )
   return (
     <div className="act-split">
+      <div className="col gap-12">
+      {mixed && project && (
+        <Segmented value={scope} onChange={setScope} options={[{ value: 'all', label: 'All investigations' }, { value: 'here', label: project.name }]} />
+      )}
       <div className="act-list" role="listbox" aria-label="Jobs">
         {jobs.map((j) => {
           const p = progressText(j)
@@ -255,7 +265,7 @@ export default function JobsPanel({ selected, onSelect }: { selected?: string; o
                 {j.vault && j.vault !== project?.path && (
                   <>
                     <span>·</span>
-                    <span className="truncate">{basename(j.vault)}</span>
+                    <span className="truncate">{investigationName(j.vault)}</span>
                   </>
                 )}
               </div>
@@ -268,6 +278,7 @@ export default function JobsPanel({ selected, onSelect }: { selected?: string; o
             </button>
           )
         })}
+      </div>
       </div>
       {current && <JobDetail job={current} />}
     </div>

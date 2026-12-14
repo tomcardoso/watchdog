@@ -71,6 +71,8 @@ export function Sidebar() {
   const setProject = useApp((s) => s.setProject)
   const jobs = useApp((s) => s.jobs)
   const running = Object.values(jobs).filter((j) => j.state === 'running').length
+  // Investigations with a run going: the switcher marks them (D422).
+  const runningIn = new Set(Object.values(jobs).filter((j) => j.state === 'running' && j.vault).map((j) => j.vault as string))
   const { data: projects } = useRpc('projects.list', {})
   const { data: summary } = useRpc('vault.summary', project ? { vault: project.path } : null, { refetchInterval: 30_000 })
   // Judgement items only, like the Overview's headline number (D327); tidy-up is counted in Review.
@@ -112,7 +114,7 @@ export function Sidebar() {
             ...(projects ?? [])
               .filter((p) => p.slug !== project.slug && !p.archived)
               .slice(0, 8)
-              .map((p) => ({ label: p.name, icon: FolderOpen, onClick: () => setProject(p) })),
+              .map((p) => ({ label: runningIn.has(p.path) ? `${p.name} · running` : p.name, icon: FolderOpen, onClick: () => setProject(p) })),
             { separator: true, label: '' },
             { label: 'All investigations', icon: LayoutGrid, onClick: () => setProject(null) },
             { label: 'New investigation…', icon: Plus, onClick: () => window.dispatchEvent(new CustomEvent('wd:command', { detail: 'new-investigation' })) }

@@ -1122,6 +1122,14 @@ See D45–D48.
   question: the app asks before it starts and passes the answer as a parameter. Stop is SIGINT to the worker. The few in-process writes go
   through library functions (`resolutions`, `settings.coerce` and `config.save`, auth state, a note's
   `## Notes` body), plus the app-only version history (D286).
+- **Several investigations at once (D422).** Each investigation has its own Add documents flow
+  (`AddDialog` mounts one `AddFlow` per investigation it has opened, keyed by folder); the open
+  investigation's is shown, the others keep running and raise a toast and a system notification
+  when they reach the gate. Tracks for the corner cards are kept per investigation
+  (`addTracks`), and cards, Activity, the investigations list and the switcher name or mark the
+  investigation a job runs in. Quitting with any job running asks first (`main/quitGuard.ts`)
+  and sends each one Stop, waiting up to 15 seconds, before the backend is stopped. What runs
+  share on the computer is §3's and §4's slots (D420, D421).
 - **The public-records gate** runs in the app after chew and before the model call, from
   `ingest.preflight` (count, models, `auto_approve` verdict, the warning text), then `add` with
   `skip_warning`; without it the operation declines the gate and sends nothing.

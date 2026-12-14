@@ -5,7 +5,8 @@ import { Minus, Square, SquareArrowOutUpRight, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Progress } from '@renderer/components/ui'
 import { RunTrack } from '@renderer/components/RunTrack'
-import { stopJob, waitingText } from '@renderer/lib/jobs'
+import { showAddFlow, stopJob, waitingText } from '@renderer/lib/jobs'
+import { investigationName } from '@renderer/lib/investigation'
 import { useApp } from '@renderer/lib/store'
 import type { Job } from '@shared/api'
 
@@ -59,9 +60,12 @@ export function JobDock() {
   const jobs = useApp((s) => s.jobs)
   const route = useApp((s) => s.route)
   const navigate = useApp((s) => s.navigate)
-  const openAdd = useApp((s) => s.openAdd)
-  // The Add documents flow's track, for the jobs it covers (D413).
-  const addTrack = useApp((s) => s.addTrack)
+  // Each investigation's Add documents track, for the jobs it covers (D413, D422).
+  const addTracks = useApp((s) => s.addTracks)
+  const trackOf = (id: string) => Object.values(addTracks).find((t) => t.jobs.includes(id))?.track ?? null
+  // Which investigation a job is in, when it is not the open one: several can run at once (D422).
+  const openPath = useApp((s) => s.project?.path)
+  const elsewhere = (j: Job) => (j.vault && j.vault !== openPath ? investigationName(j.vault) : null)
   // Per job: 'min' shows it as a chip, 'hidden' takes it off the dock (it still runs, and Activity
   // still lists it). Forgotten when the job ends, so the next run of anything starts as a card.
   const [shown, setShown] = useState<Record<string, 'min' | 'hidden'>>({})
@@ -111,16 +115,17 @@ export function JobDock() {
     <div className="job-dock" ref={ref} aria-label="Running jobs">
       {cards.map((j) => {
         const p = progressText(j)
-        const flow = addTrack?.jobs.includes(j.id) ? addTrack.track : null
+        const flow = trackOf(j.id)
+        const where = elsewhere(j)
         return (
           <div className="job-card" key={j.id}>
             <div className="row">
               <span className="spinner" />
-              <span className="title grow truncate">{j.label}</span>
+              <span className="title grow truncate">{j.label}{where && <span className="faint"> · {where}</span>}</span>
               {flow ? (
                 // A job of the Add documents flow reopens its dialog, which follows the whole run
                 // (issue 893); Activity still lists the job's own output.
-                <Button variant="ghost" size="sm" icon={SquareArrowOutUpRight} tip="Show progress" onClick={() => openAdd()} />
+                <Button variant="ghost" size="sm" icon={SquareArrowOutUpRight} tip="Show progress" onClick={() => void showAddFlow(j.vault)} />
               ) : (
                 <Button variant="ghost" size="sm" icon={SquareArrowOutUpRight} tip="Show output" onClick={() => navigate({ view: 'activity', job: j.id })} />
               )}
@@ -137,7 +142,8 @@ export function JobDock() {
           {chips.map((j) => {
             const p = progressText(j)
             // A job of the Add documents flow is one part of it: its own percentage would mislead.
-            const pct = p.total && !addTrack?.jobs.includes(j.id) ? Math.round(((p.done ?? 0) / p.total) * 100) : null
+            const pct = p.total && !trackOf(j.id) ? Math.round(((p.done ?? 0) / p.total) * 100) : null
+            const where = elsewhere(j)
             return (
               <div className="job-chip" key={j.id}>
                 <button
@@ -148,7 +154,7 @@ export function JobDock() {
                   onClick={() => set(j.id, null)}
                 >
                   <span className="spinner" />
-                  <span className="truncate">{j.label}</span>
+                  <span className="truncate">{j.label}{where && <span className="faint"> · {where}</span>}</span>
                   {pct !== null && <span className="job-chip-pct tnum">{pct}%</span>}
                 </button>
                 <Button variant="ghost" size="sm" icon={X} tip="Hide (it keeps running; Activity lists it)" onClick={() => set(j.id, 'hidden')} />

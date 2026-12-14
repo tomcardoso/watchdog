@@ -500,9 +500,10 @@ test('the gate lifts when the background setup finishes', async () => {
   }
 })
 
-// D296: Add documents keeps reading in the investigation it started in when the reporter opens
-// another, and the public-records pause that follows names that investigation in its title, says
-// it is not the open one, and offers to switch back.
+// D296, D422: Add documents keeps reading in the investigation it started in when the reporter
+// opens another, which has its own Add documents flow meanwhile. The public-records pause that
+// follows does not open over the other investigation: a notice names its investigation and
+// switches back to it, where the pause waits, named in its title.
 test('the pause names its investigation after a switch', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wd-e2e-'))
   const home = join(root, 'home')
@@ -541,11 +542,17 @@ test('the pause names its investigation after a switch', async () => {
     await read.click()
     await open('harbour-second-look')
 
-    await expect(page.locator('.modal')).toContainText('Before sending documents from Port Calder Waterfront to a model', { timeout: 120_000 })
-    await expect(page.locator('.modal .callout', { hasText: 'This is for Port Calder Waterfront' })).toBeVisible()
-    await page.locator('.modal button', { hasText: 'Switch to Port Calder Waterfront' }).click()
+    // The second investigation's own flow, at its first step, while the first one reads.
+    await expect(page.locator('.modal .modal-title')).toHaveText('Add documents')
+    await expect(page.locator('.modal button', { hasText: 'Read documents' })).toBeVisible()
+    await page.locator('.modal button', { hasText: 'Cancel' }).click()
+    await expect(page.locator('.modal')).toHaveCount(0)
+
+    const notice = page.locator('.toast', { hasText: 'Port Calder Waterfront: ready for you to confirm' })
+    await expect(notice).toBeVisible({ timeout: 120_000 })
+    await expect(page.locator('.modal')).toHaveCount(0)
+    await notice.locator('button', { hasText: 'Switch to Port Calder Waterfront' }).click()
     await expect.poll(() => page.evaluate(() => (window as any).__watchdogApp.getState().project?.name)).toBe('Port Calder Waterfront')
-    await expect(page.locator('.modal .callout', { hasText: 'This is for' })).toHaveCount(0)
     await expect(page.locator('.modal')).toContainText('Before sending documents from Port Calder Waterfront to a model')
     // A toast raised while the dialog is open sits clear of it: it never covers the acknowledgement,
     // even in a small window where the dialog reaches the bottom right corner.
@@ -622,6 +629,13 @@ test('a run on this computer skips the acknowledgement', async () => {
       .poll(() => page.evaluate((l) => Object.values((window as any).__watchdogApp.getState().jobs as Record<string, any>).some((j) => j.op === 'add' && (j.log ?? []).some((e: any) => String(e.text).includes(l))), line), { timeout: 60_000 })
       .toBe(true)
     expect(errors, 'renderer errors').toEqual([])
+    // The run may still be retrying its unreachable server: quitting with a run going asks first
+    // (D422), so stop it, as the reporter would, before closing.
+    await page.evaluate(async () => {
+      const w = window as any
+      for (const j of Object.values(w.__watchdogApp.getState().jobs as Record<string, any>)) if (j.state === 'running') await w.watchdog.rpc('jobs.cancel', { id: j.id })
+    })
+    await expect.poll(() => page.evaluate(() => Object.values((window as any).__watchdogApp.getState().jobs as Record<string, any>).some((j) => j.state === 'running')), { timeout: 60_000 }).toBe(false)
     await app.close()
   } finally {
     removeTestFolder(root)
