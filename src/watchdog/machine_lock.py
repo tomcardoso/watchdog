@@ -3,8 +3,9 @@
 A run's own locks live in its investigation (`pipeline/locks.py`), so runs in two investigations
 never wait for each other there. Some work is limited by the computer, not the investigation:
 pre-processing sizes its pool to every core and its OCR to the memory there is, so two at once
-would each claim the whole machine. `hold` gives out a fixed number of slots for such work, kept
-under `~/.watchdog/locks/`.
+would each claim the whole machine; and extraction on a Claude subscription draws on one
+account's rate limit, which throttles past a few calls at once (D136). `hold` (and `ahold`, for a
+coroutine) gives out a fixed number of slots for such work, kept under `~/.watchdog/locks/`.
 
 Each slot is an OS lock (`flock`, or `msvcrt.locking` on Windows) on its own file, so the system
 releases it when its process ends, however it ends: a crashed worker never leaves a slot taken.
@@ -18,11 +19,12 @@ waiting process at once; it raises `WaitCancelled`.
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 import json
 import os
 import time
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Callable, Iterator
 
@@ -41,6 +43,9 @@ POLL_SECONDS = 1.0
 
 # The slot pre-processing takes, one per computer (D420).
 PREPROCESSING = "pre-processing"
+# The slots a document's extraction takes on a Claude subscription, as many as the run's
+# concurrency, shared by every investigation's run (D421).
+SUBSCRIPTION_CALLS = "subscription-calls"
 
 
 class WaitCancelled(Exception):
@@ -137,13 +142,39 @@ def hold(name: str, *, capacity: int = 1, about: Path | None = None,
                 taken = _take(name, capacity, about)
         except KeyboardInterrupt:
             raise WaitCancelled() from None
-    fh, i = taken
     try:
         yield
     finally:
-        try:
-            _holder_path(name, i).unlink(missing_ok=True)
-        except OSError:
-            pass
-        _unlock(fh)
-        fh.close()
+        _release(name, taken)
+
+
+def _release(name: str, taken) -> None:
+    fh, i = taken
+    try:
+        _holder_path(name, i).unlink(missing_ok=True)
+    except OSError:
+        pass
+    _unlock(fh)
+    fh.close()
+
+
+@asynccontextmanager
+async def ahold(name: str, *, capacity: int = 1, about: Path | None = None,
+                on_wait: Callable[[list[dict]], None] | None = None,
+                poll: float = POLL_SECONDS):
+    """`hold` for a coroutine: the wait sleeps on the event loop, so the run's other documents
+    carry on, and cancelling the task (Stop) ends the wait with `asyncio.CancelledError`."""
+    if _fcntl is None and _msvcrt is None:
+        yield
+        return
+    taken = _take(name, capacity, about)
+    if taken is None:
+        if on_wait is not None:
+            on_wait(holders(name, capacity))
+        while taken is None:
+            await asyncio.sleep(poll)
+            taken = _take(name, capacity, about)
+    try:
+        yield
+    finally:
+        _release(name, taken)

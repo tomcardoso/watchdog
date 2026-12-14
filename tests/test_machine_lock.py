@@ -147,3 +147,101 @@ def test_a_job_shows_its_wait_until_the_work_starts(tmp_path):
     assert job.to_dict()["progress"]["waiting"] == {"reason": "pre-processing", "vault": "/x/Harbour"}
     job.apply_progress({"kind": "chew", "state": "start", "total": 3})
     assert job.to_dict()["progress"]["waiting"] is None
+
+
+# ── extraction on a Claude subscription (D421) ────────────────────────────────
+
+def test_ahold_shares_its_slots_and_a_cancelled_wait_takes_none():
+    import asyncio
+
+    async def go():
+        async with machine_lock.ahold("calls", capacity=1):
+            waited = []
+            task = asyncio.create_task(_enter(waited))
+            await asyncio.sleep(0.1)
+            assert waited and not task.done()      # waiting for the slot held above
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        async with machine_lock.ahold("calls", capacity=1):   # free again
+            pass
+
+    async def _enter(waited):
+        async with machine_lock.ahold("calls", capacity=1, on_wait=waited.append, poll=0.02):
+            pytest.fail("took a held slot")
+    asyncio.run(go())
+
+
+def _run_with_progress(tmp_path, monkeypatch, *, subscription: bool, release_after: float):
+    import asyncio
+    import io
+    from watchdog import progress
+    from watchdog.pipeline import orchestrate
+    from tests.test_orchestrate import _extraction, _mock, _queue_doc
+    from tests.test_write_vault import make_vault
+
+    monkeypatch.setenv("WATCHDOG_PROGRESS", "1")
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    _mock(monkeypatch, extraction=_extraction())
+    monkeypatch.setattr(orchestrate, "_shared_subscription_slots", lambda backend: subscription)
+    buf = io.StringIO()
+    monkeypatch.setattr("sys.__stdout__", buf)
+    other = tmp_path / "Harbour contracts"
+    held = threading.Event()
+
+    def holder():
+        with machine_lock.hold(machine_lock.SUBSCRIPTION_CALLS, capacity=1, about=other):
+            held.set()
+            time.sleep(release_after)
+    t = threading.Thread(target=holder)
+    t.start()
+    held.wait(5)
+    started = time.time()
+    asyncio.run(orchestrate.run(vault, concurrency=1))
+    elapsed = time.time() - started
+    t.join()
+    events = [e for e in (progress.parse(ln) for ln in buf.getvalue().split("\n")) if e]
+    return events, elapsed, other
+
+
+def test_a_subscription_run_waits_for_the_slot_another_investigation_holds(tmp_path, monkeypatch):
+    monkeypatch.setattr(machine_lock, "ahold", _fast_ahold(machine_lock.ahold))
+    events, elapsed, other = _run_with_progress(tmp_path, monkeypatch, subscription=True, release_after=0.5)
+    waiting = [e for e in events if e["kind"] == "waiting"]
+    assert waiting == [{"kind": "waiting", "stage": "dig", "reason": "subscription", "vault": str(other)}]
+    assert elapsed >= 0.4
+    assert [e["state"] for e in events if e["kind"] == "doc"][-1] == "done"
+    assert machine_lock.holders(machine_lock.SUBSCRIPTION_CALLS) == []
+
+
+def test_a_run_on_a_key_never_waits_for_the_subscription_slots(tmp_path, monkeypatch):
+    events, elapsed, _ = _run_with_progress(tmp_path, monkeypatch, subscription=False, release_after=1)
+    assert not [e for e in events if e["kind"] == "waiting"]
+    assert [e["state"] for e in events if e["kind"] == "doc"][-1] == "done"
+
+
+def _fast_ahold(real):
+    def ahold(*a, **k):
+        k.setdefault("poll", 0.05)
+        return real(*a, **k)
+    return ahold
+
+
+def test_only_the_subscription_login_shares_slots(monkeypatch):
+    from watchdog import model_client
+    from watchdog.pipeline import orchestrate
+    answers = {None: ("claude-agent-sdk", "anthropic", None, "subscription", None),
+               "claude-api": ("claude-api", "anthropic", "k", "api-key", None),
+               "openai": ("openai", "openai", "k", "api-key", None)}
+    monkeypatch.setattr(model_client, "_resolve_backend_auth", lambda b: answers[b])
+    assert orchestrate._shared_subscription_slots(None) is True
+    assert orchestrate._shared_subscription_slots("claude-api") is False
+    assert orchestrate._shared_subscription_slots("openai") is False
+
+    def refuse(_b):
+        raise model_client.ModelError("no auth configured")
+    monkeypatch.setattr(model_client, "_resolve_backend_auth", refuse)
+    assert orchestrate._shared_subscription_slots(None) is False

@@ -12,6 +12,7 @@ exact-name fold (`_batch_exact_fold`) and the pre-commit reconciliation have set
 """
 
 import asyncio
+import contextlib
 from dataclasses import dataclass, field
 import datetime
 import hashlib
@@ -420,6 +421,17 @@ def _current_token_budget(config_override: int | None) -> int | None:
         if rl and rl.get("limit_tokens") is not None:
             return rl["limit_tokens"]
     return None
+
+
+def _shared_subscription_slots(extract_backend: str | None) -> bool:
+    """True when this run's extraction calls go to a Claude subscription (the Agent SDK on the
+    claude.ai login), whose rate limit every investigation's run shares (D421). A backend that
+    can't be resolved here shares nothing: the call itself reports why it can't run."""
+    try:
+        chosen, _provider, _key, auth_mode, _url = model_client._resolve_backend_auth(extract_backend)
+    except Exception:  # noqa: BLE001
+        return False
+    return chosen == "claude-agent-sdk" and auth_mode == "subscription"
 
 
 async def _admit(sha: str, est_tokens: int, budget: int | None, cancelled: asyncio.Event) -> None:
@@ -3714,6 +3726,28 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             del pf
         budget = _current_token_budget(extract_token_budget)
         sem = asyncio.Semaphore(max(1, concurrency))
+        # On a Claude subscription every investigation's run draws on one account (D136), so a
+        # document also takes one of this computer's shared slots while it extracts (D421).
+        shared_slots = _shared_subscription_slots(extract_backend)
+        said_waiting: list[bool] = []
+
+        def _waiting_for_calls(holders: list[dict]) -> None:
+            if said_waiting:
+                return
+            said_waiting.append(True)
+            other = next((h.get("vault") for h in holders
+                          if h.get("vault") and h.get("vault") != str(vault)), None)
+            progress.emit("waiting", stage="dig", reason="subscription", vault=other)
+            where = f" in {Path(other).name}" if other else " in another investigation"
+            _say(f"Waiting for the run{where}: runs on a Claude subscription share "
+                 f"{max(1, concurrency)} extraction{'s' if concurrency != 1 else ''} at a time.")
+
+        def _call_slot():
+            if not shared_slots:
+                return contextlib.nullcontext()
+            from watchdog import machine_lock
+            return machine_lock.ahold(machine_lock.SUBSCRIPTION_CALLS, capacity=max(1, concurrency),
+                                      about=vault, on_wait=_waiting_for_calls)
         cancelled = asyncio.Event()
         stop_reason: dict = {}      # {"rate_limit": "<notice>"} when a limit stopped the batch
         tasks: list = []
@@ -3776,7 +3810,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                     return {"sha256": sha, "filename": "", "status": "cancelled"}
                 if cancelled.is_set():
                     return {"sha256": sha, "filename": "", "status": "cancelled"}
-                async with sem:
+                async with sem, _call_slot():
                     if cancelled.is_set():
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
                     # Before the document is sent (D324): recorded spend against the limit.
