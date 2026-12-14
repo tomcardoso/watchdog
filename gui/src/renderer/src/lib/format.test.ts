@@ -1,4 +1,4 @@
-// Unit tests for the run-stamp label (#892). Run with `npm run test:unit`.
+// Unit tests for the run-stamp label (issue 892). Run with `npm run test:unit`.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

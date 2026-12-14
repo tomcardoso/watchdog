@@ -27,7 +27,7 @@ export function fmtDateTime(s: string | null | undefined): string {
 
 /** A run's file stamp (20260809T152301Z, or an older 2026-08-09T15-23-01) → readable local time.
  *  The pipeline writes these stamps in UTC; a trailing Z says so, and is kept so the time is
- *  shown in the reader's own time zone (#892). A stamp without one is read as local time. */
+ *  shown in the reader's own time zone (issue 892). A stamp without one is read as local time. */
 export function fmtStamp(ts: string): string {
   const m = /^(\d{4})-?(\d{2})-?(\d{2})[T_-]?(\d{2})[:-]?(\d{2})[:-]?(\d{2})(Z?)/.exec(ts)
   return m ? fmtDateTime(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7]}`) : ts
