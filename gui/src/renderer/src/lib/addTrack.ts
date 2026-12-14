@@ -47,6 +47,9 @@ export interface TrackInput {
   runEnded: 'done' | 'stopped' | null
   /** The run only finishes an earlier batch: there is nothing to extract. */
   nothingToExtract: boolean
+  /** What the reading waits for, when another investigation holds this computer's
+   * pre-processing (D420): the headline while it waits. */
+  waitingFor?: string | null
 }
 
 export interface RunProgress {
@@ -173,6 +176,7 @@ export function buildTrack(input: TrackInput, labels: Record<string, string> = {
     } else if (!reachedPost && stage && stage !== 'dig' && labels[stage]) side = labels[stage]
     if (runReading && run?.stage === 'model') side = labels.model ?? null
   }
+  if (input.waitingFor && (phase === 'reading' || (atRun && !runEnded))) headline = input.waitingFor
   return { sections, headline, side }
 }
 

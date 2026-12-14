@@ -32,6 +32,9 @@ Events (every one has `kind`):
     {"kind": "transcribe", "name": str, "position": seconds, "duration": seconds|null}
         a recording being transcribed. Written by the pre-processing subprocess to its stderr
         (its stdout is the JSON result) and forwarded by preprocess_batch.preprocess_one.
+    {"kind": "waiting", "stage": "chew", "reason": "pre-processing", "vault": str|null}
+        the operation waits for a slot this computer's investigations share (D420): another
+        investigation (`vault`, when known) is pre-processing. Cleared by the next other event.
     {"kind": "message", "text": str}
     {"kind": "result", "op": str, "result": object}
         the operation's return value, the worker's last line (D298).

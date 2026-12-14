@@ -11,7 +11,7 @@ import {
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Badge, Button, Callout, Empty, Field, Modal, Skeleton, Spinner, Switch } from '@renderer/components/ui'
 import { basename, fmtCost, plural } from '@renderer/lib/format'
-import { startJob, stopJob, waitForJob } from '@renderer/lib/jobs'
+import { startJob, stopJob, waitForJob, waitingText } from '@renderer/lib/jobs'
 import { useEngineGate } from '@renderer/lib/engine'
 import { EngineWait } from '@renderer/components/EngineWait'
 import { BillingNote, billingBlocked } from '@renderer/components/BillingNote'
@@ -288,7 +288,8 @@ export function AddDialog() {
     confirm: confirmMode,
     run: job?.progress ?? null,
     runEnded: effective === 'done' && job ? (job.state === 'done' ? 'done' : 'stopped') : null,
-    nothingToExtract
+    nothingToExtract,
+    waitingFor: waitingText(effective === 'reading' ? readJob : job)
   }, STAGE_LABELS)
   // The investigation this flow's steps run in: the run's own once it has started.
   const flowPath = job?.vault ?? flowVault.current

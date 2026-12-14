@@ -5,7 +5,7 @@ import { Minus, Square, SquareArrowOutUpRight, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Progress } from '@renderer/components/ui'
 import { RunTrack } from '@renderer/components/RunTrack'
-import { stopJob } from '@renderer/lib/jobs'
+import { stopJob, waitingText } from '@renderer/lib/jobs'
 import { useApp } from '@renderer/lib/store'
 import type { Job } from '@shared/api'
 
@@ -37,6 +37,8 @@ export const STAGE_LABELS: Record<string, string> = {
 
 export function progressText(job: Job): { text: string; done: number | null; total: number | null } {
   const p = job.progress
+  const waiting = waitingText(job)
+  if (waiting) return { text: waiting, done: null, total: null }
   const docs = Object.values(p.docs ?? {})
   const stage = p.stage ? STAGE_LABELS[p.stage] ?? p.stage : null
   if (docs.length && (p.stage === 'extract' || p.stage === 'dig' || !p.stage)) {
