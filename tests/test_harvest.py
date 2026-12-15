@@ -8,6 +8,8 @@ import time
 import types
 import warnings
 
+import pytest
+
 from watchdog.pipeline import harvest
 
 
@@ -326,3 +328,70 @@ def test_regression_owed_to_nosm():
     text = _paged("owed to NOSM of $1,412 (2020 – $28)")
     values = {c["value"] for c in harvest.harvest(text) if c["kind"] == "money"}
     assert {"$1,412", "$28"} <= values
+
+
+# ── GLiNER windows in batches ─────────────────────────────────────────────────
+
+def _names(chunk):
+    return [{"label": "person", "text": w} for w in chunk.split() if w[:1].isupper()]
+
+
+class _OneAtATime:
+    def predict_entities(self, chunk, labels, threshold):
+        return _names(chunk)
+
+
+class _Batched:
+    """GLiNER 0.2.17+: `inference` over a list of texts."""
+    def __init__(self):
+        self.groups = []
+
+    def inference(self, texts, labels, threshold, batch_size):
+        self.groups.append(len(texts))
+        assert batch_size == harvest._GLINER_BATCH
+        return [_names(t) for t in texts]
+
+    def predict_entities(self, chunk, labels, threshold):   # must not be used when batching works
+        raise AssertionError("predict_entities called")
+
+
+class _OldBatched:
+    """An older GLiNER: `batch_predict_entities` only."""
+    def __init__(self):
+        self.groups = []
+
+    def batch_predict_entities(self, texts, labels, threshold):
+        self.groups.append(len(texts))
+        return [_names(t) for t in texts]
+
+
+def _pages(n_pages: int, words_per_page: int) -> dict[int, str]:
+    return {p: " ".join(f"Name{p}x{i}" if i % 7 == 0 else "word" for i in range(words_per_page))
+            for p in range(1, n_pages + 1)}
+
+
+@pytest.mark.parametrize("batched_cls", [_Batched, _OldBatched])
+def test_batched_predictions_equal_window_by_window(monkeypatch, batched_cls):
+    pages = _pages(5, 420)   # 3 windows a page, 15 in all: two groups of 8 and 7
+    monkeypatch.setattr(harvest, "_load_gliner", lambda: _OneAtATime())
+    one_by_one = harvest._entity_predictions(pages)
+    model = batched_cls()
+    monkeypatch.setattr(harvest, "_load_gliner", lambda: model)
+    assert harvest._entity_predictions(pages) == one_by_one
+    assert model.groups == [8, 7]
+
+
+def test_a_page_without_words_still_has_an_empty_entry(monkeypatch):
+    monkeypatch.setattr(harvest, "_load_gliner", lambda: _Batched())
+    assert harvest._entity_predictions({1: "", 2: "Alice met Bob"}) == {
+        1: [], 2: [{"page": 2, "kind": "person", "value": "Alice"},
+                   {"page": 2, "kind": "person", "value": "Bob"}]}
+
+
+def test_a_batch_answer_of_the_wrong_length_loses_the_names(monkeypatch):
+    class Short(_Batched):
+        def inference(self, texts, labels, threshold, batch_size):
+            return super().inference(texts, labels, threshold, batch_size)[:-1]
+
+    monkeypatch.setattr(harvest, "_load_gliner", lambda: Short())
+    assert harvest._entity_predictions({1: "Alice met Bob"}) is None
