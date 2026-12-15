@@ -6,7 +6,7 @@ import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 're
 import type { ChatMessage, ChatMode, ChatSessionRow } from '@shared/api'
 import { Badge, Button, Callout, Segmented, Skeleton, cx } from '@renderer/components/ui'
 import { Markdown } from '@renderer/components/Markdown'
-import { call, errorMessage, invalidate, useEvent, useRpc } from '@renderer/lib/rpc'
+import { call, errorMessage, invalidate, useEvent, useRpc, type RpcFailure } from '@renderer/lib/rpc'
 import { chatLinks, commandFromHref } from '@renderer/lib/chatLinks'
 import { fmtCost, fmtRelative } from '@renderer/lib/format'
 import { navigate, toast, useApp } from '@renderer/lib/store'
@@ -82,6 +82,10 @@ export default function ChatWorkspace(p: Props) {
   const [state, setState] = useState<'idle' | 'thinking' | 'closed' | 'error'>('idle')
   const [, setDetail] = useState<string | null>(null)
   const [cost, setCost] = useState<number | null>(null)
+  // The conversation's spending limit and the last answer's cost (issue 875), and whether the limit stopped it.
+  const [limit, setLimit] = useState<number | null>(null)
+  const [turnCost, setTurnCost] = useState<number | null>(null)
+  const [limitHit, setLimitHit] = useState(false)
   const [model, setModel] = useState<ModelChoice>('sonnet')
   const draftKey = `${vault}\u0000${p.view}\u0000${active ?? ''}`
   const [text, setTextState] = useState(() => DRAFTS.get(draftKey) ?? '')
@@ -137,10 +141,13 @@ export default function ChatWorkspace(p: Props) {
     })
     p.onMessage?.()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const applyStatus = useCallback((s: { state: 'thinking' | 'idle' | 'closed' | 'error'; detail: string | null; cost_usd: number | null }) => {
+  const applyStatus = useCallback((s: { state: 'thinking' | 'idle' | 'closed' | 'error'; detail: string | null; cost_usd: number | null; limit_usd?: number | null; turn_cost_usd?: number | null; reason?: string | null }) => {
     setState(s.state)
     setDetail(s.detail)
     if (s.cost_usd !== null && s.cost_usd !== undefined) setCost(s.cost_usd)
+    if (s.limit_usd !== undefined) setLimit(s.limit_usd)
+    if (s.turn_cost_usd !== undefined) setTurnCost(s.turn_cost_usd)
+    setLimitHit(s.state === 'error' && s.reason === 'cost_limit')
     if (s.state === 'closed' || s.state === 'error') {
       setLive(false)
       liveRef.current = false
@@ -184,6 +191,9 @@ export default function ChatWorkspace(p: Props) {
     setState('idle')
     setDetail(null)
     setCost(null)
+    setLimit(null)
+    setTurnCost(null)
+    setLimitHit(false)
     setFailure(null)
     stick.current = true
   }
@@ -252,6 +262,7 @@ export default function ChatWorkspace(p: Props) {
       } catch (e) {
         startingRef.current = false
         setFailure(errorMessage(e))
+        setLimitHit((e as RpcFailure | null)?.code === 'cost_limit')
         setState('idle')
       } finally {
         setBusy(false)
@@ -487,7 +498,12 @@ export default function ChatWorkspace(p: Props) {
             <div className="chat-head-title truncate">{p.title}</div>
             <div className="chat-head-sub">
               {demo ? 'Sample conversations, prepared in advance: nothing is sent to Claude' : live ? (thinking ? 'Working…' : 'Open — ask a follow-up any time') : active ? 'Saved conversation — send a message to reopen it' : 'Runs on the Claude you are signed in with'}
-              {cost !== null && <span className="tnum" data-tip="Cost so far. On a subscription this is what it would cost at published rates, not what is billed."> · {fmtCost(cost)}</span>}
+              {cost !== null && (
+                <span className="tnum" data-tip="Cost so far. On a subscription this is what it would cost at published rates, not what is billed, unless extra usage paid for it.">
+                  {' · '}{fmtCost(cost)}{limit !== null ? ` of ${fmtCost(limit)} limit` : ''}
+                  {turnCost !== null && !thinking ? ` · last answer ${fmtCost(turnCost)}` : ''}
+                </span>
+              )}
             </div>
           </div>
           {!demo && <Segmented<ModelChoice>
@@ -545,7 +561,16 @@ export default function ChatWorkspace(p: Props) {
             {demo && playback.current && !playback.playing && perms.length === 0 && !thinking && (
               <SampleQuestions compact questions={questions.data ?? []} exclude={playback.current} onPick={(id) => void playback.play(id)} />
             )}
-            {failure && (
+            {failure && limitHit && (
+              <Callout
+                tone="warning"
+                title="Spending limit reached"
+                action={<Button size="sm" onClick={() => navigate({ view: 'settings', tab: 'conversations' })}>Change the limit</Button>}
+              >
+                <span className="selectable">{failure}</span>
+              </Callout>
+            )}
+            {failure && !limitHit && (
               <Callout
                 tone="danger"
                 title="The session hit a problem"

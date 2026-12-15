@@ -869,3 +869,97 @@ def test_session_allows_messages_larger_than_the_sdk_default(env):
     vault, _ = env
     opts = chat.build_options(chat.Session(vault, "context", None, "t"), None)
     assert opts.max_buffer_size == chat.MAX_MESSAGE_BYTES > 1024 * 1024
+
+
+# ── Spending limit per conversation (#875) ────────────────────────────────────────────────
+
+def _set(**values):
+    from watchdog import config
+    cfg = config.read()
+    cfg.update(values)
+    config.save(cfg)
+
+
+def _on_key(monkeypatch):
+    monkeypatch.setattr(chat, "session_auth_env",
+                        lambda s: setattr(s, "subscription", False) or {"ANTHROPIC_API_KEY": "sk-ant-x"})
+
+
+def test_an_api_key_conversation_starts_claude_code_with_what_is_left_of_its_limit(env, monkeypatch):
+    vault, events = env
+    _on_key(monkeypatch)
+    FakeClient.scripts = [[_init("ANTHROPIC_API_KEY"), _usage_result(1.25, 1000, 100)]]
+    api.start(str(vault), "ask", prompt="x")
+    final = _wait_state(events)[-1]["data"]
+    assert FakeClient.instances[0].options.max_budget_usd == pytest.approx(5.0)
+    assert final["limit_usd"] == pytest.approx(5.0) and final["turn_cost_usd"] == pytest.approx(1.25)
+
+
+def test_web_research_has_its_own_limit_and_zero_means_none(env, monkeypatch):
+    vault, events = env
+    _on_key(monkeypatch)
+    _set(research_cost_limit_usd=0, ask_cost_limit_usd=2.5)
+    assert chat.cost_limit("research") is None and chat.cost_limit("ask") == 2.5
+    assert chat.cost_limit("context") == 2.5
+    api.start(str(vault), "research", prompt="x")
+    _wait_state(events)
+    assert FakeClient.instances[0].options.max_budget_usd is None
+
+
+def test_a_conversation_at_its_limit_refuses_the_next_question(env, monkeypatch):
+    vault, events = env
+    _on_key(monkeypatch)
+    _set(ask_cost_limit_usd=1.0)
+    FakeClient.scripts = [[_init("ANTHROPIC_API_KEY"), _usage_result(1.10, 1000, 100)]]
+    sid = api.start(str(vault), "ask", prompt="x")["session"]
+    _wait_state(events)
+    with pytest.raises(rpc.RpcError) as e:
+        api.send(sid, "and then?")
+    assert e.value.code == "cost_limit" and "$1.00" in str(e.value)
+    assert FakeClient.instances[0].prompts == ["/watchdog-query x"]
+
+
+def test_a_turn_stopped_at_the_budget_says_why_and_a_raised_limit_starts_claude_code_again(env, monkeypatch):
+    vault, events = env
+    _on_key(monkeypatch)
+    _set(ask_cost_limit_usd=1.0)
+    stop = ResultMessage(subtype="error_max_budget_usd", duration_ms=1, duration_api_ms=1, is_error=True,
+                         num_turns=3, session_id="sdk-9", total_cost_usd=1.02, errors=["budget"])
+    FakeClient.scripts = [[_init("ANTHROPIC_API_KEY"), stop]]
+    sid = api.start(str(vault), "ask", prompt="x")["session"]
+    err = _wait_state(events, states=("error",))[0]["data"]
+    assert "spending limit of $1.00" in err["detail"] and err["cost_usd"] == pytest.approx(1.02)
+    assert FakeClient.instances[0].disconnected, "the spent process is dropped"
+    _set(ask_cost_limit_usd=3.0)
+    FakeClient.scripts = [[_usage_result(1.50, 1000, 100)]]
+    api.send(sid, "go on")
+    _wait_state(events, states=("idle",))
+    assert len(FakeClient.instances) == 2
+    again = FakeClient.instances[1].options
+    assert again.resume == "sdk-9" and again.max_budget_usd == pytest.approx(3.0 - 1.02)
+
+
+def test_a_changed_limit_restarts_claude_code_before_the_next_turn(env, monkeypatch):
+    vault, events = env
+    _on_key(monkeypatch)
+    FakeClient.scripts = [[_init("ANTHROPIC_API_KEY"), _usage_result(0.50, 1000, 100)],
+                          [_usage_result(0.70, 1000, 100)]]
+    sid = api.start(str(vault), "ask", prompt="x")["session"]
+    _wait_state(events)
+    _set(ask_cost_limit_usd=8.0)
+    api.send(sid, "more")
+    _wait_state(events, count=2)
+    assert FakeClient.instances[0].disconnected and len(FakeClient.instances) == 2
+    assert FakeClient.instances[1].options.max_budget_usd == pytest.approx(7.5)
+
+
+def test_on_the_subscription_the_limit_holds_only_with_extra_usage_allowed(env, monkeypatch):
+    vault, events = env
+    _on_subscription(monkeypatch)
+    api.start(str(vault), "ask", prompt="x")
+    assert _wait_state(events)[-1]["data"]["limit_usd"] is None
+    assert FakeClient.instances[0].options.max_budget_usd is None
+    _set(allow_extra_usage=True)
+    api.start(str(vault), "ask", prompt="y")
+    _wait_state(events, count=2)
+    assert FakeClient.instances[1].options.max_budget_usd == pytest.approx(5.0)

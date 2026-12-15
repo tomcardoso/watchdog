@@ -1231,7 +1231,18 @@ export interface Events {
   'chat.delta': { session: string; message_id: string; text: string }
   'chat.message': { session: string; message: ChatMessage }
   'chat.permission': { session: string; request_id: string; tool: string; input: unknown; description: string | null; title?: string | null; scope?: string | null; once_only?: boolean; note?: string | null }
-  'chat.status': { session: string; state: 'thinking' | 'idle' | 'closed' | 'error'; detail: string | null; cost_usd: number | null }
+  'chat.status': {
+    session: string
+    state: 'thinking' | 'idle' | 'closed' | 'error'
+    detail: string | null
+    cost_usd: number | null
+    /** The conversation's spending limit, when one holds it (#875); null for none. */
+    limit_usd?: number | null
+    /** What the last answer cost, once its result arrived. */
+    turn_cost_usd?: number | null
+    /** 'cost_limit' when the spending limit stopped the conversation. */
+    reason?: string | null
+  }
   'menu.command': { command: string }
   'files.dropped': { paths: string[] }
   'update.state': UpdateState

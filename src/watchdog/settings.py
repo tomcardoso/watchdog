@@ -696,6 +696,34 @@ SETTINGS = {
         "type": "bool",
         "default": False,
     },
+    # ── Conversations ─────────────────────────────────────────────────────────
+    "ask_cost_limit_usd": {
+        "short": "Most one Ask Claude conversation may cost, in US dollars (default: 5; 0 for no limit)",
+        "help": (
+            "Watchdog stops an Ask Claude conversation when its cost reaches this amount, in the\n"
+            "  middle of an answer if need be, and refuses further questions in it until you raise\n"
+            "  the limit or start a new conversation. On an API key it counts everything the\n"
+            "  conversation costs, web search fees included. On a Claude subscription it applies\n"
+            "  only when Allow extra usage is on, and then counts every answer at published rates,\n"
+            "  billed or not. Conversations never count towards an investigation's spending limit.\n"
+            "  Set to 0 for no limit. Default: 5."
+        ),
+        "type": "float",
+        "default": 5.0,
+        "min": 0.0,
+        "max": 10000.0,
+    },
+    "research_cost_limit_usd": {
+        "short": "Most one Web research conversation may cost, in US dollars (default: 10; 0 for no limit)",
+        "help": (
+            "The same limit as ask_cost_limit_usd, for Web research conversations, which read and\n"
+            "  search the web and usually cost more. Set to 0 for no limit. Default: 10."
+        ),
+        "type": "float",
+        "default": 10.0,
+        "min": 0.0,
+        "max": 10000.0,
+    },
     # ── Privacy ───────────────────────────────────────────────────────────────
     "telemetry": {
         "short": "Record every model call in ~/.watchdog/telemetry.db (default: true)",
@@ -771,6 +799,8 @@ SECTIONS = [
      ["wayback_save", "wayback_access_key", "wayback_secret_key"]),
     ("Verification", "How your checks of individual facts are recorded.",
      ["reporter_name"]),
+    ("Conversations", "How much one Ask Claude or Web research conversation may cost.",
+     ["ask_cost_limit_usd", "research_cost_limit_usd"]),
     ("Privacy", "The local record of model calls across your investigations.",
      ["telemetry"]),
     ("Troubleshooting", "Information to help diagnose a problem with processing.",

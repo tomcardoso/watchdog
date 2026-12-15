@@ -137,6 +137,12 @@ def build_options(session: "Session", can_use_tool):
                   + (list(RESEARCH_WEB_TOOLS) if session.mode == "research" else []),
                   disallowed_tools=list(DISALLOWED_TOOLS))
     kwargs["env"] = session_auth_env(session)
+    # Claude Code ends a turn once this process has spent the budget (#875): it counts every model
+    # call, subagents and web search fees included, from the process's start, so the budget is
+    # what is left of the limit. A resumed session's earlier spend is not counted again.
+    session.budget_limit = ceiling(session)
+    if session.budget_limit is not None:
+        kwargs["max_budget_usd"] = max(session.budget_limit - session.cost, 0.01)
     kwargs["max_buffer_size"] = MAX_MESSAGE_BYTES
     from watchdog.gui.engine_setup import bundled_claude_path
     if bundled_claude_path():
@@ -362,6 +368,43 @@ _SESSION_OVERAGE_NOTE = ("Your Claude subscription's usage limit has been reache
                          "Allow extra usage under Settings → Claude subscription.")
 
 
+_LIMIT_REACHED_NOTE = ("This conversation has reached its spending limit of ${limit:,.2f}. To carry "
+                       "on, raise the limit under Settings → Conversations, or start a new "
+                       "conversation.")
+_LIMIT_STOPPED_NOTE = ("Watchdog stopped this answer because the conversation reached its spending "
+                       "limit of ${limit:,.2f}. To carry on, raise the limit under Settings → "
+                       "Conversations, or start a new conversation.")
+
+
+def cost_limit(mode: str) -> float | None:
+    """The most a conversation in `mode` may cost (#875): `research_cost_limit_usd` for Web
+    research, `ask_cost_limit_usd` otherwise. None when it is set to 0, for no limit."""
+    from watchdog import config
+    from watchdog.settings import SETTINGS
+    key = "research_cost_limit_usd" if mode == "research" else "ask_cost_limit_usd"
+    raw = config.get(key)
+    try:
+        value = float(raw if raw is not None else SETTINGS[key]["default"])
+    except (TypeError, ValueError):
+        value = float(SETTINGS[key]["default"])
+    return value if value > 0 else None
+
+
+def ceiling(session: "Session") -> float | None:
+    """The spending limit that holds this conversation (#875), or None. On an API key, the
+    conversation's limit. On the subscription, the limit only while Allow extra usage is on:
+    with it off, extra usage already stops a conversation (D406), and Claude Code's budget, which
+    counts every answer at published rates, would stop conversations that cost nothing."""
+    limit = cost_limit(session.mode)
+    if limit is None:
+        return None
+    if session.subscription:
+        from watchdog import auth
+        if not auth.extra_usage_allowed():
+            return None
+    return limit
+
+
 def _friendly(error: Exception | str) -> str:
     text = str(error)
     low = text.lower()
@@ -405,6 +448,13 @@ class Session:
         self.turn_overage = False
         self.stop_pending = False
         self.usage_totals: dict | None = None  # the SDK's running totals at the last result (D296)
+        # The spending limit (#875): the one Claude Code was started with (`max_budget_usd` is
+        # fixed per process, so a changed limit reconnects), the one shown, the last turn's cost,
+        # and a turn that Claude Code stopped at the budget, whose process is then dropped.
+        self.budget_limit: float | None = None
+        self.limit: float | None = None
+        self.turn_cost: float | None = None
+        self.budget_stopped = False
         self.closed = False
 
     def record(self) -> dict:
@@ -586,8 +636,11 @@ class ChatManager:
     def submit(self, coro):
         return asyncio.run_coroutine_threadsafe(coro, self.loop())
 
-    def status(self, s: Session, state: str, detail: str | None = None, cost: float | None = None) -> None:
-        rpc.emit("chat.status", {"session": s.id, "state": state, "detail": detail, "cost_usd": cost})
+    def status(self, s: Session, state: str, detail: str | None = None, cost: float | None = None,
+               reason: str | None = None) -> None:
+        # `reason` is "cost_limit" when the conversation's spending limit stopped it (#875).
+        rpc.emit("chat.status", {"session": s.id, "state": state, "detail": detail, "cost_usd": cost,
+                                 "limit_usd": s.limit, "turn_cost_usd": s.turn_cost, "reason": reason})
 
     def add_message(self, s: Session, role: str, text: str = "", tool: dict | None = None,
                     mid: str | None = None) -> dict:
@@ -654,6 +707,7 @@ class ChatManager:
             if s.billing_stop:
                 self.status(s, "error", s.billing_stop, s.cost)
                 return
+            s.turn_cost = None
             self.status(s, "thinking")
             await asyncio.to_thread(_record_session, s.vault, "found")
             try:
@@ -673,6 +727,8 @@ class ChatManager:
                     s.billing_stop = problem
                     self.status(s, "error", s.billing_stop, s.cost)
                     return
+                if not await self._within_limit(s):
+                    return
                 await s.client.query(prompt)
                 async for message in s.client.receive_response():
                     self._handle(s, message)
@@ -684,6 +740,11 @@ class ChatManager:
             except (Exception, SystemExit) as e:  # noqa: BLE001 — every failure reaches the app as a status
                 self.status(s, "error", s.billing_stop or _friendly(e))
             finally:
+                if s.budget_stopped:
+                    # The process has spent its budget and would stop every later turn at once:
+                    # the next turn starts a new one, with the limit as it is then.
+                    s.budget_stopped = False
+                    await self._drop_client(s)
                 if s.turn_overage:
                     # Extra usage paid for this turn and no result reported it: record it anyway.
                     self._record_usage(s, None)
@@ -692,6 +753,28 @@ class ChatManager:
                     self.status(s, "error", s.billing_stop, s.cost)
                 self.save(s)
                 await asyncio.to_thread(_record_session, s.vault)
+
+    async def _drop_client(self, s: Session) -> None:
+        if s.client is None:
+            return
+        try:
+            await s.client.disconnect()
+        except Exception:  # noqa: BLE001 — a reconnect follows either way
+            pass
+        s.client = None
+
+    async def _within_limit(self, s: Session) -> bool:
+        """Refuse the turn once the conversation has reached its spending limit (#875), and start
+        Claude Code again when the limit changed since it started, since its budget is fixed."""
+        limit = await asyncio.to_thread(ceiling, s)
+        s.limit = limit
+        if limit is not None and s.cost >= limit - 1e-9:
+            self.status(s, "error", _LIMIT_REACHED_NOTE.format(limit=limit), s.cost, reason="cost_limit")
+            return False
+        if limit != s.budget_limit:
+            await self._drop_client(s)
+            await self._connect(s)
+        return True
 
     def _handle(self, s: Session, message) -> None:
         from claude_agent_sdk import (AssistantMessage, ResultMessage, StreamEvent, SystemMessage,
@@ -750,6 +833,10 @@ class ChatManager:
             self._record_usage(s, message)
             if s.billing_stop:
                 self.status(s, "error", s.billing_stop, s.cost)
+            elif message.subtype == "error_max_budget_usd":
+                s.budget_stopped = True
+                self.status(s, "error", _LIMIT_STOPPED_NOTE.format(limit=s.budget_limit or s.limit or 0), s.cost,
+                            reason="cost_limit")
             elif message.is_error:
                 detail = _friendly(message.result or "; ".join(message.errors or []) or "")
                 self.status(s, "error", detail, s.cost)
@@ -767,6 +854,7 @@ class ChatManager:
         else:
             share, s.usage_totals = session_usage.turn(s.usage_totals, message)
         s.cost += share["cost_usd"]
+        s.turn_cost = (s.turn_cost or 0.0) + share["cost_usd"]
         if not overage and not share["models"] and not share["cost_usd"] and not message.usage:
             return
         auth_mode = s.auth_mode or ("api-key" if s.key_label else "subscription")
@@ -816,6 +904,12 @@ class ChatManager:
             msg = key_spend.stop_message("anthropic", s.key_label, key) if key else None
             if msg:
                 raise RpcError(msg, code="key_limit")
+        if s.client is not None:
+            # Known once Claude Code has started (its billing decides the limit, #875): refuse
+            # here, so the question is not added to a conversation that cannot answer it.
+            limit = ceiling(s)
+            if limit is not None and s.cost >= limit - 1e-9:
+                raise RpcError(_LIMIT_REACHED_NOTE.format(limit=limit), code="cost_limit")
         self.add_message(s, "user", text)
         self.submit(self._turn(s, text))
 

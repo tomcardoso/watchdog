@@ -28,7 +28,9 @@ const LABELS: Record<string, string> = {
   chew_workers: 'Pre-processing workers',
   preprocess_timeout: 'PDF repair timeout',
   wayback_save: 'Save to the Wayback Machine',
-  reporter_name: 'Your name'
+  reporter_name: 'Your name',
+  ask_cost_limit_usd: 'Ask Claude spending limit',
+  research_cost_limit_usd: 'Web research spending limit'
 }
 const ACRONYMS: Record<string, string> = { ocr: 'OCR', url: 'URL', pdf: 'PDF', api: 'API' }
 

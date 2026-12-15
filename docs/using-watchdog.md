@@ -308,6 +308,8 @@ When Claude suggests one of these shortcuts in an answer, it appears as a button
 
 A selector chooses the Claude model for new conversations: Sonnet, the default, or Haiku, which is cheaper and suits simpler questions. Ask Claude always runs on Claude, whatever the other steps use.
 
+The conversation's header shows what it has cost so far and what the last answer cost. Each conversation has a spending limit, US$5 for Ask Claude and US$10 for Web research by default; when it is reached, Watchdog stops the conversation, even in the middle of an answer. See [A spending limit for one conversation](models-and-cost.md#a-spending-limit-for-one-conversation).
+
 ### Web research
 
 When a question needs more than the investigation's documents, **Web research** can look it up. Enter a question, or leave the box blank for Claude to propose one from the investigation's gaps. Claude proposes a mission, confirms how wide to cast the net (quick, standard or deep), researches in rounds, checking in with you, and writes a memo to [Reports](#reports). Here, unlike in Ask Claude, it searches the web and reads pages without asking you each time, since that is the whole job; anything that would change the investigation still asks.
