@@ -6,7 +6,9 @@ Chews all files in incoming/, writes per-file results to
 and prints a Claude Code handoff message when done.
 """
 
+import collections
 import json
+import queue as _queue
 import subprocess
 import sys
 import threading
@@ -393,7 +395,12 @@ def preprocess_one(
     timeout: int = DEFAULT_FILE_TIMEOUT,
     chunk_workers: int | None = None,
     language: str | None = None,
+    workers: "WorkerPool | None" = None,
 ) -> dict:
+    """Read one file in a process of its own, or, given `workers`, in one of the chew's
+    pre-processing workers (D430)."""
+    if workers is not None:
+        return workers.convert(path, timeout=timeout, chunk_workers=chunk_workers, language=language)
     t0 = time.time()
     cmd = [sys.executable, "-m", "watchdog.pipeline.preprocess", str(path)]
     if chunk_workers is not None:
@@ -454,6 +461,10 @@ def preprocess_one(
         elapsed = round(time.time() - t0, 1)
         result = {"error": str(e)}
 
+    return _finish_result(result, path, elapsed)
+
+
+def _finish_result(result: dict, path: Path, elapsed: float) -> dict:
     result["source_path"] = str(path)
     result["elapsed_s"]   = elapsed
     result["char_count"]  = sum(len(p.get("markdown", "")) for p in result.get("pages", []))
@@ -462,6 +473,138 @@ def preprocess_one(
         # Starting Python and importing Watchdog, before the subprocess's own clock starts.
         timings["startup"] = round(max(0.0, elapsed - timings["total"]), 2)
     return result
+
+
+# ── Pre-processing workers (D430) ──────────────────────────────────────────────────────────
+# A process per file loaded Docling's models for every file. A worker (`preprocess --serve`)
+# reads one file after another with its models loaded. Each still runs alone in its own process,
+# so a crash or a hang costs one file: the worker is killed and the next file gets a fresh one.
+# A worker is retired after `_WORKER_FILES` files, so memory a library leaks cannot grow without
+# bound over a long drop.
+_WORKER_FILES = 25
+_WORKER_STDERR_LINES = 40
+
+
+class _WorkerLost(Exception):
+    pass
+
+
+class _ChewWorker:
+    COMMAND = [sys.executable, "-m", "watchdog.pipeline.preprocess", "--serve"]
+
+    def __init__(self):
+        self.proc = subprocess.Popen(
+            self.COMMAND,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", bufsize=1)
+        self.files = 0
+        self._answers: _queue.Queue = _queue.Queue()
+        self._stderr: collections.deque = collections.deque(maxlen=_WORKER_STDERR_LINES)
+        threading.Thread(target=self._read_answers, daemon=True).start()
+        threading.Thread(target=self._read_stderr, daemon=True).start()
+
+    def _read_answers(self) -> None:
+        for line in iter(self.proc.stdout.readline, ""):
+            self._answers.put(line)
+        self._answers.put(None)   # the worker's stdout closed: it ended
+
+    def _read_stderr(self) -> None:
+        for line in iter(self.proc.stderr.readline, ""):
+            self._stderr.append(line.rstrip("\r\n"))
+
+    def ask(self, request: dict, timeout: float) -> dict:
+        try:
+            self.proc.stdin.write(json.dumps(request) + "\n")
+            self.proc.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError):
+            raise _WorkerLost(self._ended("stopped before it was given the file"))
+        deadline = time.time() + timeout
+        while True:
+            if _cancel_event.is_set():
+                raise _WorkerLost("cancelled")
+            if time.time() >= deadline:
+                raise _WorkerLost(f"Timed out after {timeout}s")
+            try:
+                line = self._answers.get(timeout=0.2)
+            except _queue.Empty:
+                continue
+            if line is None:
+                raise _WorkerLost(self._ended("stopped while reading the file"))
+            return json.loads(line)
+
+    def _ended(self, what: str) -> str:
+        tail = " ".join(x for x in list(self._stderr)[-3:] if x.strip())
+        return f"The pre-processing worker {what}" + (f": {tail[:300]}" if tail else "")
+
+    def close(self) -> None:
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=10)
+        except Exception:  # noqa: BLE001
+            self.kill()
+
+    def kill(self) -> None:
+        try:
+            self.proc.kill()
+            self.proc.wait(timeout=10)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+class WorkerPool:
+    """Up to `size` workers for one chew, started as files need them and closed with `close`."""
+
+    def __init__(self, size: int, files_per_worker: int = _WORKER_FILES):
+        self.size = max(1, size)
+        self.files_per_worker = files_per_worker
+        self._idle: list[_ChewWorker] = []
+        self._all: set[_ChewWorker] = set()
+        self._lock = threading.Lock()
+
+    def _take(self) -> _ChewWorker:
+        with self._lock:
+            if self._idle:
+                return self._idle.pop()
+        worker = _ChewWorker()
+        with self._lock:
+            self._all.add(worker)
+        return worker
+
+    def _drop(self, worker: _ChewWorker, *, kill: bool) -> None:
+        with self._lock:
+            self._all.discard(worker)
+        worker.kill() if kill else worker.close()
+
+    def convert(self, path: Path, *, timeout: float = DEFAULT_FILE_TIMEOUT,
+                chunk_workers: int | None = None, language: str | None = None) -> dict:
+        """The file's result, as `preprocess_one` gives it."""
+        t0 = time.time()
+        worker = self._take()
+        request = {"file": str(path), "chunk_workers": chunk_workers, "language": language}
+        try:
+            result = worker.ask(request, timeout)
+        except _WorkerLost as e:
+            self._drop(worker, kill=True)
+            result = {"error": str(e)}
+        except Exception as e:  # noqa: BLE001 — an unreadable answer: the worker is not trusted again
+            self._drop(worker, kill=True)
+            result = {"error": f"Pre-processing failed: {e}"}
+        else:
+            worker.files += 1
+            if worker.files >= self.files_per_worker:
+                self._drop(worker, kill=False)
+            else:
+                with self._lock:
+                    self._idle.append(worker)
+        return _finish_result(result, path, round(time.time() - t0, 1))
+
+    def close(self, *, kill: bool = False) -> None:
+        with self._lock:
+            workers = list(self._all)
+            self._all.clear()
+            self._idle.clear()
+        for worker in workers:
+            worker.kill() if kill else worker.close()
 
 
 def add_harvest(result: dict, on_start=None) -> None:
@@ -761,7 +904,7 @@ def _chew_files(
         except OSError:
             declared = None
         return preprocess_one(path, timeout=DEFAULT_FILE_TIMEOUT, chunk_workers=chunk_workers,
-                              language=declared)
+                              language=declared, workers=workers)
 
     def _chew(path: Path) -> dict:
         result = _read(path)
@@ -783,6 +926,8 @@ def _chew_files(
         neardup_index = NearDupIndex.from_vault(vault)
     except Exception:
         pass   # _compute_near_dup builds its own per call; near-dup never fails a chew
+    # One pre-processing worker per file thread, each keeping Docling's models loaded (D430).
+    workers = WorkerPool(pre_workers)
     pool = ThreadPoolExecutor(max_workers=pre_workers)
     futures = {pool.submit(_chew, f): f for f in files}
     done = 0
@@ -890,12 +1035,15 @@ def _chew_files(
         _cancel_event.set()
         for fut in futures:
             fut.cancel()
+        workers.close(kill=True)
         pool.shutdown(wait=True, cancel_futures=True)
         _prune_empty_dirs(incoming)
         print(f"\n  Cancelled — {done} of {total} files processed. Unfinished files remain in incoming/.\n")
         return
     else:
         pool.shutdown(wait=False)
+    finally:
+        workers.close()
 
 
     _prune_empty_dirs(incoming)

@@ -3,6 +3,7 @@
 import io
 import json
 import subprocess
+import sys
 
 import pytest
 
@@ -1002,3 +1003,92 @@ def test_timing_summary_is_none_without_timings():
 
 def test_duration_formats_hours():
     assert ppb._duration(3 * 3600 + 5 * 60 + 9) == "3h 05m"
+
+
+# ── Pre-processing workers (D430) ─────────────────────────────────────────────
+
+def _text_file(tmp_path, name, text="Plain words on a page."):
+    f = tmp_path / name
+    f.write_text(text, encoding="utf-8")
+    return f
+
+
+def test_a_worker_reads_one_file_after_another(tmp_path):
+    pool = ppb.WorkerPool(1)
+    try:
+        first = pool.convert(_text_file(tmp_path, "a.txt", "First file."))
+        second = pool.convert(_text_file(tmp_path, "b.txt", "Second file."))
+        pids = {w.proc.pid for w in pool._all}
+    finally:
+        pool.close()
+    assert first["pages"][0]["markdown"].startswith("First file")
+    assert second["pages"][0]["markdown"].startswith("Second file")
+    assert first["source_path"].endswith("a.txt") and second["char_count"] > 0
+    assert "total" in second["timings"] and "startup" in second["timings"]
+    assert len(pids) == 1
+
+
+def test_a_missing_file_is_an_error_and_the_worker_carries_on(tmp_path):
+    pool = ppb.WorkerPool(1)
+    try:
+        missing = pool.convert(tmp_path / "gone.txt")
+        after = pool.convert(_text_file(tmp_path, "here.txt"))
+        assert len(pool._all) == 1
+    finally:
+        pool.close()
+    assert "not found" in missing["error"].lower()
+    assert "error" not in after
+
+
+def test_a_worker_is_retired_after_its_quota(tmp_path):
+    pool = ppb.WorkerPool(1, files_per_worker=2)
+    try:
+        pool.convert(_text_file(tmp_path, "1.txt"))
+        first_pid = next(iter(pool._all)).proc.pid
+        pool.convert(_text_file(tmp_path, "2.txt"))
+        assert not pool._all                          # retired after two files
+        pool.convert(_text_file(tmp_path, "3.txt"))
+        assert next(iter(pool._all)).proc.pid != first_pid
+    finally:
+        pool.close()
+
+
+def test_a_worker_that_dies_fails_only_its_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(ppb._ChewWorker, "COMMAND", [
+        sys.executable, "-c",
+        "import sys; sys.stdin.readline(); sys.stderr.write('boom happened\\n'); sys.exit(3)"])
+    pool = ppb.WorkerPool(1)
+    try:
+        result = pool.convert(_text_file(tmp_path, "a.txt"))
+        assert not pool._all
+    finally:
+        pool.close()
+    assert "stopped while reading the file" in result["error"]
+    assert result["char_count"] == 0 and result["source_path"].endswith("a.txt")
+
+
+def test_a_worker_that_hangs_is_killed_at_the_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr(ppb._ChewWorker, "COMMAND", [
+        sys.executable, "-c", "import sys, time; sys.stdin.readline(); time.sleep(60)"])
+    pool = ppb.WorkerPool(1)
+    try:
+        result = pool.convert(_text_file(tmp_path, "a.txt"), timeout=0.5)
+        assert not pool._all
+    finally:
+        pool.close(kill=True)
+    assert result["error"] == "Timed out after 0.5s"
+
+
+def test_preprocess_one_hands_the_file_to_the_workers_when_given(tmp_path, monkeypatch):
+    seen = {}
+
+    class Pool:
+        def convert(self, path, **kw):
+            seen.update(kw, path=path)
+            return {"pages": []}
+
+    monkeypatch.setattr("watchdog.pipeline.preprocess_batch.subprocess.Popen",
+                        lambda *a, **k: pytest.fail("a process per file was started"))
+    f = _text_file(tmp_path, "a.txt")
+    preprocess_one(f, chunk_workers=3, language="fr", workers=Pool())
+    assert seen["path"] == f and seen["chunk_workers"] == 3 and seen["language"] == "fr"

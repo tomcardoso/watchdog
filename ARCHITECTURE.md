@@ -60,6 +60,12 @@ process (§14.5); there is no command line (D300). A failed document is set asid
 **Code:** `pipeline/preprocess.py`, `pipeline/preprocess_batch.py`, `pipeline/near_dup.py`,
 `pipeline/sidecar.py`, `pipeline/file_metadata.py`, `machine_lock.py`.
 
+- **Workers (D430).** Each file thread hands its files to a pre-processing worker
+  (`preprocess --serve`, `preprocess_batch.WorkerPool`): a process that reads one file after
+  another with Docling's converters kept (`preprocess._cached_converter`), answering one JSON line
+  per file on a private copy of stdout. A crash or a timeout kills only that worker and fails only
+  its file; a worker is retired after 25 files. Recordings and a large PDF's slices still get a
+  process each.
 - **One at a time per computer (D420).** Investigations run side by side, each under its own
   locks, but pre-processing sizes its pool to every core and its OCR to the memory there is, so a
   chew (and `reread-language`) with files to read first takes this computer's single
