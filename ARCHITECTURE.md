@@ -1223,7 +1223,8 @@ See D45–D48.
   (D307): in a folder carrying it, `add`/`dig`/`bark`/`recheck-contradictions` run inside
   `ops.sample.answers` (the canned model in place of `model_client.acomplete_json`, $0, no auth,
   keys or acknowledgement), pre-processing reads the waiting files from their kept text, a queued
-  file without an answer is refused before any call, and Ask Claude is refused. `sample.tour`
+  file without an answer is refused before any call, and only an Ask Claude session opens: the
+  reporter's own question goes to Claude (D426); Web research and setting the context are refused. `sample.tour`
   reads the sample's registries for what each tour step opens. The tour itself is renderer-only (`gui/src/renderer/src/tour/`): steps are a route plus a
   CSS selector to ring, kept in local storage per viewer; it adds no pipeline behaviour.
 - **Release and updates (D269, D297, D316).** `electron-builder.config.cjs` and `app-release.yml`

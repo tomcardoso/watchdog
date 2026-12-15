@@ -578,12 +578,14 @@ def permission_request(vault: Path, tool: str, tool_input: dict) -> dict:
             "note": note, "scope_key": f"{tool}|{part}" if part else tool}
 
 
-def _check_session_key(vault: Path) -> None:
-    """Refuse to open a session whose investigation chose an Anthropic key this computer lacks,
-    or in the sample investigation, which never reaches a real model (D307)."""
+def _check_session_key(vault: Path, mode: str = "ask") -> None:
+    """Refuse to open a session whose investigation chose an Anthropic key this computer lacks.
+    In the sample investigation only Ask Claude opens, for the reporter's own questions (#839):
+    processing there never reaches a real model (D307), and neither do Web research or setting
+    the context."""
     from watchdog import auth
     from watchdog.ops import sample
-    if sample.is_sample_folder(vault):
+    if mode != "ask" and sample.is_sample_folder(vault):
         raise RpcError(sample.CHAT_REFUSAL, code="sample")
     try:
         a = auth.resolve_auth("anthropic", vault, session=True)
@@ -875,7 +877,7 @@ class ChatManager:
         model = model or DEFAULT_CHAT_MODEL
         if model not in CHAT_MODELS:
             raise RpcError(f"model must be one of {', '.join(CHAT_MODELS)}.", code="bad_params")
-        _check_session_key(vault)
+        _check_session_key(vault, mode)
         refresh_setup(vault)
         opening = first_prompt(vault, mode, prompt)
         s = Session(vault, mode, model, _title(mode, prompt))
@@ -983,7 +985,7 @@ class ChatManager:
         s.usage_totals = data.get("usage_totals")
         if not s.sdk_session_id:
             raise RpcError("That chat never started, so it cannot be resumed.", code="bad_params")
-        _check_session_key(s.vault)
+        _check_session_key(s.vault, s.mode)
         refresh_setup(s.vault)
         self.sessions[sid] = s
         self.status(s, "idle", None, s.cost)

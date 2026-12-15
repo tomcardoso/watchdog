@@ -89,9 +89,10 @@ test('the sample builds from the welcome card and every tour step points at some
       }
       if (i === 13) {
         // D309: in the sample, Ask Claude offers prepared conversations, labelled as such; the free
-        // text box stays off. Playing them is checked after the tour, with its panel closed.
-        await expect(page.locator('.callout', { hasText: 'Sample conversation' })).toContainText('prepared in advance, so trying them costs nothing')
-        await expect(page.locator('.chat-composer textarea')).toBeDisabled()
+        // text box is open for the reporter's own question (issue 839), which goes to Claude.
+        // Playing them is checked after the tour, with its panel closed.
+        await expect(page.locator('.callout', { hasText: 'Sample conversation' })).toContainText('made in advance, so trying them costs nothing')
+        await expect(page.locator('.chat-composer textarea')).toBeEnabled()
         await expect(page.locator('.chat-sample-q')).toHaveCount(4)
         await main.focus()
       }

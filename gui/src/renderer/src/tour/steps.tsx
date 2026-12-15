@@ -187,7 +187,7 @@ export function tourSteps(open: { add: () => void; closeAdd: () => void }): Tour
       body: () => (
         <>
           <p>Ask Claude answers questions about the investigation, citing the documents and pages it relied on, and can look for connections across the whole record. It asks you before it changes anything.</p>
-          <p>Try one of these questions. In the sample, the conversations were prepared in advance, so nothing is sent to Claude and it costs nothing. In your own investigations you can ask anything; it needs a Claude sign-in, which you can add in Settings under Models &amp; keys.</p>
+          <p>Try one of these questions. Their conversations were prepared in advance, so nothing is sent to Claude and it costs nothing. You can also type a question of your own: that one goes to Claude and is paid for like any other, so it needs Claude set up, in Settings under Models &amp; keys.</p>
         </>
       ),
       route: () => ({ view: 'ask' }),

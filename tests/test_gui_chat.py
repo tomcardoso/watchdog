@@ -963,3 +963,16 @@ def test_on_the_subscription_the_limit_holds_only_with_extra_usage_allowed(env, 
     api.start(str(vault), "ask", prompt="y")
     _wait_state(events, count=2)
     assert FakeClient.instances[1].options.max_budget_usd == pytest.approx(5.0)
+
+
+def test_ask_claude_opens_a_real_session_in_the_sample(env, monkeypatch):
+    """The reporter's own question in the sample goes to Claude (#839); only Ask Claude does."""
+    from watchdog.ops import sample
+    vault, events = env
+    monkeypatch.setattr(sample, "is_sample_folder", lambda v: True)
+    api.start(str(vault), "ask", prompt="Who is Pike?")
+    assert _wait_state(events)[-1]["data"]["state"] == "idle"
+    assert FakeClient.instances[0].prompts == ["/watchdog-query Who is Pike?"]
+    with pytest.raises(rpc.RpcError) as e:
+        api.start(str(vault), "research", prompt="x")
+    assert e.value.code == "sample"
