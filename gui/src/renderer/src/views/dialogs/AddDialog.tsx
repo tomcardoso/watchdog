@@ -4,6 +4,10 @@
 // server on this computer has no gate (D306): the preflight says so and the run decides it again.
 // A document partly in another language always stops at the gate (D383): it asks whether to read
 // those scanned pages again in their language, on this computer, before anything is sent.
+// When the pause would not be shown anyway (auto-approve, or every stage on this computer), the
+// run reads and extracts side by side (D431): one `add` job with `overlap`, whose documents go to
+// the model as they are read. A document partly in another language is held back for the
+// question, asked once the run ends.
 
 import {
   ArrowRight, Check, ChevronDown, ChevronRight, Circle, FilePlus2, FolderInput, RefreshCw, ShieldAlert, X, CircleCheck, CircleX, Calculator
@@ -169,7 +173,8 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
 
 
   // ── Step 2 → 3: read locally, then gate ────────────────────────────────────
-  const begin = async () => {
+  // `again`: only what is already queued, for the question a side-by-side run left (D431).
+  const begin = async (again = false) => {
     setError('')
     setBusy(true)
     // Under way from here: an investigation opened from now on must not reset this flow, even
@@ -177,12 +182,29 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
     phaseRef.current = 'reading'
     setPhase('reading')
     setReadSince(Date.now())
-    const needIncoming = (pf0?.incoming ?? 0) > 0
+    const needIncoming = !again && (pf0?.incoming ?? 0) > 0
+    const chosen = again ? [] : paths
+    // Nothing for the reporter to confirm, so documents go to the model as they are read (D431).
+    const pre = pf0
+    const sideBySide = !again && !!pre && (chosen.length > 0 || needIncoming) && pre.auth.ok && !billingBlocked(pre.billing)
+      && !pre.sample && !pre.spending_limit?.warning && !(pre.language_questions?.length) && cleanOptions(options).limit == null
+      && (!pre.ack_required || (pre.auto_approve.enabled && pre.auto_approve.approve))
+    if (sideBySide) {
+      setReadLog([])
+      setReadDone(0)
+      setReadState(null)
+      setFolders([])
+      setReadIssues([])
+      setGate(null)
+      setAutoNote(pre.ack_required ? 'Auto-approve is on for this investigation, so the public-records notice was not repeated. Change it in Settings.' : pre.ack_note)
+      await run(pre, chosen, pre.ack_required, true)
+      return
+    }
     try {
       const chewOptions = { chew_workers: options.chew_workers, chunk_workers: options.chunk_workers }
       const issues: string[] = []
       const dirs: string[] = []
-      const work: (string | null)[] = [...paths, ...(needIncoming ? [null] : [])]
+      const work: (string | null)[] = [...chosen, ...(needIncoming ? [null] : [])]
       const items = work.map((p) => (p ? basename(p) : 'Documents waiting in this investigation'))
       setReadLog([])
       setReadDone(0)
@@ -279,7 +301,8 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
 
   // ── Step 3 → 4 ──────────────────────────────────────────────────────────────
   // `acknowledged` is false only for a run on this computer, which the worker lets through itself.
-  const run = async (pf: Preflight, dirs: string[], acknowledged = true) => {
+  // `overlap`: `dirs` is every file and folder chosen, read by the run itself as it extracts (D431).
+  const run = async (pf: Preflight, dirs: string[], acknowledged = true, overlap = false) => {
     setBusy(true)
     setError('')
     setConfirmMode(phaseRef.current === 'gate' ? 'asked' : 'auto')
@@ -288,13 +311,13 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
       void _a
       void _b
       const n = countFor(pf, retry, dirs.length)
-      const label = n > 0 ? `Adding ${plural(n, 'document')}` : 'Finishing the batch'
-      const j = await startJob('add', { ...cleanOptions(addOpts), skip_warning: acknowledged || undefined, retry: retry || undefined, paths: dirs.length ? dirs : undefined }, label, 'add', vault)
+      const label = overlap ? 'Adding documents' : n > 0 ? `Adding ${plural(n, 'document')}` : 'Finishing the batch'
+      const j = await startJob('add', { ...cleanOptions(addOpts), skip_warning: acknowledged || undefined, retry: retry || undefined, paths: dirs.length ? dirs : undefined, overlap: overlap || undefined }, label, 'add', vault)
       setAddJob(j.id)
       setPhase('running')
     } catch (e) {
       setError(errorMessage(e))
-      setPhase('gate')
+      setPhase(overlap ? 'choose' : 'gate')
     } finally {
       setBusy(false)
     }
@@ -405,7 +428,7 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
     body = (
       <>
         <ElsewhereNote vault={flowPath} what={effective === 'done' ? 'This run' : 'This run, still going,'} />
-        <RunStep vault={flowPath} job={job} done={effective === 'done'} autoNote={autoNote} />
+        <RunStep vault={flowPath} job={job} done={effective === 'done'} autoNote={autoNote} onHeld={() => void begin(true)} />
       </>
     )
     footer =
@@ -1068,7 +1091,7 @@ function appearNote(job: Job): string {
   return 'The new documents appear in the investigation part-way through Write up, once every document in this batch has been extracted and matched with what the investigation already holds.'
 }
 
-function RunStep({ vault, job, done, autoNote }: { vault: string; job?: Job; done: boolean; autoNote: string | null }) {
+function RunStep({ vault, job, done, autoNote, onHeld }: { vault: string; job?: Job; done: boolean; autoNote: string | null; onHeld: () => void }) {
   const openPath = useApp((s) => s.project?.path)
   const ok = job?.state === 'done'
   const { data: summary } = useRpc('vault.summary', done && ok ? { vault } : null, { staleTime: 0 })
@@ -1096,6 +1119,12 @@ function RunStep({ vault, job, done, autoNote }: { vault: string; job?: Job; don
               {summary ? `${openPath === vault ? 'This investigation' : investigationName(vault)} now has ${plural(summary.totals.documents, 'document')} and ${plural(summary.totals.entities, 'entity', 'entities')}.` : 'The investigation has been updated.'}
             </Callout>
           )}
+          {heldForLanguage(job) > 0 && (
+            <Callout tone="info" title={`${plural(heldForLanguage(job), 'document')} waiting for your answer`}>
+              {heldForLanguage(job) === 1 ? 'A document' : 'Some documents'} read during the run {heldForLanguage(job) === 1 ? 'is' : 'are'} partly in another language, so {heldForLanguage(job) === 1 ? 'it was' : 'they were'} not sent. Watchdog can read those scanned pages again in their language first.
+              <div style={{ marginTop: 8 }}><Button onClick={onHeld}>Answer the question</Button></div>
+            </Callout>
+          )}
           {!ok && job.state === 'cancelled' && <Callout tone="info" title="Stopped">The run was stopped. Anything already extracted is kept. Run Add again to continue.</Callout>}
           {!ok && job.exit_code === 2 && spendingStop(job) && (
             <Callout tone="warning" title="Stopped at the spending limit">
@@ -1119,6 +1148,12 @@ function RunStep({ vault, job, done, autoNote }: { vault: string; job?: Job; don
       )}
     </div>
   )
+}
+
+/** Documents a side-by-side run read but held for the language question (D431). */
+function heldForLanguage(job: Job): number {
+  const r = job.result as { held_for_language?: number } | null
+  return r?.held_for_language ?? 0
 }
 
 /** The spending-limit stop message a run's result carries (D324), or null. */

@@ -7,6 +7,10 @@
 // time it has taken, scaled by how much of it remains. That assumes what is left goes as fast as
 // what is done, so it shows only once enough is done to judge, and says "at this pace".
 //
+// A run that extracts while it still reads (D431) has Read and Extract under way together: the
+// headline names both, and no time left is given until reading ends, since the documents still to
+// extract are not all known.
+//
 // Write up and Brief count steps from the run's announced plan (`orchestrate.POST_STAGES`, the
 // `plan` progress event): a step with nothing to do sends no event and is passed, so every step
 // before the current one counts as done. Pure, so it is unit-tested (addTrack.test.ts).
@@ -72,6 +76,8 @@ export interface RunProgress {
   seen?: string[]
   /** When the run's current stage began, in seconds since 1970. */
   stage_since?: number | null
+  /** Reading's own count, beside extraction's when the run does both at once (D431). */
+  reading?: { done: number; total: number | null; active: boolean } | null
 }
 
 // Time left is shown once this much of a section or step is done, this many items have finished,
@@ -131,6 +137,9 @@ export function buildTrack(input: TrackInput, labels: Record<string, string> = {
   const atRun = phase === 'running' || phase === 'done'
   // The run reads files itself when a folder was added: its pre-processing is Read's, not Extract's.
   const runReading = atRun && !runEnded && (run?.stage === 'chew' || run?.stage === 'model')
+  // Reading still under way while the run extracts (D431).
+  const bothNow = atRun && !runEnded && !runReading && !!run?.reading?.active
+  const runRead = run?.reading?.total ? `${run.reading.done} of ${plural(run.reading.total, 'file')}` : ''
 
   // ── Read ──
   let readSec: TrackSection
@@ -141,8 +150,11 @@ export function buildTrack(input: TrackInput, labels: Record<string, string> = {
   } else if (runReading) {
     const t = run?.stage === 'chew' ? run?.total ?? 0 : 0
     readSec = section('read', 'now', t ? (run?.done ?? 0) / t : 0, t ? `${run?.done ?? 0} of ${plural(t, 'file')}` : '', !t)
+  } else if (bothNow) {
+    const t = run?.reading?.total ?? 0
+    readSec = section('read', 'now', t ? (run?.reading?.done ?? 0) / t : 0, runRead, !t)
   } else if (started) {
-    readSec = read && read.total ? section('read', 'done', 1, `${read.done} of ${plural(read.total, 'file')}`) : section('read', 'done', 1)
+    readSec = read && read.total ? section('read', 'done', 1, `${read.done} of ${plural(read.total, 'file')}`) : section('read', 'done', 1, runRead)
   } else {
     readSec = section('read', 'waiting')
   }
@@ -207,7 +219,10 @@ export function buildTrack(input: TrackInput, labels: Record<string, string> = {
     const now = sections.find((s) => s.state === 'now')
     const verb: Record<string, string> = { read: 'Reading', extract: 'Extracting', write: 'Writing up', brief: 'Briefing' }
     if (stopped) headline = `Stopped during ${stopped.label}`
-    else if (now) headline = now.where ? `${verb[now.key]} · ${now.where.charAt(0).toLowerCase()}${now.where.slice(1)}` : verb[now.key]
+    else if (bothNow) {
+      headline = 'Reading and extracting'
+      side = [runRead && `${runRead} read`, docWhere && `${docWhere} extracted`].filter(Boolean).join(' · ') || null
+    } else if (now) headline = now.where ? `${verb[now.key]} · ${now.where.charAt(0).toLowerCase()}${now.where.slice(1)}` : verb[now.key]
     if (inPlan) {
       side = labels[stage!] ?? stage
       if (run?.total) side += ` · ${run.done ?? 0} of ${run.total}`
@@ -226,7 +241,7 @@ export function buildTrack(input: TrackInput, labels: Record<string, string> = {
     let where = ''
     if (phase === 'reading' && read) s = left(input.readSince, readSec.fraction, read.done)
     else if (runReading && run?.stage === 'chew') s = left(since, readSec.fraction, run.done ?? 0)
-    else if (atRun && !runEnded && extractSec.state === 'now' && stage === 'dig') s = left(since, extractSec.fraction, docDone)
+    else if (atRun && !runEnded && extractSec.state === 'now' && stage === 'dig' && !bothNow) s = left(since, extractSec.fraction, docDone)
     else if (atRun && !runEnded && inPlan && run?.total) {
       // Post-processing's steps differ too much for one pace: only the step under way, by its count.
       s = left(since, (run.done ?? 0) / run.total, run.done ?? 0)

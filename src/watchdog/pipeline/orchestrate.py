@@ -3702,7 +3702,8 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
               benchmark_arm_id: str | None = None,
               only_shas: list[str] | None = None,
               withhold_brief: bool = False,
-              estimate: dict | None = None) -> dict:
+              estimate: dict | None = None,
+              feed=None) -> dict:
     """Extract every queued document (at most `concurrency` at a time), then finalize.
 
     Per-stage `*_model`, `*_effort` and `*_backend` choose each stage's model; a non-Claude backend
@@ -3718,12 +3719,19 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
       provider's reported limit.
     - `benchmark_arm_id`: tags this run's telemetry rows.
     - `withhold_brief`: extract without `context.md` (D278) — a benchmark arm setting that measures
-      what the brief changes. Extraction only: finalize still reads the brief itself."""
+      what the brief changes. Extraction only: finalize still reads the brief itself.
+    - `feed`: a `reading_feed.QueueFeed` while pre-processing still reads the batch (D431): the
+      documents it queues join this run as they arrive, and the run waits for reading to end
+      before it finalizes. Not with a batch backend."""
     queue_dir = vault / ".watchdog" / "queue"
     shas = [f.stem for f in sorted(queue_dir.glob("*.json"))] if queue_dir.exists() else []
     if only_shas is not None:
         keep = set(only_shas)
         shas = [s for s in shas if s in keep]
+    if feed is not None:
+        if extract_backend in model_client.BATCH_BACKENDS:
+            raise ValueError("documents cannot join a batch extraction while they are read")
+        shas = feed.accept(shas)
     config_snapshot = {
         "extract_model": extract_model, "extract_effort": extract_effort,
         "extract_backend": extract_backend, "post_model": post_model, "post_effort": post_effort,
@@ -3765,7 +3773,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             extra_summary["spending_limit"] = batch_out["spending_limit"]
             cancelled_flag = True
     else:
-        if not shas:
+        if not shas and feed is None:
             return {"results": [], "extracted": 0, "skipped": 0, "failed": 0}
 
         brief = None if withhold_brief else _read_brief(vault)
@@ -3788,12 +3796,15 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         registry_ctx = preflight.registry_context(vault)
         pf_by_sha: dict[str, dict] = {}
         est_by_sha: dict[str, int] = {}
-        for s in shas:
+
+        def _size(s: str) -> None:
             pf = preflight.run(vault, s, registry=registry_ctx)
             if not pf.get("error"):
                 est_by_sha[s] = section.est_tokens_from_pages(pf.get("pages", []))
             pf_by_sha[s] = {k: v for k, v in pf.items() if k != "pages"}
-            del pf
+
+        for s in shas:
+            _size(s)
         budget = _current_token_budget(extract_token_budget)
         sem = asyncio.Semaphore(max(1, concurrency))
         # On a Claude subscription every investigation's run draws on one account (D136), so a
@@ -3982,6 +3993,21 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             # finish-current-writes path — see that handler's comment for what differs.
             pass
         try:
+            if feed is not None:
+                # Documents still being read join as they are queued (D431); a Stop, rate limit
+                # or spending limit ends the wait, and reading's own stop is the caller's.
+                while not cancelled.is_set():
+                    new, finished = feed.poll()
+                    for s in new:
+                        shas.append(s)
+                        _size(s)
+                        tasks.append(asyncio.ensure_future(_guarded(s)))
+                    if new:
+                        progress.emit("stage", stage="dig", done=sum(1 for t in tasks if t.done()),
+                                      total=len(shas))
+                    if finished:
+                        break
+                    await asyncio.sleep(feed.interval)
             await asyncio.gather(*tasks, return_exceptions=True)
         finally:
             if handler_set:

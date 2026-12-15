@@ -973,24 +973,26 @@ def _withdraw_restored(vault: Path, restored: list[str], since: float) -> None:
             (queue_dir / f"{sha}.json").unlink(missing_ok=True)
 
 
-def process(vault: Path, opts: RunOptions, *, finalize: bool) -> dict | None:
+def process(vault: Path, opts: RunOptions, *, finalize: bool, feed=None) -> dict | None:
     """Process the queue: classify and extract each document, then, with `finalize`, run
     post-processing over the batch (adding documents, D251). Without it the extractions are
     staged and the batch waits for `finish` (processing only, D138). Returns the run's summary,
     or None when there was nothing to do or nothing was sent.
 
     In the sample investigation every call is answered with the sample's prepared answers
-    (D307), decided here from the folder's marker, whatever the app asked for."""
+    (D307), decided here from the folder's marker, whatever the app asked for. `feed` (D431)
+    brings in documents still being read; the caller has checked the run needs no confirmation."""
     from watchdog.ops import sample
     if sample.is_sample_folder(vault):
         with sample.answers(vault):
             return _process(vault, _sample_opts(opts), finalize=finalize, in_sample=True)
-    return _process(vault, opts, finalize=finalize)
+    return _process(vault, opts, finalize=finalize, feed=feed)
 
 
-def _process(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: bool = False) -> dict | None:
+def _process(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: bool = False,
+             feed=None) -> dict | None:
     if not opts.reextract:
-        return _process_queue(vault, opts, finalize=finalize, in_sample=in_sample)
+        return _process_queue(vault, opts, finalize=finalize, in_sample=in_sample, feed=feed)
     import time
     since = time.time()
     opts, restored = _prepare_reextract(vault, opts)
@@ -1000,7 +1002,8 @@ def _process(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: bool =
         _withdraw_restored(vault, restored, since)
 
 
-def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: bool = False) -> dict | None:
+def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: bool = False,
+                   feed=None) -> dict | None:
     plan = resolve_plan(opts, {} if in_sample else None)
     config = plan.config
     extract_backend, extract_model = plan.extract
@@ -1052,10 +1055,10 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
         if not finalize:
             say(f"A previous batch is waiting to be finished{detail}; post-processing will finish "
                 f"it together with this run.")
-            if not new_docs:
+            if not new_docs and feed is None:
                 say("Nothing new to extract.")
                 return None
-        elif not new_docs:
+        elif not new_docs and feed is None:
             say(f"A previous batch is waiting to be finished{detail}; finishing it now.")
             return _run_finalize(vault, post_model, plan.post_effort, post_backend,
                                  skip_briefing=opts.skip_briefing, finalizer_overrides=overrides)
@@ -1069,10 +1072,11 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
     # force_lock so two concurrent runs can't both try to collect the same batch.
     batch_pending = extract_backend in BATCH_BACKENDS and batch_extract.read_state(vault) is not None
 
-    result = is_run(vault, force_lock=batch_pending)
+    # Documents still being read (D431) need the lock even while the queue is empty.
+    result = is_run(vault, force_lock=batch_pending or feed is not None)
     if "error" in result:
         sys.exit(f"Error: {result['error']}")
-    if result["total"] == 0 and not batch_pending:
+    if result["total"] == 0 and not batch_pending and feed is None:
         if count_failed(vault):
             say(f"{_quarantine_notice(count_failed(vault))} Nothing else is queued.")
         elif finalize:
@@ -1112,6 +1116,13 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
             sample.refuse_unprepared(vault, to_send)
     if q and in_sample:
         say(f"Prepared answers: {q} example document{'s' if q != 1 else ''}, no model, no cost.")
+    elif feed is not None:
+        # The batch is not all read yet, so there is nothing whole to estimate (D431).
+        say("Extracting each document as soon as it is read.")
+        say(_format_models_line(classify_backend, classify_model, extract_backend, extract_model,
+                                post_backend, post_model, plan.classify_effort, plan.extract_effort,
+                                plan.post_effort, overrides, concurrency=opts.concurrency,
+                                is_dig=not finalize))
     elif q:
         from watchdog.pipeline.ingest_setup import estimate_record, run_cost_estimate
         est = run_cost_estimate(vault, to_send, _effective_extract_backend(extract_backend, a["mode"]),
@@ -1164,14 +1175,25 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
             processing_state(vault).unlink(missing_ok=True)
 
     auto = _auto_approve_on(config)
-    gate = (_auto_approve_verdict(auth_mode=a["mode"], stages=plan.backends, vault=vault) if auto and q else None)
+    sends = bool(q) or feed is not None
+    gate = (_auto_approve_verdict(auth_mode=a["mode"], stages=plan.backends, vault=vault) if auto and sends else None)
     if in_sample:
         local_only = sample.NOTE if q else None
     else:
-        local_only = local_only_note(plan.backends) if q else None
-    if not _confirm_public_records(q, skip_warning=opts.skip_warning, gate=gate, enabled=auto,
-                                   destination=send_destination(plan.backends)["short"] if q else "",
-                                   local_only=local_only):
+        local_only = local_only_note(plan.backends) if sends else None
+    if feed is not None:
+        # Documents still being read go to the model without a question, so only a run that
+        # needs none may take them: every stage on this computer, or auto-approve (D431).
+        if not (local_only or (auto and (gate or {}).get("approve"))):
+            _release_lock()
+            say("Nothing was sent: documents can go to the model while they are read only when "
+                "nothing needs confirming first.")
+            return None
+        say(local_only or "Auto-approved (every step on your Claude subscription): documents go "
+                          "to a cloud AI model as they are read.")
+    elif not _confirm_public_records(q, skip_warning=opts.skip_warning, gate=gate, enabled=auto,
+                                     destination=send_destination(plan.backends)["short"] if q else "",
+                                     local_only=local_only):
         _release_lock()
         return None
 
@@ -1212,7 +1234,7 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
                     skip_finalize=not finalize, force=opts.force, skip_briefing=opts.skip_briefing,
                     finalizer_overrides=overrides, verify=verify, extract_token_budget=token_budget,
                     benchmark_arm_id=opts.benchmark_arm_id, only_shas=only_shas,
-                    withhold_brief=opts.withhold_brief, estimate=run_estimate))
+                    withhold_brief=opts.withhold_brief, estimate=run_estimate, feed=feed))
                 run_estimate = None   # it covers the whole queue: only the first pass carries it
                 summary = _merge_summary(summary, iter_summary)
                 if not (wait and iter_summary.get("rate_limited")):
@@ -1327,9 +1349,10 @@ def finish(vault: Path, opts: RunOptions) -> dict | None:
 
 
 def preprocess(vault: Path, paths: list[str] = (), *, chew_workers: int | None = None,
-               chunk_workers: int | None = None) -> None:
+               chunk_workers: int | None = None, stop=None) -> None:
     """Pre-processing: read the named files and folders (copying any from outside into
-    `incoming/`), or everything in `incoming/`, on this computer. Never calls a model."""
+    `incoming/`), or everything in `incoming/`, on this computer. Never calls a model. `stop` (a
+    `threading.Event`) ends it early, as Stop does."""
     from watchdog.pipeline.preprocess_batch import find_files, run_ingest
     incoming = incoming_dir(vault)
     if paths:
@@ -1352,17 +1375,92 @@ def preprocess(vault: Path, paths: list[str] = (), *, chew_workers: int | None =
         return
     if not incoming.is_dir():
         sys.exit("Error: this investigation has no incoming folder.")
-    run_ingest(vault, workers=chew_workers, chunk_workers=chunk_workers)
+    run_ingest(vault, workers=chew_workers, chunk_workers=chunk_workers, stop=stop)
+
+
+def can_overlap(vault: Path, opts: RunOptions) -> bool:
+    """Whether this run may extract documents while the rest are still being read (D431): only
+    when it needs no confirmation, as Add documents would start it without asking (every stage on
+    this computer, D306, or auto-approve on a Claude subscription, D263), and only for a plain run:
+    not the sample, a limit, a forced or retried extraction, or a batch backend."""
+    from watchdog.model_client import BATCH_BACKENDS
+    from watchdog.ops import sample
+    if sample.is_sample_folder(vault) or opts.reextract or opts.limit is not None or opts.force:
+        return False
+    try:
+        plan = resolve_plan(opts)
+        if plan.extract[0] in BATCH_BACKENDS:
+            return False
+        if local_only_note(plan.backends):
+            return True
+        if not _auto_approve_on(plan.config):
+            return False
+        a = _require_auth(plan.backends_in_use(classifies=True, finalizes=True))
+    except SystemExit:
+        return False
+    return bool(_auto_approve_verdict(auth_mode=a["mode"], stages=plan.backends, vault=vault).get("approve"))
+
+
+def _add_while_reading(vault: Path, opts: RunOptions, *, chew_workers: int | None,
+                       chunk_workers: int | None) -> dict | None:
+    """Read `incoming/` in a thread while the run extracts each document as it is queued, then
+    post-process the whole batch (D431). Stop, or an error that ends the run, stops the reading
+    too, and files not yet read stay in `incoming/`. A run that stops at a limit (a spending
+    limit, a provider's refusal) lets the reading finish, as reading first would have: the
+    documents read meanwhile stay queued for the next run."""
+    import threading
+    from watchdog.pipeline.reading_feed import QueueFeed
+    stop = threading.Event()
+    failure: list[BaseException] = []
+
+    def _read() -> None:
+        try:
+            preprocess(vault, chew_workers=chew_workers, chunk_workers=chunk_workers, stop=stop)
+        except BaseException as e:   # noqa: BLE001 — a busy lock exits; the run reports it
+            failure.append(e)
+
+    reader = threading.Thread(target=_read, name="watchdog-reading", daemon=True)
+    reader.start()
+    feed = QueueFeed(vault, lambda: not reader.is_alive())
+    summary = None
+    try:
+        summary = process(vault, opts, finalize=True, feed=feed)
+    finally:
+        if summary is None or _stopped_by_reporter(summary):
+            stop.set()
+        reader.join()
+    for e in failure:
+        msg = str(e) if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}"
+        if summary is None:
+            raise e if isinstance(e, SystemExit) else SystemExit(f"Error: reading stopped: {msg}")
+        say(f"Reading stopped early: {msg}. Files not read stay in incoming/; add documents again "
+            f"to read them.")
+    if summary is not None and feed.held:
+        n = len(feed.held)
+        say(f"{n} document{'s' if n != 1 else ''} partly in another language "
+            f"{'were' if n != 1 else 'was'} read and left waiting: Add documents asks whether to "
+            f"read {'their' if n != 1 else 'its'} scanned pages again before sending "
+            f"{'them' if n != 1 else 'it'}.")
+        summary["held_for_language"] = n
+    return summary
+
+
+def _stopped_by_reporter(summary: dict) -> bool:
+    """A run that ended on Stop, not at a rate, spending or provider limit."""
+    return bool(summary.get("cancelled")) and not (summary.get("rate_limited")
+                                                   or summary.get("spending_limit")
+                                                   or summary.get("auth_error"))
 
 
 def add_documents(vault: Path, paths: list[str] = (), opts: RunOptions | None = None, *,
                   retry: bool = False, chew_workers: int | None = None,
-                  chunk_workers: int | None = None) -> dict | None:
+                  chunk_workers: int | None = None, overlap: bool = False) -> dict | None:
     """Adding documents (D251): copy the named files in, pre-process, process and post-process
     in one run. With no paths it picks up whatever is waiting: files in `incoming/`, queued
     documents, a pending batch. `retry` first puts documents that failed processing back in the
     queue. It stops only for the public-records acknowledgement and for an auth or billing
-    failure; a rate limit pauses the run until it resets."""
+    failure; a rate limit pauses the run until it resets. With `overlap`, a run that needs no
+    confirmation extracts documents while the rest are still being read (D431)."""
     opts = opts or RunOptions()
     _warn_pending_research(vault)
     if retry:
@@ -1377,6 +1475,9 @@ def add_documents(vault: Path, paths: list[str] = (), opts: RunOptions | None = 
     from watchdog.pipeline.preprocess_batch import find_files
     incoming = incoming_dir(vault)
     if incoming.is_dir() and find_files([incoming]):
+        if overlap and can_overlap(vault, opts):
+            return _add_while_reading(vault, opts, chew_workers=chew_workers,
+                                      chunk_workers=chunk_workers)
         preprocess(vault, chew_workers=chew_workers, chunk_workers=chunk_workers)
     return process(vault, opts, finalize=True)
 
@@ -1416,14 +1517,17 @@ def add(rep, vault: Path, *, paths: list[str] = (), retry: bool = False, skip_wa
         concurrency: int | None = None, classify_pages: int | None = None, skill: str | None = None,
         verify: bool | None = None, wait: bool = False, skip_briefing: bool = False,
         chew_workers: int | None = None, chunk_workers: int | None = None,
-        limit: int | None = None, reextract: list[str] | None = None) -> dict | None:
+        limit: int | None = None, reextract: list[str] | None = None,
+        overlap: bool = False) -> dict | None:
     """Adding documents. The app shows the public-records acknowledgement before it starts this
     and passes `skip_warning` once it has; without it nothing is sent, unless every stage runs on
     a model server on this computer (D306). `limit` sends at most that
     many queued documents to the model, as the app's preflight counts and prices them; the rest
     stay queued for the next run. `reextract` (Retry extraction, D367) extracts only the named
     documents (by sha) again, even though they are already added, then finishes the batch; the
-    new extraction replaces the earlier one only once it passes post-flight and is committed."""
+    new extraction replaces the earlier one only once it passes post-flight and is committed.
+    `overlap` (D431) extracts documents while the rest are still read, when the run needs no
+    confirmation; otherwise it reads everything first, as without it."""
     require_vault(vault)
     opts = RunOptions(
         extractor_model=extractor_model, classifier_model=classifier_model,
@@ -1434,7 +1538,7 @@ def add(rep, vault: Path, *, paths: list[str] = (), retry: bool = False, skip_wa
         wait=wait, skip_briefing=skip_briefing, skip_warning=skip_warning, limit=limit,
         reextract=list(reextract) if reextract else None)
     return _clean(add_documents(vault, list(paths), opts, retry=retry, chew_workers=chew_workers,
-                                chunk_workers=chunk_workers))
+                                chunk_workers=chunk_workers, overlap=overlap))
 
 
 @op("dig", engine="add", secrets=True, exit_code=lambda r: exit_code_for(r))
