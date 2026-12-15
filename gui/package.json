@@ -43,8 +43,8 @@
     "@vitejs/plugin-react": "5.2",
     "cmdk": "^1.1.1",
     "d3-force": "^3.0.0",
-    "electron": "^44.6.0",
-    "electron-builder": "^26.15.3",
+    "electron": "^44.12.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
     "lucide-react": "^1.52.0",
     "pdfjs-dist": "^6.4.299",
@@ -65,5 +65,13 @@
     "type": "git",
     "url": "https://github.com/tomcardoso/watchdog.git",
     "directory": "gui"
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "cross-spawn": "^7.1.1",
+    "fast-uri": "^3.1.9",
+    "undici@6": "^6.29.1",
+    "undici@7": "^7.30.1",
+    "minimatch@>=7 <11.0.8": "^11.0.8"
   }
 }
