@@ -53,7 +53,8 @@ const bridge: WatchdogBridge = {
     status: () => ipcRenderer.invoke('claude:status'),
     signIn: () => ipcRenderer.invoke('claude:signIn'),
     cancel: () => ipcRenderer.invoke('claude:cancel'),
-    signInActive: () => ipcRenderer.invoke('claude:signInActive')
+    signInActive: () => ipcRenderer.invoke('claude:signInActive'),
+    submitCode: (code) => ipcRenderer.invoke('claude:submitCode', code)
   },
   dialog: {
     openFiles: (opts) => ipcRenderer.invoke('dialog:openFiles', opts),

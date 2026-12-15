@@ -35,6 +35,7 @@ import { PassThrough } from 'node:stream'
 import { ClaudeSignIn, TIMED_OUT_MESSAGE, type ClaudeStatus } from './claude.ts'
 
 class FakeLogin extends EventEmitter {
+  stdin = new PassThrough()
   stdout = new PassThrough()
   stderr = new PassThrough()
   exitCode: number | null = null
@@ -106,4 +107,36 @@ test('a login that exits without signing in ends the sign-in', async () => {
 test('the time-out message says what to do if the browser finished later', () => {
   assert.match(TIMED_OUT_MESSAGE, /10 minutes/)
   assert.match(TIMED_OUT_MESSAGE, /Sign in again/)
+})
+
+test('a pasted code from the manual sign-in page goes to the login, one line (#876)', async () => {
+  const { s, logins } = harness()
+  const p = s.signIn()
+  const fed: string[] = []
+  logins[0].stdin.on('data', (b: Buffer) => fed.push(b.toString()))
+  assert.deepEqual(s.submitCode('  abc123#state456 \n'), { ok: true, message: null })
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(fed, ['abc123#state456\n'])
+  s.cancel()
+  await p
+})
+
+test('a partial code is refused before it reaches the login, and so is one with no sign-in waiting', async () => {
+  const { s, logins } = harness()
+  assert.equal(s.submitCode('abc#def').ok, false, 'no sign-in waiting')
+  const p = s.signIn()
+  const fed: string[] = []
+  logins[0].stdin.on('data', (b: Buffer) => fed.push(b.toString()))
+  for (const bad of ['', 'abc123', 'abc123#', '#state', 'abc 123#state']) assert.equal(s.submitCode(bad).ok, false, bad)
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(fed, [])
+  s.cancel()
+  await p
+})
+
+test('in the simulated sign-in a pasted code finishes it', async () => {
+  const s = new ClaudeSignIn(() => null, () => {}, () => ({}), true)
+  const p = s.signIn()
+  assert.equal(s.submitCode('abc#def').ok, true)
+  assert.deepEqual(await p, { ok: true, message: null })
 })
