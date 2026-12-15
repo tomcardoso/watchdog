@@ -106,7 +106,7 @@ Choose **Review** to work through contradictions, leads, watchlist alerts, possi
 
 ## Ask Claude
 
-Choose **Ask Claude** and type a question, such as "Who are the directors of Shell Co Ltd?". Claude answers using only the documents in your investigation, and cites the source for every claim. You can follow up ("what else has she signed?") in the same conversation. Past conversations are listed on the left, and you can start a new one with **New conversation**.
+Choose **Ask Claude** and type a question, such as "Who are the directors of Shell Co Ltd?". Claude answers from the documents in your investigation and cites the source for every claim; it goes to the web only when the question needs it, and asks you first. You can follow up ("what else has she signed?") in the same conversation. Past conversations are listed on the left, and you can start a new one with **New conversation**.
 
 Start a new conversation for a new line of inquiry rather than reusing one that has run long. At the start of each conversation, Claude is given a short account of where the whole investigation stands, which Watchdog builds from its records, so it knows the state of things without re-reading everything, and a fresh conversation has the most working room for your questions.
 
