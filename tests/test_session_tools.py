@@ -430,6 +430,79 @@ def test_wayback_archive_keeps_the_keys_and_returns_only_the_link(tools, tmp_pat
 
 
 
+def _serve(monkeypatch, responses):
+    """Fake the research fetcher: each call takes the next response (bytes and type, or an
+    exception), and records the address asked for."""
+    from watchdog.pipeline import research
+    asked = []
+
+    def fake_fetch(url, **kw):
+        asked.append(url)
+        r = responses.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r[0], r[1], url
+    monkeypatch.setattr(research, "fetch", fake_fetch)
+    monkeypatch.setattr(research, "validate_url", lambda u: u)
+    return asked
+
+
+def test_fetch_data_returns_the_response_exactly_with_params_encoded(tools, monkeypatch):
+    """D434: no summary in between, so every record comes back; params are encoded once."""
+    rows = [{"dot_number": str(n), "legal_name": f"CARRIER {n}"} for n in range(9)]
+    asked = _serve(monkeypatch, [(json.dumps(rows).encode(), "application/json")])
+    out = json.loads(tools.fetch_data("https://data.example.gov/resource/x.json",
+                                      params={"$where": "add_date='20011017' AND units='2'", "$limit": 100}))
+    assert asked == ["https://data.example.gov/resource/x.json?%24where=add_date%3D%2720011017%27+AND+units%3D%272%27&%24limit=100"]
+    assert json.loads(out["text"]) == rows and out["records"] == 9
+    assert out["content_type"] == "application/json" and out["fetched"].endswith("Z")
+    assert "next_start" not in out and "untrusted" in out["note"].lower()
+    # a query string already in the address is kept, and the params added after it
+    _serve(monkeypatch, [(b"a,b\n1,2\n", "text/csv")])
+    tools.fetch_data("https://data.example.gov/x.csv?a=1", params={"b": True})
+    assert tools._fetched and "https://data.example.gov/x.csv?a=1&b=true" in tools._fetched
+
+
+def test_fetch_data_pages_a_long_response_without_fetching_again(tools, monkeypatch):
+    body = ("x" * (session_tools.DATA_CHARS + 10)).encode()
+    asked = _serve(monkeypatch, [(body, "text/plain")])
+    first = json.loads(tools.fetch_data("https://data.example.gov/big.txt"))
+    assert len(first["text"]) == session_tools.DATA_CHARS and first["next_start"] == session_tools.DATA_CHARS
+    second = json.loads(tools.fetch_data("https://data.example.gov/big.txt", start=first["next_start"]))
+    assert len(second["text"]) == 10 and "next_start" not in second and len(asked) == 1
+    with pytest.raises(ToolError, match="past its end"):
+        tools.fetch_data("https://data.example.gov/big.txt", start=10**9)
+
+
+def test_fetch_data_retries_a_rate_limit_then_gives_up_plainly(monkeypatch):
+    from watchdog.pipeline import research
+    waits = []
+    _serve(monkeypatch, [research.HttpRefused(429, "u", "2"), research.HttpRefused(503, "u"),
+                         (b"[]", "application/json")])
+    got = session_tools._fetch_text("https://data.example.gov/r.json", sleep=waits.append)
+    assert got["records"] == 0 and waits == [2, session_tools.DATA_RETRY_WAITS[1]]
+    _serve(monkeypatch, [research.HttpRefused(429, "u")] * (len(session_tools.DATA_RETRY_WAITS) + 1))
+    with pytest.raises(ToolError, match="still refusing"):
+        session_tools._fetch_text("https://data.example.gov/r.json", sleep=lambda s: None)
+    _serve(monkeypatch, [research.HttpRefused(404, "https://data.example.gov/r.json")])
+    with pytest.raises(ToolError, match="HTTP 404"):
+        session_tools._fetch_text("https://data.example.gov/r.json", sleep=lambda s: None)
+
+
+def test_fetch_data_refuses_a_file_a_private_address_and_bad_params(tools, monkeypatch):
+    _serve(monkeypatch, [(b"%PDF-1.7", "application/pdf")])
+    with pytest.raises(ToolError, match="not text"):
+        tools.fetch_data("https://data.example.gov/report.pdf")
+    monkeypatch.undo()
+    with pytest.raises(ToolError, match="can't be fetched"):
+        tools.fetch_data("http://127.0.0.1:8765/settings")
+    with pytest.raises(ToolError, match="can't be fetched"):
+        tools.fetch_data("file:///etc/passwd")
+    with pytest.raises(ToolError, match="params"):
+        tools.fetch_data("https://data.example.gov/x.json", params={"a": ["list"]})
+
+
+
 # ── the D415 reading tools ──────────────────────────────────────────────────────────────────
 
 def _doc(vault, name="contract-c-2022-041-pier-9-servicing.pdf"):

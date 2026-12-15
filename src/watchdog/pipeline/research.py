@@ -44,10 +44,11 @@ class ResearchError(Exception):
 class HttpRefused(ResearchError):
     """The server answered with an error status, which the capture browser may get past."""
 
-    def __init__(self, status: int, url: str):
+    def __init__(self, status: int, url: str, retry_after: str | None = None):
         super().__init__(f"refused: HTTP {status} for {url}")
         self.status = status
         self.url = url
+        self.retry_after = retry_after      # the server's Retry-After header, when it sent one
 
 
 _ALLOWED_SCHEMES = {"http", "https"}
@@ -160,7 +161,7 @@ def fetch(url: str, *, max_bytes: int = _MAX_BYTES_DEFAULT, timeout: int = _TIME
             if e.code in (301, 302, 303, 307, 308) and location:
                 current = validate_url(urljoin(current, location))
                 continue
-            raise HttpRefused(e.code, current)
+            raise HttpRefused(e.code, current, e.headers.get("Retry-After") if e.headers else None)
         except (urllib.error.URLError, ssl.SSLError, OSError) as e:
             raise ResearchError(f"refused: could not fetch {current}: {e}")
         with resp:
