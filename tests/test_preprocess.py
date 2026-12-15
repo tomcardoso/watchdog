@@ -879,10 +879,8 @@ def test_no_force_ocr_flag_skips_detection_entirely(monkeypatch, tmp_path):
 
 
 def test_build_converter_forces_cpu_accelerator():
-    """Docling's layout model (RT-DETR-v2) computes a position embedding in float64,
-    which PyTorch's MPS backend can't handle — AcceleratorDevice.AUTO picks MPS on
-    Apple Silicon and every PDF crashes at layout detection (#682). build_converter
-    must always pin the accelerator to CPU rather than leaving Docling's default."""
+    """build_converter never leaves Docling on AUTO (#682, D229): unless the caller names the Mac's
+    GPU, the accelerator is pinned to the CPU."""
     docling_pipeline_options = pytest.importorskip("docling.datamodel.pipeline_options")
     docling_base_models = pytest.importorskip("docling.datamodel.base_models")
 
@@ -1772,3 +1770,112 @@ def test_slice_subprocess_timings_are_merged_and_dropped_from_its_result(tmp_pat
     snap = preprocess.timings_snapshot()
     assert snap["models"] == 2.0 and snap["convert"] == 3.0
     assert "slice_processes" in snap and "total" not in snap
+
+
+
+# ── The Mac's GPU for Docling (MPS) ───────────────────────────────────────────
+
+def test_build_converter_uses_mps_when_asked():
+    docling_pipeline_options = pytest.importorskip("docling.datamodel.pipeline_options")
+    docling_base_models = pytest.importorskip("docling.datamodel.base_models")
+    converter = preprocess.build_converter(force_ocr=False, load_models=False, device="mps")
+    pdf_options = converter.format_to_options[docling_base_models.InputFormat.PDF]
+    assert (pdf_options.pipeline_options.accelerator_options.device
+            == docling_pipeline_options.AcceleratorDevice.MPS)
+
+
+@pytest.fixture
+def mac_with_gpu(monkeypatch, tmp_path):
+    import types
+    monkeypatch.setattr(preprocess.sys, "platform", "darwin")
+    monkeypatch.setattr(preprocess, "_mps_failed_here", False)
+    fake_torch = types.SimpleNamespace(
+        backends=types.SimpleNamespace(mps=types.SimpleNamespace(is_available=lambda: True)))
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setattr(preprocess.user_config, "HOME", tmp_path / "home")
+    monkeypatch.setattr(preprocess, "_stack_versions",
+                        lambda: {"docling": "2.159.0", "transformers": "5.27.1", "torch": "2.15.0"})
+    return fake_torch
+
+
+def test_docling_device_is_cpu_off_a_mac(monkeypatch):
+    monkeypatch.setattr(preprocess.sys, "platform", "win32")
+    assert preprocess.docling_device() == "cpu"
+
+
+def test_docling_device_is_mps_on_a_mac_with_a_gpu(mac_with_gpu):
+    assert preprocess.docling_device() == "mps"
+
+
+def test_docling_device_is_cpu_when_pytorch_has_no_gpu(mac_with_gpu):
+    mac_with_gpu.backends.mps.is_available = lambda: False
+    assert preprocess.docling_device() == "cpu"
+
+
+def test_a_gpu_failure_is_remembered_until_the_versions_change(mac_with_gpu, monkeypatch):
+    preprocess._remember_mps_failed()
+    assert preprocess.docling_device() == "cpu"
+    monkeypatch.setattr(preprocess, "_mps_failed_here", False)   # a later process
+    assert preprocess.docling_device() == "cpu"
+    monkeypatch.setattr(preprocess, "_stack_versions",
+                        lambda: {"docling": "2.159.0", "transformers": "5.28.0", "torch": "2.15.0"})
+    assert preprocess.docling_device() == "mps"
+
+
+def _stub_single_conversion(monkeypatch, tmp_path, outcomes):
+    """process_with_docling's single-conversion path with a fake converter per device: each
+    outcome is an exception to raise or None to succeed."""
+    import types
+    monkeypatch.setitem(sys.modules, "docling.document_converter",
+                        types.SimpleNamespace(DocumentConverter=object))
+    monkeypatch.setattr(preprocess, "pdf_page_count", lambda p: 1)
+    monkeypatch.setattr(preprocess, "sha256_file", lambda p: "abc")
+    monkeypatch.setattr(preprocess, "_markdown_pages", lambda doc: [{"page": 1, "markdown": "text"}])
+    monkeypatch.setattr(preprocess, "ocr_engine_used", lambda c: "none")
+    built = []
+
+    class Converter:
+        def __init__(self, device):
+            self.device = device
+
+        def convert(self, target):
+            error = outcomes[self.device]
+            if error is not None:
+                raise error
+            return types.SimpleNamespace(document=None, timings={})
+
+    def build(force, **kw):
+        built.append(kw["device"])
+        return Converter(kw["device"])
+
+    monkeypatch.setattr(preprocess, "build_converter", build)
+    pdf = tmp_path / "doc.pdf"
+    pdf.write_bytes(b"")
+    return pdf, built
+
+
+def test_a_conversion_the_gpu_breaks_is_converted_again_on_the_cpu(mac_with_gpu, monkeypatch, tmp_path):
+    pdf, built = _stub_single_conversion(monkeypatch, tmp_path, {
+        "mps": RuntimeError("Cannot convert a MPS Tensor to float64 dtype"), "cpu": None})
+    result = preprocess.process_with_docling(pdf, detect=False)
+    assert "error" not in result
+    assert built == ["mps", "cpu"]
+    assert result["metadata"]["docling_device"] == "cpu"
+    assert preprocess.docling_device() == "cpu"
+
+
+def test_a_conversion_on_the_gpu_records_it(mac_with_gpu, monkeypatch, tmp_path):
+    pdf, built = _stub_single_conversion(monkeypatch, tmp_path, {"mps": None})
+    result = preprocess.process_with_docling(pdf, detect=False)
+    assert built == ["mps"]
+    assert result["metadata"]["docling_device"] == "mps"
+
+
+def test_an_unrelated_failure_on_the_gpu_is_not_retried_on_the_cpu(mac_with_gpu, monkeypatch, tmp_path):
+    monkeypatch.setattr(preprocess, "pdf_preprocess", lambda p: None)
+    pdf, built = _stub_single_conversion(monkeypatch, tmp_path, {
+        "mps": RuntimeError("Invalid code point"), "cpu": None})
+    result = preprocess.process_with_docling(pdf, detect=False)
+    assert "Invalid code point" in result["error"]
+    assert built == ["mps"]
+    assert preprocess.docling_device() == "mps"

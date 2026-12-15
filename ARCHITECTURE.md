@@ -85,6 +85,10 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   default, which OCR would otherwise read enlarged and blurred (D352), and that scale is the
   resolution of the largest image on its pages, between 216 and 600 DPI; forced pages are sliced
   by pixels, at most `chunk_size` pages' worth at 216 DPI per slice (D364).
+- **Device (D427).** On a Mac whose PyTorch has the GPU (MPS), Docling's layout model runs on
+  it (`preprocess.docling_device`); a conversion that fails naming MPS is redone on the CPU and
+  the failing versions are remembered in `~/.watchdog/docling-mps-failed.json`. Everywhere else,
+  and for TableFormer, the CPU. Recorded as `metadata.docling_device`.
 - **Exact duplicates are skipped before OCR (D27)** — sha256 against the registry, the queue and
   the current batch. A match goes to `incoming/skipped/`.
 - **Near-duplicates (D10).** Word shingles (`shingle_size`) reduced to a MinHash signature,
