@@ -151,6 +151,16 @@ process (§14.5); there is no command line (D300). A failed document is set asid
 **Code:** `pipeline/ingest_setup.py`, `pipeline/locks.py`, `ops/ingest.py`.
 
 A run resolves auth, takes the run lock, scans the queue, and runs `orchestrate.run` in-process.
+
+- **Reading beside extraction (D431).** Adding documents normally reads everything, then
+  extracts. When the run needs no confirmation (every stage on this computer, or auto-approve
+  approves; `ops.ingest.can_overlap`), and it is not the sample, a limit, a forced or retried
+  extraction or a batch backend, the app passes `overlap` and `_add_while_reading` reads
+  `incoming/` in a thread while `orchestrate.run` takes each document as it is queued, through
+  `pipeline/reading_feed.QueueFeed`, and finalizes once reading has ended. A document carrying a
+  language question (D383) is held queued for the app to ask about afterwards
+  (`held_for_language` in the result). Stop or an error ends reading too (a `threading.Event`
+  through `run_ingest` and the machine lock's wait); a run stopped by a limit lets reading finish.
 Models, efforts, concurrency and classification come from Settings or the run's options
 (`ops.ingest.RunOptions`, resolved by `resolve_plan`); their defaults live in `watchdog/defaults.py`.
 

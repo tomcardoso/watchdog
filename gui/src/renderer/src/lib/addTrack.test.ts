@@ -134,3 +134,19 @@ test('in write-up only the step under way is timed, by its own count', () => {
   const t = buildTrack({ ...base, phase: 'running', confirm: 'asked', run: r, now: 600_000 })
   assert.equal(t.eta, 'About 10 minutes left in this step at this pace')
 })
+
+test('a run that reads and extracts side by side shows both under way, with no time left (D431)', () => {
+  const docs = { a: { state: 'done' }, b: { state: 'extracting' } }
+  const reading = { done: 3, total: 8, active: true }
+  const t = buildTrack({ ...base, phase: 'running', confirm: 'auto', now: 1_000_000, run: run({ stage: 'dig', total: 2, docs, reading, stage_since: 1 }) })
+  assert.equal(states(t), 'now skipped now waiting waiting')
+  assert.equal(t.sections[0].where, '3 of 8 files')
+  assert.equal(t.headline, 'Reading and extracting')
+  assert.equal(t.side, '3 of 8 files read · 1 of 2 documents extracted')
+  assert.equal(t.eta, null)
+  // Once reading ends, Read is done with its count and extraction goes on alone.
+  const after = buildTrack({ ...base, phase: 'running', confirm: 'auto', run: run({ stage: 'dig', total: 2, docs, reading: { ...reading, done: 8, active: false } }) })
+  assert.equal(states(after), 'done skipped now waiting waiting')
+  assert.equal(after.sections[0].where, '8 of 8 files')
+  assert.equal(after.headline, 'Extracting · 1 of 2 documents')
+})

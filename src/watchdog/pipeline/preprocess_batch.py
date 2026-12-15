@@ -13,7 +13,7 @@ import subprocess
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from pathlib import Path
 
 from watchdog import progress
@@ -775,9 +775,11 @@ def run_ingest(
     workers: int | None = None,
     chunk_workers: int | None = None,
     files: list | None = None,
+    stop: threading.Event | None = None,
 ) -> None:
     """Pre-process `files` (default: everything in `incoming/`) into the queue, under the
-    pre-processing lock."""
+    pre-processing lock. `stop`, once set, ends the reading as Stop does: files not yet read stay
+    in `incoming/` (for reading in a thread beside extraction, D431)."""
     incoming = incoming_dir(vault)
     queue    = vault / ".watchdog" / "queue"
     staging  = vault / ".watchdog" / "staging"
@@ -802,7 +804,7 @@ def run_ingest(
     try:
         # OCR over thousands of pages routinely outlasts the 30-minute staleness window (#696).
         with heartbeat(lock_file):
-            _run_ingest_inner(vault, incoming, queue, staging, workers, chunk_workers, files)
+            _run_ingest_inner(vault, incoming, queue, staging, workers, chunk_workers, files, stop)
     finally:
         _locks.release_lock(lock_file)
 
@@ -815,6 +817,7 @@ def _run_ingest_inner(
     workers: int | None,
     chunk_workers: int | None,
     files: list | None,
+    stop: threading.Event | None = None,
 ) -> None:
     if files is None:
         files = find_files([incoming])
@@ -834,10 +837,24 @@ def _run_ingest_inner(
     from watchdog import machine_lock
     try:
         with machine_lock.hold(machine_lock.PREPROCESSING, about=vault,
-                               on_wait=_waiting_for_preprocessing):
-            _chew_files(vault, incoming, queue, staging, workers, chunk_workers, files)
+                               on_wait=_waiting_for_preprocessing, stop=stop):
+            _chew_files(vault, incoming, queue, staging, workers, chunk_workers, files, stop)
     except machine_lock.WaitCancelled:
         print("\n  Cancelled before pre-processing started. The files remain in incoming/.\n")
+
+
+def _finished(futures, stop: threading.Event | None):
+    """`futures` as each finishes, like `as_completed`; with `stop`, a set event raises
+    `KeyboardInterrupt` between files, so the caller stops as it does for Stop."""
+    if stop is None:
+        yield from as_completed(futures)
+        return
+    pending = set(futures)
+    while pending:
+        if stop.is_set():
+            raise KeyboardInterrupt
+        done, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
+        yield from done
 
 
 def _waiting_for_preprocessing(holders: list[dict]) -> None:
@@ -858,6 +875,7 @@ def _chew_files(
     workers: int | None,
     chunk_workers: int | None,
     files: list,
+    stop: threading.Event | None = None,
 ) -> None:
     total = len(files)
     pre_workers, chunk_workers, adaptive, page_counts = _resolve_workers(files, workers, chunk_workers)
@@ -933,7 +951,7 @@ def _chew_files(
     done = 0
     skipped = 0
     try:
-        for future in as_completed(futures):
+        for future in _finished(futures, stop):
             path   = futures[future]
             result = future.result()
             results[str(path)] = result

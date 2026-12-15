@@ -123,12 +123,13 @@ def _take(name: str, capacity: int, about: Path | None):
 @contextmanager
 def hold(name: str, *, capacity: int = 1, about: Path | None = None,
          on_wait: Callable[[list[dict]], None] | None = None,
-         poll: float = POLL_SECONDS) -> Iterator[None]:
+         poll: float = POLL_SECONDS, stop=None) -> Iterator[None]:
     """Hold one of `capacity` slots named `name` for the block, waiting until one is free.
 
     `about` is the investigation the work is for, written for others to read while they wait.
     `on_wait(holders)` is called once, the first time no slot is free. Stop while waiting raises
-    `WaitCancelled`."""
+    `WaitCancelled`, and so does `stop` (a `threading.Event`) once set, for a wait in a thread
+    that Stop's interrupt never reaches (D431)."""
     if _fcntl is None and _msvcrt is None:
         yield
         return
@@ -138,6 +139,8 @@ def hold(name: str, *, capacity: int = 1, about: Path | None = None,
             on_wait(holders(name, capacity))
         try:
             while taken is None:
+                if stop is not None and stop.is_set():
+                    raise WaitCancelled()
                 time.sleep(poll)
                 taken = _take(name, capacity, about)
         except KeyboardInterrupt:
