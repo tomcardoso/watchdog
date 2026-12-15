@@ -11,7 +11,7 @@ import { call, errorMessage } from '@renderer/lib/rpc'
 import { cx } from '@renderer/components/ui'
 
 export const SAMPLE_LABEL =
-  'These answers were prepared in advance, so trying them costs nothing and nothing is sent to Claude. In your own investigations, Ask Claude answers any question, using your Claude account.'
+  'The prepared answers were made in advance, so trying them costs nothing and nothing is sent to Claude. A question of your own goes to Claude, as it would in your own investigations.'
 
 const KIND: Record<SamplePlayback['event'], 'message' | 'delta' | 'status' | 'permission'> = {
   'chat.message': 'message',
@@ -148,7 +148,7 @@ export function SampleEmpty({ name, questions, onPick }: { name: string; questio
     <div className="chat-empty">
       <h2>Ask about {name}</h2>
       <p>
-        Ask Claude works inside an investigation: it searches the documents, reads the notes and answers with a citation for each claim, linked to the page it came from. Before it changes anything, it asks you. In the sample, choose one of these questions to see a conversation prepared in advance.
+        Ask Claude works inside an investigation: it searches the documents, reads the notes and answers with a citation for each claim, linked to the page it came from. Before it changes anything, it asks you. Choose one of these questions to see a conversation prepared in advance, at no cost, or type your own below to ask Claude about the sample.
       </p>
       <SampleQuestions questions={questions} onPick={onPick} />
     </div>

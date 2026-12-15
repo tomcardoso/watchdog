@@ -10,6 +10,7 @@ import { call, errorMessage, invalidate, useEvent, useRpc, type RpcFailure } fro
 import { chatLinks, commandFromHref } from '@renderer/lib/chatLinks'
 import { fmtCost, fmtRelative } from '@renderer/lib/format'
 import { navigate, toast, useApp } from '@renderer/lib/store'
+import { askReady } from '@renderer/lib/askReady'
 import { PermissionCard, PermissionRequest, SLASH, splitCommand, Thinking, ToolRow } from './ChatParts'
 import { SAMPLE_LABEL, SampleEmpty, SampleQuestions, useSamplePlayback } from './SamplePlayback'
 import { Excerpt, parseExcerpt } from './Excerpt'
@@ -53,6 +54,8 @@ interface Props {
 }
 
 let localId = 1
+// Set once the reporter has been told that their own questions in the sample go to Claude.
+const SAMPLE_COST_NOTED = 'watchdog.sampleAskCostNoted'
 
 /** A sent message with a leading command shown by its label, as the shortcuts name it. */
 function userText(text: string): ReactNode {
@@ -71,8 +74,16 @@ export default function ChatWorkspace(p: Props) {
   const vault = project.path
   const info = useRpc('app.info', {})
   const sessions = useRpc('chat.list', { vault })
-  // The sample never reaches a real model (D307); Ask offers prepared conversations there (D309).
-  const demo = !!project.sample && !!p.samplePlayback
+  // In the sample, Ask offers prepared conversations (D309), and the reporter's own question opens
+  // a real session (issue 839): `liveSample` while the conversation shown is one of those.
+  // Everything else here stays off in the sample, since processing there never reaches a real
+  // model (D307).
+  const sampleAsk = !!project.sample && !!p.samplePlayback
+  const [liveSample, setLiveSample] = useState(false)
+  const demo = sampleAsk && !liveSample
+  const off = !!project.sample && !sampleAsk
+  const auth = useRpc('auth.status', sampleAsk ? {} : null)
+  const [setupNeeded, setSetupNeeded] = useState(false)
   const questions = useRpc('sample.questions', demo ? { vault } : null)
 
   const [active, setActive] = useState<string | null>(null)
@@ -167,6 +178,9 @@ export default function ChatWorkspace(p: Props) {
   )
   const playback = useSamplePlayback(vault, apply, {
     onStart: (session) => {
+      if (liveRef.current) void close()
+      setLiveSample(false)
+      setSetupNeeded(false)
       reset()
       sessionRef.current = session
       setActive(session)
@@ -280,6 +294,8 @@ export default function ChatWorkspace(p: Props) {
       setActive(id)
       setLive(false)
       liveRef.current = false
+      // Every saved conversation is a real one, the sample's included.
+      setLiveSample(true)
       setLoading(true)
       try {
         const r = await call('chat.get', { session: id })
@@ -296,6 +312,8 @@ export default function ChatWorkspace(p: Props) {
 
   const fresh = () => {
     playback.stop()
+    setLiveSample(false)
+    setSetupNeeded(false)
     void close()
     sessionRef.current = null
     setActive(null)
@@ -395,6 +413,39 @@ export default function ChatWorkspace(p: Props) {
   const send = () => {
     const t = text.trim()
     if (!t || busy || state === 'thinking') return
+    if (demo) {
+      void askOwn(t)
+      return
+    }
+    setText('')
+    void begin(t)
+  }
+  // The reporter's own question in the sample (issue 839): it needs Claude set up, and the first
+  // one says that, unlike the prepared answers, it goes to Claude and is paid for.
+  const askOwn = async (t: string) => {
+    const s = auth.data ?? (await auth.refetch()).data
+    if (!s || !askReady(s)) {
+      setSetupNeeded(true)
+      return
+    }
+    if (!localStorage.getItem(SAMPLE_COST_NOTED)) {
+      const ok = await window.watchdog.dialog.confirm({
+        title: 'Send your question to Claude?',
+        message: 'Unlike the prepared answers, your own questions go to Claude, which reads the sample’s documents to answer.',
+        detail: 'On an API key this is charged to that key, as in any investigation; on a Claude subscription it counts towards your plan’s usage. You will not be asked again.',
+        confirm: 'Send'
+      })
+      if (!ok) return
+      localStorage.setItem(SAMPLE_COST_NOTED, '1')
+    }
+    playback.stop()
+    setSetupNeeded(false)
+    setLiveSample(true)
+    if (sessionRef.current && !liveRef.current) {
+      // A prepared conversation is showing: the question starts a new, real one.
+      sessionRef.current = null
+      setActive(null)
+    }
     setText('')
     void begin(t)
   }
@@ -439,7 +490,7 @@ export default function ChatWorkspace(p: Props) {
         <button
           type="button"
           className="chat-cmd-btn"
-          disabled={demo || project.sample}
+          disabled={demo || off}
           data-tip={`Puts ${command.name} in the box below. ${command.text}`}
           onClick={() => {
             setText(`${command.name} ${rest}`.trimEnd() + ' ')
@@ -452,7 +503,7 @@ export default function ChatWorkspace(p: Props) {
         </button>
       )
     },
-    [demo, project.sample]
+    [demo, off]
   )
   const slashNames = useMemo(() => SLASH.map((c) => c.name), [])
 
@@ -461,7 +512,7 @@ export default function ChatWorkspace(p: Props) {
   // A hint, not a gate: the sign-in check is best-effort (an API key in the environment, or the
   // Agent SDK's bundled Claude Code, can work where it says no), and a session that really can't
   // start reports why through chat.status.
-  const signinWarning = !project.sample && cc && (!cc.installed || !cc.logged_in)
+  const signinWarning = !demo && !off && cc && (!cc.installed || !cc.logged_in)
   const conversation = msgs.length > 0 || !!active
   const thinking = state === 'thinking'
 
@@ -475,7 +526,7 @@ export default function ChatWorkspace(p: Props) {
         </div>
         <div className="chat-side-list">
           {sessions.isLoading && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} h={44} style={{ margin: '6px 0' }} />)}
-          {!sessions.isLoading && rows.length === 0 && <div className="chat-side-empty">{demo ? 'In the sample, conversations are prepared in advance and are not kept. In your own investigations, past conversations appear here, so you can pick one up again.' : 'Past conversations for this investigation appear here, so you can pick one up again.'}</div>}
+          {!sessions.isLoading && rows.length === 0 && <div className="chat-side-empty">{demo ? 'The prepared conversations are not kept. Questions of your own are, and appear here, so you can pick one up again.' : 'Past conversations for this investigation appear here, so you can pick one up again.'}</div>}
           {rows.map((r) => (
             <div key={r.session} className={cx('chat-sess', r.session === active && 'on')}>
               <button className="chat-sess-main" onClick={() => navigate({ view: p.view, session: r.session })}>
@@ -497,7 +548,7 @@ export default function ChatWorkspace(p: Props) {
           <div className="grow">
             <div className="chat-head-title truncate">{p.title}</div>
             <div className="chat-head-sub">
-              {demo ? 'Sample conversations, prepared in advance: nothing is sent to Claude' : live ? (thinking ? 'Working…' : 'Open — ask a follow-up any time') : active ? 'Saved conversation — send a message to reopen it' : 'Runs on the Claude you are signed in with'}
+              {demo ? 'Prepared conversations cost nothing; a question of your own goes to Claude' : live ? (thinking ? 'Working…' : 'Open — ask a follow-up any time') : active ? 'Saved conversation — send a message to reopen it' : 'Runs on the Claude you are signed in with'}
               {cost !== null && (
                 <span className="tnum" data-tip="Cost so far. On a subscription this is what it would cost at published rates, not what is billed, unless extra usage paid for it.">
                   {' · '}{fmtCost(cost)}{limit !== null ? ` of ${fmtCost(limit)} limit` : ''}
@@ -593,9 +644,18 @@ export default function ChatWorkspace(p: Props) {
                 {SAMPLE_LABEL}
               </Callout>
             )}
-            {project.sample && !demo && (
+            {off && (
               <Callout tone="info" title="Not available in the sample">
-                Ask Claude would send the sample to a real model, so it is switched off here. Create your own investigation to use it.
+                Web research would send the sample to a real model, so it is switched off here. Create your own investigation to use it.
+              </Callout>
+            )}
+            {setupNeeded && (
+              <Callout
+                tone="warning"
+                title="Set up Claude to ask your own question"
+                action={<Button size="sm" onClick={() => navigate({ view: 'settings', tab: 'auth' })}>Set up Claude</Button>}
+              >
+                The prepared questions work without it. Your own question goes to Claude, so it needs a Claude subscription to sign in with or an Anthropic API key, under Settings → Models & keys.
               </Callout>
             )}
             {sugg.length > 0 && (
@@ -620,8 +680,8 @@ export default function ChatWorkspace(p: Props) {
                 ref={composer}
                 rows={1}
                 value={lead ? lead.rest : text}
-                placeholder={demo ? 'In the sample, choose one of the prepared questions' : project.sample ? 'Ask Claude is off in the sample investigation' : lead ? (lead.command.takesInput ? 'Add your question, or press Enter' : 'Press Enter to run it') : p.placeholder}
-                disabled={project.sample}
+                placeholder={demo ? 'Ask your own question, or choose a prepared one' : off ? 'This is off in the sample investigation' : lead ? (lead.command.takesInput ? 'Add your question, or press Enter' : 'Press Enter to run it') : p.placeholder}
+                disabled={off}
                 onChange={(e) => setText(lead ? `${lead.command.name} ${e.target.value}` : e.target.value)}
                 onKeyDown={(e) => {
                   // Backspace at the very start removes the command label, as it would a character.
@@ -645,7 +705,7 @@ export default function ChatWorkspace(p: Props) {
                   Stop
                 </Button>
               ) : (
-                <Button variant="primary" icon={ArrowUp} disabled={!text.trim() || busy || project.sample} loading={busy} onClick={send} tip="Send (Enter)" />
+                <Button variant="primary" icon={ArrowUp} disabled={!text.trim() || busy || off} loading={busy} onClick={send} tip="Send (Enter)" />
               )}
             </div>
             <div className="chat-hint">
