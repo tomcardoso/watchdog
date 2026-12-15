@@ -240,6 +240,11 @@ _GLINER_THRESHOLD = 0.4
 _GLINER_WINDOW_WORDS = 200
 _GLINER_WINDOW_OVERLAP = 50
 
+# Windows sent to GLiNER per model call. One window at a time left the model running a batch of
+# one, ~600 calls for a 300-page document; GLiNER pads a batch and masks the padding, so a window's
+# names do not depend on what it is batched with. 8 is GLiNER's own default batch size.
+_GLINER_BATCH = 8
+
 _gliner_model = None   # module-level singleton — loaded once per process
 _gliner_lock = threading.Lock()  # serializes the one-time load; see _load_gliner
 
@@ -325,19 +330,41 @@ def _entity_predictions(text_by_page: dict[int, str]) -> dict[int, list[dict]] |
     except Exception:
         return None
     try:
-        out: dict[int, list[dict]] = {}
         # gliner warns on stderr when a window still exceeds its token limit — truncation is
         # already mitigated by the conservative window size above; the permanent filter set in
         # _load_gliner keeps it out of the run's output without a per-call context manager
         # (concurrent documents call this from worker threads, see _load_gliner).
-        for page, text in text_by_page.items():
-            out[page] = [{"page": page, "kind": ent["label"], "value": ent["text"]}
-                         for chunk in _chunk_words(text)
-                         for ent in model.predict_entities(chunk, _GLINER_LABELS,
-                                                           threshold=_GLINER_THRESHOLD)]
+        windows = [(page, chunk) for page, text in text_by_page.items() for chunk in _chunk_words(text)]
+        found = _predict_windows(model, [chunk for _, chunk in windows])
+        out = {page: [] for page in text_by_page}
+        for (page, _), ents in zip(windows, found):
+            out[page].extend({"page": page, "kind": ent["label"], "value": ent["text"]} for ent in ents)
         return out
     except Exception:
         return None
+
+
+def _predict_windows(model, windows: list[str]) -> list[list[dict]]:
+    """GLiNER's entities for each window, in order, `_GLINER_BATCH` windows per model call: through
+    `inference` (GLiNER 0.2.17 and later), else the older `batch_predict_entities`, else one
+    `predict_entities` call per window. Batches are cut here rather than by GLiNER so an older
+    `batch_predict_entities`, which runs every text it is given at once, never holds a whole
+    document's windows in memory."""
+    infer = getattr(model, "inference", None)
+    batch = getattr(model, "batch_predict_entities", None)
+    found: list[list[dict]] = []
+    for i in range(0, len(windows), _GLINER_BATCH):
+        group = windows[i:i + _GLINER_BATCH]
+        if callable(infer):
+            got = infer(group, _GLINER_LABELS, threshold=_GLINER_THRESHOLD, batch_size=_GLINER_BATCH)
+        elif callable(batch):
+            got = batch(group, _GLINER_LABELS, threshold=_GLINER_THRESHOLD)
+        else:
+            got = [model.predict_entities(w, _GLINER_LABELS, threshold=_GLINER_THRESHOLD) for w in group]
+        if len(got) != len(group):
+            raise ValueError(f"GLiNER answered {len(got)} windows for {len(group)}")
+        found.extend(got)
+    return found
 
 
 def harvest_entities(text_by_page: dict[int, str]) -> list[dict]:
