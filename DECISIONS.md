@@ -3659,7 +3659,13 @@ Tradeoff: pace by count assumes the items are alike. Pre-processing reads the sm
 
 Tradeoff: real model output can now enter the sample through the session's write tools (a saved page, the watchlist, an entity's summary), each behind its permission card, so a sample that has been asked in is no longer exactly the prepared fiction; rebuilding it restores it. The one-time confirmation lives in this computer's app storage, so it is asked again after the app's data is cleared.
 
-### D427 — Docling's layout model runs on the Mac's GPU again, falling back to the CPU for good
+### D427 — The Add documents estimate gives a time range from this computer's earlier runs
+
+*2026-12-15.* #842, second part. The estimate now says how long extracting and writing up a batch may take, as a range, from the wall-clock span of earlier runs' model calls (`usage.wall_span`, which already reflects the documents at once) divided by the documents each extracted: the lowest and highest of the last five runs with the same extractor model on the same backend, this investigation's first and the telemetry store's otherwise (D405), times the batch's documents (`pipeline/time_estimate.py`). Nothing new is recorded: every call already carries its end time and latency. With no comparable run there is no figure, by design: another model's or computer's pace would be a guess. Reading is not covered, since it runs before the estimate is asked for.
+
+Tradeoff: pace per document assumes documents alike and post-processing that scales with the batch, while post-processing also grows with what the investigation holds; its low end is never below the shortest write-up seen, since the briefing and timeline cost about the same for one document as for ten. Local work between model calls (folding, committing, writing notes) is outside the calls' span, so both figures run a little low. Batch-mode extraction is left out. `MAX_RUNS` and the floor are judgement.
+
+### D428 — Docling's layout model runs on the Mac's GPU again, falling back to the CPU for good
 
 *2026-12-15.* Revises D229. D229 pinned Docling to the CPU because the layout model built a position embedding in float64, which Apple's GPU backend (MPS) cannot hold, so every PDF failed (#682). Current `transformers` builds it in float32 on MPS. On a Mac whose PyTorch reports MPS, `preprocess.docling_device` now asks Docling for MPS (Docling keeps TableFormer on the CPU itself). A conversion that fails with an error naming MPS is converted again on the CPU in the same process, and the docling, transformers and torch versions are written to `docling-mps-failed.json` in Watchdog's folder, so later files go straight to the CPU until one of those versions changes. Windows and Linux stay on the CPU: their installs carry PyTorch's CPU build (D272), and a CUDA option was judged not worth its 4 GB for now. The device used is recorded as `metadata.docling_device`.
 

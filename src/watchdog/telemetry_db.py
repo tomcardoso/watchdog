@@ -221,6 +221,31 @@ def stage_runs(model: str, backend: str, tasks: tuple[str, ...], limit: int) -> 
     return [dict(zip(keys, (v or 0 for v in row))) for row in rows]
 
 
+def recent_run_calls(model: str | None, backend: str | None, limit: int) -> list[list[dict]]:
+    """The calls of the last `limit` processing runs, across every investigation, that extracted
+    with `model` (on `backend`, when given), newest first, for the time estimate (#842): each
+    call's task, filename, model, backend, batch id, latency and end time. Benchmark arms and Ask
+    Claude sessions are left out. Reads only, like `stage_runs`: no store, or a failure to read
+    it, is an empty answer."""
+    if not model or not db_path().exists():
+        return []
+    where = "model = ? AND task IN ('extract', 'extract-section')" + (" AND backend = ?" if backend else "")
+    args = (model, backend) if backend else (model,)
+    runs_sql = f"""SELECT run_id, vault_path FROM calls
+                   WHERE {where} AND benchmark_arm_id IS NULL AND run_id NOT LIKE 'session-%'
+                   GROUP BY run_id, vault_path ORDER BY MAX(id) DESC LIMIT ?"""
+    calls_sql = """SELECT task, filename, model, backend, batch_id, latency_s, end_ts FROM calls
+                   WHERE run_id = ? AND vault_path = ?"""
+    keys = ("task", "filename", "model", "backend", "batch_id", "latency_s", "end_ts")
+    try:
+        with _lock:
+            conn = _connect()
+            runs = conn.execute(runs_sql, (*args, limit)).fetchall()
+            return [[dict(zip(keys, row)) for row in conn.execute(calls_sql, run)] for run in runs]
+    except sqlite3.Error:
+        return []
+
+
 def record_estimate(estimate: dict, *, vault: Path, run_id: str,
                     benchmark_arm_id: str | None = None) -> None:
     """Keep the estimate a run was started on (D404): one `run_estimates` row whose `run_id` and

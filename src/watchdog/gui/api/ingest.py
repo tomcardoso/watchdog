@@ -282,6 +282,7 @@ def estimate(vault: str, stage: str, all_models: bool = False, options: dict | N
     opts = run_options(options)
     plan = resolve_plan(opts)
 
+    timing = None
     if stage == "dig":
         backend = plan.extract[0]
         queue_files, _ = _queue(v, opts)
@@ -296,6 +297,13 @@ def estimate(vault: str, stage: str, all_models: bool = False, options: dict | N
             v, queue_files, _effective_extract_backend(backend, mode), model=plan.extract[1],
             post_backend=_effective_extract_backend(plan.post[0], post_mode), post_model=plan.post[1])
         text = strip_ansi(_format_cost_estimate(est)).strip()
+        # How long it may take, from this computer's earlier runs with the same model (#842).
+        from watchdog import model_client
+        from watchdog.pipeline import time_estimate
+        timing = time_estimate.estimate(
+            v, len(queue_files), model_client.resolve_model_id(plan.extract[1] or model_client.DEFAULT_TIER),
+            _effective_extract_backend(backend, mode))
+        text += "\n  " + time_estimate.describe(timing)
 
         def rows_fn(vault, est_tokens):
             return ingest_setup.cost_estimate_all_models(vault, est_tokens, queue_files=queue_files)
@@ -317,6 +325,6 @@ def estimate(vault: str, stage: str, all_models: bool = False, options: dict | N
     # A warning only, never a reason to skip or stop at the public-records pause (D324): the
     # run itself stops on recorded spend, not on this estimate.
     from watchdog import spend
-    return {"text": text, "estimate": est,
+    return {"text": text, "estimate": est, "time": timing if stage == "dig" else None,
             "all_models": _all_models_rows(rows) if rows is not None else None,
             "spending_warning": spend.estimate_warning(spend.status(v), est.get("cost_high"))}
