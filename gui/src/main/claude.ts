@@ -62,6 +62,8 @@ export class ClaudeSignIn {
   // The sign-in in progress and the link it printed, so a second Sign in joins it (#840).
   private pending: Promise<{ ok: boolean; message: string | null }> | null = null
   private url: string | null = null
+  // In the simulated sign-in, finishes it when a code is pasted.
+  private code: ((code: string) => void) | null = null
 
   constructor(cli: () => string | null, onUrl: (url: string | null) => void, env: () => NodeJS.ProcessEnv, simulate: boolean, spawn: typeof nodeSpawn = nodeSpawn) {
     this.cli = cli
@@ -99,6 +101,25 @@ export class ClaudeSignIn {
     this.stop?.()
   }
 
+  /** Pass the code the manual sign-in page shows to the waiting login (#876). That page is the
+   * link the app shows when the browser did not open; it ends on a code, `<code>#<state>`, which
+   * `claude auth login` reads from its standard input, a line at a time. A code the login
+   * refuses ends the sign-in with its reason, as any failed login does. */
+  submitCode(raw: string): { ok: boolean; message: string | null } {
+    const code = raw.trim()
+    const [c, state] = code.split('#')
+    if (!c || !state || /\s/.test(code)) return { ok: false, message: 'That is not a whole code. Copy the full code the sign-in page shows, then paste it again.' }
+    if (!this.pending) return { ok: false, message: 'No sign-in is waiting. Press Sign in to start one.' }
+    if (this.simulate) {
+      this.code?.(code)
+      return { ok: true, message: null }
+    }
+    const stdin = this.child?.stdin
+    if (!stdin || stdin.destroyed || !stdin.writable) return { ok: false, message: 'The sign-in is no longer waiting. Press Cancel and sign in again.' }
+    stdin.write(`${code}\n`)
+    return { ok: true, message: null }
+  }
+
   /** Start a sign-in, or join the one already waiting. A second press does not restart it: that
    * would stop the first login's localhost listener, and a browser tab still finishing the first
    * would then land on a page that will not load (#840, D411). Cancel starts afresh. */
@@ -122,12 +143,15 @@ export class ClaudeSignIn {
       return new Promise((resolve) => {
         this.url = 'https://claude.ai/login'
         this.onUrl(this.url)
-        const t = setTimeout(() => resolve({ ok: true, message: null }), 2500)
-        this.stop = () => {
+        const t = setTimeout(() => end({ ok: true, message: null }), 2500)
+        const end = (r: { ok: boolean; message: string | null }) => {
           clearTimeout(t)
           this.stop = null
-          resolve({ ok: false, message: 'Sign-in was cancelled.' })
+          this.code = null
+          resolve(r)
         }
+        this.stop = () => end({ ok: false, message: 'Sign-in was cancelled.' })
+        this.code = () => end({ ok: true, message: null })
       })
     }
     const cli = this.cli()
@@ -150,8 +174,10 @@ export class ClaudeSignIn {
         resolve(r)
       }
       const env = { ...this.env(), PATH: [this.env().PATH ?? '', '/usr/bin'].join(delimiter) }
-      const child = this.spawn(cli, ['auth', 'login', '--claudeai'], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+      // Standard input stays open for the code from the manual sign-in page (`submitCode`, #876).
+      const child = this.spawn(cli, ['auth', 'login', '--claudeai'], { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
       this.child = child
+      child.stdin?.on('error', () => {})
       const tail: string[] = []
       const watch = (line: string) => {
         tail.push(line)

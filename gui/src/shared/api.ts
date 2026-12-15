@@ -1328,6 +1328,9 @@ export interface WatchdogBridge {
     cancel(): Promise<void>
     /** True while a sign-in is waiting for the browser; signIn() then joins it rather than restarting. */
     signInActive(): Promise<boolean>
+    /** Passes the code the sign-in page shows, when the browser did not open on its own, to the
+     * waiting sign-in. `ok` means it was passed on; signIn() resolves with whether it worked. */
+    submitCode(code: string): Promise<{ ok: boolean; message: string | null }>
   }
   dialog: {
     openFiles(opts?: { title?: string; folders?: boolean; multi?: boolean }): Promise<string[]>

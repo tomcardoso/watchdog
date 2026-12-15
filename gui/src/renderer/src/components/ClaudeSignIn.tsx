@@ -18,6 +18,10 @@ export function ClaudeSignIn({ onSignedIn, label = 'Sign in with Claude' }: { on
   const [url, setUrl] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [login, setLogin] = useState<ClaudeLogin | null>(null)
+  // The code the manual sign-in page shows, when the browser did not open on its own (issue 876).
+  const [code, setCode] = useState('')
+  const [codeNote, setCodeNote] = useState('')
+  const [codeSent, setCodeSent] = useState(false)
   useEvent('claude.signin', (d) => setUrl(d.url))
   useEffect(() => {
     void window.watchdog.claude.status().then(async (s) => {
@@ -35,6 +39,9 @@ export function ClaudeSignIn({ onSignedIn, label = 'Sign in with Claude' }: { on
   }, [])
   const go = async () => {
     setError('')
+    setCode('')
+    setCodeNote('')
+    setCodeSent(false)
     setPhase('waiting')
     const r = await window.watchdog.claude.signIn()
     if (r.ok) {
@@ -44,6 +51,12 @@ export function ClaudeSignIn({ onSignedIn, label = 'Sign in with Claude' }: { on
       setPhase('idle')
       setError(r.message ?? 'Sign-in did not complete.')
     }
+  }
+  const sendCode = async () => {
+    setCodeNote('')
+    const r = await window.watchdog.claude.submitCode(code)
+    if (r.ok) setCodeSent(true)
+    else setCodeNote(r.message ?? 'The code could not be passed on.')
   }
   if (phase === 'done') {
     const detail = [login && planName(login), login?.email].filter(Boolean).join(', ')
@@ -68,9 +81,20 @@ export function ClaudeSignIn({ onSignedIn, label = 'Sign in with Claude' }: { on
         )}
       </div>
       {phase === 'waiting' && url && (
-        <div className="signin-note">
-          If the browser did not open, <a href={url} onClick={(e) => { e.preventDefault(); void window.watchdog.shell.openExternal(url) }}>open the sign-in page</a>.
-          {' '}If your browser ends on a page that will not load, come back here: sign-in may still have worked, and this screen will say so. If you closed the sign-in tab, press Cancel and sign in again.
+        <div className="col gap-12">
+          <div className="signin-note">
+            If the browser did not open, <a href={url} onClick={(e) => { e.preventDefault(); void window.watchdog.shell.openExternal(url) }}>open the sign-in page</a>. If that page ends by showing a code, copy it and paste it here.
+            {' '}If your browser ends on a page that will not load, come back here: sign-in may still have worked, and this screen will say so. If you closed the sign-in tab, press Cancel and sign in again.
+          </div>
+          {codeSent ? (
+            <div className="row"><Spinner /><span className="muted">Checking the code…</span></div>
+          ) : (
+            <form className="row signin-code" onSubmit={(e) => { e.preventDefault(); if (code.trim()) void sendCode() }}>
+              <input className="input" aria-label="Code from the sign-in page" autoComplete="off" spellCheck={false} placeholder="Paste the code from the sign-in page" value={code} onChange={(e) => { setCode(e.target.value); setCodeNote('') }} />
+              <Button type="submit" disabled={!code.trim()}>Continue</Button>
+            </form>
+          )}
+          {codeNote && <Callout tone="warning">{codeNote}</Callout>}
         </div>
       )}
       {error && <Callout tone="danger">{error}</Callout>}
