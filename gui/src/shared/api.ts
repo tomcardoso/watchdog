@@ -643,6 +643,9 @@ export interface Estimate {
   all_models: { label: string; provider: string; cost_usd: number; note: string | null }[] | null
   /** Set when the estimate's upper end would pass what is left under the spending limit (D324). */
   spending_warning?: string | null
+  /** How long extracting and writing up may take, in seconds, from this computer's earlier runs
+   * with the same model (issue 842); null when none has been timed. Also a line of `text`. */
+  time?: { low_s: number; high_s: number; runs: number; source: string } | null
 }
 
 /** `contradictions.estimate`: what a contradiction re-check would send and cost (D287). */

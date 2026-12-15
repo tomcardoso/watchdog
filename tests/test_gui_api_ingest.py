@@ -222,7 +222,10 @@ def test_estimate_dig(rich_vault, wdg_home):
     r = call("ingest.estimate", vault=V(rich_vault), stage="dig")
     assert r["estimate"]["documents"] == 2 and r["estimate"]["subscription"] is True
     assert r["estimate"]["cost_low"] is None
-    assert re.fullmatch(r"2 documents · ~8 pages · est\. ~\d+K? tokens in for extraction", r["text"])
+    first, time_line = r["text"].split("\n")
+    assert re.fullmatch(r"2 documents · ~8 pages · est\. ~\d+K? tokens in for extraction", first)
+    # No run with this model has been timed here (#842).
+    assert time_line.strip().startswith("Time: no estimate yet.") and r["time"] is None
     assert r["all_models"] is None
 
 
