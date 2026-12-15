@@ -101,7 +101,7 @@ If you fixed the file yourself (removed the password, or downloaded or exported 
 
 ## Reading files is slow
 
-Reading files runs on your computer, and a long or scanned PDF can take minutes. When it finishes, the run's output under **Activity** ends with **Time by step**: how long went to starting a process for each file, loading the document models, converting pages (broken down into page layout, tables and OCR, which is reading text from images) and finding names with GLiNER, the local name-finding model. Files are read side by side, so the steps can add up to more than the run took. If you report slow reading, include that line: it shows which step is slow on your computer.
+Reading files runs on your computer, and a long or scanned PDF can take minutes. When it finishes, the run's output under **Activity** ends with **Time by step**: how long went to starting the processes that read files, loading the document models (once per process, which reads many files in turn), converting pages (broken down into page layout, tables and OCR, which is reading text from images) and finding names with GLiNER, the local name-finding model. Files are read side by side, so the steps can add up to more than the run took. If you report slow reading, include that line: it shows which step is slow on your computer.
 
 ## A recording failed or came out wrong
 
