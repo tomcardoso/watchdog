@@ -282,10 +282,13 @@ copies the kept descriptor back into the queue and runs a forced extraction limi
 from the kept copy (`ingest_setup.reextract_queue`) without writing. A restored descriptor the run
 did not re-extract is taken back out. Nothing is retried automatically.
 
-**Large documents (D89, D196, D202, D370).** A document over `section_token_threshold` is split into
-overlapping page-range sections, packed greedily by per-page token estimates, extracted one at a
-time with a carry-forward block (entity map plus the previous section's observations), and merged
-(`merge.merge_extractions`). Threshold and budget default to 0.6 and 0.3 of the extractor's context
+**Large documents (D89, D196, D202, D370, D429).** A document over `section_token_threshold` is split into
+overlapping page-range sections, packed greedily by per-page token estimates, and merged
+(`merge.merge_extractions`). The first section is extracted alone; every later one then runs at
+once with a carry-forward block of the first section's entity map and observations (D429), the
+document's own call slot plus as many of the run's slots as are free (`_run.section_slot`: the
+run's semaphore and, on a subscription, the shared slots), workers waiting for a slot dropped once
+the document's own slot has taken the last section. Threshold and budget default to 0.6 and 0.3 of the extractor's context
 window, measured on the document text, then divided by the model's `tokenizer_ratio` (catalogue
 value, or the vault's own calibration, D180, D190, D198). On a model priced by prompt length
 (`long_context_threshold`) the whole prompt is planned under the line, less 5% for estimate error
