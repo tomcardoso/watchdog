@@ -708,6 +708,9 @@ export interface ProgressState {
   files?: ChewFile[]
   /** How many files pre-processing has finished in all. */
   file_count?: number
+  /** Reading's own count: a run that extracts while it still reads (D431) has both under way,
+   * and its `stage` stays extraction's. `active` is false once reading has ended. */
+  reading?: { done: number; total: number | null; active: boolean } | null
   /** Waiting for a slot this computer's investigations share: another investigation's
    * pre-processing (D420) or its extraction on the same Claude subscription (D421), `vault`
    * naming it when known. Null once the work starts. */
@@ -749,7 +752,7 @@ type IngestModels = Pick<RunOptions, 'extractor_model' | 'classifier_model' | 'e
 type FinalizerModels = Pick<RunOptions, 'finalizer_model' | 'finalizer_writing_model' | 'finalizer_housekeeping_model' | 'finalizer_effort' | 'skip_briefing'>
 type NoParams = Record<string, never>
 export interface OpParams {
-  add: RunOptions & { paths?: string[]; retry?: boolean; skip_warning?: boolean }
+  add: RunOptions & { paths?: string[]; retry?: boolean; skip_warning?: boolean; overlap?: boolean }
   chew: { paths?: string[]; chew_workers?: number; chunk_workers?: number }
   'reread-language': { shas: string[] }
   dig: IngestModels & { skip_warning?: boolean; limit?: number; force?: boolean }

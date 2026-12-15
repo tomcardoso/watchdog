@@ -92,6 +92,14 @@ def isolate_job_logs(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_cached_converters(monkeypatch):
+    """Converters are kept per process (D430); a fresh cache per test, so one test's stand-in
+    converter never answers for another's."""
+    from watchdog.pipeline import preprocess
+    monkeypatch.setattr(preprocess, "_CONVERTERS", {})
+
+
+@pytest.fixture(autouse=True)
 def no_investigation_key_scope():
     """A run sets the process's key-choice scope to its vault (#690, D290); clear it around every
     test so one test's vault never decides which key another test's lookups resolve."""

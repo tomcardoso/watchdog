@@ -1427,8 +1427,10 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
 
     def pdf_converter(on: str):
         with _timed("models"):
-            return build_converter(force_ocr, ocr_scale=pdf_ocr_scale(path) if force_ocr else None,
-                                   ocr_lang=ocr_lang, device=on)
+            scale = pdf_ocr_scale(path) if force_ocr else None
+            return _cached_converter(
+                ("pdf", force_ocr, scale, tuple(ocr_lang or ()), on),
+                lambda: build_converter(force_ocr, ocr_scale=scale, ocr_lang=ocr_lang, device=on))
 
     if is_pdf:
         try:
@@ -1437,9 +1439,9 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
             return {"error": f"Failed to build converter: {e}"}
     elif path.suffix.lower() in IMAGE_SUFFIXES:
         with _timed("models"):
-            converter = build_image_converter()
+            converter = _cached_converter(("image",), build_image_converter)
     else:
-        converter = DocumentConverter()
+        converter = _cached_converter(("other",), DocumentConverter)
 
     def convert(target: Path):
         """Convert, and on a failure the Mac's GPU caused, once more on the CPU."""
@@ -1495,6 +1497,23 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
     if device:
         out["metadata"]["docling_device"] = device
     return out
+
+
+# Converters this process has built, with their models loaded, by what they were built for. A
+# worker reading many files (`serve`, D430) builds each kind once; a forced-OCR conversion's scale
+# varies with its file, so the oldest is dropped past a few rather than every model kept.
+_CONVERTERS: dict = {}
+_CONVERTERS_MAX = 4
+
+
+def _cached_converter(key: tuple, build):
+    converter = _CONVERTERS.pop(key, None)
+    if converter is None:
+        converter = build()
+    _CONVERTERS[key] = converter   # most recently used last
+    while len(_CONVERTERS) > _CONVERTERS_MAX:
+        _CONVERTERS.pop(next(iter(_CONVERTERS)))
+    return converter
 
 
 def _ocr_engine_of(result: dict) -> str:
@@ -1640,18 +1659,31 @@ def main() -> None:
                         help="A slice read again in its language: the OCR engine's own codes, "
                              "comma-separated (D383)")
     args = parser.parse_args()
-    started = time.monotonic()
     ocr_lang = [c for c in (args.ocr_lang or "").split(",") if c] or None
-    # A slice is told its OCR verdict; only the whole document is read for its language.
-    whole = not (args.force_ocr or args.no_force_ocr)
-
     if args.chunk_workers is not None:
         _config_force("chunk_workers", args.chunk_workers)
-
-    path = Path(args.file).resolve()
-    if not path.exists():
-        print(json.dumps({"error": f"File not found: {path}"}))
+    result = convert_file(Path(args.file), force_ocr=args.force_ocr, no_force_ocr=args.no_force_ocr,
+                          language=args.language, ocr_lang=ocr_lang)
+    if "error" in result:
+        print(json.dumps(result))
         sys.exit(1)
+    print(json.dumps(result, ensure_ascii=False))
+
+
+def convert_file(path: Path, *, force_ocr: bool = False, no_force_ocr: bool = False,
+                 language: str | None = None, ocr_lang: list[str] | None = None) -> dict:
+    """Read one file into the result `main()` prints: pages, metadata, file metadata and step
+    timings, or {"error": ...}. Shared by a one-file process (`main`) and a pre-processing worker
+    that reads many (`serve`)."""
+    with _TIMINGS_LOCK:
+        _TIMINGS.clear()
+    started = time.monotonic()
+    # A slice is told its OCR verdict; only the whole document is read for its language.
+    whole = not (force_ocr or no_force_ocr)
+
+    path = Path(path).resolve()
+    if not path.exists():
+        return {"error": f"File not found: {path}"}
 
     suffix = path.suffix.lower()
 
@@ -1663,8 +1695,8 @@ def main() -> None:
             result = _transcribe.process_media(path, emit=_transcribe.stderr_emitter)
     elif suffix in DOCLING_SUFFIXES:
         _enable_docling_timings()
-        result = process_with_docling(path, force_ocr=args.force_ocr,
-                                      detect=not args.no_force_ocr, ocr_lang=ocr_lang)
+        result = process_with_docling(path, force_ocr=force_ocr,
+                                      detect=not no_force_ocr, ocr_lang=ocr_lang)
     else:
         try:
             result = process_direct_text(path, encoding_errors="strict")
@@ -1672,16 +1704,15 @@ def main() -> None:
                 result["metadata"]["garbled_detected"] = True
         except UnicodeDecodeError:
             _enable_docling_timings()
-            result = process_with_docling(path, force_ocr=args.force_ocr,
-                                      detect=not args.no_force_ocr)
+            result = process_with_docling(path, force_ocr=force_ocr,
+                                          detect=not no_force_ocr)
 
     if "error" in result:
-        print(json.dumps(result))
-        sys.exit(1)
+        return result
 
     if whole and suffix not in MEDIA_SUFFIXES:
         with _timed("language"):
-            apply_language(path, result, _language.normalize(args.language))
+            apply_language(path, result, _language.normalize(language))
 
     # Embedded file metadata (#369) — always read from the ORIGINAL source path, never a
     # Ghostscript-cleaned or chunk temp file: pdf_preprocess() re-renders problem PDFs through
@@ -1694,8 +1725,32 @@ def main() -> None:
     # The corpus search index is built at ingest, not chew: write_vault embeds each
     # document's passages with a contextual prefix (title, type, the entities it names),
     # which only exists after extraction. See embed.add_document / DECISIONS D43.
+    return result
 
-    print(json.dumps(result, ensure_ascii=False))
+
+def serve() -> None:
+    """A pre-processing worker (`--serve`, D430): reads one JSON request a line on stdin (`file`,
+    and optionally `chunk_workers` and `language`) and answers each with one line of the result
+    `convert_file` returns, until stdin closes. Docling's models stay loaded between files
+    (`_cached_converter`), which a process per file paid for every time.
+
+    Answers go to a private copy of stdout; the process's own stdout is pointed at stderr before
+    anything is imported, so a library printing to stdout (TableFormer's logger does, see
+    `_run_isolated_stdout`) can never break a line of the protocol."""
+    answers = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            request = json.loads(line)
+            if request.get("chunk_workers") is not None:
+                _config_force("chunk_workers", int(request["chunk_workers"]))
+            result = convert_file(Path(request["file"]), language=request.get("language"))
+        except Exception as e:  # noqa: BLE001 — one bad file never ends the worker
+            result = {"error": f"Pre-processing failed: {e}"}
+        answers.write(json.dumps(result, ensure_ascii=False) + "\n")
+        answers.flush()
 
 
 def _run_isolated_stdout() -> None:
@@ -1725,4 +1780,7 @@ def _run_isolated_stdout() -> None:
 
 
 if __name__ == "__main__":
-    _run_isolated_stdout()
+    if sys.argv[1:] == ["--serve"]:
+        serve()
+    else:
+        _run_isolated_stdout()

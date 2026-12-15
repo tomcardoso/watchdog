@@ -60,6 +60,12 @@ process (§14.5); there is no command line (D300). A failed document is set asid
 **Code:** `pipeline/preprocess.py`, `pipeline/preprocess_batch.py`, `pipeline/near_dup.py`,
 `pipeline/sidecar.py`, `pipeline/file_metadata.py`, `machine_lock.py`.
 
+- **Workers (D430).** Each file thread hands its files to a pre-processing worker
+  (`preprocess --serve`, `preprocess_batch.WorkerPool`): a process that reads one file after
+  another with Docling's converters kept (`preprocess._cached_converter`), answering one JSON line
+  per file on a private copy of stdout. A crash or a timeout kills only that worker and fails only
+  its file; a worker is retired after 25 files. Recordings and a large PDF's slices still get a
+  process each.
 - **One at a time per computer (D420).** Investigations run side by side, each under its own
   locks, but pre-processing sizes its pool to every core and its OCR to the memory there is, so a
   chew (and `reread-language`) with files to read first takes this computer's single
@@ -85,7 +91,7 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   default, which OCR would otherwise read enlarged and blurred (D352), and that scale is the
   resolution of the largest image on its pages, between 216 and 600 DPI; forced pages are sliced
   by pixels, at most `chunk_size` pages' worth at 216 DPI per slice (D364).
-- **Device (D428).** On a Mac whose PyTorch has the GPU (MPS), Docling's layout model runs on
+- **Device (D432).** On a Mac whose PyTorch has the GPU (MPS), Docling's layout model runs on
   it (`preprocess.docling_device`); a conversion that fails naming MPS is redone on the CPU and
   the failing versions are remembered in `~/.watchdog/docling-mps-failed.json`. Everywhere else,
   and for TableFormer, the CPU. Recorded as `metadata.docling_device`.
@@ -149,6 +155,16 @@ process (§14.5); there is no command line (D300). A failed document is set asid
 **Code:** `pipeline/ingest_setup.py`, `pipeline/locks.py`, `ops/ingest.py`.
 
 A run resolves auth, takes the run lock, scans the queue, and runs `orchestrate.run` in-process.
+
+- **Reading beside extraction (D431).** Adding documents normally reads everything, then
+  extracts. When the run needs no confirmation (every stage on this computer, or auto-approve
+  approves; `ops.ingest.can_overlap`), and it is not the sample, a limit, a forced or retried
+  extraction or a batch backend, the app passes `overlap` and `_add_while_reading` reads
+  `incoming/` in a thread while `orchestrate.run` takes each document as it is queued, through
+  `pipeline/reading_feed.QueueFeed`, and finalizes once reading has ended. A document carrying a
+  language question (D383) is held queued for the app to ask about afterwards
+  (`held_for_language` in the result). Stop or an error ends reading too (a `threading.Event`
+  through `run_ingest` and the machine lock's wait); a run stopped by a limit lets reading finish.
 Models, efforts, concurrency and classification come from Settings or the run's options
 (`ops.ingest.RunOptions`, resolved by `resolve_plan`); their defaults live in `watchdog/defaults.py`.
 
@@ -280,10 +296,13 @@ copies the kept descriptor back into the queue and runs a forced extraction limi
 from the kept copy (`ingest_setup.reextract_queue`) without writing. A restored descriptor the run
 did not re-extract is taken back out. Nothing is retried automatically.
 
-**Large documents (D89, D196, D202, D370).** A document over `section_token_threshold` is split into
-overlapping page-range sections, packed greedily by per-page token estimates, extracted one at a
-time with a carry-forward block (entity map plus the previous section's observations), and merged
-(`merge.merge_extractions`). Threshold and budget default to 0.6 and 0.3 of the extractor's context
+**Large documents (D89, D196, D202, D370, D429).** A document over `section_token_threshold` is split into
+overlapping page-range sections, packed greedily by per-page token estimates, and merged
+(`merge.merge_extractions`). The first section is extracted alone; every later one then runs at
+once with a carry-forward block of the first section's entity map and observations (D429), the
+document's own call slot plus as many of the run's slots as are free (`_run.section_slot`: the
+run's semaphore and, on a subscription, the shared slots), workers waiting for a slot dropped once
+the document's own slot has taken the last section. Threshold and budget default to 0.6 and 0.3 of the extractor's context
 window, measured on the document text, then divided by the model's `tokenizer_ratio` (catalogue
 value, or the vault's own calibration, D180, D190, D198). On a model priced by prompt length
 (`long_context_threshold`) the whole prompt is planned under the line, less 5% for estimate error

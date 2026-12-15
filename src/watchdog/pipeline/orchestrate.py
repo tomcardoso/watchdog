@@ -90,9 +90,15 @@ class _RunState:
     # or a benchmark arm is running; `reasoning_seq` numbers the run's reasoning files.
     save_reasoning: bool = False
     reasoning_seq: int = 0
+    # A call slot for each section a sectioned document runs beyond the one slot it already holds
+    # (D429): `run()` sets it to take one of the run's `concurrency` slots, and on a subscription
+    # one of this computer's shared slots too. None outside a run: those sections then run
+    # one at a time.
+    section_slot: "object | None" = None
 
 
 _run = _RunState()
+
 
 
 class SpendingLimitReached(Exception):
@@ -600,6 +606,7 @@ def _begin_usage_run(vault: Path, *, benchmark_arm_id: str | None = None,
     _run.telemetry_on = telemetry_db.enabled()
     _run.usage = []
     _run.admission_reserved.clear()
+    _run.section_slot = None
     _run.vault = Path(vault)
     _run.spend_baseline = None
     _run.estimate = estimate
@@ -1209,25 +1216,30 @@ def _section_checkpoint_path(vault: Path, sha: str, index: int) -> Path:
 
 def _load_section_checkpoints(vault: Path, sha: str, sections: list[dict]) -> list[dict]:
     """Replay already-completed sections for this sha from disk (#498), so a retry after a rate
-    limit, a Stop, or a failure doesn't re-pay for calls already made. Trusts only a contiguous
-    prefix starting at index 1 whose checkpointed section metadata exactly matches the freshly
-    computed plan at the same index — section.run() is deterministic, so an unchanged plan
-    reproduces identical section dicts (label, pages_path); any mismatch (a changed budget/model/
-    backend between attempts, or a different section count) means the plan moved, and everything
-    from that point on is re-extracted rather than risk merging content across a different section
-    boundary than the one it was actually extracted from."""
+    limit, a Stop, or a failure doesn't re-pay for calls already made. Trusts each section whose
+    checkpointed section metadata exactly matches the freshly computed plan at the same index —
+    section.run() is deterministic, so an unchanged plan reproduces identical section dicts
+    (label, pages_path); a mismatch (a changed budget/model/backend between attempts, or a
+    different section count) means the plan moved, and that section is re-extracted rather than
+    risk merging content across a different boundary than the one it was extracted from. Later
+    sections run side by side (D429), so any of them can be done while another is not; but all of
+    them carried the first section's entities, so none is trusted without the first."""
     checkpoints = []
-    for i, sec in enumerate(sections, start=1):
-        path = _section_checkpoint_path(vault, sha, i)
+    for sec in sections:
+        path = _section_checkpoint_path(vault, sha, sec["index"])
         if not path.exists():
-            break
+            continue
         try:
             data = _read_json(path)
         except (OSError, json.JSONDecodeError):
-            break
+            continue
         if data.get("section") != sec:
-            break
+            continue
         checkpoints.append(data)
+    if not checkpoints or checkpoints[0]["section"]["index"] != sections[0]["index"]:
+        # Every later section was extracted on the first one's entities (D429): without the
+        # first, nothing after it can be trusted to match a fresh first section.
+        return []
     return checkpoints
 
 
@@ -1344,7 +1356,14 @@ def _record_single_part_section(section_parts: dict[int, list[dict]], section_co
 
 async def _extract_sectioned(vault, sha, pf, skill_text, plan, model, skill_label,
                              effort=None, backend=None, brief=None, verify_pass=False):
-    """Extract a sectioned document one section at a time with carry-forward, then merge.
+    """Extract a sectioned document: the first section alone, then every later one at once, each
+    carrying the first section's entities and observations (D429), then merge.
+
+    The first section names the document's subject and its main entities; the later ones run side
+    by side on that map instead of one after another on a map grown section by section, so a long
+    document takes about two calls' time rather than one per section. Each extra section beyond
+    the one this document already holds takes its own call slot (`_run.section_slot`), so the run's
+    concurrency, and a subscription's shared slots, still bound the calls in flight.
 
     Each section is checkpointed as it completes and replayed on a retry with the same plan (D157);
     checkpoints clear when post-flight succeeds. A truncated section is re-split in two (D183);
@@ -1357,27 +1376,17 @@ async def _extract_sectioned(vault, sha, pf, skill_text, plan, model, skill_labe
         c["section"]["index"]: (c.get("parts") or [c["parsed"]]) for c in checkpoints}
     section_cost: dict[int, float] = {
         c["section"]["index"]: c.get("cost_usd") or 0.0 for c in checkpoints}
-    entities_seen: dict[str, dict] = {}
-    for c in checkpoints:
-        for parsed in c.get("parts") or [c["parsed"]]:
-            for e in parsed.get("entities") or []:
-                if e.get("id"):
-                    entities_seen[e["id"]] = {"name": e.get("name"), "type": e.get("type")}
-    carry = ""
-    if checkpoints:
-        last_parts = checkpoints[-1].get("parts") or [checkpoints[-1]["parsed"]]
-        carry = _carry_text(entities_seen, last_parts[-1].get("observations") or "")
 
-    for sec in sections[len(checkpoints):]:
+    async def run_section(sec: dict, carry: str, prior: list[dict]) -> None:
         # Before each section (D324). A stop here leaves the finished sections' checkpoints on
         # disk and the queue file in place, so the next run replays them and pays only for the rest.
         _check_spend()
         progress.emit("doc", sha=sha, filename=pf["filename"], state="section",
                       detail=f"{sec['index']} of {len(sections)}")
-        prior = _facts_so_far(section_parts)
+        is_first = sec["index"] == 1
         try:
             r = await _extract_one_section(vault, sha, pf, skill_text, sec,
-                                           is_first=(sec["index"] == 1), carry=carry, brief=brief,
+                                           is_first=is_first, carry=carry, brief=brief,
                                            model=model, effort=effort, backend=backend,
                                            verify_pass=verify_pass, prior_facts=prior)
         except model_client.ModelError as e:
@@ -1389,45 +1398,100 @@ async def _extract_sectioned(vault, sha, pf, skill_text, plan, model, skill_labe
                 # (#558), so retry once at the next effort level down instead, which is the
                 # actual lever for reasoning volume. `_lower_effort` returns None when there's
                 # nowhere lower to go (already `"low"`, or the model has no effort knob at all),
-                # in which case this falls through and raises exactly as it would with no retry.
+                # in which case this raises exactly as it would with no retry.
                 lower = _lower_effort(effort)
-                if lower is not None:
-                    r = await _extract_one_section(vault, sha, pf, skill_text, sec,
-                                                   is_first=(sec["index"] == 1), carry=carry,
-                                                   brief=brief, model=model, effort=lower,
-                                                   backend=backend, verify_pass=verify_pass,
-                                                   prior_facts=prior)
-                    _record_single_part_section(section_parts, section_cost, vault, sha, sec,
-                                                r.parsed, r.cost_usd or 0.0)
-                    carry = _note_section_entities(entities_seen, r.parsed)
-                    continue
-                raise
-            # Split just this section's page range in half and run both halves through the same
-            # call, in order, threading carry/entities exactly as the loop above does. Both
-            # results are checkpointed together under the ORIGINAL section (`sec`) below, so the
-            # plan never changes and #498's checkpoint identity keeps matching. Bounded to one
-            # re-split: a half that also truncates raises here uncaught, failing the document
-            # exactly as before #540.
+                if lower is None:
+                    raise
+                r = await _extract_one_section(vault, sha, pf, skill_text, sec,
+                                               is_first=is_first, carry=carry,
+                                               brief=brief, model=model, effort=lower,
+                                               backend=backend, verify_pass=verify_pass,
+                                               prior_facts=prior)
+                _record_single_part_section(section_parts, section_cost, vault, sha, sec,
+                                            r.parsed, r.cost_usd or 0.0)
+                return
+            # Split just this section's page range in half and run both halves, in order, the
+            # second carrying the first's entities. Both results are checkpointed together under
+            # the ORIGINAL section (`sec`), so the plan never changes and #498's checkpoint
+            # identity keeps matching. Bounded to one re-split: a half that also truncates raises
+            # here uncaught, failing the document exactly as before #540.
             halves = _resplit_section(vault, sha, sec)
             half_parts: list[dict] = []
             half_cost = 0.0
+            half_entities: dict[str, dict] = {}
+            half_carry = carry
             for i, half in enumerate(halves):
                 hr = await _extract_one_section(
                     vault, sha, pf, skill_text, half,
-                    is_first=(sec["index"] == 1 and i == 0), carry=carry, brief=brief,
+                    is_first=(is_first and i == 0), carry=half_carry, brief=brief,
                     model=model, effort=effort, backend=backend, verify_pass=verify_pass,
                     prior_facts=prior + _facts_so_far({0: half_parts}))
                 half_cost += hr.cost_usd or 0.0
                 half_parts.append(hr.parsed)
-                carry = _note_section_entities(entities_seen, hr.parsed)
+                if is_first:
+                    half_carry = _note_section_entities(half_entities, hr.parsed)
+                else:
+                    half_carry = carry + _note_section_entities(half_entities, hr.parsed)
             section_cost[sec["index"]] = half_cost
             section_parts[sec["index"]] = half_parts
             _write_section_checkpoint(vault, sha, sec, half_parts[0], half_cost, parts=half_parts)
-            continue
-
+            return
         _record_single_part_section(section_parts, section_cost, vault, sha, sec,
                                     r.parsed, r.cost_usd or 0.0)
-        carry = _note_section_entities(entities_seen, r.parsed)
+
+    first = sections[0]
+    if first["index"] not in section_parts:
+        await run_section(first, "", [])
+
+    # Every later section carries what the first found: its entities (all its parts', for a
+    # re-split first section) and its last part's observations.
+    first_parts = section_parts[first["index"]]
+    entities_seen: dict[str, dict] = {}
+    carry = ""
+    for parsed in first_parts:
+        carry = _note_section_entities(entities_seen, parsed)
+    prior = _facts_so_far({first["index"]: first_parts})
+
+    # Workers, not one task per section: the first works in the slot this document already holds
+    # and takes sections until none is left; each other waits for a slot of its own and then does
+    # the same. Once the first runs out of sections, a worker still waiting for a slot is
+    # cancelled: a document never waits on a slot it no longer needs, so documents holding every
+    # slot cannot deadlock each other, each finishing on its own slot if no other comes free.
+    pending = [sec for sec in sections[1:] if sec["index"] not in section_parts]
+    errors: dict[int, BaseException] = {}
+    one_at_a_time = asyncio.Lock()
+
+    async def drain() -> None:
+        while pending:
+            sec = pending.pop(0)
+            try:
+                await run_section(sec, carry, prior)
+            except Exception as e:   # noqa: BLE001 — kept, and raised once every worker stops
+                errors[sec["index"]] = e
+                return
+
+    holding: set[int] = set()
+
+    async def extra_worker(n: int) -> None:
+        async with (_run.section_slot() if _run.section_slot is not None else one_at_a_time):
+            holding.add(n)
+            await drain()
+
+    extras = [asyncio.ensure_future(extra_worker(n)) for n in range(1, len(pending))]
+    try:
+        await drain()
+        for n, task in enumerate(extras, start=1):
+            if n not in holding:
+                task.cancel()
+        await asyncio.gather(*extras, return_exceptions=True)
+    except BaseException:   # a Stop: no worker outlives the document
+        for task in extras:
+            task.cancel()
+        raise
+    # Each finished section is checkpointed for a retry; the first failure, in reading order, is
+    # the document's.
+    if errors:
+        raise errors[min(errors)]
 
     _check_spend()   # before the digest call: every section is checkpointed by now
     parts = _ordered_parts(section_parts)
@@ -1955,6 +2019,12 @@ async def _submit_batch(vault: Path, shas: list[str], brief: str | None, extract
              f"{'s' if len(sectioned_shas) != 1 else ''} need sectioning — not batchable, "
              f"extracting via {sectioned_backend}")
         sem = asyncio.Semaphore(max(1, concurrency))
+
+        @contextlib.asynccontextmanager
+        async def _extra_section_slot():   # as in the direct path (D429)
+            async with sem:
+                yield
+        _run.section_slot = _extra_section_slot
 
         async def _sectioned(sha: str) -> dict:
             async with sem:
@@ -3632,7 +3702,8 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
               benchmark_arm_id: str | None = None,
               only_shas: list[str] | None = None,
               withhold_brief: bool = False,
-              estimate: dict | None = None) -> dict:
+              estimate: dict | None = None,
+              feed=None) -> dict:
     """Extract every queued document (at most `concurrency` at a time), then finalize.
 
     Per-stage `*_model`, `*_effort` and `*_backend` choose each stage's model; a non-Claude backend
@@ -3648,12 +3719,19 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
       provider's reported limit.
     - `benchmark_arm_id`: tags this run's telemetry rows.
     - `withhold_brief`: extract without `context.md` (D278) — a benchmark arm setting that measures
-      what the brief changes. Extraction only: finalize still reads the brief itself."""
+      what the brief changes. Extraction only: finalize still reads the brief itself.
+    - `feed`: a `reading_feed.QueueFeed` while pre-processing still reads the batch (D431): the
+      documents it queues join this run as they arrive, and the run waits for reading to end
+      before it finalizes. Not with a batch backend."""
     queue_dir = vault / ".watchdog" / "queue"
     shas = [f.stem for f in sorted(queue_dir.glob("*.json"))] if queue_dir.exists() else []
     if only_shas is not None:
         keep = set(only_shas)
         shas = [s for s in shas if s in keep]
+    if feed is not None:
+        if extract_backend in model_client.BATCH_BACKENDS:
+            raise ValueError("documents cannot join a batch extraction while they are read")
+        shas = feed.accept(shas)
     config_snapshot = {
         "extract_model": extract_model, "extract_effort": extract_effort,
         "extract_backend": extract_backend, "post_model": post_model, "post_effort": post_effort,
@@ -3695,7 +3773,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             extra_summary["spending_limit"] = batch_out["spending_limit"]
             cancelled_flag = True
     else:
-        if not shas:
+        if not shas and feed is None:
             return {"results": [], "extracted": 0, "skipped": 0, "failed": 0}
 
         brief = None if withhold_brief else _read_brief(vault)
@@ -3718,12 +3796,15 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         registry_ctx = preflight.registry_context(vault)
         pf_by_sha: dict[str, dict] = {}
         est_by_sha: dict[str, int] = {}
-        for s in shas:
+
+        def _size(s: str) -> None:
             pf = preflight.run(vault, s, registry=registry_ctx)
             if not pf.get("error"):
                 est_by_sha[s] = section.est_tokens_from_pages(pf.get("pages", []))
             pf_by_sha[s] = {k: v for k, v in pf.items() if k != "pages"}
-            del pf
+
+        for s in shas:
+            _size(s)
         budget = _current_token_budget(extract_token_budget)
         sem = asyncio.Semaphore(max(1, concurrency))
         # On a Claude subscription every investigation's run draws on one account (D136), so a
@@ -3748,6 +3829,13 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             from watchdog import machine_lock
             return machine_lock.ahold(machine_lock.SUBSCRIPTION_CALLS, capacity=max(1, concurrency),
                                       about=vault, on_wait=_waiting_for_calls)
+        @contextlib.asynccontextmanager
+        async def _extra_section_slot():
+            # A sectioned document's later sections beyond its own slot (D429) take a slot like
+            # a document does, so the calls in flight never exceed `concurrency`.
+            async with sem, _call_slot():
+                yield
+        _run.section_slot = _extra_section_slot
         cancelled = asyncio.Event()
         stop_reason: dict = {}      # {"rate_limit": "<notice>"} when a limit stopped the batch
         tasks: list = []
@@ -3905,6 +3993,21 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             # finish-current-writes path — see that handler's comment for what differs.
             pass
         try:
+            if feed is not None:
+                # Documents still being read join as they are queued (D431); a Stop, rate limit
+                # or spending limit ends the wait, and reading's own stop is the caller's.
+                while not cancelled.is_set():
+                    new, finished = feed.poll()
+                    for s in new:
+                        shas.append(s)
+                        _size(s)
+                        tasks.append(asyncio.ensure_future(_guarded(s)))
+                    if new:
+                        progress.emit("stage", stage="dig", done=sum(1 for t in tasks if t.done()),
+                                      total=len(shas))
+                    if finished:
+                        break
+                    await asyncio.sleep(feed.interval)
             await asyncio.gather(*tasks, return_exceptions=True)
         finally:
             if handler_set:

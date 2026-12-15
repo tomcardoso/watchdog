@@ -197,7 +197,7 @@ class Job:
         # pre-processing finished, and `file_count` how many it has finished in all.
         self.progress = {"stage": None, "done": None, "total": None, "current": None, "note": None,
                          "docs": {}, "plan": None, "seen": [], "files": [], "file_count": 0,
-                         "waiting": None, "stage_since": None}
+                         "waiting": None, "stage_since": None, "reading": None}
         self.log: collections.deque = collections.deque(maxlen=LOG_LINES)
         self.pending: list[dict] = []
         self.lock = threading.Lock()
@@ -283,12 +283,24 @@ class Job:
                 if p["stage"] == "dig":
                     p["done"] = finished
         elif kind == "chew":
-            p["stage"] = "chew"
+            # Reading's own count, kept apart from the stage: a run that extracts while it still
+            # reads (D431) has both under way, and its stage stays extraction's.
+            r = p.get("reading") or {"done": 0, "total": None, "active": True}
             if event.get("total") is not None:
-                p["total"] = event["total"]
+                r["total"] = event["total"]
             if event.get("state") == "file":
-                p["done"] = event.get("done", p["done"])
-                p["current"] = event.get("name")
+                r["done"] = event.get("done", r["done"])
+            r["active"] = event.get("state") != "end"
+            p["reading"] = r
+            behind = p["stage"] not in (None, "chew", "model")
+            if not behind:
+                p["stage"] = "chew"
+                if event.get("total") is not None:
+                    p["total"] = event["total"]
+            if event.get("state") == "file":
+                if not behind:
+                    p["done"] = event.get("done", p["done"])
+                    p["current"] = event.get("name")
                 p["note"] = None
                 # Only the latest few are kept: every progress event carries the whole
                 # state, so a full list would grow each event with the folder's size.

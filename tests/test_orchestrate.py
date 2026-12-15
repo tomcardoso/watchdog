@@ -4014,9 +4014,9 @@ def test_sectioned_carry_forward_dedupes_entities_and_caps_observations(tmp_path
     assert "section 1 obs" in flat_prompts[1]
     # section 3's prompt still lists the entity exactly once — no per-section duplication
     assert flat_prompts[2].count("acme-corp | Acme Corp | Company") == 1
-    # only the immediately preceding section's observations are carried forward
-    assert "section 2 obs" in flat_prompts[2]
-    assert "section 1 obs" not in flat_prompts[2]
+    # every later section carries the first section's observations, never a sibling's (D429)
+    assert "section 1 obs" in flat_prompts[2]
+    assert "section 2 obs" not in flat_prompts[2]
     # A6: the investigation brief reaches every section's prompt
     for p in flat_prompts:
         assert "INVESTIGATE THE FRAUD" in p
@@ -5652,3 +5652,141 @@ def test_a_damaged_queue_file_fails_alone_and_the_run_goes_on(tmp_path, monkeypa
     assert not (vault / ".watchdog" / "queue" / f"{bad_sha}.json").exists()
     log = (vault / ".watchdog" / "registry" / "processing.log").read_text(encoding="utf-8")
     assert "could not be read" in log
+
+
+# ── Later sections side by side (D429) ────────────────────────────────────────
+
+def _section_index(prompt) -> int | None:
+    import re
+    m = re.search(r"Section (\d+) text\.", _flat(prompt))
+    return int(m.group(1)) if m else None
+
+
+def _concurrent_fake(monkeypatch, *, fail=(), delay=0.01):
+    """A model that answers each section by its index after a short wait, counting calls in flight,
+    and raises for the indexes in `fail`."""
+    state = {"now": 0, "max": 0, "calls": []}
+
+    async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
+        index = _section_index(prompt) if task == "extract-section" else None
+        state["calls"].append((task, index, _flat(prompt)))
+        state["now"] += 1
+        state["max"] = max(state["max"], state["now"])
+        try:
+            await asyncio.sleep(delay)
+        finally:
+            state["now"] -= 1
+        if index in fail:
+            raise model_client.ModelError(f"section {index} failed")
+        parsed = _checkpoint_section_out(index) if index else {"summary": "digest"}
+        return model_client.ModelResult(parsed=parsed, text="", model="m", backend="b",
+                                        auth_mode="subscription", cost_usd=0.01)
+    monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
+    return state
+
+
+def _with_section_slots(monkeypatch, capacity):
+    import contextlib
+    holder = {}
+
+    @contextlib.asynccontextmanager
+    async def slot():
+        if "sem" not in holder:
+            holder["sem"] = asyncio.Semaphore(capacity)
+        async with holder["sem"]:
+            yield
+    monkeypatch.setattr(orchestrate._run, "section_slot", slot)
+
+
+def test_later_sections_run_side_by_side_within_the_slots(tmp_path, monkeypatch):
+    """Section 1 runs alone; sections 2-6 then run at once, on the document's own slot plus as
+    many of the run's slots as are free (here 2), never more."""
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    plan, pf = _checkpoint_plan_and_pf(vault, n=6)
+    state = _concurrent_fake(monkeypatch)
+    _with_section_slots(monkeypatch, 2)
+
+    extraction, _, _, ok, errors, _ = asyncio.run(
+        orchestrate._extract_sectioned(vault, "abc123", pf, "SKILL", plan, "sonnet", "annual-report"))
+
+    assert ok, errors
+    sections = [(i, p) for t, i, p in state["calls"] if t == "extract-section"]
+    assert sections[0][0] == 1
+    assert sorted(i for i, _ in sections) == [1, 2, 3, 4, 5, 6]
+    assert state["max"] == 3
+    for index, prompt in sections[1:]:   # every later section carries section 1's map
+        assert "acme-corp | Acme Corp | Company" in prompt and "obs1" in prompt
+        assert not any(f"obs{j}" in prompt for j in range(2, 7))
+    assert [f["fact"] for f in extraction["document"]["key_facts"]] == [f"Fact {i}" for i in range(1, 7)]
+
+
+def test_without_run_slots_later_sections_run_two_at_a_time(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    plan, pf = _checkpoint_plan_and_pf(vault, n=5)
+    state = _concurrent_fake(monkeypatch)
+    monkeypatch.setattr(orchestrate._run, "section_slot", None)
+    _, _, _, ok, errors, _ = asyncio.run(
+        orchestrate._extract_sectioned(vault, "abc123", pf, "SKILL", plan, "sonnet", "annual-report"))
+    assert ok, errors
+    assert state["max"] == 2
+
+
+def test_a_document_finishes_on_its_own_slot_when_no_other_comes_free(tmp_path, monkeypatch):
+    """Documents holding every slot must not deadlock: with no slot ever free, the document's own
+    slot takes every section, and the workers still waiting are dropped."""
+    import contextlib
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    plan, pf = _checkpoint_plan_and_pf(vault, n=4)
+    state = _concurrent_fake(monkeypatch)
+
+    @contextlib.asynccontextmanager
+    async def never():
+        await asyncio.Event().wait()
+        yield
+    monkeypatch.setattr(orchestrate._run, "section_slot", never)
+
+    async def go():
+        return await asyncio.wait_for(orchestrate._extract_sectioned(
+            vault, "abc123", pf, "SKILL", plan, "sonnet", "annual-report"), timeout=5)
+    _, _, _, ok, errors, _ = asyncio.run(go())
+    assert ok, errors
+    assert state["max"] == 1
+
+
+def test_a_failed_later_section_lets_its_siblings_finish_and_checkpoint(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    plan, pf = _checkpoint_plan_and_pf(vault, n=4)
+    _concurrent_fake(monkeypatch, fail={2})
+    _with_section_slots(monkeypatch, 3)
+    with pytest.raises(model_client.ModelError, match="section 2 failed"):
+        asyncio.run(orchestrate._extract_sectioned(
+            vault, "abc123", pf, "SKILL", plan, "sonnet", "annual-report"))
+    done = {i for i in (1, 2, 3, 4) if orchestrate._section_checkpoint_path(vault, "abc123", i).exists()}
+    assert done == {1, 3, 4}
+
+
+def test_a_retry_replays_any_finished_section_and_runs_only_the_gaps(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    plan, pf = _checkpoint_plan_and_pf(vault, n=4)
+    for i in (1, 3):
+        orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][i - 1],
+                                              _checkpoint_section_out(i), 0.05)
+    state = _concurrent_fake(monkeypatch)
+    _, _, _, ok, errors, _ = asyncio.run(
+        orchestrate._extract_sectioned(vault, "abc123", pf, "SKILL", plan, "sonnet", "annual-report"))
+    assert ok, errors
+    assert sorted(i for t, i, _ in state["calls"] if t == "extract-section") == [2, 4]
+
+
+def test_later_checkpoints_are_not_trusted_without_the_first(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    plan, pf = _checkpoint_plan_and_pf(vault, n=3)
+    orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][1],
+                                          _checkpoint_section_out(2), 0.05)
+    assert orchestrate._load_section_checkpoints(vault, "abc123", plan["sections"]) == []
