@@ -99,6 +99,10 @@ Watchdog could not convert the file to text, so it set it aside and carried on w
 
 If you fixed the file yourself (removed the password, or downloaded or exported it again), choose **Remove** under **Couldn't be read**, then add the fixed copy with **Add documents**. **Remove** moves Watchdog's copy to your computer's trash, from where you can put it back until the trash is emptied; a file you chose with Add documents is still wherever you keep it. If the cause has passed without any change to the file, such as a download that failed, choose **Try again**: the files go back with those waiting to be added, and the Add documents dialog opens to read them.
 
+## Reading files is slow
+
+Reading files runs on your computer, and a long or scanned PDF can take minutes. When it finishes, the run's output under **Activity** ends with **Time by step**: how long went to starting a process for each file, loading the document models, converting pages (broken down into page layout, tables and OCR, which is reading text from images) and finding names with GLiNER, the local name-finding model. Files are read side by side, so the steps can add up to more than the run took. If you report slow reading, include that line: it shows which step is slow on your computer.
+
 ## A recording failed or came out wrong
 
 Recordings are transcribed on your computer during pre-processing. What goes wrong, and what to do:
