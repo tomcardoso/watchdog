@@ -1710,3 +1710,65 @@ def test_stamp_document_carries_language():
     orchestrate._stamp_document(ex, sha="s" * 64, skill_label="general-records", pf={
         "filename": "a.pdf", "pages": [], "processing": {"source_type": "docling", "language": lang}})
     assert ex["document"]["language"] == lang
+
+
+# ── Step timings ──────────────────────────────────────────────────────────────
+
+def test_main_reports_timings_with_a_total(tmp_path, monkeypatch, capsys):
+    """Every file's JSON says how long its own process took, so the chew can show where time
+    goes; a plain-text file has no Docling steps, only the language step and the total."""
+    monkeypatch.setattr(preprocess, "_TIMINGS", {})
+    f = tmp_path / "doc.txt"
+    f.write_text("hello world")
+    monkeypatch.setattr("sys.argv", ["preprocess.py", str(f)])
+    preprocess.main()
+    timings = json.loads(capsys.readouterr().out)["timings"]
+    assert timings["total"] >= 0
+    assert "language" in timings
+    assert not any(k.startswith("docling_") for k in timings)
+
+
+def test_docling_stage_times_are_summed_per_stage(monkeypatch):
+    monkeypatch.setattr(preprocess, "_TIMINGS", {})
+
+    class Item:
+        def __init__(self, times):
+            self.times = times
+
+    class Conversion:
+        timings = {"layout": Item([1.0, 2.0]), "ocr": Item([0.5])}
+
+    preprocess._add_docling_timings(Conversion())
+    preprocess._add_docling_timings(Conversion())
+    assert preprocess.timings_snapshot() == {"docling_layout": 6.0, "docling_ocr": 1.0}
+
+
+def test_docling_timings_ignore_a_conversion_without_them(monkeypatch):
+    monkeypatch.setattr(preprocess, "_TIMINGS", {})
+    preprocess._add_docling_timings(object())
+    assert preprocess.timings_snapshot() == {}
+
+
+def test_slice_timings_fold_into_the_parent_without_their_total(monkeypatch):
+    monkeypatch.setattr(preprocess, "_TIMINGS", {"models": 1.0})
+    preprocess._merge_timings({"models": 2.5, "docling_layout": 4.0, "total": 9.0, "bad": "x"})
+    preprocess._merge_timings(None)
+    assert preprocess.timings_snapshot() == {"models": 3.5, "docling_layout": 4.0}
+
+
+def test_slice_subprocess_timings_are_merged_and_dropped_from_its_result(tmp_path, monkeypatch):
+    monkeypatch.setattr(preprocess, "_TIMINGS", {})
+    payload = {"pages": [{"page": 1, "markdown": "x"}],
+               "timings": {"models": 2.0, "convert": 3.0, "total": 5.5}}
+
+    class Done:
+        stdout = json.dumps(payload)
+        stderr = ""
+
+    monkeypatch.setattr(preprocess.subprocess, "run", lambda *a, **k: Done())
+    result = preprocess._run_slice_subprocess(tmp_path / "s.pdf", [4], False)
+    assert "timings" not in result
+    assert result["pages"][0]["page"] == 5
+    snap = preprocess.timings_snapshot()
+    assert snap["models"] == 2.0 and snap["convert"] == 3.0
+    assert "slice_processes" in snap and "total" not in snap

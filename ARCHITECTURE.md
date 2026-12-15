@@ -109,8 +109,9 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   within the page, stored as the queue JSON's `harvest` with a stamp per half. Never fails
   pre-processing: a GLiNER failure stores `names: null`. See §5 for how extraction reads it.
 - **Output.** `.watchdog/queue/<sha>.json` (filename, page count, per-page markdown, near-dup
-  result, signature, sidecar, metadata, candidate harvest); the original moves to
-  `.watchdog/staging/<sha>/`.
+  result, signature, sidecar, metadata, candidate harvest, and `timings`: seconds per step, from
+  the file's own process, Docling's stage profiler and the harvest, read by nothing but the run's
+  closing **Time by step** line); the original moves to `.watchdog/staging/<sha>/`.
 - **OCR text positions (D289, `pipeline/text_positions.py`).** For pages read by a full-page OCR
   pass and for images, the Docling conversion keeps its parsed pages (`generate_parsed_pages`)
   and each OCR'd line's box (`textline_cells` with `from_ocr`, top-left origin, page units) is
