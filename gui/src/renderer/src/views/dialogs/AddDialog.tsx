@@ -60,6 +60,8 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
   const engine = useEngineGate()
 
   const [phase, setPhase] = useState<Phase>('choose')
+  // When this flow's reading began, for Read's time left (issue 842).
+  const [readSince, setReadSince] = useState<number | null>(null)
   const [paths, setPaths] = useState<string[]>([])
   const [retry, setRetry] = useState(false)
   const [options, setOptions] = useState<RunOptions>({})
@@ -139,6 +141,15 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
   useEffect(() => {
     if (effective === 'done' && phase === 'running') setPhase('done')
   }, [effective, phase])
+  // The clock the time left is figured from, moved on every few seconds while work is under way.
+  const [now, setNow] = useState(() => Date.now())
+  const ticking = effective === 'reading' || effective === 'running'
+  useEffect(() => {
+    if (!ticking) return
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(t)
+  }, [ticking])
 
   // The flow needs the reporter (the pause, or files dropped meanwhile to read): the dialog opens
   // when its investigation is the open one; otherwise a notice says which investigation, with a
@@ -165,6 +176,7 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
     // before the next render updates the ref.
     phaseRef.current = 'reading'
     setPhase('reading')
+    setReadSince(Date.now())
     const needIncoming = (pf0?.incoming ?? 0) > 0
     try {
       const chewOptions = { chew_workers: options.chew_workers, chunk_workers: options.chunk_workers }
@@ -300,7 +312,9 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
     run: job?.progress ?? null,
     runEnded: effective === 'done' && job ? (job.state === 'done' ? 'done' : 'stopped') : null,
     nothingToExtract,
-    waitingFor: waitingText(effective === 'reading' ? readJob : job)
+    waitingFor: waitingText(effective === 'reading' ? readJob : job),
+    readSince,
+    now: ticking ? now : undefined
   }, STAGE_LABELS)
   // The investigation this flow's steps run in.
   const flowPath = vault
@@ -1045,6 +1059,15 @@ function RunDetail({ job }: { job: Job }) {
   )
 }
 
+/** When the new documents show up in the investigation (issue 842): at the `commit` step of
+ * writing up, once every document in the batch has been extracted and matched (orchestrate's
+ * POST_STAGES), not when each one is extracted. */
+function appearNote(job: Job): string {
+  const seen = job.progress.seen ?? []
+  if (seen.includes('commit')) return 'The new documents are in the investigation now. Summaries, the timeline and the briefing are still being written.'
+  return 'The new documents appear in the investigation part-way through Write up, once every document in this batch has been extracted and matched with what the investigation already holds.'
+}
+
 function RunStep({ vault, job, done, autoNote }: { vault: string; job?: Job; done: boolean; autoNote: string | null }) {
   const openPath = useApp((s) => s.project?.path)
   const ok = job?.state === 'done'
@@ -1061,6 +1084,7 @@ function RunStep({ vault, job, done, autoNote }: { vault: string; job?: Job; don
       )}
       {!done && job && (
         <div className="col gap-12">
+          <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>{appearNote(job)}</div>
           <RunDetail job={job} />
           <LiveOutput job={job} />
         </div>

@@ -93,3 +93,44 @@ test('reading that waits for another investigation says so, until the run ends',
   assert.equal(buildTrack({ ...base, phase: 'running', confirm: 'auto', run: run({}), waitingFor }).headline, waitingFor)
   assert.notEqual(buildTrack({ ...base, phase: 'done', confirm: 'auto', run: run({}), runEnded: 'done', waitingFor }).headline, waitingFor)
 })
+
+// ── Time left (issue 842) ──
+import { fmtTimeLeft, timeLeft } from './addTrack.ts'
+
+test('time left is the time taken scaled by what remains, once enough is done to judge', () => {
+  assert.equal(timeLeft(120, 0.25, 3), 360)
+  assert.equal(timeLeft(10, 0.5, 5), null, 'too soon')
+  assert.equal(timeLeft(120, 0.05, 2), null, 'too little of it done')
+  assert.equal(timeLeft(120, 0.5, 1), null, 'one item is not a pace')
+  assert.equal(timeLeft(120, 1, 9), null, 'nothing left')
+})
+
+test('time left is rounded more coarsely the longer it is', () => {
+  assert.equal(fmtTimeLeft(30), 'Under a minute left at this pace')
+  assert.equal(fmtTimeLeft(61), 'About 2 minutes left at this pace')
+  assert.equal(fmtTimeLeft(60), 'About 1 minute left at this pace')
+  assert.equal(fmtTimeLeft(11 * 60), 'About 15 minutes left at this pace')
+  assert.equal(fmtTimeLeft(70 * 60), 'About 1.5 hours left at this pace')
+  assert.equal(fmtTimeLeft(120 * 60, ' in this step'), 'About 2 hours left in this step at this pace')
+})
+
+test('extraction says how long is left from the run stage clock; none without a clock', () => {
+  const docs = { a: { state: 'done' }, b: { state: 'done' }, c: { state: 'extracting' }, d: { state: 'queued' } }
+  const r = run({ stage: 'dig', done: 2, total: 4, docs, stage_since: 1000 })
+  const t = buildTrack({ ...base, phase: 'running', confirm: 'asked', run: r, now: 1000_000 + 300_000 })
+  assert.equal(t.eta, 'About 5 minutes left at this pace')
+  assert.equal(buildTrack({ ...base, phase: 'running', confirm: 'asked', run: r }).eta, null)
+})
+
+test('reading in the dialog uses its own start; a wait for another investigation shows no time left', () => {
+  const read = { done: 4, total: 10, inner: 0 }
+  const t = buildTrack({ ...base, phase: 'reading', read, readSince: 0, now: 120_000 })
+  assert.equal(t.eta, 'About 3 minutes left at this pace')
+  assert.equal(buildTrack({ ...base, phase: 'reading', read, readSince: 0, now: 120_000, waitingFor: 'Waiting for another investigation' }).eta, null)
+})
+
+test('in write-up only the step under way is timed, by its own count', () => {
+  const r = run({ stage: 'synthesis', done: 70, total: 140, plan: PLAN, seen: ['fold', 'commit', 'synthesis'], stage_since: 0 })
+  const t = buildTrack({ ...base, phase: 'running', confirm: 'asked', run: r, now: 600_000 })
+  assert.equal(t.eta, 'About 10 minutes left in this step at this pace')
+})

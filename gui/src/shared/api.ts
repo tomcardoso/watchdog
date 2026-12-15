@@ -709,6 +709,8 @@ export interface ProgressState {
    * pre-processing (D420) or its extraction on the same Claude subscription (D421), `vault`
    * naming it when known. Null once the work starts. */
   waiting?: { reason: 'pre-processing' | 'subscription'; vault: string | null } | null
+  /** When the current stage began, in seconds since 1970 by this computer's clock (issue 842). */
+  stage_since?: number | null
 }
 export interface ChewFile {
   name: string

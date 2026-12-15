@@ -197,7 +197,7 @@ class Job:
         # pre-processing finished, and `file_count` how many it has finished in all.
         self.progress = {"stage": None, "done": None, "total": None, "current": None, "note": None,
                          "docs": {}, "plan": None, "seen": [], "files": [], "file_count": 0,
-                         "waiting": None}
+                         "waiting": None, "stage_since": None}
         self.log: collections.deque = collections.deque(maxlen=LOG_LINES)
         self.pending: list[dict] = []
         self.lock = threading.Lock()
@@ -251,63 +251,71 @@ class Job:
         kind = event.get("kind")
         with self.lock:
             p = self.progress
-            # Waiting for a slot another investigation holds (D420) ends with any other event.
-            if kind == "waiting":
-                p["waiting"] = {"reason": event.get("reason"), "vault": event.get("vault")}
-                return
-            p["waiting"] = None
-            if kind == "stage":
-                p.update(stage=event.get("stage"), done=event.get("done"), total=event.get("total"))
-                seen = p.setdefault("seen", [])
-                if event.get("stage") and event["stage"] not in seen:
-                    seen.append(event["stage"])
-            elif kind == "plan":
-                p["plan"] = [str(s) for s in event.get("stages") or []]
-                if event.get("path"):
-                    p["current"] = event["path"]
-            elif kind == "doc":
-                sha = event.get("sha") or event.get("filename") or "?"
-                p["docs"][sha] = {"filename": event.get("filename"), "state": event.get("state"),
-                                  "detail": event.get("detail")}
-                p["current"] = event.get("filename")
-                if event.get("state") in ("done", "failed"):
-                    finished = sum(1 for d in p["docs"].values() if d["state"] in ("done", "failed"))
-                    if p["stage"] == "dig":
-                        p["done"] = finished
-            elif kind == "chew":
-                p["stage"] = "chew"
-                if event.get("total") is not None:
-                    p["total"] = event["total"]
-                if event.get("state") == "file":
-                    p["done"] = event.get("done", p["done"])
-                    p["current"] = event.get("name")
-                    p["note"] = None
-                    # Only the latest few are kept: every progress event carries the whole
-                    # state, so a full list would grow each event with the folder's size.
-                    files = p.setdefault("files", [])
-                    files.append({"name": event.get("name"), "outcome": event.get("outcome"),
-                                  "pages": event.get("pages")})
-                    del files[:-FILES_KEEP]
-                    p["file_count"] = (p.get("file_count") or 0) + 1
-            elif kind == "transcribe":
-                # A recording being transcribed (D273): kept beside the file count, not over it.
-                pos, dur = event.get("position"), event.get("duration")
-                where = _clock(pos) + (f" of {_clock(dur)}" if dur else "") if pos is not None else ""
-                p["note"] = f"Transcribing {event.get('name') or 'a recording'}" + (f", {where}" if where else "")
-            elif kind == "model":
-                # A one-time model download, before pre-processing or from Settings (D273).
-                if event.get("state") in ("done", "failed"):
-                    p["note"] = None
-                    if p["stage"] == "model":
-                        p.update(stage=None, done=None, total=None)
-                else:
-                    p.update(stage="model", done=event.get("done"), total=event.get("total"),
-                             current=event.get("label"))
-            elif kind == "download":
-                p.update(stage="download", done=event.get("done"), total=event.get("total"),
-                         current=event.get("url"))
-            elif kind == "message":
-                p["current"] = event.get("text")
+            before, waited = p.get("stage"), p.get("waiting")
+            self._apply(p, kind, event)
+            # When the current stage began (epoch seconds), for the app's time-left figure (#842).
+            # A wait for another investigation's slot (D420, D421) is not the stage's own time.
+            if kind != "waiting" and (p.get("stage") != before or waited or not p.get("stage_since")):
+                p["stage_since"] = time.time() if p.get("stage") else None
+
+    def _apply(self, p: dict, kind, event: dict) -> None:
+        # Waiting for a slot another investigation holds (D420) ends with any other event.
+        if kind == "waiting":
+            p["waiting"] = {"reason": event.get("reason"), "vault": event.get("vault")}
+            return
+        p["waiting"] = None
+        if kind == "stage":
+            p.update(stage=event.get("stage"), done=event.get("done"), total=event.get("total"))
+            seen = p.setdefault("seen", [])
+            if event.get("stage") and event["stage"] not in seen:
+                seen.append(event["stage"])
+        elif kind == "plan":
+            p["plan"] = [str(s) for s in event.get("stages") or []]
+            if event.get("path"):
+                p["current"] = event["path"]
+        elif kind == "doc":
+            sha = event.get("sha") or event.get("filename") or "?"
+            p["docs"][sha] = {"filename": event.get("filename"), "state": event.get("state"),
+                              "detail": event.get("detail")}
+            p["current"] = event.get("filename")
+            if event.get("state") in ("done", "failed"):
+                finished = sum(1 for d in p["docs"].values() if d["state"] in ("done", "failed"))
+                if p["stage"] == "dig":
+                    p["done"] = finished
+        elif kind == "chew":
+            p["stage"] = "chew"
+            if event.get("total") is not None:
+                p["total"] = event["total"]
+            if event.get("state") == "file":
+                p["done"] = event.get("done", p["done"])
+                p["current"] = event.get("name")
+                p["note"] = None
+                # Only the latest few are kept: every progress event carries the whole
+                # state, so a full list would grow each event with the folder's size.
+                files = p.setdefault("files", [])
+                files.append({"name": event.get("name"), "outcome": event.get("outcome"),
+                              "pages": event.get("pages")})
+                del files[:-FILES_KEEP]
+                p["file_count"] = (p.get("file_count") or 0) + 1
+        elif kind == "transcribe":
+            # A recording being transcribed (D273): kept beside the file count, not over it.
+            pos, dur = event.get("position"), event.get("duration")
+            where = _clock(pos) + (f" of {_clock(dur)}" if dur else "") if pos is not None else ""
+            p["note"] = f"Transcribing {event.get('name') or 'a recording'}" + (f", {where}" if where else "")
+        elif kind == "model":
+            # A one-time model download, before pre-processing or from Settings (D273).
+            if event.get("state") in ("done", "failed"):
+                p["note"] = None
+                if p["stage"] == "model":
+                    p.update(stage=None, done=None, total=None)
+            else:
+                p.update(stage="model", done=event.get("done"), total=event.get("total"),
+                         current=event.get("label"))
+        elif kind == "download":
+            p.update(stage="download", done=event.get("done"), total=event.get("total"),
+                     current=event.get("url"))
+        elif kind == "message":
+            p["current"] = event.get("text")
 
 
 class JobManager:

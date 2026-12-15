@@ -3,6 +3,10 @@
 // time: nothing predicts how long extraction or write-up will take, so each says how far through
 // itself the run is, and the headline says which one is under way.
 //
+// Each section under way also says how long is left at its pace so far (`timeLeft`, issue 842): the
+// time it has taken, scaled by how much of it remains. That assumes what is left goes as fast as
+// what is done, so it shows only once enough is done to judge, and says "at this pace".
+//
 // Write up and Brief count steps from the run's announced plan (`orchestrate.POST_STAGES`, the
 // `plan` progress event): a step with nothing to do sends no event and is passed, so every step
 // before the current one counts as done. Pure, so it is unit-tested (addTrack.test.ts).
@@ -30,6 +34,9 @@ export interface Track {
   headline: string | null
   /** The step's own name and count beside the headline, or null. */
   side: string | null
+  /** "About 6 minutes left at this pace", for the section or step under way; null when there is
+   * not enough done to judge. */
+  eta: string | null
 }
 
 export type FlowPhase = 'choose' | 'reading' | 'gate' | 'running' | 'done'
@@ -50,6 +57,10 @@ export interface TrackInput {
   /** What the reading waits for, when another investigation holds this computer's
    * pre-processing (D420): the headline while it waits. */
   waitingFor?: string | null
+  /** When this flow's own reading began (ms since 1970), for Read's time left. */
+  readSince?: number | null
+  /** The time now (ms since 1970); time left is shown only when it is given. */
+  now?: number
 }
 
 export interface RunProgress {
@@ -59,6 +70,33 @@ export interface RunProgress {
   docs: Record<string, { state: string }>
   plan?: string[] | null
   seen?: string[]
+  /** When the run's current stage began, in seconds since 1970. */
+  stage_since?: number | null
+}
+
+// Time left is shown once this much of a section or step is done, this many items have finished,
+// and it has run this long: before then a figure would swing with every item.
+const ETA_MIN_FRACTION = 0.1
+const ETA_MIN_ITEMS = 2
+const ETA_MIN_ELAPSED_S = 20
+
+/** How long is left at the pace so far, in seconds, or null when too little is done to judge.
+ * `done` is the items finished, `fraction` how much of the whole that is (0 to 1). */
+export function timeLeft(elapsedS: number, fraction: number, done: number): number | null {
+  if (!(elapsedS >= ETA_MIN_ELAPSED_S) || !(fraction >= ETA_MIN_FRACTION) || fraction >= 1 || done < ETA_MIN_ITEMS) return null
+  return (elapsedS * (1 - fraction)) / fraction
+}
+
+/** "About 6 minutes left at this pace": rounded up to the minute under ten minutes, to five
+ * minutes under an hour, and to the half hour beyond. */
+export function fmtTimeLeft(s: number, where = ''): string {
+  const tail = `${where} at this pace`
+  if (s < 60) return `Under a minute left${tail}`
+  const m = Math.ceil(s / 60)
+  if (m < 10) return `About ${m} minute${m === 1 ? '' : 's'} left${tail}`
+  if (m < 60) return `About ${Math.ceil(m / 5) * 5} minutes left${tail}`
+  const h = Math.ceil(m / 30) / 2
+  return `About ${h % 1 ? h.toFixed(1) : h} hour${h === 1 ? '' : 's'} left${tail}`
 }
 
 // Which section each post-processing stage is drawn in; any other stage of the plan is Write up.
@@ -177,7 +215,26 @@ export function buildTrack(input: TrackInput, labels: Record<string, string> = {
     if (runReading && run?.stage === 'model') side = labels.model ?? null
   }
   if (input.waitingFor && (phase === 'reading' || (atRun && !runEnded))) headline = input.waitingFor
-  return { sections, headline, side }
+
+  // ── Time left ──
+  let eta: string | null = null
+  const now = input.now
+  const since = typeof run?.stage_since === 'number' ? run.stage_since * 1000 : null
+  if (now !== undefined && !input.waitingFor) {
+    const left = (start: number | null | undefined, fraction: number, done: number) => (typeof start === 'number' ? timeLeft((now - start) / 1000, fraction, done) : null)
+    let s: number | null = null
+    let where = ''
+    if (phase === 'reading' && read) s = left(input.readSince, readSec.fraction, read.done)
+    else if (runReading && run?.stage === 'chew') s = left(since, readSec.fraction, run.done ?? 0)
+    else if (atRun && !runEnded && extractSec.state === 'now' && stage === 'dig') s = left(since, extractSec.fraction, docDone)
+    else if (atRun && !runEnded && inPlan && run?.total) {
+      // Post-processing's steps differ too much for one pace: only the step under way, by its count.
+      s = left(since, (run.done ?? 0) / run.total, run.done ?? 0)
+      where = ' in this step'
+    }
+    if (s !== null) eta = fmtTimeLeft(s, where)
+  }
+  return { sections, headline, side, eta }
 }
 
 /** The steps of a post-processing section, for the list under the track: each done (ran),

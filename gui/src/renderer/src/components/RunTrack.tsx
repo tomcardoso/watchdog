@@ -8,10 +8,10 @@ import './runtrack.css'
 export function RunTrack({ track, compact }: { track: Track; compact?: boolean }) {
   return (
     <div className={compact ? 'run-track compact' : 'run-track'}>
-      {!compact && (track.headline || track.side) && (
+      {!compact && (track.headline || track.side || track.eta) && (
         <div className="run-track-line">
           <b>{track.headline}</b>
-          {track.side && <span className="faint truncate">{track.side}</span>}
+          {(track.side || track.eta) && <span className="faint truncate">{[track.side, track.eta].filter(Boolean).join(' · ')}</span>}
         </div>
       )}
       <ol className="run-track-bars" aria-label="Progress through adding documents">

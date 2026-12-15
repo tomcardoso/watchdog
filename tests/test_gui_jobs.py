@@ -280,6 +280,25 @@ def test_shared_run_options_an_operation_does_not_take_are_dropped():
         ops.validate("bark", {"paths": ["x"]})
 
 
+def test_progress_dates_each_stage_and_does_not_count_a_wait_as_its_time(monkeypatch):
+    """`stage_since` is when the current stage began, for the app's time left (#842): it moves
+    when the stage changes, not on each event in it, and a wait for a slot restarts it."""
+    clock = iter(range(100, 200, 10))
+    monkeypatch.setattr(jobs.time, "time", lambda: next(clock))
+    job = jobs.Job(None, "add", {}, "Adding", "add")
+    assert job.progress["stage_since"] is None
+    job.apply_progress({"kind": "stage", "stage": "dig", "done": 0, "total": 3})
+    assert job.progress["stage_since"] == 100
+    job.apply_progress({"kind": "doc", "sha": "a", "filename": "a.pdf", "state": "done"})
+    assert job.progress["stage_since"] == 100
+    job.apply_progress({"kind": "waiting", "stage": "dig", "reason": "subscription", "vault": None})
+    assert job.progress["stage_since"] == 100
+    job.apply_progress({"kind": "doc", "sha": "b", "filename": "b.pdf", "state": "extracting"})
+    assert job.progress["stage_since"] == 110
+    job.apply_progress({"kind": "stage", "stage": "fold", "done": None, "total": None})
+    assert job.progress["stage_since"] == 120
+
+
 def test_progress_keeps_the_plan_the_stages_seen_and_each_file_read():
     job = jobs.Job(None, "add", {}, "Adding", "add")
     job.apply_progress({"kind": "chew", "state": "start", "total": 2})
