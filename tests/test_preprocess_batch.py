@@ -956,3 +956,49 @@ def test_write_json_atomic_replaces_whole_and_leaves_no_partial_file(tmp_path, m
     assert json.loads(target.read_text(encoding="utf-8"))["filename"] == "résumé.pdf"
     # The temporary name never matches the `*.json` every queue reader globs for.
     assert not any(p.name != "abc.json" and p.suffix == ".json" for p in tmp_path.iterdir())
+
+
+# ── Step timings ──────────────────────────────────────────────────────────────
+
+def test_preprocess_one_adds_startup_from_the_child_total(tmp_path, monkeypatch):
+    """The time before the child's own clock starts (Python, imports) is the file's elapsed
+    time less the total the child reported."""
+    f = tmp_path / "doc.pdf"
+    f.write_bytes(b"")
+    payload = {"pages": [{"page": 1, "markdown": "x"}], "timings": {"convert": 1.0, "total": 0.0}}
+    monkeypatch.setattr("watchdog.pipeline.preprocess_batch.subprocess.Popen",
+                        _fake_popen_factory(stdout=json.dumps(payload)))
+    result = preprocess_one(f)
+    assert result["timings"]["startup"] == pytest.approx(result["elapsed_s"], abs=0.05)
+
+
+def test_preprocess_one_without_timings_adds_none(tmp_path, monkeypatch):
+    f = tmp_path / "doc.pdf"
+    f.write_bytes(b"")
+    monkeypatch.setattr("watchdog.pipeline.preprocess_batch.subprocess.Popen",
+                        _fake_popen_factory(stdout=json.dumps({"pages": []})))
+    assert "timings" not in preprocess_one(f)
+
+
+def test_timing_summary_sums_steps_over_files_in_order():
+    results = [
+        {"timings": {"startup": 2.0, "models": 30.0, "convert": 50.0, "docling_layout": 40.0,
+                     "docling_table_structure": 5.0, "docling_page_assemble": 1.0,
+                     "names": 20.0, "total": 90.0}},
+        {"timings": {"startup": 3.0, "models": 40.0, "convert": 25.0, "docling_layout": 20.0,
+                     "names": 50.0, "total": 70.0}},
+        {"error": "broken", "timings": {"models": 999.0}},
+        {"pages": []},
+    ]
+    summary = ppb.timing_summary(results)
+    assert summary.splitlines()[1] == (
+        "  starting a process 5s  ·  loading models 1m 10s  ·  converting 1m 15s "
+        "(layout 1m 00s, tables 5s, other Docling steps 1s)  ·  finding names (GLiNER) 1m 10s")
+
+
+def test_timing_summary_is_none_without_timings():
+    assert ppb.timing_summary([{"pages": []}, {"error": "x"}]) is None
+
+
+def test_duration_formats_hours():
+    assert ppb._duration(3 * 3600 + 5 * 60 + 9) == "3h 05m"

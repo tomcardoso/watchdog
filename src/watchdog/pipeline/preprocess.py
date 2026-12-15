@@ -35,9 +35,11 @@ Outputs a single JSON object to stdout:
                               # full-page OCR pass and for images; absent when there are none.
                               # Written to its own file by preprocess_batch, never queued (D289,
                               # see text_positions.py)
-  "file_metadata": dict       # embedded file properties (PDF/Office/EXIF/AV tags) — file-intrinsic
+  "file_metadata": dict,      # embedded file properties (PDF/Office/EXIF/AV tags) — file-intrinsic
                               # claims the file makes about itself, a sibling of "metadata" above
                               # (which holds pipeline-asserted processing facts), see file_metadata.py
+  "timings": {str: float}     # seconds spent in each step of reading this file (see _timed);
+                              # diagnostic only, nothing reads it to decide anything
 }
 
 Exits non-zero on unrecoverable error; writes error JSON to stdout:
@@ -54,7 +56,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from watchdog import config as user_config
@@ -96,6 +101,62 @@ def _perf_cpu_count() -> int:
 
 
 CHUNK_WORKERS = max(2, _perf_cpu_count() // 2)
+
+# Where this process's time goes, by step, in seconds (`timings` in its JSON). Diagnostic only:
+# pre-processing is slow on some computers and the total per file says nothing about why. Slices
+# run in parallel subprocesses, so their steps are summed and can exceed the file's wall time.
+_TIMINGS: dict[str, float] = {}
+_TIMINGS_LOCK = threading.Lock()
+
+
+def _add_time(key: str, seconds: float) -> None:
+    with _TIMINGS_LOCK:
+        _TIMINGS[key] = _TIMINGS.get(key, 0.0) + seconds
+
+
+@contextmanager
+def _timed(key: str):
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        _add_time(key, time.monotonic() - start)
+
+
+def _enable_docling_timings() -> None:
+    """Ask Docling to time its own stages (layout, table structure, OCR, page parsing...), read
+    back from each conversion by `_add_docling_timings`. A Docling without the setting converts
+    as before, untimed."""
+    try:
+        from docling.datamodel.settings import settings
+        settings.debug.profile_pipeline_timings = True
+    except Exception:  # noqa: BLE001 — timing never stops a conversion
+        pass
+
+
+def _add_docling_timings(conversion) -> None:
+    """Add a conversion's own stage times, each as `docling_<stage>`. Stages Docling runs side by
+    side overlap, so these are time spent in each stage, not slices of the conversion's wall time."""
+    try:
+        for key, item in (getattr(conversion, "timings", None) or {}).items():
+            _add_time(f"docling_{key}", float(sum(item.times)))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _merge_timings(timings) -> None:
+    """Fold a slice subprocess's own `timings` into this process's (its `total` is not a step)."""
+    if not isinstance(timings, dict):
+        return
+    for key, seconds in timings.items():
+        if key != "total" and isinstance(seconds, (int, float)):
+            _add_time(key, float(seconds))
+
+
+def timings_snapshot() -> dict[str, float]:
+    with _TIMINGS_LOCK:
+        return {k: round(v, 2) for k, v in _TIMINGS.items()}
+
 
 DIRECT_TEXT_SUFFIXES = {".txt", ".csv", ".md"}
 
@@ -946,13 +1007,15 @@ def _run_slice_subprocess(slice_path: Path, page_numbers: list[int], force_ocr: 
     if ocr_lang:
         cmd += ["--ocr-lang", ",".join(ocr_lang)]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True,
-                           timeout=_config_get("chunk_timeout", CHUNK_TIMEOUT))
+        with _timed("slice_processes"):
+            r = subprocess.run(cmd, capture_output=True, text=True,
+                               timeout=_config_get("chunk_timeout", CHUNK_TIMEOUT))
         if not r.stdout.strip():
             return {"error": f"Empty output from chunk subprocess: {r.stderr[:200]}"}
         result = json.loads(r.stdout)
         if "error" in result:
             return result
+        _merge_timings(result.pop("timings", None))
         positions = result.get("text_positions")
         if isinstance(positions, dict) and positions.get("pages"):
             renumbered = _text_positions.renumber(positions["pages"], page_numbers)
@@ -1237,7 +1300,8 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
             # document-wide `empty` path reached before #605.
             force_ocr = True
         else:
-            force_pages, garbled_pages = pdf_ocr_plan(path, total_pages)
+            with _timed("plan"):
+                force_pages, garbled_pages = pdf_ocr_plan(path, total_pages)
             if len(force_pages) == total_pages:
                 force_ocr, force_pages = True, []   # every page — no need to split
 
@@ -1299,17 +1363,20 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
         return {"error": "Docling is not installed. Open Settings → Setup and choose Repair or reinstall the engine."}
     if is_pdf:
         try:
-            converter = build_converter(force_ocr, ocr_scale=pdf_ocr_scale(path) if force_ocr else None,
-                                        ocr_lang=ocr_lang)
+            with _timed("models"):
+                converter = build_converter(force_ocr, ocr_scale=pdf_ocr_scale(path) if force_ocr else None,
+                                            ocr_lang=ocr_lang)
         except Exception as e:
             return {"error": f"Failed to build converter: {e}"}
     elif path.suffix.lower() in IMAGE_SUFFIXES:
-        converter = build_image_converter()
+        with _timed("models"):
+            converter = build_image_converter()
     else:
         converter = DocumentConverter()
 
     try:
-        result = converter.convert(str(path))
+        with _timed("convert"):
+            result = converter.convert(str(path))
     except Exception as first_err:
         if not is_pdf:
             return {"error": f"Docling conversion failed: {first_err}"}
@@ -1321,13 +1388,15 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
         if cleaned is None:
             return {"error": f"Docling conversion failed: {first_err}"}
         try:
-            result = converter.convert(str(cleaned))
+            with _timed("convert"):
+                result = converter.convert(str(cleaned))
         except Exception as second_err:
             return {"error": f"Docling conversion failed after preprocessing: {second_err}"}
         finally:
             if cleaned.exists():
                 cleaned.unlink()
 
+    _add_docling_timings(result)
     doc = result.document
     pages = _markdown_pages(doc)
     page_count = max(p["page"] for p in pages)
@@ -1372,10 +1441,13 @@ def _read_pages(path: Path, pages: list[int], ocr_lang: list[str]) -> dict:
     "text_positions"} or {"error"}."""
     if path.suffix.lower() in IMAGE_SUFFIXES:
         try:
-            converter = build_image_converter(ocr_lang)
-            conv = converter.convert(str(path))
+            with _timed("models"):
+                converter = build_image_converter(ocr_lang)
+            with _timed("convert"):
+                conv = converter.convert(str(path))
         except Exception as e:  # noqa: BLE001
             return {"error": str(e)}
+        _add_docling_timings(conv)
         return {"pages": _markdown_pages(conv.document),
                 "text_positions": _text_positions.block(_text_positions.from_conversion(conv),
                                                         _ocr_engine_name(converter))}
@@ -1485,6 +1557,7 @@ def main() -> None:
                         help="A slice read again in its language: the OCR engine's own codes, "
                              "comma-separated (D383)")
     args = parser.parse_args()
+    started = time.monotonic()
     ocr_lang = [c for c in (args.ocr_lang or "").split(",") if c] or None
     # A slice is told its OCR verdict; only the whole document is read for its language.
     whole = not (args.force_ocr or args.no_force_ocr)
@@ -1503,8 +1576,10 @@ def main() -> None:
         result = process_direct_text(path)
     elif suffix in MEDIA_SUFFIXES:
         _transcribe.os_environ_quiet()
-        result = _transcribe.process_media(path, emit=_transcribe.stderr_emitter)
+        with _timed("transcribe"):
+            result = _transcribe.process_media(path, emit=_transcribe.stderr_emitter)
     elif suffix in DOCLING_SUFFIXES:
+        _enable_docling_timings()
         result = process_with_docling(path, force_ocr=args.force_ocr,
                                       detect=not args.no_force_ocr, ocr_lang=ocr_lang)
     else:
@@ -1513,6 +1588,7 @@ def main() -> None:
             if is_garbled(result["pages"][0]["markdown"]):
                 result["metadata"]["garbled_detected"] = True
         except UnicodeDecodeError:
+            _enable_docling_timings()
             result = process_with_docling(path, force_ocr=args.force_ocr,
                                       detect=not args.no_force_ocr)
 
@@ -1521,7 +1597,8 @@ def main() -> None:
         sys.exit(1)
 
     if whole and suffix not in MEDIA_SUFFIXES:
-        apply_language(path, result, _language.normalize(args.language))
+        with _timed("language"):
+            apply_language(path, result, _language.normalize(args.language))
 
     # Embedded file metadata (#369) — always read from the ORIGINAL source path, never a
     # Ghostscript-cleaned or chunk temp file: pdf_preprocess() re-renders problem PDFs through
@@ -1529,6 +1606,7 @@ def main() -> None:
     # return nothing.
     from watchdog.pipeline import file_metadata
     result["file_metadata"] = file_metadata.extract(path)
+    result["timings"] = {**timings_snapshot(), "total": round(time.monotonic() - started, 2)}
 
     # The corpus search index is built at ingest, not chew: write_vault embeds each
     # document's passages with a contextual prefix (title, type, the entities it names),

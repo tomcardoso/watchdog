@@ -251,6 +251,72 @@ def _resolve_workers(
     return pre, chunk, needs_adaptive, page_counts
 
 
+# Steps of reading a file, in the order they happen, with the words the run's output uses. Docling's
+# own stages are read from the conversion (`docling_<stage>`); any other stage it reports is
+# summed as "other Docling steps".
+_TIMING_STEPS = [
+    ("startup", "starting a process"),
+    ("plan", "checking text layers"),
+    ("models", "loading models"),
+    ("convert", "converting"),
+    ("transcribe", "transcribing"),
+    ("language", "language"),
+    ("names", "finding names (GLiNER)"),
+]
+_DOCLING_STEPS = [
+    ("docling_page_parse", "reading pages"),
+    ("docling_layout", "layout"),
+    ("docling_table_structure", "tables"),
+    ("docling_ocr", "OCR"),
+]
+
+
+def _duration(seconds: float) -> str:
+    seconds = round(seconds)
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes}m {seconds:02d}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes:02d}m"
+
+
+def timing_summary(results) -> str | None:
+    """Where this chew's time went, by step, summed over the files read (each file's `timings`),
+    or None when no file reported any. Files and slices run side by side, so the sums can add up
+    to more than the chew's own time; they say which step to make faster, not how long it took."""
+    totals: dict[str, float] = {}
+    for result in results:
+        timings = result.get("timings") if isinstance(result, dict) else None
+        if "error" in result or not isinstance(timings, dict):
+            continue
+        for key, seconds in timings.items():
+            if key != "total" and isinstance(seconds, (int, float)):
+                totals[key] = totals.get(key, 0.0) + seconds
+    if not totals:
+        return None
+    parts = []
+    for key, label in _TIMING_STEPS:
+        if totals.get(key, 0) < 0.5:
+            continue
+        part = f"{label} {_duration(totals[key])}"
+        if key == "convert":
+            known = {k for k, _ in _DOCLING_STEPS}
+            inner = [f"{name} {_duration(totals[k])}" for k, name in _DOCLING_STEPS
+                     if totals.get(k, 0) >= 0.5]
+            other = sum(v for k, v in totals.items() if k.startswith("docling_") and k not in known)
+            if other >= 0.5:
+                inner.append(f"other Docling steps {_duration(other)}")
+            if inner:
+                part += f" ({', '.join(inner)})"
+        parts.append(part)
+    if not parts:
+        return None
+    return ("  Time by step, summed over files (steps run side by side, so this can exceed the total):\n"
+            f"  {'  ·  '.join(parts)}")
+
+
 def _prune_empty_dirs(root: Path) -> None:
     for d in sorted(root.rglob("*"), reverse=True):
         if d.is_dir() and d != root:
@@ -391,6 +457,10 @@ def preprocess_one(
     result["source_path"] = str(path)
     result["elapsed_s"]   = elapsed
     result["char_count"]  = sum(len(p.get("markdown", "")) for p in result.get("pages", []))
+    timings = result.get("timings")
+    if isinstance(timings, dict) and isinstance(timings.get("total"), (int, float)):
+        # Starting Python and importing Watchdog, before the subprocess's own clock starts.
+        timings["startup"] = round(max(0.0, elapsed - timings["total"]), 2)
     return result
 
 
@@ -697,8 +767,11 @@ def _chew_files(
         result = _read(path)
         # In this process, not the per-file preprocess subprocess, so GLiNER loads once per run
         # rather than once per file (D365).
+        started = time.monotonic()
         add_harvest(result, on_start=lambda: live.update(
             str(path), f"  →  {_rel(path)}  harvesting candidates…"))
+        if isinstance(result.get("timings"), dict) and "harvest" in result:
+            result["timings"]["names"] = round(time.monotonic() - started, 2)
         return result
 
     results: dict[str, dict] = {}
@@ -841,5 +914,8 @@ def _chew_files(
 
     print()
     print(f"  {'  ·  '.join(parts)}")
+    summary = timing_summary(results.values())
+    if summary:
+        print(summary)
 
     print()
