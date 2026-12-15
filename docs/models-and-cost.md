@@ -127,6 +127,14 @@ Watchdog works out each call's cost itself, from the token counts the provider r
 
 Each stored key can have its own spending limit, set from its **⋯** menu in **Settings → Models & keys**. It counts everything that key pays for in Watchdog on this computer, across every investigation and in Ask Claude and Web research, from when you set the limit or last chose **Reset the count**. The key's line shows what it has spent against its limit. Once it is reached, processing stops at its next check, the way an investigation's limit stops it, and Ask Claude refuses a new question on that key; raise the limit, reset the count, or have the investigation bill another key. Calls on your Claude subscription have nothing to count. Work on another computer, or outside Watchdog, isn't counted, so keep a limit with the provider too.
 
+### A spending limit for one conversation
+
+Each Ask Claude conversation can cost at most US$5, and each Web research conversation at most US$10, unless you change the limits under **Settings → Conversations**. The conversation's header shows what it has cost so far against its limit, and what the last answer cost. When a conversation reaches its limit, Watchdog stops it, in the middle of an answer if need be, and refuses further questions in it. To carry on, raise the limit and ask again, or start a new conversation. Set a limit to `0` for none.
+
+The count covers everything the conversation costs, as Claude Code reports it: every answer, any helpers it starts and web search fees. A conversation can pass its limit by a little, since the answer under way finishes the step it is on. On a Claude subscription the limit applies only while **Allow extra usage** is on, since that is the only way a conversation there is charged; it then counts every answer at published rates, whether or not extra usage paid for it. With **Allow extra usage** off, a conversation already stops when extra usage would start paying.
+
+Conversations never count towards an investigation's spending limit, since they can be billed separately, but they do count towards a key's.
+
 ### A spending limit for one investigation
 
 The **Spending limit** card on each investigation's Overview stops processing when that investigation has spent a dollar amount you choose. The card shows the limit and what has been recorded so far; choose **Set a limit** (or **Change**), type the amount in US dollars, such as `50`, and press Enter. Leave the field blank for no limit. The limit is saved inside the investigation's folder, so it travels with it.
@@ -266,6 +274,13 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 | Field | Default | What it controls |
 |---|---|---|
 | Your name | `Journalist` | The name recorded with each fact you mark Verified, Disputed or Can't verify. |
+
+### Conversations
+
+| Field | Default | What it controls |
+|---|---|---|
+| Ask Claude spending limit | `5` | The most one Ask Claude conversation may cost, in US dollars; `0` for no limit. See [A spending limit for one conversation](#a-spending-limit-for-one-conversation). |
+| Web research spending limit | `10` | The same, for one Web research conversation. |
 
 ### Privacy
 
