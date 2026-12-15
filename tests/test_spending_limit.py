@@ -201,7 +201,7 @@ def test_a_stop_between_sections_leaves_the_document_resumable(tmp_path, monkeyp
     vault = make_vault(tmp_path)
     _queue_doc(vault)
     plan, pf = _checkpoint_plan_and_pf(vault, n=3)
-    spend.set_limit(vault, 1.0)
+    spend.set_limit(vault, 0.5)
     outs = {1: _checkpoint_section_out(1), 2: _checkpoint_section_out(2), 3: _checkpoint_section_out(3)}
     seen = []
 
@@ -221,12 +221,14 @@ def test_a_stop_between_sections_leaves_the_document_resumable(tmp_path, monkeyp
                                                        "annual-report"))
     finally:
         orchestrate._end_usage_run(vault)
-    assert seen == [1, 2]
+    # Section 1 alone spends past the limit, so neither later section starts (they would start
+    # together, D429, each checked before its call).
+    assert seen == [1]
     assert orchestrate._section_checkpoint_path(vault, "abc123", 1).exists()
-    assert orchestrate._section_checkpoint_path(vault, "abc123", 2).exists()
+    assert not orchestrate._section_checkpoint_path(vault, "abc123", 2).exists()
     assert not orchestrate._section_checkpoint_path(vault, "abc123", 3).exists()
 
-    # Raised: the next attempt replays sections 1 and 2 and pays only for 3 and the digest.
+    # Raised: the next attempt replays section 1 and pays only for 2, 3 and the digest.
     spend.set_limit(vault, 100)
     seen.clear()
     orchestrate._begin_usage_run(vault)
@@ -236,14 +238,14 @@ def test_a_stop_between_sections_leaves_the_document_resumable(tmp_path, monkeyp
     finally:
         orchestrate._end_usage_run(vault)
     assert ok, errors
-    assert seen[0] == 3 and 1 not in seen and 2 not in seen
+    assert sorted(i for i in seen if isinstance(i, int)) == [2, 3]
     assert {f["fact"] for f in extraction["document"]["key_facts"]} == {"Fact 1", "Fact 2", "Fact 3"}
 
 
 def test_a_section_stop_inside_a_run_keeps_the_queue_file_and_quarantines_nothing(tmp_path, monkeypatch):
     vault = make_vault(tmp_path)
     _queue_doc(vault)
-    spend.set_limit(vault, 1.0)
+    spend.set_limit(vault, 0.5)
     monkeypatch.setattr(orchestrate.section, "run", lambda *a, **k: _checkpoint_plan_and_pf(vault, n=3)[0])
 
     async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
@@ -258,8 +260,8 @@ def test_a_section_stop_inside_a_run_keeps_the_queue_file_and_quarantines_nothin
     summary = asyncio.run(orchestrate.run(vault))
     assert summary["spending_limit"] and summary["failed"] == 0 and summary["quarantined"] == 0
     assert _queue_names(vault) == {"abc123.json"}
-    assert orchestrate._section_checkpoint_path(vault, "abc123", 2).exists()
-    assert not orchestrate._section_checkpoint_path(vault, "abc123", 3).exists()
+    assert orchestrate._section_checkpoint_path(vault, "abc123", 1).exists()
+    assert not orchestrate._section_checkpoint_path(vault, "abc123", 2).exists()
 
 
 # ── finishing stages ─────────────────────────────────────────────────────────────────────
