@@ -2176,6 +2176,44 @@ def _fts_add_note_safe(vault: Path, note_path: str, kind: str, title: str, text:
 # Timeline-dedup calls in flight at once (#696); each colliding date is its own call and file.
 _TIMELINE_DEDUP_CONCURRENCY = 5
 
+# The calls of one post-processing step sent at once when they don't depend on each other (D438):
+# synthesis's chunks, one reconcile round's slices and the merged entities' contradiction check.
+# Lower on a Claude subscription, whose rate limit every investigation's run shares (D421).
+_POST_CALL_CONCURRENCY = 5
+
+
+def _post_call_limit(backend: str | None) -> int:
+    """How many of one post-processing step's independent calls go out at once on `backend`."""
+    if _shared_subscription_slots(backend):
+        return max(1, min(_POST_CALL_CONCURRENCY, defaults.SUBSCRIPTION_CONCURRENCY))
+    return _POST_CALL_CONCURRENCY
+
+
+async def _side_by_side(items: list, call, limit: int) -> list:
+    """`await call(i, item)` for every item, at most `limit` at once, answers in item order (D438).
+    Once one raises, items not yet started are not started (their answer is None); those under way
+    finish, since a call already sent is paid for either way. Then the first exception, in item
+    order, is raised."""
+    gate = asyncio.Semaphore(max(1, limit))
+    failed = asyncio.Event()
+
+    async def _one(i: int, item):
+        async with gate:
+            if failed.is_set():
+                return None
+            try:
+                return await call(i, item)
+            except Exception:
+                failed.set()
+                raise
+
+    got = await asyncio.gather(*(_one(i, item) for i, item in enumerate(items)),
+                               return_exceptions=True)
+    for g in got:
+        if isinstance(g, BaseException):
+            raise g
+    return got
+
 # Most items one timeline-dedup, timeline-precision or request-dedup call is shown. A larger set is
 # split into calls of this size, sorted first so near-identical wording tends to share a call;
 # duplicates that land in different calls stay separate, which is the safe direction for a pass
@@ -2787,38 +2825,49 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
         part = f" across {len(chunks)} calls" if len(chunks) > 1 else ""
         _say(f"→  synthesizing {n_ents} multi-mention "
              f"entit{'ies' if n_ents != 1 else 'y'}{part}…")
-        syntheses: list[dict] = []
         failed = 0
         answered = False
-        for n, chunk in enumerate(chunks, 1):
-            if n > 1:
-                progress.emit("stage", stage="synthesis", done=sum(len(c) for c in chunks[:n - 1]),
-                              total=n_ents)
-            if n > 1 and _stage_stop(vault, out):
-                failed += sum(len(c) for c in chunks[n - 1:])
-                break
+        finished = 0
+        halted = False      # a rate limit or sign-in failure: chunks not yet sent are skipped
+
+        # Chunks hold different entities and nothing is saved until all have answered, so they
+        # go out side by side (D438). Each catches its own failure: one chunk's error leaves only
+        # its entities with their carried-forward prose.
+        async def _synthesize(i: int, chunk: list) -> list[dict]:
+            nonlocal failed, answered, finished, halted
             try:
-                r = await _call_model(
-                    task="entity-synthesis", model=synthesis_model, backend=synthesis_backend,
-                    schema=schemas.SYNTHESIS,
-                    prompt=prompts.build_synthesis_prompt({"entities": chunk}), effort=post_effort,
-                    detail=f"call {n} of {len(chunks)}" if len(chunks) > 1 else None, vault=vault)
-            except model_client.CALL_FAILURES as e:
-                # Synthesis is enrichment: leave the structured claims already in the notes
-                # rather than crashing. The staged artifacts persist, so a later finalize redoes it.
-                out["error"] = str(e)
-                if isinstance(e, model_client.ProviderAuthError):
-                    out["auth_error"] = str(e)
-                failed += len(chunk)
-                _say(f"synthesis skipped for {len(chunk)} "
-                     f"entit{'ies' if len(chunk) != 1 else 'y'} — {e}")
-                if isinstance(e, (model_client.RateLimitError, model_client.ProviderAuthError)):
-                    failed += sum(len(c) for c in chunks[n:])
-                    break   # every later chunk would hit the same limit
-                continue
-            answered = True
-            syntheses.extend({**item, "model": r.model} for item in r.parsed.get("entity_syntheses") or []
-                             if isinstance(item, dict))
+                if halted or (i and _stage_stop(vault, out)):
+                    failed += len(chunk)
+                    return []
+                n = i + 1
+                try:
+                    r = await _call_model(
+                        task="entity-synthesis", model=synthesis_model, backend=synthesis_backend,
+                        schema=schemas.SYNTHESIS,
+                        prompt=prompts.build_synthesis_prompt({"entities": chunk}), effort=post_effort,
+                        detail=f"call {n} of {len(chunks)}" if len(chunks) > 1 else None, vault=vault)
+                except model_client.CALL_FAILURES as e:
+                    # Synthesis is enrichment: leave the structured claims already in the notes
+                    # rather than crashing. The staged artifacts persist, so a later finalize redoes it.
+                    out["error"] = str(e)
+                    if isinstance(e, model_client.ProviderAuthError):
+                        out["auth_error"] = str(e)
+                    failed += len(chunk)
+                    _say(f"synthesis skipped for {len(chunk)} "
+                         f"entit{'ies' if len(chunk) != 1 else 'y'} — {e}")
+                    if isinstance(e, (model_client.RateLimitError, model_client.ProviderAuthError)):
+                        halted = True   # every later chunk would hit the same limit
+                    return []
+                answered = True
+                return [{**item, "model": r.model} for item in r.parsed.get("entity_syntheses") or []
+                        if isinstance(item, dict)]
+            finally:
+                finished += len(chunk)
+                if len(chunks) > 1:
+                    progress.emit("stage", stage="synthesis", done=finished, total=n_ents)
+
+        answers = await _side_by_side(chunks, _synthesize, _post_call_limit(synthesis_backend))
+        syntheses: list[dict] = [item for found in answers for item in found or []]
         if answered:
             res_path = vault / ".watchdog" / "tmp" / "synthesis-result.json"
             res_path.write_text(json.dumps({"entity_syntheses": syntheses}, ensure_ascii=False),
@@ -3318,17 +3367,17 @@ async def _reconcile_pre_commit(vault: Path, shas: list[str], post_model: str,
     calls = 0
 
     async def _send(round_chunks: list[dict], label: str) -> list[dict] | None:
-        """Every call of one round, in order; None (with `result` set) when the batch must wait."""
-        nonlocal calls
-        out = []
-        for n, chunk in enumerate(round_chunks, 1):
+        """Every call of one round, side by side (D438): each is a separate slice of the bundle,
+        and nothing is applied until all have answered. None (with `result` set) when the batch
+        must wait."""
+
+        async def _one(i: int, chunk: dict) -> dict:
+            nonlocal calls
+            n = i + 1
             # The spending limit between calls (D324): a stop defers the whole batch, as a failure does.
             msg = _spending_stop() if calls else None
             if msg:
-                result["error"] = result["spending_limit"] = msg
-                _say(msg)
-                _log(vault, f"SPENDING LIMIT {msg}")
-                return None
+                raise SpendingLimitReached(msg)
             calls += 1
             # Sized and reported the same way the old #216 digest telemetry was — visibility, so a
             # future change to the budget comes from real bundle sizes, not a guess.
@@ -3345,23 +3394,29 @@ async def _reconcile_pre_commit(vault: Path, shas: list[str], post_model: str,
             if c_groups:
                 what.append(f"{c_groups} same-name group{'s' if c_groups != 1 else ''}")
             _say(f"→  {label} · {', '.join(what)} · {kb:.1f} KB{part}…")
-            try:
-                r = await _call_model(
-                    task="reconcile", model=reconciliation_model, backend=reconciliation_backend,
-                    schema=schemas.RECONCILE, prompt=rec_prompt, effort=post_effort,
-                    detail=f"{c_ents} entities · {c_pairs} pairs · {c_groups} groups · {kb:.1f} KB{part}",
-                    vault=vault)
-            except model_client.CALL_FAILURES as e:
-                # Any failed chunk defers the whole batch, exactly as the single call did: applying
-                # the merges the earlier chunks found would commit half-reconciled state (I7).
-                result["error"] = str(e)
-                if isinstance(e, model_client.ProviderAuthError):
-                    result["auth_error"] = str(e)
-                _say(f"reconciliation skipped — {e}")
-                _log(vault, f"RECONCILE skipped: {e}")
-                return None
-            out.append(r.parsed)
-        return out
+            r = await _call_model(
+                task="reconcile", model=reconciliation_model, backend=reconciliation_backend,
+                schema=schemas.RECONCILE, prompt=rec_prompt, effort=post_effort,
+                detail=f"{c_ents} entities · {c_pairs} pairs · {c_groups} groups · {kb:.1f} KB{part}",
+                vault=vault)
+            return r.parsed
+
+        try:
+            return await _side_by_side(round_chunks, _one, _post_call_limit(reconciliation_backend))
+        except SpendingLimitReached as e:
+            result["error"] = result["spending_limit"] = str(e)
+            _say(str(e))
+            _log(vault, f"SPENDING LIMIT {e}")
+            return None
+        except model_client.CALL_FAILURES as e:
+            # Any failed chunk defers the whole batch, exactly as the single call did: applying
+            # the merges the earlier chunks found would commit half-reconciled state (I7).
+            result["error"] = str(e)
+            if isinstance(e, model_client.ProviderAuthError):
+                result["auth_error"] = str(e)
+            _say(f"reconciliation skipped — {e}")
+            _log(vault, f"RECONCILE skipped: {e}")
+            return None
 
     answers = await _send(chunks, "reconciling")
     if answers is None:
@@ -3396,14 +3451,17 @@ async def _reconcile_pre_commit(vault: Path, shas: list[str], post_model: str,
         followup = reconcile.build_bundle(vault, shas, only=survivors)
         if followup["entities"]:
             try:
-                extra = []
-                for chunk in reconcile.chunk_bundle(followup, budget):
+                async def _check(_i: int, chunk: dict) -> list:
                     r = await _call_model(
                         task="reconcile", model=reconciliation_model, backend=reconciliation_backend,
                         schema=schemas.RECONCILE, prompt=prompts.build_reconcile_prompt(chunk),
                         effort=post_effort, detail=f"{len(chunk['entities'])} merged entities",
                         vault=vault)
-                    extra += (r.parsed or {}).get("contradictions") or []
+                    return (r.parsed or {}).get("contradictions") or []
+
+                extra = [c for found in await _side_by_side(
+                    reconcile.chunk_bundle(followup, budget), _check,
+                    _post_call_limit(reconciliation_backend)) for c in found or []]
                 merged_away = set(applied["remap"])
                 result["contradictions"] = [
                     c for c in result["contradictions"]
