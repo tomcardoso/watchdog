@@ -9,7 +9,8 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Spinner } from '@renderer/components/ui'
 import { LogoMark } from '@renderer/components/Logo'
 import { call, useEvent } from '@renderer/lib/rpc'
-import OnboardingView, { OnboardingMode } from '@renderer/views/onboarding/OnboardingView'
+import { gateScreen } from '@renderer/lib/gateScreen'
+import OnboardingView from '@renderer/views/onboarding/OnboardingView'
 import type { BackendStatus, EngineStatus } from '@shared/api'
 
 export function BackendGate({ children }: { children: ReactNode }) {
@@ -50,23 +51,8 @@ export function BackendGate({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const forced = !!engine?.forceOnboarding && !dismissed
-  const unfinished = pending === true || (ready && setupDone === false) || forced
-  let mode: OnboardingMode | null = null
-  if (status?.needsEngine) {
-    // No usable engine. If the app never installed one here, or there is no settings file, this is
-    // a first run: a settings file alone can be left over from the old command-line version. An
-    // engine that is out of date updates itself; anything else is a repair.
-    const neverSetUp = engine && (!engine.setupConfigExists || engine.installedVersion === null)
-    mode = unfinished || neverSetUp ? 'first-run' : engine?.engine === 'outdated' ? 'update' : 'repair'
-  } else if (ready && unfinished) {
-    mode = 'first-run'
-  }
-
-  // An update needs no decision (D272): it installs behind the start-up card. Only a run that
-  // failed or was cancelled brings the screen back, with its log and Try again.
+  const { screen, mode, quietUpdate } = gateScreen({ status, engine, pending, setupDone, dismissed, runState })
   const updateRunState = runState ?? engine?.run.state
-  const quietUpdate = mode === 'update' && updateRunState !== 'failed' && updateRunState !== 'cancelled'
   useEffect(() => {
     if (!quietUpdate || updateStarted.current || !engine?.canInstall || updateRunState !== 'idle') return
     updateStarted.current = true
@@ -93,10 +79,10 @@ export function BackendGate({ children }: { children: ReactNode }) {
     }
   }, [mode, pending])
 
-  if (mode && pending !== null && engine && !quietUpdate) {
+  if (screen.kind === 'onboarding' && engine) {
     return (
       <OnboardingView
-        mode={mode}
+        mode={screen.mode}
         backend={status}
         forceStep={engine.forceOnboarding && engine.forceOnboarding !== '1' ? engine.forceOnboarding : null}
         onDone={(next) => void done(next)}
@@ -104,20 +90,19 @@ export function BackendGate({ children }: { children: ReactNode }) {
       />
     )
   }
-  if (ready && setupDone !== null) return <>{children}</>
-  const failed = status?.state === 'error' || status?.state === 'stopped'
+  if (screen.kind === 'app') return <>{children}</>
   return (
     <div className="gate">
       <div className="gate-card">
         <div className="gate-logo">
           <LogoMark />
         </div>
-        {!failed ? (
+        {screen.kind === 'starting' ? (
           <>
             <h1>Watchdog</h1>
             <div className="row" style={{ color: 'var(--text-2)' }}>
               <Spinner />
-              {quietUpdate ? 'Updating Watchdog…' : (status?.message ?? 'Starting…')}
+              {screen.text}
             </div>
           </>
         ) : (
