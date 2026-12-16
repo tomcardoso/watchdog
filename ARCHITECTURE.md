@@ -101,6 +101,8 @@ process (§14.5); there is no command line (D300). A failed document is set asid
 - **One reading per Add (D437).** The Add documents dialog reads everything chosen in one `chew`
   job (`waiting` takes the files already in `incoming/` along), so GLiNER and the workers load
   once and `chew_workers` files are read side by side; a job per chosen item paid both per file.
+  Where Docling runs on the GPU, its conversions go one at a time (`_docling_on_gpu`, D439) while
+  GLiNER for the last file overlaps the next; `names_load` and `names_wait` split GLiNER's time.
 - **Exact duplicates are skipped before OCR (D27)** — sha256 against the registry, the queue and
   the current batch. A match goes to `incoming/skipped/`.
 - **Near-duplicates (D10).** Word shingles (`shingle_size`) reduced to a MinHash signature,

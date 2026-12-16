@@ -452,3 +452,15 @@ def test_a_gpu_failure_moves_gliner_to_the_cpu_and_answers_anyway(monkeypatch):
     found = harvest._entity_predictions(pages)
     assert found and all(found[p] for p in pages)
     assert model.moves == ["mps", "cpu"] and harvest.gliner_device() == "cpu"
+
+
+def test_gliner_load_and_gpu_wait_are_told_apart(monkeypatch):
+    """D439: a reading's GLiNER time names the model load (first file) and the wait for the GPU."""
+    model = _Movable()
+    _fake_gliner(monkeypatch, model)
+    monkeypatch.setattr(harvest, "_gpu_available", lambda: True)
+    harvest._entity_predictions(_pages(1, 50))
+    first = harvest.last_overheads()
+    assert set(first) == {"names_load", "names_wait"} and first["names_load"] >= 0
+    harvest._entity_predictions(_pages(1, 50))
+    assert harvest.last_overheads()["names_load"] == 0.0

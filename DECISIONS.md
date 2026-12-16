@@ -3719,3 +3719,9 @@ Tradeoff: the dialog's reading log no longer lists the chosen items one by one, 
 
 Tradeoff: the spending limit is checked as each call starts, so up to five calls already under way can carry a run past it, where one could before (D324). The gain shows only on a batch large enough to need several calls in a step, and is unmeasured. Nothing stored changes, so no migration.
 
+### D439 — On the Mac's GPU, Docling reads one file at a time
+
+*2026-12-16.* With D437 a batch's files were read three at a time, each worker's Docling (and its slices) on the GPU beside GLiNER. On a live test (8 PDFs of 2 to 102 pages, an M4 Pro with 24 GB) a 4-page file read in under 8 seconds alone stalled until the 10-minute file limit, holding the batch for the whole of it, and the other files read slower than one at a time. Where Docling runs on the GPU (D435), conversions now go one at a time; the threads stay, so GLiNER for one file overlaps the next file's reading, and a slice-split file still reads its slices side by side. GLiNER's recorded time now names its one-time model load (`names_load`) and its wait for the GPU (`names_wait`), which the live figures had folded in.
+
+Tradeoff: the cause of the stall was not confirmed (no error from the worker, only the time limit); GPU contention is inferred from it happening only once several files shared the GPU. On a Mac with plenty of memory, two at a time might be faster; the `reads` table will show. On the CPU nothing changes.
+
