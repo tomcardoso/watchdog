@@ -32,12 +32,12 @@ test('an engine left by another version of the app updates behind the start-up c
   const noEngine = status({ state: 'error', needsEngine: true, message: 'None of the Python installations found can run Watchdog.' })
   const before = gateScreen(input({ status: noEngine, engine: engine({ engine: 'outdated' }) }))
   assert.equal(before.quietUpdate, true)
-  assert.deepEqual(before.screen, { kind: 'starting', text: 'Updating Watchdog…' })
+  assert.deepEqual(before.screen, { kind: 'starting', text: 'Setting up the engine for this version…' })
 
   // The update has stopped the backend to replace its files.
   const suspended = status({ state: 'error', needsEngine: true, message: 'Installing the engine…' })
   const during = gateScreen(input({ status: suspended, engine: engine({ engine: 'outdated' }), runState: 'running' }))
-  assert.deepEqual(during.screen, { kind: 'starting', text: 'Updating Watchdog…' })
+  assert.deepEqual(during.screen, { kind: 'starting', text: 'Setting up the engine for this version…' })
 })
 
 test('a failed or cancelled update shows the update screen, not the failure card', () => {

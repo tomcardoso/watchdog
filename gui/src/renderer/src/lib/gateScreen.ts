@@ -62,7 +62,7 @@ export function gateScreen({ status, engine, pending, setupDone, dismissed, runS
   let screen: GateScreen
   if (mode && pending !== null && engine && !quietUpdate) screen = { kind: 'onboarding', mode }
   else if (ready && setupDone !== null) screen = { kind: 'app' }
-  else if (quietUpdate) screen = { kind: 'starting', text: 'Updating Watchdog…' }
+  else if (quietUpdate) screen = { kind: 'starting', text: 'Setting up the engine for this version…' }
   // No usable engine always leads to setup, an update or a repair once the engine's status is
   // read; until then it is still starting, not a failure.
   else if ((status?.state === 'error' || status?.state === 'stopped') && !status.needsEngine) screen = { kind: 'failed' }
