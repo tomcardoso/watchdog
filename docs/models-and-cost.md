@@ -286,7 +286,7 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 
 | Field | Default | What it controls |
 |---|---|---|
-| Telemetry | on | Keeps a local record of every model call (`telemetry.db` in Watchdog's settings folder): model, tokens, cost, time, and the investigation and file each call was about. It also keeps the cost estimate each processing run started on. Watchdog reads this record when a new investigation has no runs of its own to base an estimate on. It never leaves your computer and holds no document text, but it lists your documents' names, so keep it out of shared folders and backups. |
+| Telemetry | on | Keeps a local record of every model call (`telemetry.db` in Watchdog's settings folder): model, tokens, cost, time, and the investigation and file each call was about. It also keeps the cost estimate each processing run started on, and how long each file took to read on this computer: its pages, the time each reading step took, and whether the graphics processor did the work. Watchdog reads this record when a new investigation has no runs of its own to base an estimate on. It never leaves your computer and holds no document text, but it lists your documents' names, so keep it out of shared folders and backups. |
 
 ### Troubleshooting
 

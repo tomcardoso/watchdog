@@ -237,3 +237,65 @@ def test_purged_rows_leave_no_trace_in_the_database_or_its_wal(tmp_path):
     for p in (telemetry_db.DB_PATH, telemetry_db.DB_PATH.with_name(telemetry_db.DB_PATH.name + "-wal")):
         if p.exists():
             assert b"zq-unmistakable-filename" not in p.read_bytes(), p.name
+
+
+# ── reads (D433) ─────────────────────────────────────────────────────────────────────────
+
+def _reads(db_path):
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        return [dict(r) for r in conn.execute("SELECT * FROM reads ORDER BY id")]
+    finally:
+        conn.close()
+
+
+def test_record_read_keeps_time_steps_and_device_without_page_text(tmp_path, monkeypatch):
+    db_path = tmp_path / "telemetry.db"
+    monkeypatch.setattr(telemetry_db, "DB_PATH", db_path)
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    src = tmp_path / "Report.PDF"
+    src.write_bytes(b"x" * 1234)
+    result = {"filename": "Report.PDF", "sha256": "abc", "page_count": 12, "elapsed_s": 9.5,
+              "pages": [{"page": 1, "markdown": "SECRET PAGE TEXT"}],
+              "timings": {"total": 8.0, "docling_layout": 5.0, "startup": 1.5},
+              "metadata": {"docling_device": "mps", "ocr_used": True, "ocr_engine": "ocrmac",
+                           "docling_version": "2.99", "platform": "darwin"}}
+    telemetry_db.record_read(result, vault=vault, chew_id="c1", path=src, outcome="ok",
+                             workers=4, chunk_workers=2)
+    [row] = _reads(db_path)
+    assert row["chew_id"] == "c1" and row["vault_path"] == str(vault.resolve())
+    assert (row["filename"], row["file_type"], row["outcome"]) == ("Report.PDF", "pdf", "ok")
+    assert (row["pages"], row["size_bytes"], row["elapsed_s"]) == (12, 1234, 9.5)
+    assert (row["device"], row["ocr_used"], row["ocr_engine"]) == ("mps", 1, "ocrmac")
+    assert (row["workers"], row["chunk_workers"], row["platform"]) == (4, 2, "darwin")
+    assert json.loads(row["timings_json"])["docling_layout"] == 5.0
+    assert "SECRET" not in json.dumps(row)
+
+
+def test_record_read_of_a_failed_file_keeps_its_error(tmp_path, monkeypatch):
+    db_path = tmp_path / "telemetry.db"
+    monkeypatch.setattr(telemetry_db, "DB_PATH", db_path)
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    telemetry_db.record_read({"error": "boom", "elapsed_s": 2.0}, vault=vault, chew_id="c1",
+                             path=tmp_path / "gone.docx", outcome="failed")
+    [row] = _reads(db_path)
+    assert (row["filename"], row["file_type"], row["error"], row["size_bytes"]) == ("gone.docx", "docx", "boom", None)
+    assert row["timings_json"] is None and row["device"] is None
+
+
+def test_purge_and_relocate_cover_reads(tmp_path, monkeypatch):
+    db_path = tmp_path / "telemetry.db"
+    monkeypatch.setattr(telemetry_db, "DB_PATH", db_path)
+    old = tmp_path / "old"
+    old.mkdir()
+    telemetry_db.record_read({"filename": "a.pdf"}, vault=old, chew_id="c", outcome="ok")
+    resolved_old = old.resolve()
+    new = tmp_path / "new"
+    old.rename(new)
+    telemetry_db.relocate_vault(resolved_old, new)
+    assert _reads(db_path)[0]["vault_path"] == str(new.resolve())
+    telemetry_db.purge_vault(new)
+    assert _reads(db_path) == []

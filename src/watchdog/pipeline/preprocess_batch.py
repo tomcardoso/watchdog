@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from pathlib import Path
 
@@ -857,6 +858,19 @@ def _finished(futures, stop: threading.Event | None):
         yield from done
 
 
+def _record_read(result: dict, **kw) -> None:
+    """Keep the file's reading time in the telemetry store (D433), unless telemetry is off. Never
+    fails the reading: a store that cannot be written is noted once and left."""
+    from watchdog import telemetry_db
+    try:
+        if telemetry_db.enabled():
+            telemetry_db.record_read(result, **kw)
+    except Exception as e:  # noqa: BLE001 — telemetry must never break a reading
+        if not getattr(_record_read, "warned", False):
+            _record_read.warned = True
+            print(f"  (Reading times were not recorded: {e})", flush=True)
+
+
 def _waiting_for_preprocessing(holders: list[dict]) -> None:
     """Say what this pre-processing waits for: a `waiting` progress event the app names the
     other investigation from, and a log line."""
@@ -937,6 +951,7 @@ def _chew_files(
 
     results: dict[str, dict] = {}
     _cancel_event.clear()
+    chew_id = uuid.uuid4().hex[:12]   # groups this reading's rows in the telemetry store (D433)
 
     # Built once for the whole chew, before any document is staged (#696).
     neardup_index = None
@@ -972,6 +987,10 @@ def _chew_files(
             progress.emit("chew", state="file", name=_rel(path),
                           outcome="failed" if is_err else "skipped" if is_empty else "ok",
                           pages=None if is_err else result.get("page_count"), done=done, total=total)
+            if not in_sample:   # the sample's prepared text says nothing about this computer
+                _record_read(result, vault=vault, chew_id=chew_id, path=path,
+                             outcome="failed" if is_err else "skipped" if is_empty else "ok",
+                             workers=pre_workers, chunk_workers=chunk_workers)
             rel       = _rel(path)
             label     = _media_label(result) or _page_label(path, result.get("page_count", 0))
             label_str = f"  {label}" if label else ""
