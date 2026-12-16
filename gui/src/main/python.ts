@@ -123,7 +123,9 @@ export class PythonBackend {
   private pending = new Map<number, Pending>()
   private stderrTail: string[] = []
   private readyWaiters: (() => void)[] = []
-  status: BackendStatus = { state: 'stopped', python: null, source: null, message: null, stderrTail: [] }
+  // 'starting' from the outset: the app starts the backend as soon as the window has loaded, and a
+  // window that asks before then must see it starting, not stopped (which is the failure card, D440).
+  status: BackendStatus = { state: 'starting', python: null, source: null, message: null, stderrTail: [] }
 
   constructor(
     private onEvent: (event: string, data: unknown) => void,
