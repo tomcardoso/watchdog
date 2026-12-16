@@ -1,4 +1,5 @@
-"""Global, cross-vault store of per-call model usage (D193, D247).
+"""Global, cross-vault store of per-call model usage (D193, D247), and of how long each file
+took to read on this computer (`reads`, D436).
 
 The same records `orchestrate._record_usage` writes to each vault's usage files, in one SQLite
 database, so a question across vaults or models is one query. The per-vault JSON files stay
@@ -12,6 +13,7 @@ as the vaults it describes."""
 
 import json
 import sqlite3
+import sys
 import threading
 from pathlib import Path
 from watchdog import config as user_config
@@ -76,6 +78,33 @@ CREATE TABLE IF NOT EXISTS run_estimates (
     codebase_version TEXT NOT NULL,
     estimate_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS reads (
+    id INTEGER PRIMARY KEY,
+    chew_id TEXT NOT NULL,
+    vault_path TEXT NOT NULL,
+    vault_name TEXT NOT NULL,
+    recorded_ts REAL NOT NULL,
+    codebase_version TEXT NOT NULL,
+    filename TEXT,
+    sha256 TEXT,
+    file_type TEXT,
+    outcome TEXT NOT NULL,
+    pages INTEGER,
+    size_bytes INTEGER,
+    elapsed_s REAL,
+    device TEXT,
+    ocr_used INTEGER,
+    ocr_engine TEXT,
+    docling_version TEXT,
+    platform TEXT,
+    machine TEXT,
+    workers INTEGER,
+    chunk_workers INTEGER,
+    timings_json TEXT,
+    error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_reads_vault ON reads(vault_path);
+CREATE INDEX IF NOT EXISTS idx_reads_chew ON reads(chew_id);
 CREATE INDEX IF NOT EXISTS idx_run_estimates_run ON run_estimates(run_id, vault_path);
 CREATE INDEX IF NOT EXISTS idx_calls_run ON calls(run_id);
 CREATE INDEX IF NOT EXISTS idx_calls_task_model ON calls(task, model, effort);
@@ -154,6 +183,7 @@ def purge_vault(vault: Path) -> int:
         return 0
     n = _write("DELETE FROM calls WHERE vault_path = ?", (str(vault.resolve()),))
     _write("DELETE FROM run_estimates WHERE vault_path = ?", (str(vault.resolve()),))
+    _write("DELETE FROM reads WHERE vault_path = ?", (str(vault.resolve()),))
     # secure_delete doesn't reach frames already in the -wal file; a truncating checkpoint copies
     # them into the main file (where they are overwritten) and empties the log. Best-effort: a
     # reader elsewhere can block it, and the next checkpoint then does the same.
@@ -188,8 +218,9 @@ def relocate_vault(old: Path, new: Path) -> int:
     no-op when the store doesn't exist."""
     if not db_path().exists():
         return 0
-    _write("UPDATE run_estimates SET vault_path = ?, vault_name = ? WHERE vault_path = ?",
-           (str(new.resolve()), new.name, str(old)))
+    for table in ("run_estimates", "reads"):
+        _write(f"UPDATE {table} SET vault_path = ?, vault_name = ? WHERE vault_path = ?",
+               (str(new.resolve()), new.name, str(old)))
     return _write("UPDATE calls SET vault_path = ?, vault_name = ? WHERE vault_path = ?",
                   (str(new.resolve()), new.name, str(old)))
 
@@ -262,6 +293,43 @@ def record_estimate(estimate: dict, *, vault: Path, run_id: str,
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
             (run_id, str(vault.resolve()), vault.name, benchmark_arm_id, time.time(),
              getattr(watchdog, "__version__", "unknown"), json.dumps(estimate, ensure_ascii=False)))
+        conn.commit()
+
+
+def record_read(result: dict, *, vault: Path, chew_id: str, path: Path | None = None,
+                outcome: str, workers: int | None = None, chunk_workers: int | None = None) -> None:
+    """One `reads` row for a file pre-processing finished (D436): how long it took, where the time
+    went (`timings`, by step), and what read it (Docling's device, the OCR engine). `result`
+    is the file's pre-processing result; `chew_id` groups the files of one reading. No page text
+    is stored. Raises on failure, like `record_call`; the caller carries on."""
+    import platform
+    import time
+    import watchdog
+    meta = result.get("metadata") if isinstance(result.get("metadata"), dict) else {}
+    timings = result.get("timings") if isinstance(result.get("timings"), dict) else None
+    name = result.get("filename") or (path.name if path else None)
+    try:
+        size = path.stat().st_size if path and path.exists() else None
+    except OSError:
+        size = None
+    ocr_used = meta.get("ocr_used")
+    with _lock:
+        conn = _connect()
+        conn.execute(
+            """INSERT INTO reads (chew_id, vault_path, vault_name, recorded_ts, codebase_version,
+                                  filename, sha256, file_type, outcome, pages, size_bytes,
+                                  elapsed_s, device, ocr_used, ocr_engine, docling_version,
+                                  platform, machine, workers, chunk_workers, timings_json, error)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (chew_id, str(vault.resolve()), vault.name, time.time(),
+             getattr(watchdog, "__version__", "unknown"), name, result.get("sha256") or None,
+             (Path(name).suffix.lower().lstrip(".") or None) if name else None, outcome,
+             result.get("page_count"), size, result.get("elapsed_s"),
+             meta.get("docling_device"), None if ocr_used is None else int(bool(ocr_used)),
+             meta.get("ocr_engine"), meta.get("docling_version"), meta.get("platform") or sys.platform,
+             platform.machine() or None, workers, chunk_workers,
+             json.dumps(timings) if timings else None,
+             str(result["error"])[:500] if result.get("error") else None))
         conn.commit()
 
 

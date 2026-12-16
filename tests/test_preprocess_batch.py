@@ -1092,3 +1092,35 @@ def test_preprocess_one_hands_the_file_to_the_workers_when_given(tmp_path, monke
     f = _text_file(tmp_path, "a.txt")
     preprocess_one(f, chunk_workers=3, language="fr", workers=Pool())
     assert seen["path"] == f and seen["chunk_workers"] == 3 and seen["language"] == "fr"
+
+
+def test_chew_records_each_file_in_the_telemetry_store(tmp_path, monkeypatch):
+    """D436: every file read gets a `reads` row, grouped by one chew id; telemetry off keeps none."""
+    import sqlite3
+    from watchdog import telemetry_db
+    from watchdog.pipeline import preprocess_batch as ppb
+    monkeypatch.setenv("HOME", str(tmp_path))
+    vault = _empty_vault(tmp_path)
+    incoming = vault / "incoming"
+    incoming.mkdir()
+    for name in ("a.pdf", "b.pdf"):
+        (incoming / name).write_bytes(name.encode() * 10)
+    monkeypatch.setattr(ppb, "preprocess_one", lambda path, *a, **kw: {
+        "sha256": ppb.sha256_file(path), "filename": path.name,
+        "pages": [{"page": 1, "markdown": f"Text of {path.name}"}], "page_count": 1,
+        "char_count": 20, "source_path": str(path), "elapsed_s": 1.0,
+        "timings": {"total": 0.9}, "metadata": {"docling_device": "cpu"},
+    })
+    ppb.run_ingest(vault, workers=1)
+    conn = sqlite3.connect(telemetry_db.db_path())
+    rows = conn.execute("SELECT filename, outcome, device, chew_id FROM reads ORDER BY filename").fetchall()
+    conn.close()
+    assert [(r[0], r[1], r[2]) for r in rows] == [("a.pdf", "ok", "cpu"), ("b.pdf", "ok", "cpu")]
+    assert len({r[3] for r in rows}) == 1
+
+    monkeypatch.setattr(telemetry_db, "enabled", lambda: False)
+    (incoming / "c.pdf").write_bytes(b"c" * 10)
+    ppb.run_ingest(vault, workers=1)
+    conn = sqlite3.connect(telemetry_db.db_path())
+    assert conn.execute("SELECT COUNT(*) FROM reads").fetchone()[0] == 2
+    conn.close()

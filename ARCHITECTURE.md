@@ -844,7 +844,7 @@ into a folder the reporter chose; `reasoning-clear` deletes the folder. The trou
 leaves it out.
 
 A processing run started with an estimate keeps it (D404): as the `estimate` key of its usage file, and as a `run_estimates` row in the telemetry store under the run's id, with the registry's entity and document counts at the time, so forecast and billed cost can be compared per stage. Every model call, and every Ask Claude or Web research turn (run id `session-<id>`, D296), is also recorded in `~/.watchdog/telemetry.db` (D193): vault path and name,
-filename, model, tokens, cost. Off with the `telemetry` setting; deleting an investigation with its folder removes its rows
+filename, model, tokens, cost. Each file pre-processing finishes adds a `reads` row (D436, `telemetry_db.record_read`, from `preprocess_batch._chew_files`; not the sample's files): outcome, pages, size, wall time, the per-step `timings` as JSON, Docling's device, the OCR engine and platform, the worker counts, and a `chew_id` grouping one reading; never page text. Off with the `telemetry` setting; deleting an investigation with its folder removes its rows
 (D247).
 
 **Session boundaries (D245, D299, D304).** An app session takes its rules from the app, not from
