@@ -1095,7 +1095,7 @@ def test_preprocess_one_hands_the_file_to_the_workers_when_given(tmp_path, monke
 
 
 def test_chew_records_each_file_in_the_telemetry_store(tmp_path, monkeypatch):
-    """D433: every file read gets a `reads` row, grouped by one chew id; telemetry off keeps none."""
+    """D436: every file read gets a `reads` row, grouped by one chew id; telemetry off keeps none."""
     import sqlite3
     from watchdog import telemetry_db
     from watchdog.pipeline import preprocess_batch as ppb

@@ -1,5 +1,5 @@
 """Global, cross-vault store of per-call model usage (D193, D247), and of how long each file
-took to read on this computer (`reads`, D433).
+took to read on this computer (`reads`, D436).
 
 The same records `orchestrate._record_usage` writes to each vault's usage files, in one SQLite
 database, so a question across vaults or models is one query. The per-vault JSON files stay
@@ -298,7 +298,7 @@ def record_estimate(estimate: dict, *, vault: Path, run_id: str,
 
 def record_read(result: dict, *, vault: Path, chew_id: str, path: Path | None = None,
                 outcome: str, workers: int | None = None, chunk_workers: int | None = None) -> None:
-    """One `reads` row for a file pre-processing finished (D433): how long it took, where the time
+    """One `reads` row for a file pre-processing finished (D436): how long it took, where the time
     went (`timings`, by step), and what read it (Docling's device, the OCR engine). `result`
     is the file's pre-processing result; `chew_id` groups the files of one reading. No page text
     is stored. Raises on failure, like `record_call`; the caller carries on."""

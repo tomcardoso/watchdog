@@ -239,7 +239,7 @@ def test_purged_rows_leave_no_trace_in_the_database_or_its_wal(tmp_path):
             assert b"zq-unmistakable-filename" not in p.read_bytes(), p.name
 
 
-# ── reads (D433) ─────────────────────────────────────────────────────────────────────────
+# ── reads (D436) ─────────────────────────────────────────────────────────────────────────
 
 def _reads(db_path):
     conn = sqlite3.connect(db_path)

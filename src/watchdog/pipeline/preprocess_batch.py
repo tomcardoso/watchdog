@@ -859,7 +859,7 @@ def _finished(futures, stop: threading.Event | None):
 
 
 def _record_read(result: dict, **kw) -> None:
-    """Keep the file's reading time in the telemetry store (D433), unless telemetry is off. Never
+    """Keep the file's reading time in the telemetry store (D436), unless telemetry is off. Never
     fails the reading: a store that cannot be written is noted once and left."""
     from watchdog import telemetry_db
     try:
@@ -951,7 +951,7 @@ def _chew_files(
 
     results: dict[str, dict] = {}
     _cancel_event.clear()
-    chew_id = uuid.uuid4().hex[:12]   # groups this reading's rows in the telemetry store (D433)
+    chew_id = uuid.uuid4().hex[:12]   # groups this reading's rows in the telemetry store (D436)
 
     # Built once for the whole chew, before any document is staged (#696).
     neardup_index = None
