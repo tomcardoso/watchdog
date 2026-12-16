@@ -299,3 +299,20 @@ def test_job_progress_keeps_reading_apart_once_extraction_starts(tmp_path):
     job.apply_progress({"kind": "chew", "state": "end", "ok": 4, "skipped": 0, "failed": 0})
     assert job.progress["reading"]["active"] is False
     assert job.progress["stage"] == "dig"
+
+
+def test_chew_with_waiting_reads_the_chosen_files_and_incoming_in_one_pass(tmp_path, monkeypatch):
+    """D437: Add documents reads everything in one job; `waiting` takes incoming/ along."""
+    from watchdog.pipeline import preprocess_batch as ppb
+    vault = make_vault(tmp_path)
+    _incoming_file(vault, "waiting.pdf")
+    outside = tmp_path / "chosen.pdf"
+    outside.write_bytes(b"%PDF-1.4\n")
+    calls = []
+    monkeypatch.setattr(ppb, "run_ingest", lambda v, **k: calls.append(k.get("files")))
+    ingest.preprocess(vault, [str(outside)], waiting=True)
+    assert calls == [None]                           # all of incoming/, chosen file copied in
+    assert (vault / "incoming" / "chosen.pdf").exists()
+    calls.clear()
+    ingest.preprocess(vault, [str(outside)])
+    assert len(calls) == 1 and len(calls[0]) == 1    # only the chosen file (a second copy)

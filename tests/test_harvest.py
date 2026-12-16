@@ -395,3 +395,78 @@ def test_a_batch_answer_of_the_wrong_length_loses_the_names(monkeypatch):
 
     monkeypatch.setattr(harvest, "_load_gliner", lambda: Short())
     assert harvest._entity_predictions({1: "Alice met Bob"}) is None
+
+
+# ── the Mac's GPU (D437) ─────────────────────────────────────────────────────────────────
+
+class _Movable(_Batched):
+    def __init__(self, fail_on_gpu=False):
+        super().__init__()
+        self.device = "cpu"
+        self.moves = []
+        self.fail_on_gpu = fail_on_gpu
+
+    def to(self, device):
+        self.moves.append(device)
+        self.device = device
+        return self
+
+    def inference(self, texts, labels, threshold, batch_size):
+        if self.fail_on_gpu and self.device == "mps":
+            raise RuntimeError("MPS backend out of memory")
+        return super().inference(texts, labels, threshold, batch_size)
+
+
+def _fake_gliner(monkeypatch, model):
+    import sys
+    import types
+    mod = types.ModuleType("gliner")
+    mod.GLiNER = types.SimpleNamespace(from_pretrained=lambda name: model)
+    monkeypatch.setitem(sys.modules, "gliner", mod)
+    monkeypatch.setattr(harvest, "_gliner_model", None)
+    monkeypatch.setattr(harvest, "_gliner_device", "cpu")
+
+
+def test_gliner_loads_onto_the_gpu_when_there_is_one(monkeypatch):
+    model = _Movable()
+    _fake_gliner(monkeypatch, model)
+    monkeypatch.setattr(harvest, "_gpu_available", lambda: True)
+    assert harvest._load_gliner() is model
+    assert model.moves == ["mps"] and harvest.gliner_device() == "mps"
+    assert harvest._entity_predictions(_pages(1, 50))[1]
+
+
+def test_gliner_stays_on_the_cpu_without_a_gpu(monkeypatch):
+    model = _Movable()
+    _fake_gliner(monkeypatch, model)
+    monkeypatch.setattr(harvest, "_gpu_available", lambda: False)
+    harvest._load_gliner()
+    assert model.moves == [] and harvest.gliner_device() == "cpu"
+
+
+def test_a_gpu_failure_moves_gliner_to_the_cpu_and_answers_anyway(monkeypatch):
+    model = _Movable(fail_on_gpu=True)
+    _fake_gliner(monkeypatch, model)
+    monkeypatch.setattr(harvest, "_gpu_available", lambda: True)
+    pages = _pages(2, 300)
+    found = harvest._entity_predictions(pages)
+    assert found and all(found[p] for p in pages)
+    assert model.moves == ["mps", "cpu"] and harvest.gliner_device() == "cpu"
+
+
+def test_gliner_load_and_gpu_wait_are_told_apart(monkeypatch):
+    """D439: a reading's GLiNER time names the model load (first file) and the wait for the GPU."""
+    model = _Movable()
+    _fake_gliner(monkeypatch, model)
+    monkeypatch.setattr(harvest, "_gpu_available", lambda: True)
+    harvest._entity_predictions(_pages(1, 50))
+    first = harvest.last_overheads()
+    assert set(first) == {"names_load", "names_wait"} and first["names_load"] >= 0
+    harvest._entity_predictions(_pages(1, 50))
+    assert harvest.last_overheads()["names_load"] == 0.0
+
+
+def test_gliner_stays_on_the_cpu_by_default(monkeypatch):
+    """D439: measured no faster on the GPU, so the GPU path is off unless turned on."""
+    monkeypatch.setattr(harvest.sys, "platform", "darwin")
+    assert harvest._GLINER_ON_GPU is False and harvest._gpu_available() is False

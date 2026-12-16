@@ -299,3 +299,23 @@ def test_purge_and_relocate_cover_reads(tmp_path, monkeypatch):
     assert _reads(db_path)[0]["vault_path"] == str(new.resolve())
     telemetry_db.purge_vault(new)
     assert _reads(db_path) == []
+
+
+def test_an_older_reads_table_gains_names_device(tmp_path, monkeypatch):
+    """D437: a store made by a build before `names_device` existed gets the column on open."""
+    db_path = tmp_path / "telemetry.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute("""CREATE TABLE reads (id INTEGER PRIMARY KEY, chew_id TEXT NOT NULL,
+        vault_path TEXT NOT NULL, vault_name TEXT NOT NULL, recorded_ts REAL NOT NULL,
+        codebase_version TEXT NOT NULL, filename TEXT, sha256 TEXT, file_type TEXT,
+        outcome TEXT NOT NULL, pages INTEGER, size_bytes INTEGER, elapsed_s REAL, device TEXT,
+        ocr_used INTEGER, ocr_engine TEXT, docling_version TEXT, platform TEXT, machine TEXT,
+        workers INTEGER, chunk_workers INTEGER, timings_json TEXT, error TEXT)""")
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(telemetry_db, "DB_PATH", db_path)
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    telemetry_db.record_read({"filename": "a.pdf", "metadata": {"names_device": "mps"}},
+                             vault=vault, chew_id="c", outcome="ok")
+    assert _reads(db_path)[0]["names_device"] == "mps"

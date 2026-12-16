@@ -1124,3 +1124,38 @@ def test_chew_records_each_file_in_the_telemetry_store(tmp_path, monkeypatch):
     conn = sqlite3.connect(telemetry_db.db_path())
     assert conn.execute("SELECT COUNT(*) FROM reads").fetchone()[0] == 2
     conn.close()
+
+
+# ── Docling one file at a time on the Mac's GPU (D439) ────────────────────────
+
+def _peak_reads(tmp_path, monkeypatch, on_gpu):
+    import threading
+    import time
+    from watchdog.pipeline import preprocess_batch
+    vault = tmp_path / "v"
+    (vault / ".watchdog").mkdir(parents=True)
+    (vault / "incoming").mkdir()
+    for i in range(4):
+        (vault / "incoming" / f"f{i}.pdf").write_bytes(b"%PDF-1.4 " + bytes([48 + i]))
+    in_flight, peak, lock = [0], [0], threading.Lock()
+
+    def fake(path, **kw):
+        with lock:
+            in_flight[0] += 1
+            peak[0] = max(peak[0], in_flight[0])
+        time.sleep(0.05)
+        with lock:
+            in_flight[0] -= 1
+        return {"error": "unreadable"}
+    monkeypatch.setattr(preprocess_batch, "preprocess_one", fake)
+    monkeypatch.setattr(preprocess_batch, "_docling_on_gpu", lambda: on_gpu)
+    preprocess_batch.run_ingest(vault, workers=3)
+    return peak[0]
+
+
+def test_files_are_read_side_by_side_on_the_cpu(tmp_path, monkeypatch):
+    assert _peak_reads(tmp_path, monkeypatch, on_gpu=False) > 1
+
+
+def test_docling_reads_one_file_at_a_time_on_the_gpu(tmp_path, monkeypatch):
+    assert _peak_reads(tmp_path, monkeypatch, on_gpu=True) == 1

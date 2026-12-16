@@ -101,7 +101,8 @@ CREATE TABLE IF NOT EXISTS reads (
     workers INTEGER,
     chunk_workers INTEGER,
     timings_json TEXT,
-    error TEXT
+    error TEXT,
+    names_device TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_reads_vault ON reads(vault_path);
 CREATE INDEX IF NOT EXISTS idx_reads_chew ON reads(chew_id);
@@ -117,6 +118,8 @@ CREATE INDEX IF NOT EXISTS idx_calls_vault ON calls(vault_path);
 # Code reported, and whether extra usage was paying when the call was stopped.
 _ADDED_COLUMNS = (("key_label", "TEXT"), ("key_source", "TEXT"), ("auth_method", "TEXT"),
                   ("overage", "INTEGER"))
+# The same for `reads`: where GLiNER ran (D437), added after the table first shipped in a test build.
+_ADDED_READS_COLUMNS = (("names_device", "TEXT"),)
 
 
 # One connection per process, reused across calls and closed at the end of a run (`close`). It is
@@ -155,6 +158,10 @@ def _connect() -> sqlite3.Connection:
     for name, kind in _ADDED_COLUMNS:
         if name not in have:
             conn.execute(f"ALTER TABLE calls ADD COLUMN {name} {kind}")
+    have = {row[1] for row in conn.execute("PRAGMA table_info(reads)")}
+    for name, kind in _ADDED_READS_COLUMNS:
+        if name not in have:
+            conn.execute(f"ALTER TABLE reads ADD COLUMN {name} {kind}")
     conn.commit()
     _conn, _conn_path = conn, db_path()
     return conn
@@ -319,8 +326,9 @@ def record_read(result: dict, *, vault: Path, chew_id: str, path: Path | None = 
             """INSERT INTO reads (chew_id, vault_path, vault_name, recorded_ts, codebase_version,
                                   filename, sha256, file_type, outcome, pages, size_bytes,
                                   elapsed_s, device, ocr_used, ocr_engine, docling_version,
-                                  platform, machine, workers, chunk_workers, timings_json, error)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                  platform, machine, workers, chunk_workers, timings_json, error,
+                                  names_device)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (chew_id, str(vault.resolve()), vault.name, time.time(),
              getattr(watchdog, "__version__", "unknown"), name, result.get("sha256") or None,
              (Path(name).suffix.lower().lstrip(".") or None) if name else None, outcome,
@@ -329,7 +337,8 @@ def record_read(result: dict, *, vault: Path, chew_id: str, path: Path | None = 
              meta.get("ocr_engine"), meta.get("docling_version"), meta.get("platform") or sys.platform,
              platform.machine() or None, workers, chunk_workers,
              json.dumps(timings) if timings else None,
-             str(result["error"])[:500] if result.get("error") else None))
+             str(result["error"])[:500] if result.get("error") else None,
+             meta.get("names_device")))
         conn.commit()
 
 

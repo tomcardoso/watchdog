@@ -753,7 +753,7 @@ type FinalizerModels = Pick<RunOptions, 'finalizer_model' | 'finalizer_writing_m
 type NoParams = Record<string, never>
 export interface OpParams {
   add: RunOptions & { paths?: string[]; retry?: boolean; skip_warning?: boolean; overlap?: boolean }
-  chew: { paths?: string[]; chew_workers?: number; chunk_workers?: number }
+  chew: { paths?: string[]; chew_workers?: number; chunk_workers?: number; waiting?: boolean }
   'reread-language': { shas: string[] }
   dig: IngestModels & { skip_warning?: boolean; limit?: number; force?: boolean }
   bark: FinalizerModels
