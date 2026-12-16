@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import threading
+import time
 import warnings
 
 # ── deterministic patterns ────────────────────────────────────────────────────────────────
@@ -253,6 +254,15 @@ _gliner_lock = threading.Lock()  # serializes the one-time load; see _load_gline
 # documents harvest from several threads, and one GPU gains nothing from overlapping them.
 _gliner_device = "cpu"
 _gpu_lock = threading.Lock()
+# This thread's last harvest's time spent loading the model and waiting for the GPU (D439), so
+# a reading's `names` time can be told apart from GLiNER's own work.
+_overheads = threading.local()
+
+
+def last_overheads() -> dict:
+    """`names_load` and `names_wait` seconds of this thread's last GLiNER run (0 when none)."""
+    return {"names_load": getattr(_overheads, "load", 0.0),
+            "names_wait": getattr(_overheads, "wait", 0.0)}
 
 
 def _gpu_available() -> bool:
@@ -364,10 +374,15 @@ def _entity_predictions(text_by_page: dict[int, str]) -> dict[int, list[dict]] |
     """GLiNER's raw predictions for each page, in reading order, before any dedupe or cap; None
     when the model fails to load or run (a failure on any page loses every page, as it always
     has for `harvest_entities`)."""
+    _overheads.load = _overheads.wait = 0.0
+    loaded = _gliner_model is not None
+    started = time.monotonic()
     try:
         model = _load_gliner()
     except Exception:
         return None
+    if not loaded:
+        _overheads.load = time.monotonic() - started
     try:
         # gliner warns on stderr when a window still exceeds its token limit — truncation is
         # already mitigated by the conservative window size above; the permanent filter set in
@@ -377,7 +392,9 @@ def _entity_predictions(text_by_page: dict[int, str]) -> dict[int, list[dict]] |
         texts = [chunk for _, chunk in windows]
         if _gliner_device == "mps":
             try:
+                asked = time.monotonic()
                 with _gpu_lock:
+                    _overheads.wait = time.monotonic() - asked
                     found = _predict_windows(model, texts)
             except Exception:  # noqa: BLE001 — once more on the CPU
                 _to_cpu()
