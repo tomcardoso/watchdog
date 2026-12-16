@@ -221,7 +221,7 @@ def test_reconcile_pre_commit_failed_chunk_applies_nothing(tmp_path, monkeypatch
 
 # ── entity synthesis: several calls, applied together ────────────────────────
 
-def _post_ingest_with(vault, monkeypatch, n_entities, fail_call=None):
+def _post_ingest_with(vault, monkeypatch, n_entities, fail_call=None, peak=None):
     (vault / ".watchdog" / "tmp").mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(orchestrate.synthesis_bundle, "build_bundle", lambda vault, shas: {
         "entities": [{"entity_id": f"e{i}", "name": f"E{i}"} for i in range(n_entities)]})
@@ -241,6 +241,11 @@ def _post_ingest_with(vault, monkeypatch, n_entities, fail_call=None):
             calls.append(task)
             if len(calls) == fail_call:
                 raise model_client.ModelError("too long")
+            if peak is not None:    # [in flight, most at once]
+                peak[0] += 1
+                peak[1] = max(peak)
+                await asyncio.sleep(0.01)
+                peak[0] -= 1
             ents = json.loads(prompt.split("Entities:\n", 1)[1])
             parsed = {"entity_syntheses": [{"entity_id": e["entity_id"], "summary": "s"}
                                            for e in ents]}
@@ -264,6 +269,105 @@ def test_synthesis_failed_chunk_keeps_the_others(tmp_path, monkeypatch):
     assert len(calls) == 3
     assert applied == [["e0", "e1", "e4"]]
     assert out["error"]
+
+
+# ── side by side (D438) ──────────────────────────────────────────────────────
+
+def test_side_by_side_keeps_order_and_the_limit():
+    in_flight, peak = [0], [0]
+
+    async def call(i, item):
+        in_flight[0] += 1
+        peak[0] = max(peak[0], in_flight[0])
+        await asyncio.sleep(0.01 * (5 - i))     # later items answer first
+        in_flight[0] -= 1
+        return item * 10
+
+    got = asyncio.run(orchestrate._side_by_side([0, 1, 2, 3, 4], call, 3))
+    assert got == [0, 10, 20, 30, 40]
+    assert peak[0] == 3
+
+
+def test_side_by_side_starts_nothing_after_a_failure():
+    started = []
+
+    async def call(i, item):
+        started.append(i)
+        if i == 1:
+            raise model_client.RateLimitError("limit")
+        return i
+
+    try:
+        asyncio.run(orchestrate._side_by_side(list(range(5)), call, 2))
+    except model_client.RateLimitError:
+        pass
+    else:
+        raise AssertionError("the failure was not raised")
+    assert started == [0, 1]
+
+
+def test_post_calls_are_fewer_on_a_shared_subscription(monkeypatch):
+    monkeypatch.setattr(orchestrate, "_shared_subscription_slots", lambda backend: False)
+    assert orchestrate._post_call_limit("claude-api") == orchestrate._POST_CALL_CONCURRENCY
+    monkeypatch.setattr(orchestrate, "_shared_subscription_slots", lambda backend: True)
+    assert orchestrate._post_call_limit("claude-agent-sdk") == orchestrate.defaults.SUBSCRIPTION_CONCURRENCY
+
+
+def test_reconcile_round_calls_go_out_together_and_apply_in_order(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    monkeypatch.setattr(orchestrate.reconcile, "build_bundle", lambda vault, shas: _fake_bundle(6))
+    monkeypatch.setattr(orchestrate.chunking, "prompt_budget_chars",
+                        lambda *a, **k: 2 * chunking.json_size(_pair(0)) + 5)
+    applied = []
+    monkeypatch.setattr(orchestrate.reconcile, "apply_merges",
+                        lambda vault, shas, parsed, b, warn, **kw:
+                        applied.append(parsed) or {"merged": [], "remap": {}, "contradictions": []})
+    in_flight, peak, n = [0], [0], [0]
+
+    async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
+        in_flight[0] += 1
+        peak[0] = max(peak[0], in_flight[0])
+        n[0] += 1
+        await asyncio.sleep(0.01 * (4 - n[0]))   # the first call sent answers last
+        in_flight[0] -= 1
+        return model_client.ModelResult(
+            parsed={"merges": [{"pair": 0, "same": True, "keep": "a", "reason": "r"}], "contradictions": []},
+            text="", model="m", backend="b", auth_mode="api-key", cost_usd=0.0)
+    monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
+
+    result = asyncio.run(orchestrate._reconcile_pre_commit(vault, ["s"], "haiku", None, None))
+    assert result["error"] is None
+    assert peak[0] == 3
+    assert [m["pair"] for m in applied[0]["merges"]] == [0, 2, 4]
+
+
+def test_synthesis_calls_go_out_together(tmp_path, monkeypatch):
+    peak = [0, 0]
+    out, calls, applied = _post_ingest_with(make_vault(tmp_path), monkeypatch, 5, peak=peak)
+    assert len(calls) == 3 and peak[1] == 3
+    assert applied == [["e0", "e1", "e2", "e3", "e4"]]
+
+
+def test_synthesis_rate_limit_sends_no_more_chunks(tmp_path, monkeypatch):
+    """One at a time here, so the chunks after the limit are seen to be skipped, as before D438."""
+    monkeypatch.setattr(orchestrate, "_POST_CALL_CONCURRENCY", 1)
+    vault = make_vault(tmp_path)
+    (vault / ".watchdog" / "tmp").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(orchestrate.synthesis_bundle, "build_bundle", lambda vault, shas: {
+        "entities": [{"entity_id": f"e{i}", "name": f"E{i}"} for i in range(5)]})
+    monkeypatch.setattr(orchestrate, "_SYNTHESIS_MAX_ENTITIES", 2)
+    calls = []
+
+    async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
+        if task == "entity-synthesis":
+            calls.append(task)
+            raise model_client.RateLimitError("limit")
+        return model_client.ModelResult(parsed={}, text="", model="m", backend="b",
+                                        auth_mode="api-key", cost_usd=0.0)
+    monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
+    out = asyncio.run(orchestrate._post_ingest(vault, [], None, "haiku", skip_briefing=True))
+    assert calls == ["entity-synthesis"]
+    assert out["synthesized"] == 0 and out["error"]
 
 
 # ── briefing: input condensed to fit one call ────────────────────────────────
