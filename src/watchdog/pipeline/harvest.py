@@ -249,7 +249,8 @@ _GLINER_BATCH = 8
 
 _gliner_model = None   # module-level singleton — loaded once per process
 _gliner_lock = threading.Lock()  # serializes the one-time load; see _load_gliner
-# Where the model runs (D437): the Mac's GPU (`mps`) when PyTorch has it, else the CPU. A failure
+# Where the model runs (D437): the Mac's GPU (`mps`) when PyTorch has it and `_GLINER_ON_GPU` is
+# on, else the CPU. A failure
 # on the GPU moves the model to the CPU for the rest of the process. GPU calls go one at a time:
 # documents harvest from several threads, and one GPU gains nothing from overlapping them.
 _gliner_device = "cpu"
@@ -265,8 +266,14 @@ def last_overheads() -> dict:
             "names_wait": getattr(_overheads, "wait", 0.0)}
 
 
+# Off (D439): on an M4 Pro, GLiNER on the GPU was no faster than on the CPU on short files and
+# about a fifth slower on long ones, sharing the GPU with Docling. Turn on to measure again with a
+# later model or PyTorch; the `reads` table's `names_device` and `names` show the result.
+_GLINER_ON_GPU = False
+
+
 def _gpu_available() -> bool:
-    if sys.platform != "darwin":
+    if not _GLINER_ON_GPU or sys.platform != "darwin":
         return False
     try:
         import torch

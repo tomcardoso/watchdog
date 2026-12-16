@@ -464,3 +464,9 @@ def test_gliner_load_and_gpu_wait_are_told_apart(monkeypatch):
     assert set(first) == {"names_load", "names_wait"} and first["names_load"] >= 0
     harvest._entity_predictions(_pages(1, 50))
     assert harvest.last_overheads()["names_load"] == 0.0
+
+
+def test_gliner_stays_on_the_cpu_by_default(monkeypatch):
+    """D439: measured no faster on the GPU, so the GPU path is off unless turned on."""
+    monkeypatch.setattr(harvest.sys, "platform", "darwin")
+    assert harvest._GLINER_ON_GPU is False and harvest._gpu_available() is False
