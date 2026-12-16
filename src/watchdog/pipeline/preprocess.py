@@ -807,6 +807,9 @@ def _stack_versions() -> dict:
 def docling_device() -> str:
     """`mps` on a Mac whose PyTorch can use the GPU and where it has not failed with these
     versions of Docling, transformers and torch; `cpu` everywhere else."""
+    from watchdog import environment
+    if environment.under_app():  # TEST BUILD ONLY: GPU off in the app, to check the window flicker
+        return "cpu"
     if sys.platform != "darwin" or _mps_failed_here:
         return "cpu"
     try:

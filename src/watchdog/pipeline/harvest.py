@@ -266,6 +266,9 @@ def last_overheads() -> dict:
 
 
 def _gpu_available() -> bool:
+    from watchdog import environment
+    if environment.under_app():  # TEST BUILD ONLY: GPU off in the app, to check the window flicker
+        return False
     if sys.platform != "darwin":
         return False
     try:
