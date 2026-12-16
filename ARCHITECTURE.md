@@ -91,7 +91,7 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   default, which OCR would otherwise read enlarged and blurred (D352), and that scale is the
   resolution of the largest image on its pages, between 216 and 600 DPI; forced pages are sliced
   by pixels, at most `chunk_size` pages' worth at 216 DPI per slice (D364).
-- **Device (D432).** On a Mac whose PyTorch has the GPU (MPS), Docling's layout model runs on
+- **Device (D435).** On a Mac whose PyTorch has the GPU (MPS), Docling's layout model runs on
   it (`preprocess.docling_device`); a conversion that fails naming MPS is redone on the CPU and
   the failing versions are remembered in `~/.watchdog/docling-mps-failed.json`. Everywhere else,
   and for TableFormer, the CPU. Recorded as `metadata.docling_device`.
@@ -871,7 +871,10 @@ required, the reporter's Notes kept under the page-notes lock, citations checked
 and Edit there are; `timeline`, `write_entity`, `watchlist_add` and
 `contradiction_add` write and ask the reporter every time; `wayback_archive` writes nothing but
 submits a page to the Wayback Machine with the archive.org keys, which stay in the backend (D341),
-and asks too (D345). Each tool set is bound to the session's
+and asks too (D345); `fetch_data` writes nothing either, returns a public address's response as sent
+(through the research fetcher's public-host and redirect checks, in parts, a 429 or 503 retried) for
+querying open-data APIs that WebFetch would summarize, and asks per host, except in Web research,
+where it is pre-approved with WebSearch and WebFetch (D434). Each tool set is bound to the session's
 vault and takes no folder, project or outside file; the writers call the library function under
 the registry lock, refuse a vault without folder access, refuse a line break in any value written
 into a line of Markdown (`pipeline/inline_text`), and record a version (`{"kind": "session", "tool":

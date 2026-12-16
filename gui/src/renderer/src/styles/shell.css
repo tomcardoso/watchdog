@@ -547,6 +547,9 @@
   font-size: var(--fs-sm);
   color: var(--text-2);
   margin: 6px 0 8px;
+  /* Wraps rather than cutting off: the stage, the count and the time left all matter, and the
+     card is narrow. A long file name in an unbroken run still breaks. */
+  overflow-wrap: anywhere;
 }
 
 /* ── Drop overlay ────────────────────────────────────────────────────────── */

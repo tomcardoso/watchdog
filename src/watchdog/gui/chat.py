@@ -169,9 +169,10 @@ SESSION_TOOLS = ("Read", "Glob", "Grep", "Write", "Edit", "NotebookEdit", "WebFe
                  "TodoWrite", "Skill")
 
 # Pre-approved in a Web research session only (D344): searching the web and reading pages is the
-# whole job there, and a card per host buried the conversation. Elsewhere they still ask. Neither
-# can write to the investigation; a fetched page stays untrusted data (I6).
-RESEARCH_WEB_TOOLS = ("WebSearch", "WebFetch")
+# whole job there, and a card per host buried the conversation; querying an open-data API with
+# Watchdog's `fetch_data` is the same kind of reading (D434). Elsewhere they still ask. None can
+# write to the investigation; a fetched page stays untrusted data (I6).
+RESEARCH_WEB_TOOLS = ("WebSearch", "WebFetch", "mcp__watchdog__fetch_data")
 
 # Belt and braces behind the allowlist: a session has no shell (D299) and nothing that starts other
 # agents, schedules prompts, runs workflow scripts or moves the session to another folder (D304),
@@ -478,6 +479,7 @@ _WATCHDOG_TOOL_TITLES = {
     "save_page": "Save a page to Reports",
     "leads": "List leads",
     "check_citations": "Check citations",
+    "fetch_data": "Fetch data from the web",
     "research_seen": "List sources already captured",
     "read_background": "Read a background file",
     "wayback_archive": "Save a page to the Wayback Machine",
@@ -544,6 +546,16 @@ def permission_request(vault: Path, tool: str, tool_input: dict) -> dict:
             description = "Add to the watchlist: " + ", ".join(terms[:10]) + ("…" if len(terms) > 10 else "")
         elif name == "timeline":
             description = "Write the timeline page again from the stored events."
+        elif name == "fetch_data":
+            from urllib.parse import urlencode
+            url = str(inp.get("url") or "")
+            params = inp.get("params") if isinstance(inp.get("params"), dict) else {}
+            if params:
+                url += ("&" if "?" in url else "?") + urlencode({k: str(v) for k, v in params.items()})
+            host = urlsplit(url).hostname or "?"
+            part, scope = f"host:{host}", f"fetching data from {host}"
+            description = (f"Fetch {url} and give Claude the response as it is. What is in the "
+                           "address, the query included, is sent to that site.")
         elif name == "wayback_archive":
             description = (f"Ask the Internet Archive to save {inp.get('url', '')}. Watchdog sends it "
                            "with your Wayback Machine keys; Claude gets back only the archive link.")
