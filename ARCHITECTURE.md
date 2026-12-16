@@ -429,7 +429,9 @@ One reconcile call (split into context-bounded chunks when large, D237) does two
 every document's claims side by side. Every post-processing chunk (reconcile, synthesis, briefing,
 re-check) is sized by `chunking.json_size`, which counts letters, digits and punctuation
 separately rather than dividing length by four, since these bundles are dense with ids, dates and
-figures (D394):
+figures (D394). The chunks of one round, synthesis's chunks and the merged entities' contradiction
+check go out side by side (`orchestrate._side_by_side`, at most `_POST_CALL_CONCURRENCY` = 5, the
+subscription's 3 on one, D438); a later same-name round waits for the one before it:
 
 - **Entity resolution, by confidence tier (D279).** `pipeline/identity.py` classifies every
   candidate pair from what the extractions record (names and aliases, roles, facts, and a
