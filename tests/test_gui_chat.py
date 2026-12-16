@@ -803,6 +803,11 @@ def test_permission_request_wording_for_each_kind_of_tool(tmp_path):
     wb = chat.permission_request(vault, "mcp__watchdog__wayback_archive", {"url": "https://example.org/p"})
     assert wb["title"] == "Save a page to the Wayback Machine" and "example.org/p" in wb["description"]
     assert "only the archive link" in wb["description"] and "version history" not in wb["note"]
+    fd = chat.permission_request(vault, "mcp__watchdog__fetch_data",
+                                 {"url": "https://data.example.gov/r.json", "params": {"$limit": 5}})
+    assert fd["title"] == "Fetch data from the web" and "r.json?%24limit=5" in fd["description"]
+    assert fd["scope"] == "fetching data from data.example.gov" and "version history" not in fd["note"]
+    assert fd["scope_key"] == "mcp__watchdog__fetch_data|host:data.example.gov"
     s = chat.permission_request(vault, "WebSearch", {"query": "q"})
     assert s["scope_key"] == "WebSearch" and "version history" not in s["note"]
     assert "every use of WebSearch" in s["note"]

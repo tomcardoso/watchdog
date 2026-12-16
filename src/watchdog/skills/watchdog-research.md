@@ -26,6 +26,8 @@ The research focus, if the journalist gave one, is: **$ARGUMENTS**
 
 ---
 
+**Querying a register.** To query a public register or open-data API (a government open-data portal, a register's search API) rather than read a page, use `mcp__watchdog__fetch_data`: it returns the response exactly, in parts, where WebFetch summarizes it and drops records. Ask for a count first when a query may match many records. A register's answer read this way is a lead to cite in the memo; queue the register's own page for a record you want kept.
+
 ## 1. Seed from the vault
 
 Read the vault's open state to ground the research in real gaps — do not start from a blank slate:

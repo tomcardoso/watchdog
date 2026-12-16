@@ -132,7 +132,7 @@ export function JobDock() {
               <Button variant="ghost" size="sm" icon={Square} tip="Stop" onClick={() => stopJob(j.id)} />
               <Button variant="ghost" size="sm" icon={Minus} tip="Minimise" onClick={() => set(j.id, 'min')} />
             </div>
-            <div className="detail truncate">{flow?.headline ? [flow.headline, flow.eta].filter(Boolean).join(' · ') : p.text}</div>
+            <div className="detail">{flow?.headline ? [flow.headline, flow.eta].filter(Boolean).join(' · ') : p.text}</div>
             {flow ? <RunTrack track={flow} compact /> : <Progress value={p.done} max={p.total ?? 1} indeterminate={!p.total} />}
           </div>
         )
