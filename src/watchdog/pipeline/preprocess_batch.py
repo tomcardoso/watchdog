@@ -622,6 +622,8 @@ def add_harvest(result: dict, on_start=None) -> None:
         on_start()
     try:
         result["harvest"] = harvest.harvest_pages(result["pages"])
+        if isinstance(result.get("metadata"), dict):
+            result["metadata"]["names_device"] = harvest.gliner_device()   # mps or cpu (D437)
     except Exception:  # noqa: BLE001 — the harvest never fails pre-processing
         result.pop("harvest", None)
 
@@ -881,6 +883,17 @@ def _waiting_for_preprocessing(holders: list[dict]) -> None:
           f"at a time on this computer.\n", flush=True)
 
 
+def _docling_on_gpu() -> bool:
+    """Whether this computer's Docling conversions run on the Mac's GPU (D435)."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        from watchdog.pipeline.preprocess import docling_device
+        return docling_device() == "mps"
+    except Exception:  # noqa: BLE001 — unknown: no limit
+        return False
+
+
 def _chew_files(
     vault: Path,
     incoming: Path,
@@ -938,8 +951,14 @@ def _chew_files(
         return preprocess_one(path, timeout=DEFAULT_FILE_TIMEOUT, chunk_workers=chunk_workers,
                               language=declared, workers=workers)
 
+    # On the Mac's GPU, Docling reads one file at a time (D439): several files' Docling processes,
+    # their slices and GLiNER on one GPU left a 4-page file stalled until its time limit on a live
+    # test. GLiNER for one file still runs while the next file is read.
+    docling_gate = threading.Semaphore(1 if _docling_on_gpu() else max(1, pre_workers))
+
     def _chew(path: Path) -> dict:
-        result = _read(path)
+        with docling_gate:
+            result = _read(path)
         # In this process, not the per-file preprocess subprocess, so GLiNER loads once per run
         # rather than once per file (D365).
         started = time.monotonic()
@@ -947,6 +966,11 @@ def _chew_files(
             str(path), f"  →  {_rel(path)}  harvesting candidates…"))
         if isinstance(result.get("timings"), dict) and "harvest" in result:
             result["timings"]["names"] = round(time.monotonic() - started, 2)
+            # What of that was not GLiNER's own work: loading the model (the first file) and
+            # waiting for another file's turn on the GPU.
+            for key, secs in harvest.last_overheads().items():
+                if secs:
+                    result["timings"][key] = round(secs, 2)
         return result
 
     results: dict[str, dict] = {}

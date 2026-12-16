@@ -204,38 +204,37 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
       const chewOptions = { chew_workers: options.chew_workers, chunk_workers: options.chunk_workers }
       const issues: string[] = []
       const dirs: string[] = []
-      const work: (string | null)[] = [...chosen, ...(needIncoming ? [null] : [])]
-      const items = work.map((p) => (p ? basename(p) : 'Documents waiting in this investigation'))
+      // Everything chosen is read in one job (D437): Docling's and GLiNER's models load once, and
+      // the job reads several files at a time. Files already waiting are read with them.
+      const single = chosen.length === 1 && !needIncoming
+      const label = single ? `Reading ${basename(chosen[0])}` : 'Reading documents'
+      const items = [single ? basename(chosen[0]) : chosen.length ? plural(chosen.length, 'chosen item') : 'Documents waiting in this investigation']
+      const expected = chosen.length + (needIncoming ? pf0?.incoming ?? 0 : 0)
       setReadLog([])
       setReadDone(0)
       setConfirmMode(null)
-      for (let i = 0; i < work.length; i++) {
-        const p = work[i]
-        const label = p ? `Reading ${basename(p)}` : 'Reading documents'
-        setReadState({ i, n: work.length, job: null, label, items, paths: work, incoming: pf0?.incoming ?? 0, logged: false })
-        const j = await startJob('chew', { ...chewOptions, paths: p ? [p] : undefined }, label, 'chew', vault)
-        setReadState({ i, n: work.length, job: j.id, label, items, paths: work, incoming: pf0?.incoming ?? 0, logged: false })
-        const fin = await waitForJob(j.id)
-        // The item's files move to the log in the same update that marks it logged, so the count
-        // never drops between the job ending and the log catching up.
-        const finJob = useApp.getState().jobs[j.id] ?? fin
-        const entries = readEntries(finJob, p)
-        setReadLog((prev) => [...prev, ...entries])
-        setReadDone((prev) => prev + Math.max(finJob.progress.file_count ?? 0, entries.filter((e) => e.outcome !== 'more').length))
-        setReadState((s) => (s ? { ...s, logged: true } : s))
-        if (fin.state === 'cancelled') {
-          setPaths((prev) => [...new Set([...prev, ...laterRef.current])])
-          setLater([])
-          setPhase('choose')
-          setBusy(false)
-          return
-        }
-        if (fin.state !== 'done') {
-          const log = useApp.getState().jobs[j.id]?.log ?? []
-          const text = log.map((l) => l.text).join('\n')
-          if (p && /is a folder/i.test(text)) dirs.push(p)
-          else issues.push(`${p ? basename(p) : 'Documents waiting to be added'}: ${lastError(log) || 'could not be read'}`)
-        }
+      setReadState({ i: 0, n: 1, job: null, label, items, paths: [null], incoming: expected, logged: false })
+      const params = chosen.length ? { ...chewOptions, paths: chosen, waiting: needIncoming || undefined } : chewOptions
+      const j = await startJob('chew', params, label, 'chew', vault)
+      setReadState({ i: 0, n: 1, job: j.id, label, items, paths: [null], incoming: expected, logged: false })
+      const fin = await waitForJob(j.id)
+      // The files move to the log in the same update that marks the job logged, so the count never
+      // drops between the job ending and the log catching up.
+      const finJob = useApp.getState().jobs[j.id] ?? fin
+      const entries = readEntries(finJob, single ? chosen[0] : null)
+      setReadLog(entries)
+      setReadDone(Math.max(finJob.progress.file_count ?? 0, entries.filter((e) => e.outcome !== 'more').length))
+      setReadState((s) => (s ? { ...s, logged: true } : s))
+      if (fin.state === 'cancelled') {
+        setPaths((prev) => [...new Set([...prev, ...laterRef.current])])
+        setLater([])
+        setPhase('choose')
+        setBusy(false)
+        return
+      }
+      if (fin.state !== 'done') {
+        const log = useApp.getState().jobs[j.id]?.log ?? []
+        issues.push(`${single ? basename(chosen[0]) : 'The documents'}: ${lastError(log) || 'could not be read'}`)
       }
       setFolders(dirs)
       setReadIssues(issues)

@@ -94,7 +94,15 @@ process (§14.5); there is no command line (D300). A failed document is set asid
 - **Device (D435).** On a Mac whose PyTorch has the GPU (MPS), Docling's layout model runs on
   it (`preprocess.docling_device`); a conversion that fails naming MPS is redone on the CPU and
   the failing versions are remembered in `~/.watchdog/docling-mps-failed.json`. Everywhere else,
-  and for TableFormer, the CPU. Recorded as `metadata.docling_device`.
+  and for TableFormer, the CPU. Recorded as `metadata.docling_device`. GLiNER (the names
+  harvest, run in the chew process) stays on the CPU: on the GPU it measured no faster (D439).
+  `harvest._GLINER_ON_GPU` turns the GPU path back on to measure again (calls one at a time, the
+  CPU after a failure); recorded as `metadata.names_device`.
+- **One reading per Add (D437).** The Add documents dialog reads everything chosen in one `chew`
+  job (`waiting` takes the files already in `incoming/` along), so GLiNER and the workers load
+  once and `chew_workers` files are read side by side; a job per chosen item paid both per file.
+  Where Docling runs on the GPU, its conversions go one at a time (`_docling_on_gpu`, D439) while
+  GLiNER for the last file overlaps the next; `names_load` and `names_wait` split GLiNER's time.
 - **Exact duplicates are skipped before OCR (D27)** — sha256 against the registry, the queue and
   the current batch. A match goes to `incoming/skipped/`.
 - **Near-duplicates (D10).** Word shingles (`shingle_size`) reduced to a MinHash signature,

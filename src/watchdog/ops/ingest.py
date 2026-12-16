@@ -1349,7 +1349,7 @@ def finish(vault: Path, opts: RunOptions) -> dict | None:
 
 
 def preprocess(vault: Path, paths: list[str] = (), *, chew_workers: int | None = None,
-               chunk_workers: int | None = None, stop=None) -> None:
+               chunk_workers: int | None = None, stop=None, waiting: bool = False) -> None:
     """Pre-processing: read the named files and folders (copying any from outside into
     `incoming/`), or everything in `incoming/`, on this computer. Never calls a model. `stop` (a
     `threading.Event`) ends it early, as Stop does."""
@@ -1368,10 +1368,14 @@ def preprocess(vault: Path, paths: list[str] = (), *, chew_workers: int | None =
                 sys.exit(f"Error: {p} was not found.")
             files += find_files([p]) if p.is_dir() else [p]
         files += [_into_incoming(vault, f) for f in _expand_paths([str(p) for p in outside], vault)]
+        if waiting:
+            # With what is already waiting in incoming/, read in the same pass (D437).
+            run_ingest(vault, workers=chew_workers, chunk_workers=chunk_workers, stop=stop)
+            return
         if not files:
             say("No supported files to read.")
             return
-        run_ingest(vault, workers=chew_workers, chunk_workers=chunk_workers, files=files)
+        run_ingest(vault, workers=chew_workers, chunk_workers=chunk_workers, files=files, stop=stop)
         return
     if not incoming.is_dir():
         sys.exit("Error: this investigation has no incoming folder.")
@@ -1486,12 +1490,15 @@ def add_documents(vault: Path, paths: list[str] = (), opts: RunOptions | None = 
 
 @op("chew", engine="add")
 def chew(rep, vault: Path, *, paths: list[str] = (), chew_workers: int | None = None,
-         chunk_workers: int | None = None) -> dict:
-    """Pre-processing on its own. Never calls a model and never continues into processing."""
+         chunk_workers: int | None = None, waiting: bool = False) -> dict:
+    """Pre-processing on its own. Never calls a model and never continues into processing.
+    `waiting` also reads the files already waiting in `incoming/`, in the same pass as `paths`
+    (D437)."""
     require_vault(vault)
     _warn_pending_research(vault)
     before = count_queued(vault)
-    preprocess(vault, list(paths), chew_workers=chew_workers, chunk_workers=chunk_workers)
+    preprocess(vault, list(paths), chew_workers=chew_workers, chunk_workers=chunk_workers,
+               waiting=waiting)
     return {"queued": count_queued(vault) - before}
 
 

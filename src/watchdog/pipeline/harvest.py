@@ -22,7 +22,9 @@ import contextlib
 import io
 import os
 import re
+import sys
 import threading
+import time
 import warnings
 
 # ── deterministic patterns ────────────────────────────────────────────────────────────────
@@ -247,6 +249,42 @@ _GLINER_BATCH = 8
 
 _gliner_model = None   # module-level singleton — loaded once per process
 _gliner_lock = threading.Lock()  # serializes the one-time load; see _load_gliner
+# Where the model runs (D437): the Mac's GPU (`mps`) when PyTorch has it and `_GLINER_ON_GPU` is
+# on, else the CPU. A failure
+# on the GPU moves the model to the CPU for the rest of the process. GPU calls go one at a time:
+# documents harvest from several threads, and one GPU gains nothing from overlapping them.
+_gliner_device = "cpu"
+_gpu_lock = threading.Lock()
+# This thread's last harvest's time spent loading the model and waiting for the GPU (D439), so
+# a reading's `names` time can be told apart from GLiNER's own work.
+_overheads = threading.local()
+
+
+def last_overheads() -> dict:
+    """`names_load` and `names_wait` seconds of this thread's last GLiNER run (0 when none)."""
+    return {"names_load": getattr(_overheads, "load", 0.0),
+            "names_wait": getattr(_overheads, "wait", 0.0)}
+
+
+# Off (D439): on an M4 Pro, GLiNER on the GPU was no faster than on the CPU on short files and
+# about a fifth slower on long ones, sharing the GPU with Docling. Turn on to measure again with a
+# later model or PyTorch; the `reads` table's `names_device` and `names` show the result.
+_GLINER_ON_GPU = False
+
+
+def _gpu_available() -> bool:
+    if not _GLINER_ON_GPU or sys.platform != "darwin":
+        return False
+    try:
+        import torch
+        return bool(torch.backends.mps.is_available())
+    except Exception:  # noqa: BLE001 — no usable PyTorch
+        return False
+
+
+def gliner_device() -> str:
+    """Where GLiNER ran in this process: `mps` or `cpu`."""
+    return _gliner_device
 
 
 @contextlib.contextmanager
@@ -307,10 +345,28 @@ def _load_gliner():
                 # this block (as it was before), redirect_stderr/_quiet_stderr aren't active yet
                 # and the warning writes straight to the real terminal.
                 from gliner import GLiNER
-                _gliner_model = GLiNER.from_pretrained(_GLINER_MODEL)
+                model = GLiNER.from_pretrained(_GLINER_MODEL)
         finally:
             truststore.extract_from_ssl()
+        global _gliner_device
+        if _gpu_available():
+            try:
+                model = model.to("mps") or model
+                _gliner_device = "mps"
+            except Exception:  # noqa: BLE001 — the CPU always works
+                _gliner_device = "cpu"
+        _gliner_model = model
     return _gliner_model
+
+
+def _to_cpu() -> None:
+    """After a failure on the GPU: the model goes to the CPU for the rest of this process."""
+    global _gliner_model, _gliner_device
+    with _gliner_lock:
+        if _gliner_device != "mps" or _gliner_model is None:
+            return
+        _gliner_model = _gliner_model.to("cpu") or _gliner_model
+        _gliner_device = "cpu"
 
 
 def _chunk_words(text: str) -> list[str]:
@@ -325,17 +381,33 @@ def _entity_predictions(text_by_page: dict[int, str]) -> dict[int, list[dict]] |
     """GLiNER's raw predictions for each page, in reading order, before any dedupe or cap; None
     when the model fails to load or run (a failure on any page loses every page, as it always
     has for `harvest_entities`)."""
+    _overheads.load = _overheads.wait = 0.0
+    loaded = _gliner_model is not None
+    started = time.monotonic()
     try:
         model = _load_gliner()
     except Exception:
         return None
+    if not loaded:
+        _overheads.load = time.monotonic() - started
     try:
         # gliner warns on stderr when a window still exceeds its token limit — truncation is
         # already mitigated by the conservative window size above; the permanent filter set in
         # _load_gliner keeps it out of the run's output without a per-call context manager
         # (concurrent documents call this from worker threads, see _load_gliner).
         windows = [(page, chunk) for page, text in text_by_page.items() for chunk in _chunk_words(text)]
-        found = _predict_windows(model, [chunk for _, chunk in windows])
+        texts = [chunk for _, chunk in windows]
+        if _gliner_device == "mps":
+            try:
+                asked = time.monotonic()
+                with _gpu_lock:
+                    _overheads.wait = time.monotonic() - asked
+                    found = _predict_windows(model, texts)
+            except Exception:  # noqa: BLE001 — once more on the CPU
+                _to_cpu()
+                found = _predict_windows(_gliner_model, texts)
+        else:
+            found = _predict_windows(model, texts)
         out = {page: [] for page in text_by_page}
         for (page, _), ents in zip(windows, found):
             out[page].extend({"page": page, "kind": ent["label"], "value": ent["text"]} for ent in ents)
