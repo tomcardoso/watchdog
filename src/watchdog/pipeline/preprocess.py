@@ -707,10 +707,11 @@ def _load_models(converter, fmt) -> None:
 
 
 def build_converter(force_ocr: bool, *, load_models: bool = True, ocr_scale: float | None = None,
-                    ocr_lang: list[str] | None = None):
+                    ocr_lang: list[str] | None = None, device: str = "cpu"):
     """Build a Docling DocumentConverter with the configured OCR engine.
 
-    `ocr_scale` sets a forced-OCR conversion's OCR (and render) scale, in pixels per point; unset,
+    `device` is where Docling runs its models: `cpu`, or `mps` for the Mac's GPU (see
+    `docling_device`). `ocr_scale` sets a forced-OCR conversion's OCR (and render) scale, in pixels per point; unset,
     Docling's default (3) stands. `ocr_lang` is the engine's own language codes for a page read
     again in its language (D383, `language.ocr_codes`); unset, the engine reads as configured.
 
@@ -762,16 +763,14 @@ def build_converter(force_ocr: bool, *, load_models: bool = True, ocr_scale: flo
     if ocr_lang:
         ocr_opts.lang = list(ocr_lang)
 
-    # Force CPU: Docling's layout model (RT-DETR-v2) computes a position embedding in
-    # float64, which PyTorch's MPS backend cannot handle — on Apple Silicon, where
-    # torch.backends.mps.is_available() is True, AcceleratorDevice.AUTO picks MPS and
-    # every PDF crashes at layout detection (#682). CPU is the only device this model
-    # currently runs on without crashing; revisit once upstream fixes the MPS path.
+    # Never AUTO: the device is chosen by `docling_device`, which falls back to the CPU for good
+    # when the Mac's GPU fails (#682, D229). Docling keeps TableFormer on the CPU itself.
     pipeline_options = PdfPipelineOptions(
         do_ocr=True,
         do_table_structure=do_tables,
         ocr_options=ocr_opts,
-        accelerator_options=AcceleratorOptions(device=AcceleratorDevice.CPU),
+        accelerator_options=AcceleratorOptions(
+            device=AcceleratorDevice.MPS if device == "mps" else AcceleratorDevice.CPU),
         **_keep_parsed_pages(PdfPipelineOptions),
     )
     converter = DocumentConverter(
@@ -782,6 +781,61 @@ def build_converter(force_ocr: bool, *, load_models: bool = True, ocr_scale: flo
     if load_models:
         _load_models(converter, InputFormat.PDF)
     return converter
+
+
+# The Mac's GPU (Metal, "MPS") for Docling's layout model. D229 turned it off because the layout
+# model computed a position embedding in float64, which MPS cannot hold, and every PDF failed
+# (#682); later `transformers` compute it in float32 on MPS. An older stack still fails, so a
+# conversion that fails on MPS is converted again on the CPU, and the versions that failed are
+# written to this file in Watchdog's folder so later files go straight to the CPU until one of
+# them changes.
+MPS_FAILED_FILE = "docling-mps-failed.json"
+_mps_failed_here = False
+
+
+def _stack_versions() -> dict:
+    from importlib.metadata import PackageNotFoundError, version
+    out = {}
+    for name in ("docling", "transformers", "torch"):
+        try:
+            out[name] = version(name)
+        except PackageNotFoundError:
+            out[name] = None
+    return out
+
+
+def docling_device() -> str:
+    """`mps` on a Mac whose PyTorch can use the GPU and where it has not failed with these
+    versions of Docling, transformers and torch; `cpu` everywhere else."""
+    if sys.platform != "darwin" or _mps_failed_here:
+        return "cpu"
+    try:
+        import torch
+        if not torch.backends.mps.is_available():
+            return "cpu"
+    except Exception:  # noqa: BLE001 — no usable PyTorch: Docling cannot use the GPU either
+        return "cpu"
+    try:
+        failed = json.loads((user_config.home() / MPS_FAILED_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        failed = None
+    return "cpu" if failed == _stack_versions() else "mps"
+
+
+def _is_mps_failure(error: BaseException) -> bool:
+    return "mps" in str(error).lower()
+
+
+def _remember_mps_failed() -> None:
+    """Stop using the GPU in this process, and in later ones while the versions stay the same."""
+    global _mps_failed_here
+    _mps_failed_here = True
+    try:
+        home = user_config.home()
+        home.mkdir(parents=True, exist_ok=True)
+        (home / MPS_FAILED_FILE).write_text(json.dumps(_stack_versions()), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def load_pdf_models() -> None:
@@ -1075,6 +1129,7 @@ def process_pdf_slices(path: Path, slices: list[tuple[list[int], bool]],
     positions: dict[str, dict] = {}
     engine = None
     engines: set[str] = set()
+    devices: set[str] = set()
     for n, (pages, _force) in enumerate(slices):
         r = results[n]
         if "error" in r:
@@ -1084,6 +1139,8 @@ def process_pdf_slices(path: Path, slices: list[tuple[list[int], bool]],
         used = (r.get("metadata") or {}).get("ocr_engine")
         if used and used not in ("none", "unknown"):
             engines.add(used)
+        if (r.get("metadata") or {}).get("docling_device"):
+            devices.add(r["metadata"]["docling_device"])
         tp = r.get("text_positions")
         if isinstance(tp, dict) and isinstance(tp.get("pages"), dict):
             positions.update(tp["pages"])
@@ -1096,6 +1153,8 @@ def process_pdf_slices(path: Path, slices: list[tuple[list[int], bool]],
     # pages interleave in the original document.
     out = {"pages": sorted(all_pages, key=lambda p: p["page"]),
            "ocr_engine": "+".join(sorted(engines)) or "unknown"}
+    if devices:
+        out["docling_device"] = "+".join(sorted(devices))
     block = _text_positions.block(positions, engine or "unknown")
     if block:
         out["text_positions"] = block
@@ -1114,7 +1173,7 @@ def _page_range(pages: list[int]) -> str:
 def _docling_result(path: Path, pages: list[dict], page_count: int, *,
                     ocr_used: bool, garbled: bool, ocr_pages: list[int] | None = None,
                     chunk_count: int | None = None, text_positions: dict | None = None,
-                    ocr_engine: str = "unknown") -> dict:
+                    ocr_engine: str = "unknown", docling_device: str | None = None) -> dict:
     metadata = {
         "ocr_used": ocr_used,
         "garbled_detected": garbled,
@@ -1124,6 +1183,8 @@ def _docling_result(path: Path, pages: list[dict], page_count: int, *,
     }
     if chunk_count is not None:
         metadata["chunk_count"] = chunk_count
+    if docling_device:
+        metadata["docling_device"] = docling_device   # where Docling's models ran: cpu, mps
     # Named only when OCR was page-scoped (#605) — that is the one case the
     # booleans above can't describe, since `ocr_used` alone can't tell "OCR'd
     # two scanned inserts" from "OCR'd all 202 pages".
@@ -1354,6 +1415,7 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
             chunk_count=len(slices),
             text_positions=result.get("text_positions"),
             ocr_engine=result.get("ocr_engine") or "unknown",
+            docling_device=result.get("docling_device"),
         )
 
     # Small PDFs and all other formats: single Docling conversion
@@ -1361,13 +1423,18 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
         from docling.document_converter import DocumentConverter
     except ImportError:
         return {"error": "Docling is not installed. Open Settings → Setup and choose Repair or reinstall the engine."}
+    device = docling_device() if is_pdf else None
+
+    def pdf_converter(on: str):
+        with _timed("models"):
+            scale = pdf_ocr_scale(path) if force_ocr else None
+            return _cached_converter(
+                ("pdf", force_ocr, scale, tuple(ocr_lang or ()), on),
+                lambda: build_converter(force_ocr, ocr_scale=scale, ocr_lang=ocr_lang, device=on))
+
     if is_pdf:
         try:
-            with _timed("models"):
-                scale = pdf_ocr_scale(path) if force_ocr else None
-                converter = _cached_converter(
-                    ("pdf", force_ocr, scale, tuple(ocr_lang or ())),
-                    lambda: build_converter(force_ocr, ocr_scale=scale, ocr_lang=ocr_lang))
+            converter = pdf_converter(device)
         except Exception as e:
             return {"error": f"Failed to build converter: {e}"}
     elif path.suffix.lower() in IMAGE_SUFFIXES:
@@ -1376,9 +1443,23 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
     else:
         converter = _cached_converter(("other",), DocumentConverter)
 
-    try:
+    def convert(target: Path):
+        """Convert, and on a failure the Mac's GPU caused, once more on the CPU."""
+        nonlocal converter, device
+        try:
+            with _timed("convert"):
+                return converter.convert(str(target))
+        except Exception as err:
+            if device != "mps" or not _is_mps_failure(err):
+                raise
+        _remember_mps_failed()
+        device = "cpu"
+        converter = pdf_converter(device)
         with _timed("convert"):
-            result = converter.convert(str(path))
+            return converter.convert(str(target))
+
+    try:
+        result = convert(path)
     except Exception as first_err:
         if not is_pdf:
             return {"error": f"Docling conversion failed: {first_err}"}
@@ -1390,8 +1471,7 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
         if cleaned is None:
             return {"error": f"Docling conversion failed: {first_err}"}
         try:
-            with _timed("convert"):
-                result = converter.convert(str(cleaned))
+            result = convert(cleaned)
         except Exception as second_err:
             return {"error": f"Docling conversion failed after preprocessing: {second_err}"}
         finally:
@@ -1411,9 +1491,12 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
         positions = _text_positions.block(_text_positions.from_conversion(result),
                                           _ocr_engine_name(converter) if is_pdf else "auto")
 
-    return _docling_result(path, pages, page_count,
-                           ocr_used=force_ocr, garbled=bool(garbled_pages),
-                           text_positions=positions, ocr_engine=ocr_engine_used(converter))
+    out = _docling_result(path, pages, page_count,
+                          ocr_used=force_ocr, garbled=bool(garbled_pages),
+                          text_positions=positions, ocr_engine=ocr_engine_used(converter))
+    if device:
+        out["metadata"]["docling_device"] = device
+    return out
 
 
 # Converters this process has built, with their models loaded, by what they were built for. A
