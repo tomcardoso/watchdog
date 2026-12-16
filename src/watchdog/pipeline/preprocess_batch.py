@@ -622,6 +622,8 @@ def add_harvest(result: dict, on_start=None) -> None:
         on_start()
     try:
         result["harvest"] = harvest.harvest_pages(result["pages"])
+        if isinstance(result.get("metadata"), dict):
+            result["metadata"]["names_device"] = harvest.gliner_device()   # mps or cpu (D437)
     except Exception:  # noqa: BLE001 — the harvest never fails pre-processing
         result.pop("harvest", None)
 
