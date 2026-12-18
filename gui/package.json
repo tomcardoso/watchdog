@@ -43,7 +43,7 @@
     "@vitejs/plugin-react": "5.2",
     "cmdk": "^1.1.1",
     "d3-force": "^3.0.0",
-    "electron": "^44.12.2",
+    "electron": "44.6.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
     "lucide-react": "^1.52.0",
