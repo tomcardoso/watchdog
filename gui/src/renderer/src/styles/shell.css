@@ -269,7 +269,6 @@
   padding: 0 16px 0 12px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(12px);
   -webkit-app-region: drag;
   z-index: 5;
 }
@@ -337,7 +336,6 @@
   inset: 0;
   z-index: 120;
   background: var(--scrim);
-  backdrop-filter: blur(2px);
   display: flex;
   justify-content: center;
   padding-top: 12vh;
@@ -560,7 +558,6 @@
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--bg) 70%, transparent);
-  backdrop-filter: blur(4px);
   animation: fade-in 120ms;
   pointer-events: none;
 }
