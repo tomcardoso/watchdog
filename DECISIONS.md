@@ -3798,6 +3798,12 @@ Tradeoff: a resumed conversation can no longer take back what it queued before i
 
 Tradeoff: events a session added in an earlier refresh stay, since nothing marks them, so a reworded one can sit beside the recorded fact it came from.
 
+### D462 — A session's look-up tools say what they leave out and how to reach it
+
+*2026-12-23.* Several of D414 and D415's limits were silent, so a session could answer from part of the record believing it had all of it. `read_page` listed at most twelve facts of a page; it now lists all of them, and counts any past the reply's room (`facts` takes `page` and `start` to list those). A page over the reply limit, which a text or Word file always is when long, could not be read past its start: `read_page` and `read_background` now return `next_start`. A run of pages without text ended the reading; `next_page` is now the next page that has text. A date range in `facts` dropped facts with no date, and no date on their document, without a word; it now counts them. `contains` matches a figure whole, so 5,000 no longer finds 4,125,000. A search passage carries the document it came from (`doc`, the index file's name), so two documents with one filename keep their own facts and a filter picks the right one; the cached index rebuilds itself on the next search, so no migration is needed.
+
+Tradeoff: part of a figure (41,306 for 41,306,825) no longer matches in `facts`. A page of `read_page` holds a little less text (34,000 characters, from 40,000) to leave room for its facts.
+
 ### D466 — A record skill's relationships join two entities; everything else is a fact
 
 *2026-12-23.* About a third of the relationships the record skills asked for pointed at things the extractor has no entity type for: a statement, a vote, a statute, a finding, a contract, a payment. Such a role is dropped, resolved to the wrong record, or makes the model invent an entity to hold it. Each skill now lists relationships between the six entity types only, and names the rest under "Record these as facts". Three skills also asked for comparisons with other documents, which an extraction cannot see (D118): they now capture what the document itself says and log a lead. `lobbying-records` gave the wrong length for the federal ban on former ministerial staff: it is five years (Lobbying Act, s. 10.11). A test holds the relationship lists to entities. Existing investigations are unchanged; no migration, since only a new extraction reads a skill.
