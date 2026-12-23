@@ -3741,6 +3741,12 @@ Anthropic's Resumable Messages beta was considered instead and can't be used: a 
 
 Tradeoff: a cut-off answer's output is paid for and thrown away. Shown with stubbed responses only, not a live cut-off call.
 
+### D443 — Folding a month-only event into its day keeps the date ranges, and lost ones are put back
+
+*2026-12-23.* Cross-precision reconciliation (D63) leaves date ranges out of what it compares (D330), but `timeline.apply_precision_matches` then rewrote the month's files from the compared records alone. One match deleted every range filed under that month or starting on any of its days, without a word. It now writes back every line it did not compare as it stood, and touches only the day files a match changed. The free migration `2026-12-timeline-ranges` puts lost ranges back from the committed facts, staged as raw records for the next deduplication.
+
+Tradeoff: the migration treats a range as lost only when no timeline record has the same two ends, so a range lost while another document's identical range survived stays missing. One the model had folded into a single-date event comes back as a near-duplicate line until the next deduplication looks at it.
+
 
 ### D450 — A set-aside file is reported once, by the reading that set it aside
 

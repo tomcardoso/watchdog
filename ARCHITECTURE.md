@@ -695,14 +695,15 @@ re-extracted, and no step does more to a document than the same step would on a 
   reporter's mark (`verification.move_marks`), contradiction fact links and summary short refs.
 - **The first migrations.** (1) Free fixes: post-flight's near-miss tag resolution and one-page
   citations (quotes, figure checks and passages found again for the moved facts); the silent id
-  tidy changed only warnings, so stored ids are counted, never rewritten. (2) Erased dates: a fact
+  tidy changed only warnings, so stored ids are counted, never rewritten. (2) Date ranges missing
+  from the timeline (D443), staged again from the committed facts. (3) Erased dates: a fact
   whose `date` is `""` with no `date_text` (the pre-D329 parser's erasure) has its date read from
   its own text by code when the text names one year and exactly one full date in a window around it
   reads with `dates.read` and no qualifier word bounds it (`dates.find_in_text`); the rest with a
   year go to the date chore as `lost` items checked against the fact's text, marked inferred; each
-  looked-at fact records `date_recovery`. (3) Same-name groups: `reconcile.build_group_bundle`
+  looked-at fact records `date_recovery`. (4) Same-name groups: `reconcile.build_group_bundle`
   gives every committed same-name set to `_reconcile_pre_commit` with no batch, so D325's tiers,
-  rounds, caps and carry apply and merges go through `merge_entities.run`. (4) The housekeeping
+  rounds, caps and carry apply and merges go through `merge_entities.run`. (5) The housekeeping
   chores (fact tags, relationship targets, request sources) over every committed document.
 
 ## 10. Near-duplicate detection
