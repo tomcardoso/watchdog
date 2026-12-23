@@ -178,7 +178,7 @@ def test_missing_chosen_key_stops_before_any_model_call(home, vault, monkeypatch
     monkeypatch.setitem(mc._ABACKENDS, "openai", backend)
     with pytest.raises(mc.ModelError, match="Work"):
         asyncio.run(mc.acomplete_json(task="t", prompt="p", schema={"type": "object"},
-                                      model="gpt-5.6-luna", backend="openai"))
+                                      model="gpt-6.1-terra", backend="openai"))
     assert sent == []                                              # never fell back to Personal
 
 
@@ -253,7 +253,7 @@ def test_model_result_and_usage_record_carry_the_label(home, vault, monkeypatch)
     orchestrate._begin_usage_run(vault)
     try:
         r = asyncio.run(orchestrate._call_model(task="extract", prompt="p", schema={"type": "object"},
-                                                model="gpt-5.6-luna", backend="openai", vault=vault))
+                                                model="gpt-6.1-terra", backend="openai", vault=vault))
         records = list(orchestrate._run.usage)
     finally:
         orchestrate._end_usage_run(vault)

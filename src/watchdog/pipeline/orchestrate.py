@@ -3842,6 +3842,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         cancelled_flag = False
         rate_limit_msg = None
         rate_limit_resets_at = None
+        provider_unavailable = False
         extra_summary = {"batch_pending": batch_out.get("batch_pending", False)}
         if batch_out.get("auth_error"):
             extra_summary["auth_error"] = batch_out["auth_error"]
@@ -3917,6 +3918,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         tasks: list = []
 
         def _request_stop(rate_limit: str | None = None, resets_at: int | None = None,
+                          unavailable: bool = False,
                           auth_error: str | None = None, spending_limit: str | None = None) -> None:
             """Stop the batch once: flag it, record why, cancel in-flight work. Idempotent.
 
@@ -3928,6 +3930,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             if rate_limit:
                 stop_reason["rate_limit"] = rate_limit
                 stop_reason["resets_at"] = resets_at
+                stop_reason["unavailable"] = unavailable
             if auth_error:
                 stop_reason["auth_error"] = auth_error
             if spending_limit:
@@ -3990,16 +3993,22 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                     except model_client.RateLimitError as e:  # session-wide — stop, leave queued for resume
                         if not cancelled.is_set():
                             print()
+                            # An outage (D444) stops and resumes the run the same way.
+                            down = isinstance(e, model_client.ProviderUnavailableError)
+                            what = "Provider unavailable" if down else "Rate limit reached"
                             progress.emit("doc", sha=sha, filename=_queued_filename(vault, sha) or "",
-                                          state="failed", detail="rate limit")
-                            progress.emit("message", text=f"Rate limit reached: {e}")
-                            _say(f"Rate limit reached — {e}")
+                                          state="failed",
+                                          detail="provider unavailable" if down else "rate limit")
+                            progress.emit("message", text=f"{what}: {e}")
+                            _say(f"{what} — {e}")
+                            if down:
+                                _log(vault, f"PROVIDER UNAVAILABLE {e}")
                             # #563: ground the "lower extract_concurrency" advice below in the actual
                             # numbers instead of leaving it a guess — the tokens/min this run was
                             # sustaining right before the stop, and (when the provider sent them) the
                             # last-seen remaining/limit off the 429 itself.
                             detail_parts = []
-                            rate = _recent_token_rate(_run.usage) if _run.usage else 0
+                            rate = _recent_token_rate(_run.usage) if _run.usage and not down else 0
                             if rate:
                                 detail_parts.append(f"~{rate:,} tokens/min observed")
                             rl = e.rate_limit or {}
@@ -4013,11 +4022,12 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                                      f"extract_concurrency.")
                             if wait:
                                 _say("Stopping; finished documents are saved. "
-                                     "Waiting to resume automatically once it resets.")
+                                     "Waiting to resume automatically once it "
+                                     f"{'is back' if down else 'resets'}.")
                             else:
-                                _say("Stopping; finished documents are saved. "
-                                     "Add documents again once it resets to continue.")
-                            _request_stop(rate_limit=str(e), resets_at=e.resets_at)
+                                _say("Stopping; finished documents are saved. Add documents again "
+                                     f"once it {'is back' if down else 'resets'} to continue.")
+                            _request_stop(rate_limit=str(e), resets_at=e.resets_at, unavailable=down)
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
                     except model_client.ProviderAuthError as e:
                         # A bad key or an empty balance fails every document the same way —
@@ -4095,6 +4105,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         cancelled_flag = cancelled.is_set()
         rate_limit_msg = stop_reason.get("rate_limit")
         rate_limit_resets_at = stop_reason.get("resets_at")
+        provider_unavailable = bool(stop_reason.get("unavailable"))
         extra_summary = {"auth_error": stop_reason["auth_error"]} if stop_reason.get("auth_error") else {}
         if stop_reason.get("spending_limit"):
             extra_summary["spending_limit"] = stop_reason["spending_limit"]
@@ -4109,6 +4120,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                "cancelled": cancelled_flag,
                "rate_limited": bool(rate_limit_msg),
                "stop_message": rate_limit_msg,
+               "provider_unavailable": provider_unavailable,
                "rate_limit_resets_at": rate_limit_resets_at,
                "quarantined": quarantined, **extra_summary}
     if not pinned_skill:

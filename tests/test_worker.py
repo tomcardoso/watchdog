@@ -234,7 +234,7 @@ def test_recheck_round_trip(demo_copy, monkeypatch, capfd):
     async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
         calls.append(task)
         return model_client.ModelResult(parsed={"merges": [], "contradictions": []}, text="",
-                                        model="claude-sonnet-5-5", backend="claude-api",
+                                        model="claude-sonnet-5-6", backend="claude-api",
                                         auth_mode="api-key", cost_usd=0.001,
                                         usage={"input_tokens": 100, "output_tokens": 5})
     monkeypatch.setattr(model_client, "acomplete_json", fake)

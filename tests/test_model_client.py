@@ -203,8 +203,8 @@ def test_prune_does_not_rescue_wrong_typed_field(api_key_auth, monkeypatch):
 def test_raw_model_id_does_not_escalate(api_key_auth, monkeypatch):
     api = FakeBackend(_out("bad"), _out('{"name": "Acme"}'))
     monkeypatch.setitem(mc._ABACKENDS, "claude-api", api)
-    complete_json(task="t", prompt="p", schema=SCHEMA, model="claude-sonnet-5-5")
-    assert api.calls[0]["model_id"] == api.calls[1]["model_id"] == "claude-sonnet-5-5"
+    complete_json(task="t", prompt="p", schema=SCHEMA, model="claude-sonnet-5-6")
+    assert api.calls[0]["model_id"] == api.calls[1]["model_id"] == "claude-sonnet-5-6"
 
 
 def test_cost_accumulates_across_attempts(api_key_auth, monkeypatch):
@@ -221,7 +221,7 @@ def test_wire_max_tokens_is_task_independent(api_key_auth, monkeypatch, task):
     api = FakeBackend(_out('{"name": "Acme"}'))
     monkeypatch.setitem(mc._ABACKENDS, "claude-api", api)
     complete_json(task=task, prompt="p", schema=SCHEMA)
-    assert api.calls[0]["max_tokens"] == mc._wire_max_tokens("claude-api", "claude-sonnet-5-5")
+    assert api.calls[0]["max_tokens"] == mc._wire_max_tokens("claude-api", "claude-sonnet-5-6")
 
 
 # ── effort knob (D29) ─────────────────────────────────────────────────────────
@@ -266,22 +266,22 @@ def test_effort_omitted_when_unset(api_key_auth, monkeypatch):
 
 
 @pytest.mark.parametrize("provider,model_id,effort,expected", [
-    ("anthropic", "claude-sonnet-5-5", "low", "low"),
+    ("anthropic", "claude-sonnet-5-6", "low", "low"),
     ("anthropic", "claude-haiku-5-5", "medium", "medium"),
-    ("anthropic", "claude-sonnet-5-5", "high", "high"),  # sent, even where it is the default (D310)
+    ("anthropic", "claude-sonnet-5-6", "high", "high"),  # sent, even where it is the default (D310)
     ("anthropic", "claude-haiku-5-5", "high", "high"),   # Haiku 5.5 defaults to medium
-    ("anthropic", "claude-sonnet-5-5", None, None),      # unset
+    ("anthropic", "claude-sonnet-5-6", None, None),      # unset
     ("openai", "gpt-5-mini", "low", "low"),              # OpenAI reasoning model → pass through
     ("openai", "gpt-5", "high", "high"),                 # OpenAI: high is NOT a no-op default
     ("gemini", "gemini-2.5-flash", "low", "low"),     # Gemini: every model passes through
     ("gemini", "gemini-2.5-pro", "high", "high"),
     # xhigh/max (#518): OpenAI reasoning models pass them through like any other level.
-    ("openai", "gpt-5.6-luna", "xhigh", "xhigh"),
+    ("openai", "gpt-6.1-terra", "xhigh", "xhigh"),
     ("openai", "gpt-6-luna", "max", "max"),
     # Every current Claude model takes all five levels (Anthropic's effort docs).
     ("anthropic", "claude-haiku-5-5", "xhigh", "xhigh"),
-    ("anthropic", "claude-sonnet-5-5", "max", "max"),
-    ("anthropic", "claude-sonnet-5-5", "xhigh", "xhigh"),
+    ("anthropic", "claude-sonnet-5-6", "max", "max"),
+    ("anthropic", "claude-sonnet-5-6", "xhigh", "xhigh"),
     ("anthropic", "claude-haiku-5-5", "max", "max"),
     ("anthropic", "claude-haiku-5-5", "low", "low"),
 ])
@@ -335,7 +335,7 @@ def test_price_multiplier_follows_the_declared_windows(hhmm, expected):
     at = datetime(2026, 8, 20, hh, mm, tzinfo=timezone.utc)
     assert price_multiplier("deepseek-flash", at) == expected
     assert price_multiplier("deepseek-v4-pro", at) == expected
-    assert price_multiplier("claude-sonnet-5-5", at) == 1.0     # flat-priced model, any hour
+    assert price_multiplier("claude-sonnet-5-6", at) == 1.0     # flat-priced model, any hour
     assert price_multiplier("not-a-real-model", at) == 1.0      # uncatalogued: never guess a surcharge
 
 
@@ -459,14 +459,14 @@ def test_api_cost_applies_the_multiplier_too(monkeypatch):
         cache_creation_input_tokens = cache_read_input_tokens = 0
 
     monkeypatch.setattr(mc, "price_multiplier", lambda *_a, **_k: 2.0)
-    assert mc._api_cost("claude-sonnet-5-5", _U()) == pytest.approx(2 * 2.0)
+    assert mc._api_cost("claude-sonnet-5-6", _U()) == pytest.approx(2 * 2.0)
 
 
 # ── Claude catalog entries (D249, D310) ─────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("alias,model_id", [
     ("haiku", "claude-haiku-5-5"), ("haiku-5.5", "claude-haiku-5-5"),
-    ("sonnet", "claude-sonnet-5-5"), ("sonnet-5.5", "claude-sonnet-5-5"),
+    ("sonnet", "claude-sonnet-5-6"), ("sonnet-5.6", "claude-sonnet-5-6"),
 ])
 def test_claude_tiers_resolve(alias, model_id):
     assert mc.resolve_model_id(alias) == model_id
@@ -474,17 +474,17 @@ def test_claude_tiers_resolve(alias, model_id):
 
 @pytest.mark.parametrize("model_id,pricing,batch_cap", [
     # (input, output, 5m cache write, cache read) per token, from platform.claude.com's pricing
-    # page (fetched 2026-10-13). Cache reads are 0.1x input on Haiku, 0.05x on Sonnet 5.5 — each
+    # page (fetched 2026-12-23). Cache reads are 0.1x input on Haiku, 0.05x on Sonnet 5.6 — each
     # entered as stated, not derived.
     ("claude-haiku-5-5", (0.10e-6, 0.50e-6, 0.125e-6, 0.01e-6), 300_000),
-    ("claude-sonnet-5-5", (2.0e-6, 10.0e-6, 2.5e-6, 0.10e-6), 300_000),
+    ("claude-sonnet-5-6", (2.0e-6, 10.0e-6, 2.5e-6, 0.10e-6), None)   # no 300K batch beta (D442),
 ])
 def test_claude_catalog_entries_match_the_vendor_figures(model_id, pricing, batch_cap):
     from watchdog import model_catalog
     assert mc._PRICING[model_id] == pricing
     assert mc._effort_levels("anthropic", model_id) == {"low", "medium", "high", "xhigh", "max"}
     assert mc.catalog_max_output_tokens(model_id) == 128_000
-    # 1M listed for both; Sonnet 5.5 pinned to 200K per D89, Haiku 5.5 the real figure (D370).
+    # 1M listed for both; Sonnet 5.6 pinned to 200K per D89, Haiku 5.5 the real figure (D370).
     assert mc.catalog_context_window(model_id) == (1_000_000 if "haiku" in model_id else 200_000)
     assert model_catalog._entry(model_id).get("max_output_tokens_batch") == batch_cap
     assert mc.catalog_needs_thinking_param(model_id) is False  # thinking on by default on all
@@ -494,13 +494,13 @@ def test_haiku_5_5_is_the_only_claude_model_with_a_length_tier():
     """Anthropic prices Haiku 5.5 higher above 100K prompt tokens; every other Claude model prices
     the full window at one rate."""
     assert mc.catalog_long_context_threshold("claude-haiku-5-5") == 100_000
-    for model_id in ("claude-sonnet-5-5",):
+    for model_id in ("claude-sonnet-5-6",):
         assert mc.catalog_long_context_threshold(model_id) is None
 
 
 @pytest.mark.parametrize("model_id,needs_thinking_param", [
     ("claude-haiku-5-5", False),   # ships on by default — no param needed
-    ("claude-sonnet-5-5", False),  # ships on by default — no param needed
+    ("claude-sonnet-5-6", False),  # ships on by default — no param needed
     ("gpt-5", False),              # non-Claude — never consulted
     ("not-a-real-model", False),   # uncatalogued — correctness-safe default
 ])
@@ -516,11 +516,11 @@ def test_catalog_needs_thinking_param_for_a_model_that_ships_it_off(thinking_off
 
 @pytest.mark.parametrize("model_id,has_reasoning", [
     ("claude-haiku-5-5", True),    # thinking on by default (missing before D310)
-    ("claude-sonnet-5-5", True),   # thinking on by default
-    ("gpt-5.6-luna", True),        # OpenAI reasoning model
+    ("claude-sonnet-5-6", True),   # thinking on by default
+    ("gpt-6.1-terra", True),        # OpenAI reasoning model
     ("gpt-6-luna", True),          # OpenAI reasoning model
     ("deepseek-flash", False),     # no reasoning field in the catalog
-    ("gemini-3.8-flash", False),   # no reasoning field in the catalog
+    ("gemini-helium", False),   # no reasoning field in the catalog
     ("not-a-real-model", False),   # uncatalogued — never assume a channel that isn't confirmed
 ])
 def test_catalog_has_reasoning(model_id, has_reasoning):
@@ -535,8 +535,8 @@ def test_catalog_has_reasoning(model_id, has_reasoning):
 
 @pytest.mark.parametrize("provider,model_id,effort", [
     ("gemini", "gemini-2.5-pro", "xhigh"),
-    ("gemini", "gemini-3.8-flash", "xhigh"),       # Gemini thinking stops at high
-    ("gemini", "gemini-3.8-flash", "max"),
+    ("gemini", "gemini-3.5-flash-lite", "xhigh"),  # Flash-Lite thinking stops at high
+    ("gemini", "gemini-helium", "max"),
     ("deepseek", "deepseek-v4-pro", "max"),
     ("deepseek", "deepseek-v4-pro", "high"),       # DeepSeek has no portable knob at all
     ("local", "llama-3.3-70b", "xhigh"),
@@ -553,7 +553,7 @@ def test_resolve_effort_rejects_unsupported_levels(provider, model_id, effort):
 def test_openai_reasoning_model_accepts_xhigh(openai_key, monkeypatch):
     be = FakeBackend(_out('{"name": "Acme"}'))
     monkeypatch.setitem(mc._ABACKENDS, "openai", be)
-    complete_json(task="t", prompt="p", schema=SCHEMA, backend="openai", model="gpt-5.6-luna", effort="xhigh")
+    complete_json(task="t", prompt="p", schema=SCHEMA, backend="openai", model="gpt-6.1-terra", effort="xhigh")
     assert be.calls[0]["effort"] == "xhigh"
 
 
@@ -576,7 +576,7 @@ def test_claude_sonnet_accepts_xhigh_via_tier_name(api_key_auth, monkeypatch):
     monkeypatch.setitem(mc._ABACKENDS, "claude-api", api)
     complete_json(task="extract", prompt="p", schema=SCHEMA, model="sonnet", effort="xhigh")
     assert api.calls[0]["effort"] == "xhigh"
-    assert api.calls[0]["model_id"] == "claude-sonnet-5-5"
+    assert api.calls[0]["model_id"] == "claude-sonnet-5-6"
 
 
 def test_gemini_rejects_max(gemini_key, monkeypatch):
@@ -609,10 +609,11 @@ def test_deepseek_rejects_xhigh(monkeypatch):
     ("gemini-2.5-flash", 1_000_000),
     ("gemini-2.5-flash-lite", 1_000_000),
     ("gemini-2.5-pro", 1_000_000),
-    ("gemini-3.8-flash", 1_000_000),
+    ("gemini-helium", 1_000_000),
     ("gemini-3.5-flash-lite", 1_000_000),
     ("gpt-6-luna", 1_050_000),
     ("gpt-6-sol", 128_000),                     # uncatalogued GPT-6 id: no row on purpose (D310)
+    ("gpt-5.6-luna", 400_000),                  # uncatalogued: kept under the 272K price line (D442)
     ("gpt-5-mini", 400_000),
     ("gpt-4o", 128_000),
     ("some-unknown-model", 128_000),            # conservative default for anything unlisted
@@ -780,14 +781,14 @@ def test_context_window_ignores_backend_for_hosted_models():
 # model within one returned byte-identical counts on the corpus — and a model joining a family
 # copies its value until measured (D310). Only an UNCATALOGUED id falls through to 1.0.
 @pytest.mark.parametrize("model, ratio", [
-    ("sonnet", 1.235),           # default tier is Sonnet 5.5, measured 2026-11-01 (D375)
+    ("sonnet", 1.235),           # Sonnet 5.6, copied from 5.5 (D375, D442)
     ("haiku", 1.235),            # Haiku 5.5, measured 2026-11-01 (D375)
-    (None, 1.235),               # default tier (sonnet = Sonnet 5.5)
-    ("sonnet-5.5", 1.235),       # measured 2026-11-01, same tokenizer as Haiku 5.5 (D375)
-    ("gemini-3.8-flash", 0.91),
+    (None, 1.235),               # default tier (sonnet = Sonnet 5.6)
+    ("sonnet-5.6", 1.235),       # copied from 5.5 (D442)
+    ("gemini-helium", 0.91),
     ("gemini-3.5-flash-lite", 0.91),
     ("gpt-6-luna", 0.80),        # GPT-5.x tokenizer — copied, unmeasured for GPT-6 (D249)
-    ("gpt-5.6-luna", 0.80),      # measured (#617)
+    ("gpt-6.1-terra", 0.80),     # copied, unmeasured for GPT-6 (D442)
     ("deepseek-flash", 0.81),  # DeepSeek V4 tokenizer
     ("deepseek-v4-pro", 0.81),
     ("gpt-5-mini", 1.0),         # uncatalogued id → no correction
@@ -800,12 +801,12 @@ def test_tokenizer_ratio(model, ratio):
 
 def test_tokenizer_ratio_local_backend_always_one():
     # A self-hosted model's id carries no catalog entry to declare a ratio.
-    assert mc.tokenizer_ratio("claude-sonnet-5-5", backend="local") == 1.0
+    assert mc.tokenizer_ratio("claude-sonnet-5-6", backend="local") == 1.0
 
 
 def test_tokenizer_ratio_no_vault_uses_catalog(tmp_path):
     # No vault context (e.g. `watchdog configure`'s preview, #606 Part A) — plain catalog value.
-    assert mc.tokenizer_ratio("sonnet-5.5", backend=None, vault=None) == 1.235
+    assert mc.tokenizer_ratio("sonnet-5.6", backend=None, vault=None) == 1.235
 
 
 def test_tokenizer_ratio_uses_vault_calibration_when_available(tmp_path, monkeypatch):
@@ -819,8 +820,8 @@ def test_tokenizer_ratio_uses_vault_calibration_when_available(tmp_path, monkeyp
 
     monkeypatch.setattr(ingest_setup, "_model_tokenizer_calibration", fake_calibration)
     vault = tmp_path / "vault"
-    assert mc.tokenizer_ratio("sonnet-5.5", backend=None, vault=vault) == 1.55
-    assert calls == [(vault, "sonnet-5.5", None)]
+    assert mc.tokenizer_ratio("sonnet-5.6", backend=None, vault=vault) == 1.55
+    assert calls == [(vault, "sonnet-5.6", None)]
 
 
 def test_tokenizer_ratio_falls_back_to_catalog_when_calibration_returns_none(tmp_path, monkeypatch):
@@ -828,8 +829,8 @@ def test_tokenizer_ratio_falls_back_to_catalog_when_calibration_returns_none(tmp
 
     monkeypatch.setattr(ingest_setup, "_model_tokenizer_calibration", lambda *a, **kw: None)
     vault = tmp_path / "vault"
-    # sonnet-5.5's catalog ratio (1.235) is used when the vault has no matching calibration history.
-    assert mc.tokenizer_ratio("sonnet-5.5", backend=None, vault=vault) == 1.235
+    # sonnet-5.6's catalog ratio (1.235) is used when the vault has no matching calibration history.
+    assert mc.tokenizer_ratio("sonnet-5.6", backend=None, vault=vault) == 1.235
 
 
 @pytest.mark.parametrize("model_id, expected_cap", [
@@ -924,13 +925,13 @@ def test_openai_cost_prices_openai_models():
 
 @pytest.mark.parametrize("model_id, price_in, price_out", [
     ("gpt-6-luna", 0.10, 0.50),
-    ("gpt-5.6-luna", 0.20, 1.20),
+    ("gpt-6.1-terra", 1.00, 5.00),
 ])
 def test_openai_family_prices_match_the_published_rate_card(model_id, price_in, price_out):
     """Per-model price sentinel (#555). gpt-5.6-terra shipped carrying gpt-5.4's rates (2.50/15.00
     rather than 2.00/12.00), over-stating every Terra cost by 25% — a copy-paste when the row was
     added, invisible because nothing asserted a per-model price. Every row here verified
-    2026-10-13, and again 2026-10-31, against developers.openai.com/api/docs/models/<id>. A row whose rate changes should update this table
+    2026-12-23 against developers.openai.com/api/docs/models/<id>. A row whose rate changes should update this table
     deliberately, not discover the drift through a cost report. The prompt stays under the 272K
     long-prompt line (D366); `test_long_prompt_cost.py` covers the card above it."""
     assert mc._openai_cost(model_id, {"prompt_tokens": 200_000, "completion_tokens": 1_000_000}) \
@@ -949,16 +950,16 @@ def test_openai_cost_deepseek_cache_hit(monkeypatch):
 @pytest.mark.parametrize("model_id, price_in, price_out", [
     ("deepseek-flash", 0.15, 0.60),
     ("deepseek-v4-pro", 0.66, 1.98),
-    ("gemini-3.8-flash", 0.75, 3.75),    # promotional through 2026-12-31, then $1.50 / $7.50
+    ("gemini-helium", 1.50, 7.50),
     ("gemini-3.5-flash-lite", 0.30, 2.50),
 ])
 def test_deepseek_and_gemini_prices_match_the_published_rate_card(model_id, price_in, price_out,
                                                                   monkeypatch):
     """Per-model price sentinel, the DeepSeek/Gemini half of the OpenAI table above. Verified
-    2026-10-13 against
+    2026-12-23 against
     api-docs.deepseek.com/quick_start/pricing (DeepSeek's OFF-PEAK column —
     peak is 2x, applied by `price_multiplier`, which is why this pins it) and
-    ai.google.dev/gemini-api/docs/pricing. The DeepSeek rows in particular sat 1.6x-4.7x under the
+    aistudio.google.com/docs/pricing. The DeepSeek rows in particular sat 1.6x-4.7x under the
     real rate for four days after DeepSeek raised them, with nothing in the suite to notice."""
     _off_peak(monkeypatch)
     assert mc._openai_cost(model_id, {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000}) \
@@ -977,13 +978,13 @@ def test_openai_cost_charges_gpt56_cache_writes_at_the_premium_rate():
     """#586/D195: the GPT-5.6 family bills cache writes at 1.25x uncached input and reports them
     under `prompt_tokens_details.cache_write_tokens`. Reads, writes, and plain input are three
     disjoint slices of `prompt_tokens`."""
-    cost = mc._openai_cost("gpt-5.6-luna",
+    cost = mc._openai_cost("gpt-6.1-terra",
                            {"prompt_tokens": 250_000, "completion_tokens": 0,
                             "prompt_tokens_details": {"cached_tokens": 75_000,
                                                       "cache_write_tokens": 50_000}})
-    assert cost == pytest.approx(125_000 * 0.20e-6      # uncached remainder
-                                 + 75_000 * 0.02e-6     # cache reads
-                                 + 50_000 * 0.25e-6)    # cache writes, 1.25x input
+    assert cost == pytest.approx(125_000 * 1.00e-6      # uncached remainder
+                                 + 75_000 * 0.05e-6     # cache reads
+                                 + 50_000 * 1.25e-6)    # cache writes, 1.25x input
 
 
 def test_openai_cost_cache_writes_before_the_gpt56_family_stay_plain_input(earlier_openai):
@@ -998,11 +999,11 @@ def test_openai_cost_cache_writes_before_the_gpt56_family_stay_plain_input(earli
 def test_openai_cost_clamps_overlapping_cache_counters():
     """A provider reporting reads + writes above `prompt_tokens` must never drive the uncached
     remainder negative and under-charge the call."""
-    cost = mc._openai_cost("gpt-5.6-luna",
+    cost = mc._openai_cost("gpt-6.1-terra",
                            {"prompt_tokens": 1000, "completion_tokens": 0,
                             "prompt_tokens_details": {"cached_tokens": 900,
                                                       "cache_write_tokens": 900}})
-    assert cost == pytest.approx(900 * 0.02e-6 + 100 * 0.25e-6)
+    assert cost == pytest.approx(900 * 0.05e-6 + 100 * 1.25e-6)
 
 
 def test_cache_write_tokens_reads_the_openai_shape_and_defaults_to_zero():
@@ -1029,10 +1030,10 @@ def test_openai_cost_prices_gemini_models():
     assert mc._openai_cost("gemini-3.5-flash-lite",
                            {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000}) \
         == pytest.approx(0.30 + 2.50)
-    # gemini-3.8-flash: $0.75/1M input, $3.75/1M output (promotional, through 2026-12-31).
-    assert mc._openai_cost("gemini-3.8-flash",
+    # gemini-helium: $1.50/1M input, $7.50/1M output.
+    assert mc._openai_cost("gemini-helium",
                            {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000}) \
-        == pytest.approx(0.75 + 3.75)
+        == pytest.approx(1.50 + 7.50)
 
 
 # ── hidden reasoning tokens (#547) ────────────────────────────────────────────
@@ -1121,12 +1122,12 @@ def test_gemini_hidden_reasoning_is_billed_as_output(monkeypatch):
     # Gemini call in proportion to how hard the model thought.
     _fake_usage_response(monkeypatch, {"prompt_tokens": 27147, "completion_tokens": 847,
                                        "total_tokens": 43131})
-    out = asyncio.run(mc._openai_complete_async("p", "gemini-3.8-flash", SCHEMA, "AIza-x", 64000,
+    out = asyncio.run(mc._openai_complete_async("p", "gemini-helium", SCHEMA, "AIza-x", 64000,
                                                 "high", base_url=mc._OPENAI_BASE["gemini"]))
     assert out["usage"]["completion_tokens"] == 15984
-    assert out["cost_usd"] == pytest.approx(27147 * 0.75e-6 + 15984 * 3.75e-6)
+    assert out["cost_usd"] == pytest.approx(27147 * 1.50e-6 + 15984 * 7.50e-6)
     # …and not the 19x-understated figure the visible answer alone would have produced.
-    assert out["cost_usd"] > mc._openai_cost("gemini-3.8-flash",
+    assert out["cost_usd"] > mc._openai_cost("gemini-helium",
                                              {"prompt_tokens": 27147, "completion_tokens": 847})
 
 
@@ -1517,7 +1518,7 @@ def test_gpt56_sends_an_explicit_breakpoint_on_the_first_cache_control_block(mon
     repeat. Marking the end of the run-stable prefix is what makes a partial hit possible at all."""
     captured = {}
     _fake_httpx(monkeypatch, captured)
-    asyncio.run(mc._openai_complete_async(_BLOCK_PROMPT, "gpt-5.6-luna", SCHEMA, "sk-o", 8000,
+    asyncio.run(mc._openai_complete_async(_BLOCK_PROMPT, "gpt-6.1-terra", SCHEMA, "sk-o", 8000,
                                           base_url="https://api.openai.com/v1"))
     content = _user_content(captured)
     assert [b.get("prompt_cache_breakpoint") for b in content] == [
@@ -1533,7 +1534,7 @@ def test_gpt56_cache_blocks_render_byte_identically_to_the_flattened_prompt(monk
     the newline `_flatten_prompt`'s join would have put after it."""
     captured = {}
     _fake_httpx(monkeypatch, captured)
-    asyncio.run(mc._openai_complete_async(_BLOCK_PROMPT, "gpt-5.6-luna", SCHEMA, "sk-o", 8000,
+    asyncio.run(mc._openai_complete_async(_BLOCK_PROMPT, "gpt-6.1-terra", SCHEMA, "sk-o", 8000,
                                           base_url="https://api.openai.com/v1"))
     rendered = "".join(b["text"] for b in _user_content(captured))
     assert rendered == mc._flatten_prompt(_BLOCK_PROMPT)
@@ -1570,7 +1571,7 @@ def test_non_openai_backends_never_get_cache_breakpoints(monkeypatch):
     guaranteed to ignore body fields it doesn't recognize."""
     captured = {}
     _fake_httpx(monkeypatch, captured)
-    asyncio.run(mc._openai_complete_async(_BLOCK_PROMPT, "gpt-5.6-luna", SCHEMA, "k", 8000,
+    asyncio.run(mc._openai_complete_async(_BLOCK_PROMPT, "gpt-6.1-terra", SCHEMA, "k", 8000,
                                           base_url="http://localhost:11434/v1"))
     # Still one flat string (this endpoint also appends the schema-in-prompt tail, D98).
     assert _user_content(captured).startswith(mc._flatten_prompt(_BLOCK_PROMPT))
@@ -1586,7 +1587,7 @@ def test_gpt56_prompt_with_nothing_to_mark_stays_implicit(monkeypatch, prompt):
     implicit breakpoint and remove even the whole-prompt caching such a call has today."""
     captured = {}
     _fake_httpx(monkeypatch, captured)
-    asyncio.run(mc._openai_complete_async(prompt, "gpt-5.6-luna", SCHEMA, "sk-o", 8000,
+    asyncio.run(mc._openai_complete_async(prompt, "gpt-6.1-terra", SCHEMA, "sk-o", 8000,
                                           base_url="https://api.openai.com/v1"))
     assert _user_content(captured) == mc._flatten_prompt(prompt)
     assert "prompt_cache_options" not in captured["body"]
@@ -1621,11 +1622,11 @@ def test_openai_cache_blocks_none_when_there_is_nothing_to_mark():
 
 def test_catalog_cache_breakpoints_marks_only_the_gpt56_family(earlier_openai):
     from watchdog.model_catalog import catalog_cache_breakpoints
-    for model_id in ("gpt-5.6-luna", "gpt-6-luna"):
+    for model_id in ("gpt-6.1-terra", "gpt-6-luna"):
         assert catalog_cache_breakpoints(model_id) is True
     assert catalog_cache_breakpoints(earlier_openai) is False
-    assert catalog_cache_breakpoints("claude-sonnet-5-5") is False
-    assert catalog_cache_breakpoints("gemini-3.8-flash") is False
+    assert catalog_cache_breakpoints("claude-sonnet-5-6") is False
+    assert catalog_cache_breakpoints("gemini-helium") is False
     # An uncatalogued id (a local/OpenRouter model behind an arbitrary runner) must never be sent
     # a body field it might reject.
     assert catalog_cache_breakpoints("some-self-hosted-model") is False
@@ -1635,7 +1636,7 @@ def test_gpt56_cache_write_price_is_exactly_1_25x_input():
     """OpenAI's rule, not a per-model quote — a drifting hand-typed rate would silently
     mis-bill every cached call on the family."""
     from watchdog.model_catalog import _OPENAI_PRICING
-    for model_id in ("gpt-5.6-luna", "gpt-6-luna"):
+    for model_id in ("gpt-6.1-terra", "gpt-6-luna"):
         inp, _out, _cached, write = _OPENAI_PRICING[model_id]
         assert write == pytest.approx(inp * 1.25)
 
@@ -1912,7 +1913,7 @@ def test_api_cost_uses_pricing_table():
         output_tokens = 0
         cache_creation_input_tokens = 0
         cache_read_input_tokens = 0
-    assert mc._api_cost("claude-sonnet-5-5", U()) == pytest.approx(2.0)   # $2 / 1M input
+    assert mc._api_cost("claude-sonnet-5-6", U()) == pytest.approx(2.0)   # $2 / 1M input
 
 
 def test_batch_cost_is_half_the_api_cost():
@@ -1921,8 +1922,8 @@ def test_batch_cost_is_half_the_api_cost():
         output_tokens = 1_000_000
         cache_creation_input_tokens = 0
         cache_read_input_tokens = 0
-    api = mc._api_cost("claude-sonnet-5-5", U())
-    assert mc._batch_cost("claude-sonnet-5-5", U()) == pytest.approx(api * 0.5)
+    api = mc._api_cost("claude-sonnet-5-6", U())
+    assert mc._batch_cost("claude-sonnet-5-6", U()) == pytest.approx(api * 0.5)
 
 
 def test_batch_cost_none_for_unknown_model():
@@ -1930,9 +1931,9 @@ def test_batch_cost_none_for_unknown_model():
 
 
 @pytest.mark.parametrize("tier, expected", [
-    ("haiku", "claude-haiku-5-5"), ("sonnet", "claude-sonnet-5-5"),
-    ("claude-sonnet-5-5", "claude-sonnet-5-5"),   # raw id as-is
-    ("sonnet-5.5", "claude-sonnet-5-5"),
+    ("haiku", "claude-haiku-5-5"), ("sonnet", "claude-sonnet-5-6"),
+    ("claude-sonnet-5-6", "claude-sonnet-5-6"),   # raw id as-is
+    ("sonnet-5.6", "claude-sonnet-5-6"),
     ("haiku-5.5", "claude-haiku-5-5"),
 ])
 def test_resolve_model_id(tier, expected):
@@ -2040,7 +2041,7 @@ def test_anthropic_backend_captures_rate_limit_headers_on_success(monkeypatch):
         headers={"anthropic-ratelimit-tokens-limit": "40000",
                 "anthropic-ratelimit-tokens-remaining": "39000",
                 "anthropic-ratelimit-tokens-reset": "2026-08-09T12:00:00Z"})
-    out = asyncio.run(mc._api_complete_async("p", "claude-sonnet-5-5", SCHEMA, "sk-x", 8000))
+    out = asyncio.run(mc._api_complete_async("p", "claude-sonnet-5-6", SCHEMA, "sk-x", 8000))
     assert out["text"] == '{"name": "Acme"}'
     assert out["rate_limit"] == {"limit_tokens": 40000, "remaining_tokens": 39000,
                                  "reset_tokens": "2026-08-09T12:00:00Z"}
@@ -2059,7 +2060,7 @@ def test_anthropic_backend_429_carries_rate_limit_headers_on_the_exception(monke
     err = anthropic.RateLimitError("rate limited", response=resp, body=None)
     _fake_anthropic_client(monkeypatch, error=err)
     with pytest.raises(mc.RateLimitError) as exc_info:
-        asyncio.run(mc._api_complete_async("p", "claude-sonnet-5-5", SCHEMA, "sk-x", 8000))
+        asyncio.run(mc._api_complete_async("p", "claude-sonnet-5-6", SCHEMA, "sk-x", 8000))
     assert exc_info.value.rate_limit == {"limit_tokens": 40000, "remaining_tokens": 0,
                                          "reset_tokens": "2026-08-09T12:01:00Z"}
 
@@ -2093,7 +2094,7 @@ def test_api_complete_sends_thinking_for_a_model_that_defaults_off(monkeypatch,
     assert calls[0]["thinking"] == mc._THINKING_ADAPTIVE
 
 
-@pytest.mark.parametrize("model_id", ["claude-haiku-5-5", "claude-sonnet-5-5"])
+@pytest.mark.parametrize("model_id", ["claude-haiku-5-5", "claude-sonnet-5-6"])
 def test_api_complete_omits_thinking_for_a_model_already_on_by_default(monkeypatch, model_id):
     # Every current Claude model ships with thinking on already — sending the param isn't needed
     # and would risk overriding the vendor default in a way this fix never intended.
@@ -2133,19 +2134,19 @@ def test_api_complete_surfaces_anthropic_reasoning_tokens(monkeypatch):
         stop_reason = "end_turn"
 
     _fake_anthropic_client(monkeypatch, message=FakeMessage(), headers={})
-    out = asyncio.run(mc._api_complete_async("p", "claude-sonnet-5-5", SCHEMA, "sk-x", 8000))
+    out = asyncio.run(mc._api_complete_async("p", "claude-sonnet-5-6", SCHEMA, "sk-x", 8000))
     assert out["usage"]["completion_tokens_details"]["reasoning_tokens"] == 1200
 
 
 def test_claude_envelope_requires_streaming():
     # The Anthropic SDK (0.116.0) refuses a *non-streaming* request once
     # `3600 * max_tokens / 128_000 > 600`, i.e. max_tokens > 21,333
-    # (`Anthropic._calculate_nonstreaming_timeout`). Sonnet 5.5's catalogued envelope (#598) sits
+    # (`Anthropic._calculate_nonstreaming_timeout`). Sonnet 5.6's catalogued envelope (#598) sits
     # well past that threshold — this is why `_api_complete_async` streams instead of calling
     # `.create()`; it's the regression guard against reverting to the non-streaming call, which
     # would raise at request time for exactly this model/envelope.
     non_streaming_guard = 128_000 * 600 // 3600   # 21,333
-    envelope = mc._wire_max_tokens("claude-api", "claude-sonnet-5-5")
+    envelope = mc._wire_max_tokens("claude-api", "claude-sonnet-5-6")
     assert envelope > non_streaming_guard
 
 
@@ -2750,12 +2751,12 @@ def test_an_api_key_run_is_refused_when_the_environment_outranks_the_key(tmp_pat
 
 
 @pytest.mark.parametrize("backend, model_id", [
-    ("claude-api", "claude-sonnet-5-5"),
+    ("claude-api", "claude-sonnet-5-6"),
     ("claude-api", "claude-haiku-5-5"),
     ("deepseek", "deepseek-flash"),
     ("deepseek", "deepseek-flash-thinking"),   # -thinking marker doesn't change the envelope
     ("openai", "gpt-6-luna"),
-    ("gemini", "gemini-3.8-flash"),
+    ("gemini", "gemini-helium"),
 ])
 def test_wire_max_tokens_derives_from_catalog(backend, model_id):
     # #598: one per-model envelope — the catalogued `max_output_tokens` cap under
@@ -2779,8 +2780,8 @@ def test_wire_max_tokens_uncatalogued_falls_back_to_default():
 
 @pytest.mark.parametrize("backend, model", [
     ("openai", "gpt-6-luna"),            # OpenAI reasoning model — used to get an effort-scaled reserve
-    ("gemini", "gemini-3.8-flash"),       # Gemini — used to get an effort-scaled reserve unconditionally
-    ("claude-api", "claude-sonnet-5-5"),  # never had a reserve
+    ("gemini", "gemini-helium"),       # Gemini — used to get an effort-scaled reserve unconditionally
+    ("claude-api", "claude-sonnet-5-6"),  # never had a reserve
 ])
 def test_wire_max_tokens_is_deterministic_for_fixed_args(backend, model):
     # `_wire_max_tokens(backend, model_id)` doesn't take task/effort parameters at all (#598
@@ -2798,7 +2799,7 @@ def test_wire_max_tokens_is_deterministic_for_fixed_args(backend, model):
 ])
 @pytest.mark.parametrize("backend, model", [
     ("openai", "gpt-6-luna"),
-    ("gemini", "gemini-3.8-flash"),
+    ("gemini", "gemini-helium"),
     ("local", "llama-3.3-70b"),
     ("openrouter", "anthropic/claude-3.5-sonnet"),
 ])
@@ -2867,7 +2868,7 @@ def test_openai_backend_gives_up_after_bounded_5xx_retries(monkeypatch):
     # the provider's own error body in the message.
     posts = _fake_httpx_sequence(monkeypatch, [502], bodies={502: "upstream down"})
     _no_sleep(monkeypatch)
-    with pytest.raises(mc.ModelError, match="HTTP 502: upstream down"):
+    with pytest.raises(mc.ProviderUnavailableError, match=r"HTTP 502\): upstream down"):
         asyncio.run(mc._openai_complete_async("p", "deepseek-flash", SCHEMA, "sk-ds", 8000,
                                               base_url="https://api.deepseek.com"))
     assert len(posts) == mc._TRANSIENT_RETRIES + 1
@@ -2930,6 +2931,127 @@ def test_openai_backend_retries_transport_errors(monkeypatch):
     out = asyncio.run(mc._openai_complete_async("p", "deepseek-flash", SCHEMA, "sk-ds", 8000,
                                                 base_url="https://api.deepseek.com"))
     assert len(calls) == 2 and '"Acme"' in out["text"]
+
+
+def _serve(responses):
+    """A local HTTP server giving each request the next `(status, content type, body)`, the last
+    one repeated, and the list of requests it took."""
+    import http.server
+    import threading
+    hits = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            status, ctype, body = responses[min(len(hits), len(responses) - 1)]
+            hits.append(self.path)
+            self.rfile.read(int(self.headers.get("content-length", 0)))
+            self.send_response(status)
+            self.send_header("content-type", ctype)
+            self.send_header("connection", "close")
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def log_message(self, *a):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, hits
+
+
+def _sse(*events):
+    return "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+
+
+_SSE_START = {"type": "message_start", "message": {
+    "id": "m", "type": "message", "role": "assistant", "model": "x", "content": [], "stop_reason": None,
+    "stop_sequence": None, "usage": {"input_tokens": 5, "output_tokens": 1}}}
+_SSE_ANSWER = _sse(
+    _SSE_START, {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+    {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": '{"name": "Acme"}'}},
+    {"type": "content_block_stop", "index": 0},
+    {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+     "usage": {"output_tokens": 9}}, {"type": "message_stop"})
+
+
+def _sse_error(kind):
+    return 200, "text/event-stream", _sse(_SSE_START, {"type": "error", "error": {"type": kind, "message": kind}})
+
+
+def _json_error(status, kind, message):
+    return status, "application/json", json.dumps({"type": "error", "error": {"type": kind, "message": message}})
+
+
+def _call_anthropic(monkeypatch, responses, max_retries=0):
+    """One `claude-api` call through the real Anthropic SDK against a local server."""
+    import anthropic
+    server, hits = _serve(responses)
+    client = lambda _mod, _key: anthropic.AsyncAnthropic(  # noqa: E731
+        api_key="k", base_url=f"http://127.0.0.1:{server.server_port}", max_retries=max_retries)
+    monkeypatch.setattr(mc, "_anthropic_client", client)
+    monkeypatch.setattr(mc, "_TRANSIENT_BACKOFF_S", 0)
+    try:
+        return asyncio.run(mc._api_complete_async("p", "claude-haiku-5-5", SCHEMA, "k", 1000)), hits
+    except Exception as e:  # noqa: BLE001
+        return e, hits
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("response,error,requests", [
+    (_json_error(529, "overloaded_error", "Overloaded"), "ProviderUnavailableError", 1),
+    (_sse_error("overloaded_error"), "ProviderUnavailableError", 3),       # the SDK never retries these
+    (_sse_error("rate_limit_error"), "RateLimitError", 1),
+    (_json_error(400, "invalid_request_error", "You have reached your specified API usage limits. You will "
+                 "regain access on 2027-01-01 at 00:00 UTC."), "ProviderAuthError", 1),
+    (_json_error(429, "rate_limit_error", "You have reached your API usage limits: your organization has "
+                 "crossed its monthly API usage threshold."), "ProviderAuthError", 1),
+    (_json_error(400, "invalid_request_error", "prompt is too long"), "BadRequestError", 1),
+    (_json_error(500, "api_error", "Internal server error"), "InternalServerError", 1),
+])
+def test_anthropic_failures_are_told_apart(monkeypatch, response, error, requests):
+    """An outage or a spending cap is not this document's fault (D444); a bad request is."""
+    e, hits = _call_anthropic(monkeypatch, [response])
+    assert type(e).__name__ == error and len(hits) == requests
+
+
+def test_an_answer_cut_off_by_a_passing_overload_is_asked_for_again(monkeypatch):
+    out, hits = _call_anthropic(monkeypatch, [_sse_error("overloaded_error"),
+                                              (200, "text/event-stream", _SSE_ANSWER)])
+    assert out["text"] == '{"name": "Acme"}' and len(hits) == 2
+
+
+def test_an_answer_whose_connection_drops_is_asked_for_again(monkeypatch):
+    """A stream that ends early (its declared length never arrives) is a transport failure."""
+    import http.server
+    real = http.server.BaseHTTPRequestHandler.end_headers
+
+    def end_headers(self):
+        if not getattr(self.server, "dropped", False):
+            self.server.dropped = True
+            self.send_header("content-length", "99999")
+        real(self)
+    monkeypatch.setattr(http.server.BaseHTTPRequestHandler, "end_headers", end_headers)
+    out, hits = _call_anthropic(monkeypatch, [(200, "text/event-stream", _sse(_SSE_START)),
+                                              (200, "text/event-stream", _SSE_ANSWER)])
+    assert not isinstance(out, Exception), out
+    assert out["text"] == '{"name": "Acme"}' and len(hits) == 2
+
+
+def test_no_connection_is_an_outage_on_every_backend(monkeypatch):
+    import socket
+
+    import anthropic
+    with socket.socket() as sock:           # a port nothing listens on
+        sock.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{sock.getsockname()[1]}"
+    monkeypatch.setattr(mc, "_anthropic_client", lambda _m, _k: anthropic.AsyncAnthropic(
+        api_key="k", base_url=url, max_retries=0))
+    monkeypatch.setattr(mc, "_TRANSIENT_BACKOFF_S", 0)
+    with pytest.raises(mc.ProviderUnavailableError, match="could not reach Anthropic"):
+        asyncio.run(mc._api_complete_async("p", "claude-haiku-5-5", SCHEMA, "k", 1000))
+    with pytest.raises(mc.ProviderUnavailableError, match="could not reach"):
+        asyncio.run(mc._openai_complete_async("p", "m", SCHEMA, None, 1000, base_url=url))
 
 
 def test_acomplete_json_lets_provider_auth_error_through(monkeypatch):
@@ -3060,7 +3182,7 @@ def test_agent_query_omits_thinking_for_a_model_already_on_by_default(monkeypatc
     # flag, so the param is never sent and the model's own native default is left untouched.
     captured = _patch_agent_query_capturing(monkeypatch, with_tools_field=True,
                                             with_thinking_field=True)
-    asyncio.run(mc._agent_query("p", "claude-sonnet-5-5", None))
+    asyncio.run(mc._agent_query("p", "claude-sonnet-5-6", None))
     assert "thinking" not in captured
 
 
@@ -3189,7 +3311,7 @@ def test_sdk_model_output_that_says_billing_is_not_an_auth_failure(monkeypatch):
     _fake_agent_sdk(monkeypatch, [_result("the billing address on the /login page is …")],
                     raise_after=RuntimeError("Claude Code returned an error result: overloaded"))
     with pytest.raises(RuntimeError) as e:
-        asyncio.run(mc._agent_query("p", "claude-sonnet-5-5", None))
+        asyncio.run(mc._agent_query("p", "claude-sonnet-5-6", None))
     assert not isinstance(e.value, mc.ProviderAuthError)
 
 
@@ -3197,13 +3319,21 @@ def test_sdk_rate_limit_notice_that_mentions_login_is_a_rate_limit(monkeypatch):
     msg = "You've hit your session limit · resets 10:10am (UTC) · /login to switch accounts"
     _fake_agent_sdk(monkeypatch, [_result(msg, is_error=True)])
     with pytest.raises(mc.RateLimitError):
+        asyncio.run(mc._agent_query("p", "claude-sonnet-5-6", None))
+
+
+@pytest.mark.parametrize("text,status", [("API Error: 529 Overloaded", 529),
+                                         ("API Error: Connection error.", None)])
+def test_sdk_outage_is_not_the_documents_fault(monkeypatch, text, status):
+    _fake_agent_sdk(monkeypatch, [_result(text, is_error=True, status=status)])
+    with pytest.raises(mc.ProviderUnavailableError):
         asyncio.run(mc._agent_query("p", "claude-sonnet-5-5", None))
 
 
 def test_sdk_real_auth_failure_still_stops_the_run(monkeypatch):
     _fake_agent_sdk(monkeypatch, [_result("Invalid API key · Please run /login", is_error=True)])
     with pytest.raises(mc.ProviderAuthError):
-        asyncio.run(mc._agent_query("p", "claude-sonnet-5-5", None))
+        asyncio.run(mc._agent_query("p", "claude-sonnet-5-6", None))
 
 
 @pytest.mark.parametrize("text", ["Invalid API key · Please run /login",
@@ -3214,13 +3344,13 @@ def test_sdk_error_result_followed_by_the_sdks_rewritten_exception_stops_the_run
     _fake_agent_sdk(monkeypatch, [_result(text, is_error=True)],
                     raise_after=RuntimeError("Claude Code returned an error result: success"))
     with pytest.raises(mc.ProviderAuthError):
-        asyncio.run(mc._agent_query("p", "claude-sonnet-5-5", None))
+        asyncio.run(mc._agent_query("p", "claude-sonnet-5-6", None))
 
 
 def test_sdk_billing_refusal_on_a_429_is_an_auth_failure(monkeypatch):
     _fake_agent_sdk(monkeypatch, [_result("Credit balance is too low", is_error=True, status=429)])
     with pytest.raises(mc.ProviderAuthError):
-        asyncio.run(mc._agent_query("p", "claude-sonnet-5-5", None))
+        asyncio.run(mc._agent_query("p", "claude-sonnet-5-6", None))
 
 
 def test_anthropic_402_is_a_billing_stop_whatever_its_message(monkeypatch):
@@ -3230,7 +3360,7 @@ def test_anthropic_402_is_a_billing_stop_whatever_its_message(monkeypatch):
     err = anthropic.APIStatusError("billing_error: account suspended", response=resp, body=None)
     _fake_anthropic_client(monkeypatch, error=err)
     with pytest.raises(mc.ProviderAuthError):
-        asyncio.run(mc._api_complete_async("p", "claude-sonnet-5-5", SCHEMA, "sk-x", 8000))
+        asyncio.run(mc._api_complete_async("p", "claude-sonnet-5-6", SCHEMA, "sk-x", 8000))
 
 
 # ── Claude requests ask for every property (D400, #804) ───────────────────────

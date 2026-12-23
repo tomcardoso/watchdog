@@ -55,6 +55,13 @@ _WAIT_FALLBACK_SECONDS = 15 * 60
 _WAIT_REFRESH_SECONDS = 5 * 60
 
 
+# Waits between tries while the provider is unavailable (D444), in seconds: short at first, since an
+# overload usually passes in minutes. After `_OUTAGE_MAX_WAITS` in a row with no document finished
+# (about 80 minutes) the run stops with the rest still queued.
+_OUTAGE_WAITS = (60, 2 * 60, 5 * 60, 10 * 60, 15 * 60)
+_OUTAGE_MAX_WAITS = 8
+
+
 def effort(flag_val, config_val, *, default=None, backend=None, model=None):
     """Resolve a per-stage effort knob (run option > setting > model-aware default > unset).
 
@@ -454,14 +461,19 @@ def _wait_seconds(resets_at: int | None) -> tuple[int, bool]:
     return _WAIT_FALLBACK_SECONDS, False
 
 
-def _wait_for_rate_limit(lock_file: Path, resets_at: int | None) -> None:
-    """Sleep through a rate limit, refreshing the held ingest lock so it doesn't go stale."""
+def _wait_for_rate_limit(lock_file: Path, resets_at: int | None, outage: int | None = None) -> None:
+    """Sleep through a rate limit, refreshing the held ingest lock so it doesn't go stale. `outage`
+    is how many waits in a row this is for an unavailable provider (D444), counted from 0."""
     from watchdog.pipeline.locks import refresh_lock
-    sleep_s, exact = _wait_seconds(resets_at)
+    if outage is None:
+        sleep_s, exact = _wait_seconds(resets_at)
+    else:
+        sleep_s, exact = _OUTAGE_WAITS[min(outage, len(_OUTAGE_WAITS) - 1)], True
     wake_at = datetime.now().astimezone() + timedelta(seconds=sleep_s)
     note = "" if exact else " (estimated — the provider didn't report a reset time)"
     stop = "Use Stop in Activity to stop"
-    say(f"\n  Rate limit — resuming at {wake_at:%H:%M}"
+    say(f"\n  {'Rate limit — resuming' if outage is None else 'Provider unavailable — trying again'} "
+          f"at {wake_at:%H:%M}"
           f"{note}. {stop}; finished documents are saved.\n")
     remaining = sleep_s
     while remaining > 0:
@@ -1219,7 +1231,7 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
     from watchdog.pipeline.locks import heartbeat
     try:
         summary = None
-        wait_count = 0
+        wait_count = outage_waits = 0
         # The loop's only exit condition is a rate limit hit during extraction, plus the
         # benchmark harness's bound on waits (#559), which leaves `rate_limited: True` in place
         # so the caller can tell the run stopped short.
@@ -1241,8 +1253,20 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
                     break
                 if opts.max_rate_limit_waits is not None and wait_count >= opts.max_rate_limit_waits:
                     break
+                outage = None
+                if iter_summary.get("provider_unavailable"):
+                    if iter_summary["extracted"]:
+                        outage_waits = 0
+                    if outage_waits >= _OUTAGE_MAX_WAITS:
+                        say("The provider is still unavailable, so the run has stopped. The "
+                            "remaining documents are still queued.")
+                        break
+                    outage = outage_waits
+                    outage_waits += 1
+                else:
+                    outage_waits = 0
                 wait_count += 1
-                _wait_for_rate_limit(lock_file, iter_summary.get("rate_limit_resets_at"))
+                _wait_for_rate_limit(lock_file, iter_summary.get("rate_limit_resets_at"), outage)
     except KeyboardInterrupt:
         # Fallback only: orchestrate.run traps SIGINT itself and returns a cancelled summary.
         # This catches a stop just before or after that window, on platforms where asyncio can't
@@ -1269,6 +1293,8 @@ def _print_summary(summary: dict) -> None:
         headline = "Stopped: the provider refused the credentials or account."
     elif summary.get("spending_limit"):
         headline = "Stopped at the spending limit."
+    elif summary.get("provider_unavailable"):
+        headline = "Paused: the AI provider is unavailable."
     elif summary.get("rate_limited"):
         headline = "Paused by a rate limit."
     elif summary.get("cancelled"):

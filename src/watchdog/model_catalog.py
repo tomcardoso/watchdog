@@ -19,7 +19,7 @@ _CATALOG = _load()
 _MODELS = {m["id"]: m for m in _CATALOG["models"]}
 
 # Tier name -> API model id. `tier` in the YAML is either a scalar (one alias) or a list (a model
-# with more than one selectable name, e.g. Sonnet 5.5's `[sonnet, sonnet-5.5]`) — normalize both
+# with more than one selectable name, e.g. Sonnet 5.6's `[sonnet, sonnet-5.6]`) — normalize both
 # shapes to a list of aliases before building the lookup.
 def _tier_aliases(entry: dict) -> list[str]:
     tier = entry.get("tier")
@@ -226,7 +226,7 @@ def catalog_needs_thinking_param(model_id: str) -> bool:
 # the only thing that should need this list.
 # Every Claude model catalogued today; Haiku 5.5 was missing until D310, so its extractions got the
 # scaffold meant for a model with no channel.
-_THINKING_BY_DEFAULT_TIERS = {"haiku-5.5", "sonnet-5.5"}
+_THINKING_BY_DEFAULT_TIERS = {"haiku-5.5", "sonnet-5.6"}
 
 
 def catalog_has_reasoning(model_id: str) -> bool:
@@ -268,7 +268,7 @@ def catalog_cache_breakpoints(model_id: str) -> bool:
 def catalog_effort_levels(model_id: str) -> set[str] | None:
     """Explicit set of `effort` levels a known catalog model id accepts (#518), or None if
     uncatalogued. Source of truth for effort capability across every provider — real per-model
-    coverage (e.g. Gemini stops at `high`), not a per-provider flag. A catalogued model with no
+    coverage (e.g. Gemini has no `max`), not a per-provider flag. A catalogued model with no
     `effort_levels` field has none at all, which `entry.get(..., [])` already expresses without
     a special case."""
     entry = _entry(model_id)

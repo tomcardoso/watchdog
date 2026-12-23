@@ -61,13 +61,13 @@ def _vault_with_queued_doc(tmp_path):
 def test_resolve_stage_claude_tier_has_no_backend():
     from watchdog.ops.ingest import resolve_stage as _resolve_stage
     assert _resolve_stage(None, None, default="sonnet") == (None, "sonnet")
-    assert _resolve_stage("sonnet-5.5", None) == (None, "sonnet-5.5")
+    assert _resolve_stage("sonnet-5.6", None) == (None, "sonnet-5.6")
     assert _resolve_stage(None, "haiku") == (None, "haiku")        # from config
 
 
 def test_resolve_stage_explicit_claude_backend():
     from watchdog.ops.ingest import resolve_stage as _resolve_stage
-    assert _resolve_stage("claude-api:sonnet-5.5", None) == ("claude-api", "sonnet-5.5")
+    assert _resolve_stage("claude-api:sonnet-5.6", None) == ("claude-api", "sonnet-5.6")
 
 
 def test_resolve_stage_claude_batch_backend():
@@ -162,10 +162,10 @@ def test_resolve_finalizer_overrides_flag_overrides_one_group():
     housekeeping calls still fall back to the finalizer (D339)."""
     from watchdog.ops.ingest import resolve_finalizer_overrides as _resolve_finalizer_overrides
     overrides = _resolve_finalizer_overrides(
-        RunOptions(finalizer_writing_model="claude-api:sonnet-5.5"), {}, None, "haiku")
+        RunOptions(finalizer_writing_model="claude-api:sonnet-5.6"), {}, None, "haiku")
     for call in ("writing", "synthesis", "briefing"):
         assert overrides[f"{call}_backend"] == "claude-api"
-        assert overrides[f"{call}_model"] == "sonnet-5.5"
+        assert overrides[f"{call}_model"] == "sonnet-5.6"
     for call in ("housekeeping", "reconciliation", "timeline", "relationship", "request_dedup"):
         assert overrides[f"{call}_backend"] is None
         assert overrides[f"{call}_model"] == "haiku"
@@ -181,9 +181,9 @@ def test_resolve_finalizer_overrides_config_key_and_flag_precedence():
     assert overrides["timeline_model"] == "gemini-2.5-flash"
 
     overrides = _resolve_finalizer_overrides(
-        RunOptions(finalizer_housekeeping_model="sonnet-5.5"), config, None, "haiku")
+        RunOptions(finalizer_housekeeping_model="sonnet-5.6"), config, None, "haiku")
     assert overrides["reconciliation_backend"] is None
-    assert overrides["reconciliation_model"] == "sonnet-5.5"
+    assert overrides["reconciliation_model"] == "sonnet-5.6"
 
 
 def test_process_does_not_require_claude_auth_when_all_stages_non_claude(wdg_home, tmp_path, monkeypatch):
@@ -411,7 +411,7 @@ def test_process_openai_batch_needs_no_pinned_skill(wdg_home, tmp_path, monkeypa
     # stage" — so Claude auth is still resolved for those two stages.
     monkeypatch.setattr(auth_module, "resolve_auth", lambda: {"mode": "api-key", "key": "sk-x"})
     monkeypatch.setattr(auth_module, "get_api_key", lambda provider: "sk-oai" if provider == "openai" else None)
-    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "openai-batch:gpt-5.6-luna"}))
+    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "openai-batch:gpt-6.1-terra"}))
 
     seen = {}
 
@@ -432,7 +432,7 @@ def test_process_rejects_openai_batch_for_classifier_or_finalizer(wdg_home, tmp_
     monkeypatch.chdir(vault)
     monkeypatch.setattr(auth_module, "resolve_auth", lambda: {"mode": "api-key", "key": "sk-x"})
     monkeypatch.setattr(auth_module, "get_api_key", lambda provider: "sk-oai")
-    (wdg_home / "config.json").write_text(json.dumps({"classifier_model": "openai-batch:gpt-5.6-luna"}))
+    (wdg_home / "config.json").write_text(json.dumps({"classifier_model": "openai-batch:gpt-6.1-terra"}))
 
     with pytest.raises(SystemExit, match="can only extract"):
         ing.process(vault, RunOptions(skip_warning=True), finalize=True)
@@ -444,7 +444,7 @@ def test_process_wait_rejects_openai_batch(wdg_home, tmp_path, monkeypatch):
     monkeypatch.chdir(vault)
     monkeypatch.setattr(auth_module, "resolve_auth", lambda: {"mode": "api-key", "key": "sk-x"})
     monkeypatch.setattr(auth_module, "get_api_key", lambda provider: "sk-oai" if provider == "openai" else None)
-    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "openai-batch:gpt-5.6-luna"}))
+    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "openai-batch:gpt-6.1-terra"}))
     skill_file = tmp_path / "pinned.md"
     skill_file.write_text("SKILL")
 
@@ -569,7 +569,7 @@ def test_process_wait_loops_until_rate_limit_clears(wdg_home, tmp_path, monkeypa
 
     waited = []
     monkeypatch.setattr(ing, "_wait_for_rate_limit",
-                        lambda lock_file, resets_at: waited.append(resets_at))
+                        lambda lock_file, resets_at, outage=None: waited.append(resets_at))
 
     ing.process(vault, RunOptions(skip_warning=True, wait=True), finalize=True)
 
@@ -581,6 +581,32 @@ def test_process_wait_loops_until_rate_limit_clears(wdg_home, tmp_path, monkeypa
     assert "1" in out and "extracted" in out   # merged total, not the first cycle's 0
     assert "not started" not in out            # sha1's cycle-1 "cancelled" stub must not survive
                                                 # alongside its cycle-2 "ok" outcome
+
+
+def test_process_wait_gives_up_on_a_long_outage(wdg_home, tmp_path, monkeypatch, capsys):
+    """Waits for an unavailable provider start short, start over once a document gets through, and
+    end the run after `_OUTAGE_MAX_WAITS` in a row with none (D444)."""
+    from watchdog import auth as auth_module
+    from watchdog.pipeline import orchestrate as orch_module
+    vault = _vault_with_queued_doc(tmp_path)
+    monkeypatch.chdir(vault)
+    monkeypatch.setattr(auth_module, "resolve_auth", lambda: {"mode": "api-key", "key": "sk-x"})
+    monkeypatch.setattr(orch_module, "has_pending_finalization", lambda v: False)
+    calls = []
+
+    async def fake_run(*a, **k):
+        calls.append(k)
+        assert len(calls) < 50, "an outage must not be waited out for ever"
+        return {"results": [], "extracted": 1 if len(calls) == 3 else 0, "skipped": 0, "failed": 0,
+                "cancelled": True, "rate_limited": True, "provider_unavailable": True,
+                "stop_message": "down", "rate_limit_resets_at": None, "quarantined": 0}
+    monkeypatch.setattr(orch_module, "run", fake_run)
+    waited = []
+    monkeypatch.setattr(ing, "_wait_for_rate_limit",
+                        lambda lock_file, resets_at, outage=None: waited.append(outage))
+    ing.process(vault, RunOptions(skip_warning=True, wait=True), finalize=True)
+    assert waited == [0, 1, *range(ing._OUTAGE_MAX_WAITS)]
+    assert "still unavailable" in capsys.readouterr().out
 
 
 def test_process_no_wait_stops_on_rate_limit_without_looping(wdg_home, tmp_path, monkeypatch):
@@ -638,7 +664,7 @@ def test_process_wait_stops_after_max_rate_limit_waits(wdg_home, tmp_path, monke
 
     waited = []
     monkeypatch.setattr(ing, "_wait_for_rate_limit",
-                        lambda lock_file, resets_at: waited.append(resets_at))
+                        lambda lock_file, resets_at, outage=None: waited.append(resets_at))
 
     summary = ing.process(vault, RunOptions(skip_warning=True, wait=True, max_rate_limit_waits=2), finalize=True)
 
@@ -900,7 +926,7 @@ def test_format_models_line_shows_classify_effort_suffix():
     """D221: classify gained an effort knob once its default model (Luna) could actually take
     one — the classifier row must carry an "(effort: …)" suffix just like extractor/finalizer."""
 
-    out = ing._format_models_line("openai:gpt-5.6-luna", "gpt-5.6-luna", None, "sonnet",
+    out = ing._format_models_line("openai:gpt-6.1-terra", "gpt-6.1-terra", None, "sonnet",
                                    None, "haiku", classify_effort="low")
     lines = {line.split()[0]: line for line in out.splitlines()}
     assert "(effort: low)" in lines["classifier"]
