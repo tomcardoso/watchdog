@@ -3937,3 +3937,9 @@ Tradeoff: a trial and its appeal, or two suits with the same parties, are now as
 *2026-12-23.* Revises D401. "Lot 12", "Room 200", "Motion 3", "Human Resources Department" and "100 Main Street" are proper names, and still name a different thing in each lease or town, so code no longer joins two records on one of them, even where the documents marked it proper; the model compares their facts. A short number with a word for what is numbered, a department or committee named for one common subject, and a common or numbered street with no town count. Such an address no longer makes two John Smiths one person either. In people's names, "Q.C.", "Ph.D.", "CPA, CA", "avocat" and offices after a comma are dropped, and so is a leading "Me" or "Juge"; a title at the end is dropped only if it can never be a surname. Before, Amartya Sen and Aaron Judge were read as "Amartya" and "Aaron".
 
 Tradeoff: more pairs go to the model where one investigation really has one Lot 12. The word lists are judgement, in English with a little French.
+
+### D482 — No backdrop blur in the app
+
+*2026-12-23.* On a Mac, the window sometimes drew one or two frames without its blurred layers while documents were read: the dialog, its scrim, the job card above them and the top bar vanished and came straight back. Moving reading off the GPU and going back to an older Electron did not stop it. Turning off Chromium's GPU drawing (`--disable-gpu`) did, and so did removing every `backdrop-filter`. So the dialog scrim, the top bar, the command palette, the drop overlay, the Documents toolbar and badges, and the network panel use plain, slightly more solid backgrounds, and the scrim is a little darker to keep a dialog standing out.
+
+Tradeoff: no frosted look. Measured on one Mac in two clean runs against a flash in every recent run before, so likely rather than proven; adding a blur back should be checked against a long reading run on a Mac.
