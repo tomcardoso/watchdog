@@ -20,6 +20,7 @@ straight into postflight (`pipeline/postflight.py`) unchanged.
 
 from watchdog.pipeline.entity_norm import name_variants
 from watchdog.pipeline.entity_type import canonical_type
+from watchdog.pipeline.role_labels import is_role_label
 
 
 def _role_key(role: dict) -> tuple:
@@ -89,12 +90,16 @@ def _dedup_document_requests(requests: list) -> list:
     return out
 
 
-def _may_fold(ent: dict, cur: dict, surface: str) -> bool:
+def _may_fold(ent: dict, cur: dict, surface: str, holders: int = 1) -> bool:
     """Whether a later section's entity may fold onto an earlier one by a shared name (D280): only
     when both are the same canonical type, and for a person only on a full name — an initialled
-    or partial name is never merged automatically (D279), even within one document."""
+    or partial name is never merged automatically (D279), even within one document. A party's role
+    ("the Defendant") joins two records only when one of them has no other name and `holders`, the
+    number of records it was given to so far, is one (D481)."""
     if canonical_type(ent.get("type", "")) != canonical_type(cur.get("type", "")):
         return False
+    if is_role_label(surface):
+        return holders == 1 and (is_role_label(ent.get("name", "")) or is_role_label(cur.get("name", "")))
     if canonical_type(ent.get("type", "")) == "person":
         from watchdog.pipeline.identity import is_full_person_name
         return is_full_person_name(surface)
@@ -119,6 +124,7 @@ def merge_extractions(sections: list[dict], sha: str | None = None) -> dict:
 
     by_id: dict[str, dict] = {}
     norm_index: dict[str, str] = {}   # normalized surface form -> canonical id
+    role_holders: dict[str, set[str]] = {}   # a party's role -> the ids it was given to
     morgue_entity_id = None
     # Section 1 answered the field and said there is no primary subject (D393), as opposed to
     # leaving it out: the fallback below must not invent one.
@@ -141,7 +147,8 @@ def merge_extractions(sections: list[dict], sha: str | None = None) -> dict:
             if eid not in by_id:
                 for nm in surfaces:
                     k = next((v for v in name_variants(nm) if v in norm_index), None)
-                    if k and _may_fold(ent, by_id[norm_index[k]], nm):
+                    if k and _may_fold(ent, by_id[norm_index[k]], nm,
+                                       len(role_holders.get(k, ())) or 1):
                         target = norm_index[k]
                         remap[eid] = target
                         folds.append({"section": n, "merged": {"id": eid, "name": ent.get("name", ""),
@@ -184,6 +191,8 @@ def merge_extractions(sections: list[dict], sha: str | None = None) -> dict:
                 for k in name_variants(nm):
                     if k:
                         norm_index.setdefault(k, eid)
+                        if is_role_label(nm):
+                            role_holders.setdefault(k, set()).add(eid)
         remaps.append(remap)
 
     # Each section's facts and role targets follow that section's folds.

@@ -33,6 +33,7 @@ from typing import NamedTuple
 
 from watchdog.pipeline.entity_norm import fold_text as _fold, name_variants, normalize_entity_name
 from watchdog.pipeline.entity_type import canonical_type
+from watchdog.pipeline.role_labels import is_role_label
 
 # ── names ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -217,8 +218,9 @@ def is_distinctive(name: str) -> bool:
     generic ("Northgate Civil Works", "Port Calder City Council"), one such word with a legal-form
     suffix ("Acme Ltd.") or within a name of three or more words ("Office of the City Auditor"),
     or a number with another word ("Pier 9", "14 Dockside Road"). "The City", "Council", "City
-    Hall" and "Acme Holdings" are not, nor is a name many places share (`_shared_by_many`)."""
-    if _shared_by_many(name):
+    Hall" and "Acme Holdings" are not, nor is a name many places share (`_shared_by_many`) or a
+    party's role ("Defendant by Counterclaim", D481)."""
+    if is_role_label(name) or _shared_by_many(name):
         return False
     # Split on hyphens too: "Toronto-Dominion Bank" is two distinctive words, not one.
     tokens = [t for t in re.split(r"[^\w]+|_", _fold(name).replace("&", " and ")) if t
@@ -617,7 +619,8 @@ class Profile:
             self.name_kinds.setdefault(name_key(name), set()).add(kind)
 
     def add_surface(self, name: str) -> None:
-        if name and name.lower() not in {s.lower() for s in self.surfaces}:
+        """Another name for this record. A party's role in a document is not one (D481)."""
+        if name and not is_role_label(name) and name.lower() not in {s.lower() for s in self.surfaces}:
             self.surfaces.append(name)
 
     def add_relation(self, target_id: str, relationship: str, target_name: str, target_type: str) -> None:
@@ -741,9 +744,13 @@ def classify(a: Profile, b: Profile, dismissed: frozenset[str] | set[str] = froz
         rank = {"same-full": 3, "partial": 1, "same-partial": 1}
         for sa in a.surfaces:
             for sb in b.surfaces:
+                if is_role_label(sa) or is_role_label(sb):
+                    continue
                 rel = person_relation(sa, sb)
                 if rel and rank[rel] > rank.get(best or "", 0):
                     best, surface = rel, (sa if rel != "partial" else f"{sa} / {sb}")
+        if best is None and is_role_label(a.name) and name_key(a.name) == name_key(b.name):
+            best, surface = "same", a.name
         if best is None and not held:
             return None
     else:
@@ -785,6 +792,12 @@ def classify(a: Profile, b: Profile, dismissed: frozenset[str] | set[str] = froz
         return _verdict("low", DIFFERENT_IDENTIFIER,
                         f"The same name, {surface}, but a different {scheme_label(scheme)}: "
                         f"{va} and {vb}.", same_name=True, surface=surface)
+
+    if best == "same" and is_role_label(surface):
+        # Two records known only by a role: each case has a plaintiff of its own (D481).
+        return _verdict("medium", "stand-in-name",
+                        f"The same name, {surface}, but it is a role in a case or a contract, so it "
+                        f"may mean a different {word} in each.", same_name=True, surface=surface)
 
     if a.type == "person":
         if best == "same-full":

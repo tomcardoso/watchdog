@@ -3938,6 +3938,14 @@ Tradeoff: a trial and its appeal, or two suits with the same parties, are now as
 
 Tradeoff: more pairs go to the model where one investigation really has one Lot 12. The word lists are judgement, in English with a little French.
 
+### D481 — A party's role in a case is never a name to match on, and old merges made on one are shown, not undone
+
+*2026-12-23.* Extraction sometimes records "Defendant by Counterclaim" or "the proposed Garnishee" as another name of a company. `is_distinctive` took it for a specific name, so code joined unrelated parties of different lawsuits, and the survivor kept the label and drew in the next one. People with a shared role or address were joined the same way. `role_labels.is_role_label` recognizes a name made only of party words and their qualifiers, in English and French. Such an alias no longer brings two records together, supports a verdict or reaches the reconcile model; it stays on the record, where it is true of that document. Two records known only by a role are the model's question. Between sections of one document a role joins records only when one of them has no other name and one record holds that role. The extraction prompt now says a role is not an alias.
+
+Merges already made this way are found by reading the merge log (`merge_doubts.find`), with the later ones that filed the same wrongly joined name under the same survivor, and listed in Review → Merges with **Undo merge** and **Keep merged**. They are not undone automatically: two records can share a role and still be one company, and a split leaves the reporter's notes and summary on the survivor. Nothing stored changes, so there is no migration.
+
+Tradeoff: the word list is closed, so an unlisted role can still pass as a name, and a body really called only "The Company" is matched by the model or by hand. A merge the model made after comparing facts is not listed. A company whose joined records are split one by one can come back as two records, which the next run compares as any same-name pair.
+
 ### D482 — No backdrop blur in the app
 
 *2026-12-23.* On a Mac, the window sometimes drew one or two frames without its blurred layers while documents were read: the dialog, its scrim, the job card above them and the top bar vanished and came straight back. Moving reading off the GPU and going back to an older Electron did not stop it. Turning off Chromium's GPU drawing (`--disable-gpu`) did, and so did removing every `backdrop-filter`. So the dialog scrim, the top bar, the command palette, the drop overlay, the Documents toolbar and badges, and the network panel use plain, slightly more solid backgrounds, and the scrim is a little darker to keep a dialog standing out.

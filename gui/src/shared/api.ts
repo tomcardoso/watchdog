@@ -919,6 +919,8 @@ export interface MergeLogEntry {
   documents: { sha: string; title: string }[]
   document_count: number
   facts: { id: string; fact: string; page: number | null; sha: string; title: string; disputed: boolean }[]
+  /** Why this merge should be checked: it rested on a role ("the Plaintiff"), not a name (D481). */
+  doubt: string | null
   undo_available: boolean
   undo_reason: string | null
   undone: { at: string; by: string; split_id: string } | null

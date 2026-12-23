@@ -24,6 +24,7 @@ from watchdog.pipeline import contradiction, identity, merge_entities, merge_log
 from watchdog.pipeline.chunking import json_size, pack
 from watchdog.pipeline.entity_norm import normalize_entity_name, unhyphenated
 from watchdog.pipeline.entity_type import canonical_type
+from watchdog.pipeline.role_labels import without_role_labels
 from watchdog.pipeline.json_io import _read_json, _read_json_or, write_text_atomic
 from watchdog.pipeline.timeline import remap_entity_ids
 from watchdog.pipeline.write_vault import _doc_slug, _merge_entity, _new_entity
@@ -92,8 +93,9 @@ _MIN_DOCS = 2
 def _surfaces(entry: dict) -> list[str]:
     """Every name this entity is known by — canonical plus aliases. A duplicate often announces
     itself through an alias rather than the canonical name, so blocking compares all of them. A
-    hyphenated name is also compared as one word, so "Wal-Mart" meets "Walmart" (D478)."""
-    names = [entry.get("name", ""), *entry.get("aliases", [])]
+    hyphenated name is also compared as one word, so "Wal-Mart" meets "Walmart" (D478). A party's
+    role recorded as an alias is not a name (D481)."""
+    names = [entry.get("name", ""), *without_role_labels(entry.get("aliases"))]
     return names + [joined for n in names if (joined := unhyphenated(n))]
 
 
@@ -316,9 +318,9 @@ def _ranked_pairs(entities_reg: dict, touched: set[str]) -> list[dict]:
             a, b = entities_reg[a_id], entities_reg[b_id]
             scored.append((score, {
                 "a": {"id": a_id, "name": a.get("name", ""), "type": a.get("type", ""),
-                      "aliases": a.get("aliases", [])},
+                      "aliases": without_role_labels(a.get("aliases"))},
                 "b": {"id": b_id, "name": b.get("name", ""), "type": b.get("type", ""),
-                      "aliases": b.get("aliases", [])},
+                      "aliases": without_role_labels(b.get("aliases"))},
             }))
 
     # Strongest signal first, so a vault that overruns `_MAX_PAIRS` loses its weakest candidates
@@ -358,9 +360,9 @@ def _person_pairs(entities_reg: dict, touched: set[str], known: set[tuple[str, s
             a, b = entities_reg[a_id], entities_reg[b_id]
             out.append({
                 "a": {"id": a_id, "name": a.get("name", ""), "type": a.get("type", ""),
-                      "aliases": a.get("aliases", [])},
+                      "aliases": without_role_labels(a.get("aliases"))},
                 "b": {"id": b_id, "name": b.get("name", ""), "type": b.get("type", ""),
-                      "aliases": b.get("aliases", [])},
+                      "aliases": without_role_labels(b.get("aliases"))},
             })
     return out
 
@@ -406,7 +408,7 @@ def _identifier_pairs(vault: Path, entities_reg: dict, staged: dict[str, dict],
                 seen.add((a_id, b_id))
                 a, b = entities_reg[a_id], entities_reg[b_id]
                 out.append({side: {"id": eid, "name": e.get("name", ""), "type": e.get("type", ""),
-                                   "aliases": e.get("aliases", [])}
+                                   "aliases": without_role_labels(e.get("aliases"))}
                             for side, eid, e in (("a", a_id, a), ("b", b_id, b))})
     return out
 
@@ -705,7 +707,7 @@ def build_rules_bundle(vault: Path) -> dict:
     by_key: dict[tuple[str, str], set[str]] = {}
     for eid, e in working.items():
         etype = canonical_type(e.get("type", ""))
-        for name in [e.get("name", ""), *e.get("aliases", [])]:
+        for name in [e.get("name", ""), *without_role_labels(e.get("aliases"))]:
             keys = identity.name_keys(name)
             if etype == "person":
                 given, surname, suffix = identity.person_parts(name)

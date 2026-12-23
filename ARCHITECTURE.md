@@ -484,7 +484,8 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   same" item; different people's names or a pair the reporter dismissed
   is no pair. Names are compared with accents folded and hyphens as spaces or closed up
   (`entity_norm`, D478); a proper name many things share ("Lot 12", "100 Main Street", D480) is
-  medium. Identifiers are kept by kind (business against corporation number, driver's licence
+  medium. A party's role recorded as an alias ("Defendant by Counterclaim") is never a name to match
+  on (`role_labels.py`, D481); two records known only by one are medium. Identifiers are kept by kind (business against corporation number, driver's licence
   against another) and normalized to what the register means (D479). A place name that reads as a street address is compared by its parts
   (`parse_address`/`same_address`, D388: unit, civic number, street, type, direction, with the
   town and postal code only able to rule a match out), both as a place's name and as a person's

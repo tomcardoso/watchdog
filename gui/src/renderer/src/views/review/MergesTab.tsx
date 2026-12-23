@@ -2,15 +2,15 @@
 // merge Watchdog's rules, the AI model or a reporter made, with the evidence for it, and "Undo
 // merge", which splits a merge back exactly by what its entry recorded (D280), or says why not.
 
-import { ArrowRight, Bot, ChevronDown, ChevronRight, GitMerge, ListChecks, Undo2, UserRound } from 'lucide-react'
+import { ArrowRight, Bot, Check, ChevronDown, ChevronRight, GitMerge, ListChecks, Undo2, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { MergeLogEntry, MergeTier, SamePair, SameSide } from '@shared/api'
 import { EntityAvatar } from '@renderer/components/EntityChip'
 import { DisputedBadge } from '@renderer/components/FactCheck'
-import { Badge, Button, Empty, ErrorNote, Skeleton, Switch, cx } from '@renderer/components/ui'
+import { Badge, Button, Callout, Empty, ErrorNote, Skeleton, Switch, cx } from '@renderer/components/ui'
 import { typeMeta } from '@renderer/lib/entityTypes'
 import { fmtDate, fmtRelative, plural } from '@renderer/lib/format'
-import { call, errorMessage, useRpc } from '@renderer/lib/rpc'
+import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
 
 const TIER: Record<MergeTier, { label: string; tone?: 'success' | 'warning' | 'info' | 'accent' }> = {
@@ -113,6 +113,28 @@ function Side({ side, expanded }: { side: SameSide; expanded: boolean }) {
   )
 }
 
+// ── past merges to check ─────────────────────────────────────────────────────────────────────
+/** Merges an earlier version made on a party's role, not a name (D481), shown above the queue. */
+export function MergesToCheck() {
+  const vault = useVault()
+  const q = useRpc('review.mergeLog', vault ? { vault } : null, { staleTime: 5_000 })
+  const doubtful = useMemo(() => (q.data?.merges ?? []).filter((m) => m.doubt), [q.data])
+  if (!doubtful.length) return null
+  return (
+    <section className="mg-log">
+      <Callout tone="warning" title={`${plural(doubtful.length, 'merge')} to check`}>
+        An earlier version of Watchdog joined these records because documents gave them the same role in a case or a contract,
+        such as &ldquo;Defendant by Counterclaim&rdquo;. They may be different people or companies. Open each one, then undo it or keep it.
+      </Callout>
+      <div className="mg-log-list">
+        {doubtful.map((m) => (
+          <LogRow key={m.id} m={m} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
 // ── the merge log ────────────────────────────────────────────────────────────────────────────
 export function MergeLogSection() {
   const vault = useVault()
@@ -120,7 +142,7 @@ export function MergeLogSection() {
   const [showRoutine, setShowRoutine] = useState(false)
   const all = q.data?.merges ?? []
   const routine = useMemo(() => all.filter((m) => m.same_name && m.decided_by === 'rule' && m.keep.type !== 'person'), [all])
-  const shown = showRoutine ? all : all.filter((m) => !routine.includes(m))
+  const shown = (showRoutine ? all : all.filter((m) => !routine.includes(m))).filter((m) => !m.doubt)
 
   return (
     <section className="mg-log">
@@ -189,6 +211,18 @@ function LogRow({ m }: { m: MergeLogEntry }) {
       setBusy(false)
     }
   }
+  const keepMerged = async () => {
+    setBusy(true)
+    try {
+      await call('review.resolve', { vault, rids: [m.id] })
+      invalidate('review.')
+      toast({ kind: 'success', title: 'Merge kept', body: 'It is listed under Recent merges, where it can still be undone.' })
+    } catch (e) {
+      toast({ kind: 'error', title: 'Could not keep the merge', body: errorMessage(e) })
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <div className={cx('mg-row', open && 'open')}>
       <button className="mg-row-main" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
@@ -210,11 +244,11 @@ function LogRow({ m }: { m: MergeLogEntry }) {
             <who.icon className="mg-who" /> Decided by {who.text} · {m.at ? fmtRelative(m.at) : 'date unknown'} · {plural(m.document_count, 'document')}
           </span>
         </span>
-        <TierBadge tier={m.tier} />
+        {m.doubt ? <Badge tone="warning">Check this</Badge> : <TierBadge tier={m.tier} />}
       </button>
       {open && (
         <div className="mg-row-detail">
-          <p className="mg-reason">{m.reason}</p>
+          <p className="mg-reason">{m.doubt ?? m.reason}</p>
           {m.identifier && (
             <div>
               <span className="eyebrow">Matching identifier</span> {SCHEME[m.identifier.scheme] ?? m.identifier.scheme} {m.identifier.value}
@@ -264,6 +298,11 @@ function LogRow({ m }: { m: MergeLogEntry }) {
             ) : (
               <Button size="sm" icon={Undo2} disabled={!m.undo_available} loading={busy} tip={m.undo_available ? 'Split this merge back into two entities' : m.undo_reason ?? undefined} onClick={() => void undo()}>
                 Undo merge
+              </Button>
+            )}
+            {m.doubt && (
+              <Button size="sm" icon={Check} disabled={busy} onClick={() => void keepMerged()}>
+                Keep merged
               </Button>
             )}
             {!m.undone && !m.undo_available && m.undo_reason && <span className="faint">{m.undo_reason}</span>}

@@ -20,7 +20,7 @@ import { fmtDate, fmtNum, plural } from '@renderer/lib/format'
 import { startJob, waitForJob } from '@renderer/lib/jobs'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useVault } from '@renderer/lib/store'
-import { MergeLogSection, SamePairView, TierBadge } from './MergesTab'
+import { MergeLogSection, MergesToCheck, SamePairView, TierBadge } from './MergesTab'
 import MergeModal from '../entities/MergeModal'
 import type { QItem, Triage } from './ReviewView'
 
@@ -688,6 +688,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
         </Callout>
       )}
 
+      {kind === 'merges' && <MergesToCheck />}
       {kind === 'merges' && nameGroups.length > 0 && (
         <div className="rv-groups">
           {nameGroups.map((g) => (

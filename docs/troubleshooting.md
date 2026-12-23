@@ -231,7 +231,7 @@ The steps that finished are kept; the rest are still listed under **Activity →
 
 ## A merge joined two different people or companies
 
-Open **Review → Merges**, find the merge under **Recent merges**, and choose **Undo merge**. If the button is unavailable, the reason is shown beside it; see [Merges](using-watchdog.md#merges).
+Open **Review → Merges**, find the merge under **Recent merges** (or at the top of the tab, among the merges to check), and choose **Undo merge**. If the button is unavailable, the reason is shown beside it; see [Merges](using-watchdog.md#merges).
 
 ## Updates fail
 
