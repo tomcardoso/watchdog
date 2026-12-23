@@ -111,8 +111,12 @@ This skill is loaded by Watchdog when the document type is an insurance regulato
 2. **Insurer → Reinsurer**: Reinsurance cession (with type of reinsurance, ceded premium, reinsurer name, and reinsurer NAIC/FEIN or alien ID if available)
 3. **Insurer → Actuary**: Appointed actuary (individual and firm)
 4. **Insurer → Parent / affiliate**: Ownership structure (holding company, group relationships)
-5. **Insurer → Market conduct action**: Regulatory order or supervisory letter
-6. **Insurer → MGA/TPA**: Delegated authority relationship. (Who is actually underwriting the risk and paying the claims?)
+5. **Insurer → MGA/TPA**: Delegated authority relationship. (Who is actually underwriting the risk and paying the claims?)
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each reinsurance cession: the type, ceded premium, and the reinsurer's NAIC, FEIN or alien ID where shown
+- Each regulatory order, supervisory letter or market conduct action
 
 ---
 

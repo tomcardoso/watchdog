@@ -269,6 +269,11 @@ def edit_outside_vault(vault: Path, tool: str, tool_input: dict) -> str | None:
     root = Path(os.path.realpath(vault))
     if access.enforced() and not access.is_granted(root):
         return "Watchdog hasn't been allowed to work in this investigation's folder."
+    # A new memo or report never replaces one: Write swaps a file whole, unread and without a word,
+    # so a second report on the same day erased the first (D460). Edit still changes one in place.
+    if tool == "Write" and rel.startswith("briefings/") and (root / rel).exists():
+        return (f"{rel} already exists and Write would replace it. Save a new report under another "
+                "name, or change this one with Edit.")
     return None
 
 
@@ -468,19 +473,23 @@ class Session:
 # The Watchdog tools, in plain words for the permission card (D304).
 _WATCHDOG_TOOL_TITLES = {
     "timeline": "Rebuild the timeline",
-    "write_entity": "Rewrite an entity's summary and timeline",
+    "write_entity": "Rewrite an entity's summary",
     "watchlist_add": "Add to the watchlist",
     "contradiction_add": "Record a contradiction",
     "search": "Search the documents",
     "facts": "Look up facts",
+    "find_entities": "List entities",
+    "find_documents": "List documents",
     "read_page": "Read a page of a document",
     "view_page": "Look at a page of a document",
     "show_excerpt": "Show you a passage on a page",
     "save_page": "Save a page to Reports",
     "leads": "List leads",
     "check_citations": "Check citations",
+    "check_vault": "Check the investigation's files",
     "fetch_data": "Fetch data from the web",
     "research_seen": "List sources already captured",
+    "research_queue": "Queue sources to download",
     "read_background": "Read a background file",
     "wayback_archive": "Save a page to the Wayback Machine",
 }
@@ -488,7 +497,7 @@ _WATCHDOG_TOOL_TITLES = {
 # What "Allow for this conversation" covers for a Watchdog tool that writes (D308): the whole tool,
 # every entity included. `contradiction_add` has no entry: it is asked about every time.
 _WATCHDOG_TOOL_SCOPES = {
-    "write_entity": "rewriting any entity's summary and timeline",
+    "write_entity": "rewriting any entity's summary",
     "watchlist_add": "adding terms to the watchlist",
     "timeline": "rebuilding the timeline",
     "wayback_archive": "saving pages to the Wayback Machine",
@@ -532,9 +541,7 @@ def permission_request(vault: Path, tool: str, tool_input: dict) -> dict:
         scope = _WATCHDOG_TOOL_SCOPES.get(name)
         if name == "write_entity":
             entity = _entity_name(vault, inp.get("entity_id"))
-            n = len(inp.get("timeline_events") or [])
-            description = (f"Replace the summary of {entity} and its {n} timeline "
-                           f"event{'s' if n != 1 else ''} with the text below.")
+            description = f"Replace the summary of {entity} with the text below. Its timeline and facts stay as they are."
         elif name == "contradiction_add":
             once_only = True
             entity = _entity_name(vault, inp.get("entity_id"))

@@ -16,19 +16,17 @@ Read `context.md` if it exists. This tells you what the journalist is pursuing a
 
 ---
 
-## 1. Load the vault
+## 1. Get the lay of the vault
 
-Read these files to build your working index:
+Use Watchdog's look-up tools rather than the registry files, which are too large to read in most investigations:
 
-1. **`.watchdog/registry/manifest.json`** — every entity's `id`, `name`, `type`, `aliases`, `note_path`. This is your entity directory. Do not read individual entity notes yet.
-2. **`.watchdog/registry/documents.json`** — every document's `sha256`, `filename`, `title`, `document_type`, `entities_extracted`, `page_count`, `document_note`.
-3. **`timeline.md`** — global chronological view of all events across all entities.
+- `mcp__watchdog__find_entities` lists entities, most documents first, with each one's note, its number of documents and the dates of its first and last document. Filter by `type`, `name`, `relationship` or `min_documents`.
+- `mcp__watchdog__find_documents` lists documents by date, type or entity.
+- `mcp__watchdog__facts` lists the recorded facts about an entity, in a date range, or holding certain words, each with its citation.
 
-Build a working index in memory:
-- Entity ID → type, name, aliases, note_path (from manifest)
-- Document → document_type, entities_extracted, document_note (from documents.json; a document's own date is the `date_of_document` frontmatter field in its note)
+Each says how many match, and `next_start` where to go on. Start with the entities in two or more documents. In a large investigation you will not look at everything: say in the report what you covered and what you did not.
 
-**Read individual entity notes on demand** — only when a specific analysis step requires the full `## Facts` (every fact about the entity, with its document and page, dated facts in date order), `## Summary` or `## Relationships` content. Do not read all notes upfront.
+Read an entity's note (`<note>.md`) only when a step needs its `## Facts`, `## Summary` or `## Relationships`.
 
 ---
 
@@ -36,19 +34,19 @@ Build a working index in memory:
 
 ### Shared addresses
 
-Find every `place` entity (the type covers addresses and properties). For each, use the Grep tool to find the other entity notes that mention its id under `entities/`.
+List the `place` entities (`find_entities` with `type: place`; the type covers addresses and properties). For each with relationships or several documents, see who is tied to it: its note's `## Relationships`, and `facts` with `entity` set to it.
 
 Flag any address shared by entities that have no other apparent connection — especially if those entities are organizations or have different registered agents.
 
 ### Shared directors / officers
 
-Find every `person` entity with a `Director` or `Officer` role. Find all the organizations they appear in. Flag any person who:
-- Appears as director of 3 or more companies
+Call `find_entities` with `type: person` and `relationship: director`, then `officer`. The matching relationships name the organizations. Leave out job titles that only contain the word ("Director of Procurement at"). Flag any person who:
+- Is a director of 3 or more companies
 - Appears in a role inconsistent with their prior appearances (e.g. previously only as a plaintiff, now as a director)
 
 ### Deterministic leads
 
-Call the `mcp__watchdog__leads` tool and fold its result into the report — it already computes entities named but never profiled, entities recurring but unconnected, and unresolved contradictions from the entity graph. Do not re-derive these by hand; spend the analysis effort on the connection patterns above and below, which code cannot judge.
+Call the `mcp__watchdog__leads` tool and fold its result into the report — it already computes entities named but never profiled, entities recurring but unconnected, and unresolved contradictions from the entity graph. It gives each kind's count and first items; pass `kind` and `next_start` for more. Do not re-derive these by hand; spend the analysis effort on the connection patterns above and below, which code cannot judge.
 
 ### Company clusters
 
@@ -56,8 +54,8 @@ Find groups of companies that share 2 or more of: the same address, the same dir
 
 ### Timeline anomalies
 
-Read the dated entries of each entity's `## Facts` section and the global `timeline.md`. Look for:
-- An entity that appears in a document dated significantly earlier than `date_first_seen` in the registry (may indicate a missed prior document)
+Read `timeline.md` by the years that matter (it is grouped under `## <year>` headings; find them with the Grep tool and read those parts), or list a period's facts with `mcp__watchdog__facts` and `date_from`/`date_to`. Look for:
+- A fact about an entity dated well before the first document that names it (`first_document`): an earlier document may be missing from the investigation
 - A company formed or dissolved within 30 days of a large transaction involving it
 - Clusters of events from multiple entities that all fall within a narrow date window — these often indicate a coordinated action worth examining
 
@@ -65,7 +63,7 @@ Read the dated entries of each entity's `## Facts` section and the global `timel
 
 ## 3. Contradiction scan
 
-Scan every entity note in `entities/` for `[!contradiction]` callouts. The pipeline writes them during post-processing, when reconciliation finds that one document contradicts a fact from another.
+The pipeline records a contradiction in an entity's note as a `[!contradiction]` callout during post-processing, when reconciliation finds that one document contradicts a fact from another. The open ones are the `contradictions` in the `leads` result; read each entity's `## Contradictions` for the two sides.
 
 For each callout found:
 - Record the entity, the disputed fact, both values, and both source documents
@@ -73,7 +71,7 @@ For each callout found:
 
 Also perform a cross-document scan for contradictions not yet flagged:
 
-For each entity that appears in 3 or more documents, compare the following fields across all documents it appears in (read from the `## Facts` and `## Relationships` sections of the entity note, and from the source documents if needed):
+For the entities in 3 or more documents (`find_entities` with `min_documents: 3`), starting with those closest to the journalist's questions, compare the following across the documents, from the entity's facts and relationships, and the source pages if needed:
 - Date of incorporation / formation / registration
 - Registered address or business address
 - Director or officer appointments (is the person listed as the same role in all documents?)
@@ -91,25 +89,25 @@ Include all contradictions (pre-existing callouts and new candidates, labelled a
 
 ### Disproportionate transactions
 
-Transactions are recorded as facts and timeline events, not as entities: find them in entity notes' `## Facts` sections and in `timeline.md`. Compare their amounts to the apparent scale of the entities involved (revenue, assets mentioned in nearby documents). Flag any transaction that is more than 2x the annual revenue of either party, or that involves round numbers with no stated purpose.
+Transactions are recorded as facts and timeline events, not as entities: find them with `mcp__watchdog__facts` (`contains` a word such as "paid" or "transfer", or an entity). Compare their amounts to the apparent scale of the entities involved (revenue, assets mentioned in nearby documents). Flag any transaction that is more than 2x the annual revenue of either party, or that involves round numbers with no stated purpose.
 
 ### Dormant entities in active documents
 
-Find entities that have `date_first_seen` more than 3 years ago but appear in a recently ingested document. This may indicate a dormant entity being reactivated — worth investigating.
+Call `find_entities` with `quiet: true`: entities with three years or more between the dates of two of their documents, longest first. One that goes quiet and then reappears may be a dormant company being reactivated, or only a gap in what the investigation holds. Say which documents sit on each side of the gap. Never use `date_first_seen` for this: it is the day the entity was added to Watchdog.
 
 ### Documents with no extracted entities
 
-Find document notes where `entities_mentioned` is empty or null. These documents were ingested but not fully extracted — they may need re-ingestion.
+Call `find_documents` with `without_entities: true`. These documents were ingested but not fully extracted — they may need re-ingestion.
 
 ### Entities mentioned in documents but missing entity notes
 
-Cross-reference `entities_mentioned` in document frontmatter against the `entities/` directory. Any wiki link that doesn't resolve to an actual file is a gap.
+These are the `unprofiled` leads: names a relationship points at that have no entity of their own. The most often named are the ones worth raising.
 
 ---
 
 ## 5. Write a surface report
 
-Write to `briefings/surface-<YYYY-MM-DD>.md`:
+Write to `briefings/surface-<YYYY-MM-DD>.md`, or `surface-<YYYY-MM-DD>-2.md` and so on if a report already has that name; never replace an earlier report:
 
 ```markdown
 ---
@@ -175,7 +173,7 @@ If context.md is filled in, prioritise leads that speak directly to the journali
 *Run `/watchdog-query` to dig into any of these. Run `/watchdog-health` to check vault integrity.*
 ```
 
-Print a summary: contradiction count, connection count, anomaly count, gap count, and the report's path (`briefings/surface-<YYYY-MM-DD>.md`), outside any code block so the app shows it as a link.
+Print a summary: contradiction count, connection count, anomaly count, gap count, and the report's path (such as `briefings/surface-<YYYY-MM-DD>.md`), outside any code block so the app shows it as a link.
 
 ---
 

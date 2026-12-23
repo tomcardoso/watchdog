@@ -100,10 +100,14 @@ This skill is loaded by Watchdog when the document type is a pollutant release i
 ## Relationships to extract from environmental filings
 
 1. **Company → Facility**: Operator/owner of the site
-2. **Facility → Substance**: Releases (with quantity, medium — air/water/land — and year)
-3. **Facility → Regulator**: Compliance orders, penalties, approvals (with permit numbers and conditions)
-4. **Facility → Community**: Nearest community, proximity to sensitive receptors
-5. **Project → Assessment decision**: EA decision (approved/rejected/referred to review panel) with conditions
+2. **Facility → Regulator**: Regulated by
+3. **Facility → Community**: Nearest community or sensitive site
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each release: the substance, quantity, medium (air, water or land) and year
+- Each compliance order, penalty and approval, with its permit number and conditions
+- Each environmental assessment: the project, its proponent, the decision (approved, rejected or referred) and its conditions
 
 ---
 

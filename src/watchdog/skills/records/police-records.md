@@ -52,14 +52,14 @@ This skill is loaded by Watchdog when the document type is a police occurrence r
 
 ### Disciplinary and complaint records
 
-- **Serial complaints against the same officer** — a pattern of complaints, even if individually dismissed, may indicate a systemic problem. Check the complainant demographics and complaint type.
+- **Earlier complaints against the same officer** — where the document mentions earlier complaints, record how many, their type, dates and outcomes, even if they were dismissed; log a lead to obtain the officer's complaint history.
 - **Conflicts of interest in the investigation** — a complaint investigated by officers in the same unit, division, or with a supervisory relationship to the subject officer.
-- **Recommendations not implemented** — coroner's inquest recommendations and oversight body recommendations that were not implemented by the police service. Note whether the same recommendation appears across multiple inquests.
+- **Recommendations not implemented** — coroner's inquest recommendations and oversight body recommendations that the document says were rejected, delayed or not implemented by the police service. Where it says a recommendation repeats an earlier one, record both; otherwise log a lead to check earlier inquests for the same recommendation.
 - **Delay between complaint and decision** — a complaint filed years before a decision may indicate a backlog or deliberate delay.
 
 ### Race and systemic factors
 
-- **Subject demographics** — where disclosed, note the race, age, gender, and mental health status of subjects involved in use-of-force incidents. Patterns across multiple records in a jurisdiction are newsworthy.
+- **Subject demographics** — where disclosed, note the race, age, gender, and mental health status of subjects involved in use-of-force incidents.
 - **Mental health crisis calls** — officers dispatched to mental health crisis calls who use force should trigger questions about whether mental health call diversion programs exist and why they were not used.
 
 ---
@@ -85,11 +85,14 @@ This skill is loaded by Watchdog when the document type is a police occurrence r
 
 ## Relationships to extract from police records
 
-1. **Person → Officer**: Subject/complainant relationship with the officer involved
-2. **Officer → Unit/Service**: Officer's posting and supervisory chain
-3. **Person → Decision-maker**: Who investigated or adjudicated a complaint
-4. **Officer → Prior complaints**: Pattern of prior complaints (note: may require multiple documents)
-5. **Decision → Recommendation**: Formal recommendations and the body that made them
+1. **Officer → Unit/Service**: Officer's posting and supervisory chain
+2. **Person → Officer**: Complainant or subject, with the officer involved
+3. **Person → Proceeding**: Complainant, Subject officer, Investigator, Adjudicator
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Any earlier complaint against the officer that this document mentions, with its date and outcome
+- Each formal recommendation, and the body that made it
 
 ---
 
@@ -101,7 +104,8 @@ This skill is loaded by Watchdog when the document type is a police occurrence r
 4. **Complaint withdrawal** — many complaints are withdrawn after informal resolution. A pattern of withdrawals in cases involving a particular officer may indicate complainants are being pressured or discouraged.
 5. **Coroner's inquest jury recommendations** — juries at coroner's inquests make recommendations but have no power to compel action. Tracking whether those recommendations were implemented is an important accountability beat.
 6. **Complaint disposition rates** — the proportion of complaints that are substantiated is typically low. Comparing the dismissal rate for similar complaint types across a body's decisions shows whether a particular decision is anomalous, but this requires assembling multiple decisions.
-7. **Location patterns** — repeated use of force or complaints concentrated in specific neighbourhoods, housing complexes, or transit facilities may indicate over-policing, but the pattern only emerges across many records in a jurisdiction.
+7. **Location patterns** — repeated use of force or complaints concentrated in specific neighbourhoods, housing complexes, or transit facilities may indicate over-policing, but the pattern only emerges across many records in a jurisdiction. The same is true of the race, age, gender and mental health of the people involved.
+8. **Serial complaints and repeated recommendations** — several complaints against one officer, even if each was dismissed, or the same recommendation made at one inquest after another, may indicate a systemic problem. Neither shows in a single record.
 
 ---
 

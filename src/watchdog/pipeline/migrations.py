@@ -399,6 +399,62 @@ async def _ranges_apply(ctx: Context) -> dict:
             "summary": f"Put {_plural(added, 'date-range event')} back on the timeline."}
 
 
+# Entity timelines erased by a refresh (D461) ─────────────────────────────────────────────
+
+def _entity_events(ctx: Context, write: bool) -> dict:
+    """The dated facts about each entity whose event is not on its timeline, added when `write`.
+    An event counts as there when one has its date and wording, whatever its range or document."""
+    from watchdog.pipeline import entity_facts, timeline
+    from watchdog.pipeline.postflight import _timeline_event
+    from watchdog.pipeline.write_vault import _merge_timeline_events, _registry_lock, _write_json_atomic
+    reg = ctx.vault / ".watchdog" / "registry"
+
+    def scan() -> dict:
+        entities = _read_json_or(reg / "entities.json", {})
+        index = entity_facts.FactIndex(ctx.vault, entities, _read_json_or(reg / "documents.json", {}))
+        have = {eid: {timeline.event_key(ev.get("date"), ev.get("event"), "")
+                      for ev in e.get("timeline_events") or [] if isinstance(ev, dict)}
+                for eid, e in entities.items() if isinstance(e, dict)}
+        events, touched = 0, set()
+        for sha in ctx.shas:
+            art = _read_json_or(ctx.vault / ".watchdog" / "extracted" / f"{sha}.json", {})
+            for f in (art.get("document") or {}).get("key_facts") or []:
+                if not isinstance(f, dict) or not (f.get("date") or "").strip() or not (f.get("fact") or "").strip():
+                    continue
+                event = _timeline_event(f, f["fact"].strip())
+                key = timeline.event_key(event["date"], event["event"], "")
+                for eid in {index.resolve(sha, t) for t in f.get("entities") or [] if isinstance(t, str) and t}:
+                    if eid not in have or key in have[eid]:
+                        continue
+                    have[eid].add(key)
+                    entities[eid]["timeline_events"] = _merge_timeline_events(
+                        entities[eid].get("timeline_events") or [], [event], sha)
+                    events += 1
+                    touched.add(eid)
+        if write and events:
+            _write_json_atomic(reg / "entities.json", entities)
+        return {"events": events, "entities": len(touched)}
+
+    if not write:
+        return scan()
+    with _registry_lock(reg):
+        return scan()
+
+
+def _entity_events_estimate(ctx: Context) -> dict:
+    t = _entity_events(ctx, write=False)
+    return {"items": t["events"], "calls": 0, "est_tokens": 0,
+            "detail": f"{_plural(t['events'], 'event')} to put back on the timelines of "
+                      f"{_plural(t['entities'], 'entity', 'entities')}"}
+
+
+async def _entity_events_apply(ctx: Context) -> dict:
+    t = _entity_events(ctx, write=True)
+    return {"complete": True, **t,
+            "summary": f"Put {_plural(t['events'], 'event')} back on the timelines of "
+                       f"{_plural(t['entities'], 'entity', 'entities')}."}
+
+
 # 2. Erased dates ─────────────────────────────────────────────────────────────────────────
 
 def _erased(f) -> bool:
@@ -694,6 +750,11 @@ MIGRATIONS: list[Migration] = [
               "month-only event to an exact day in the same month. Puts those events back from the "
               "saved facts. No AI model is used.",
               False, None, _ranges_estimate, _ranges_apply),
+    Migration("2026-12-entity-timelines", "Events missing from an entity's timeline",
+              "Refreshing an entity in Ask Claude used to replace its timeline with the events Claude "
+              "listed. Puts back the recorded events that were dropped, from the saved facts. What "
+              "Claude added then stays. No AI model is used.",
+              False, None, _entity_events_estimate, _entity_events_apply),
     Migration("2026-10-erased-dates", "Dates lost by the old date reader",
               "Before October 2026 a date the date reader could not read was erased. Code reads it "
               "back from the fact's own text when the text states exactly one full date; the AI "

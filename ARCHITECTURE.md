@@ -341,7 +341,7 @@ whole prompt fits; otherwise each section's text and checklist fit the line less
 evened out over the fewest sections. Only a single page too large for the line is planned over it,
 and logged. After every model call, a prompt the provider reports over the line that was planned
 under it is logged as a WARN (`orchestrate._warn_if_over_line`); nothing is retried. Each
-section's result is checkpointed (D157) so a retry replays finished sections. A sectioned document's `document.summary` is composed afterwards by one small
+section's result is checkpointed (D157) so a retry with the same model, effort, skill, brief and sidecar replays finished sections (D445). A sectioned document's `document.summary` is composed afterwards by one small
 extractor-tier call over the merged facts (`_compose_digest`), with a deterministic fallback;
 whole documents write it inline.
 
@@ -439,7 +439,7 @@ entities (D238). The model returns a summary and an optional analysis, asked to 
 a sentence rests on a fact (uncited framing is allowed). `apply_bundle` stores them in the
 registry's `synthesis` with the model id, counts and the short-to-full citation map, then renders
 the note, linking each citation to its fact (§8.6). An entity the model omits keeps
-its synthesis. `/watchdog-entity` (`write_entity.py`) stores a session's summary the same way
+its synthesis. `/watchdog-entity` (`write_entity.py`) replaces only the summary, never the timeline (D461), and stores it the same way
 (`by: session`).
 
 ---
@@ -890,8 +890,8 @@ filename, model, tokens, cost. Each file pre-processing finishes adds a `reads` 
 the vault: `build_options` passes `vault.session_settings()` on the command line (Claude Code ranks
 it above the vault's `.claude/settings.json`), with every command hook off (`disableAllHooks`), no
 project MCP server (`strict_mcp_config`, `enableAllProjectMcpServers: false`), edits pre-approved
-only for the session's own pages (`queries/`, `wiki/`, `briefings/`, `context.md`,
-`.watchdog/research/`; `vault.SESSION_WRITABLE`), `~/.watchdog` denied and reads confined to the
+only for the session's own pages (`queries/`, `wiki/`, `briefings/`, `context.md`;
+`vault.SESSION_WRITABLE`), `~/.watchdog` denied and reads confined to the
 vault. `setting_sources=["project"]` stays only so the vault's `CLAUDE.md` and `/watchdog-*`
 commands load. The built-in tools are an allowlist (`chat.SESSION_TOOLS`: Read, Glob, Grep, Write,
 Edit, NotebookEdit, WebFetch, WebSearch, TodoWrite, Skill) behind a denylist of everything that
@@ -903,11 +903,16 @@ and date; an `exact` lane run only for short or quoted wording; a result trimmed
 D414), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
 in a subprocess, D416) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
 excerpt is checked against the page's stored text and drawn by the app from the original, D415),
+which say what a reply leaves out and where to go on: `next_start` for more matching facts or the
+rest of a page too long for one reply, `facts_more` for facts not listed (D462),
+`find_entities` and `find_documents`, which list the records by name, type, relationship or date a
+part at a time so no command reads the registry files (D464), `check_vault` (the integrity check of
+`watchdog/health.py`, D463),
 `leads`, `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are
 pre-approved; so is `save_page`, which writes only `queries/` and `wiki/` pages (a `title`
 required, the reporter's Notes kept under the page-notes lock, citations checked, D415), as Write
-and Edit there are; `timeline`, `write_entity`, `watchlist_add` and
+and Edit there are, and `research_queue`, which only adds to the web-research worklist (D460); `timeline`, `write_entity`, `watchlist_add` and
 `contradiction_add` write and ask the reporter every time; `wayback_archive` writes nothing but
 submits a page to the Wayback Machine with the archive.org keys, which stay in the backend (D341),
 and asks too (D345); `fetch_data` writes nothing either, returns a public address's response as sent
@@ -920,7 +925,7 @@ into a line of Markdown (`pipeline/inline_text`), and record a version (`{"kind"
 …}`); a tool's failure, `SystemExit` included, is an error result, and the chat loop outlives any
 task's exception. The hooks are Python callbacks registered in `gui/chat.py`: the page-notes pair
 below, the edit guard (a file tool may change only `SESSION_WRITABLE`, symlinks resolved, and only
-with folder access), and a UserPromptSubmit note of documents still waiting. "Always allow" covers a
+with folder access, and Write never replaces an existing `briefings/` page, D460), and a UserPromptSubmit note of documents still waiting. "Always allow" covers a
 tool within one scope (a folder, a web site, an entity, one command), never the whole tool. The
 vault's own `.claude/settings.json` carries the same rules without hooks, for Claude Code opened on
 the folder outside the app, which gets the instructions and rules but no tools and no hooks; the
@@ -1078,7 +1083,9 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   modelled, keeping the original as `cost_usd_recorded`.
 - **Batch backends (D52, D144, D169).** `claude-batch` and `openai-batch` submit the whole queue to
   the provider's Batch API at half price; `dig` submits and exits, and a later `dig` collects
-  (`batch-pending.json`, one batch per vault). Each document resolves its own skill first.
+  (`batch-pending.json`, one batch per vault). A pending batch is checked by every run, whatever
+  extraction model is chosen now, with its own provider's key, and its documents are held back from
+  the run until it is collected or too old to collect (D447). Each document resolves its own skill first.
   Sectioned documents fall back to the provider's live backend.
 - **Setup (D95, D235).** How Claude Code signs in and which provider handles ingestion are asked
   separately.
@@ -1136,7 +1143,8 @@ same content to the user's own model server; every other backend sends it to tha
 **Skill:** `skills/watchdog-research.md`.
 
 Web research opens a Claude Code session on `/watchdog-research`, which proposes a mission,
-researches in rounds and appends kept sources to `.watchdog/research/queue.tsv`. The reporter then
+researches in rounds and adds kept sources to `.watchdog/research/queue.tsv` with the session
+tool `research_queue`. The reporter then
 downloads the queued URLs into `incoming/` (the `research-fetch` operation); adding them remains
 the journalist's step (I5).
 
@@ -1150,14 +1158,16 @@ the journalist's step (I5).
   is sanitized with `nh3`.
 - **Durability.** The worklist survives a crashed session; processing runs warn when URLs are
   queued but not downloaded, and `research-fetch` finishes the download. Failed rows are
-  retained. The session tool `research_seen` returns already-captured URLs so a recurring investigation doesn't
+  retained. The worklist is shared by every session, so no session writes the file: `research_queue`,
+  the download and the reporter's Remove each change only their own rows, under one lock (D460).
+  The session tool `research_seen` returns captured and queued URLs so a recurring investigation doesn't
   re-fetch them.
 - **Wayback (optional).** With `wayback_save` and keys set, each source is also submitted to Save
   Page Now; failures never block a download. The two keys are secret settings (D341): stored in
   `credentials.json`'s `secrets`, encrypted like an API key, and handed only to the `research-fetch`
   and `fetch-links` jobs, which make no model call and so get no provider's key.
 - **`fetch-links`** downloads a given list of links through the same path, without a session.
-- Round summaries go to `briefings/research-<date>.md`, never `context.md`. The skill's effort
+- Round summaries go to `briefings/research-<date>-<slug>.md`, never `context.md`. The skill's effort
   tiers are advisory (they are not settings, D398); only the egress checks are enforced. Web tools are granted by the skill's own
   `allowed-tools`, not the vault-wide permissions.
 

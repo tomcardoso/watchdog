@@ -209,10 +209,10 @@ def fixed_prompt_tokens(pf: dict, *, skill_text: str | None, brief: str | None,
     common = dict(skill_text=skill_text, brief=brief,
                   known_document_types=pf.get("known_document_types") or [],
                   file_metadata=pf.get("file_metadata") or {}, processing=pf.get("processing") or {},
-                  candidates="-", model=model)
+                  candidates="-", model=model, sidecar=pf.get("sidecar"))
     label = "pages 9999–9999"
     variants = [
-        prompts.build_extract_prompt(pages_text="", sidecar=pf.get("sidecar"), **common),
+        prompts.build_extract_prompt(pages_text="", **common),
         prompts.build_section_prompt(pages_text="", carry_forward="", section_label=label,
                                      is_first=True, **common),
         prompts.build_section_prompt(pages_text="", carry_forward="", section_label=label,

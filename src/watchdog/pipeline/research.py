@@ -22,6 +22,7 @@ import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -474,19 +475,77 @@ def serialize_worklist(entries: list[dict]) -> str:
     return "\n".join(lines) + "\n" if lines else ""
 
 
-def retain_pending(vault: Path, keep: list[dict]) -> None:
-    """Rewrite the worklist to just `keep` (the rows still to download); delete it when empty. Used
-    after a download pass to drop the URLs now captured while leaving failures queued for retry."""
+@contextmanager
+def _worklist_lock(vault: Path):
+    """Held around every read-then-write of the worklist: two research sessions, a download and
+    the reporter's own Remove can all change it at once (D460)."""
+    from watchdog.pipeline.write_vault import _registry_lock
+    reg = vault / ".watchdog" / "registry"
+    reg.mkdir(parents=True, exist_ok=True)
+    with _registry_lock(reg, ".research-lock"):
+        yield
+
+
+def _write_worklist(vault: Path, entries: list[dict]) -> None:
+    """Replace the worklist whole; delete it when empty. Call it holding the lock."""
+    from watchdog.pipeline.page_notes import _write_atomic
     path = queue_path(vault)
-    if not keep:
+    if entries:
+        _write_atomic(path, serialize_worklist(entries))
+    else:
         path.unlink(missing_ok=True)
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(serialize_worklist(keep), encoding="utf-8")
+
+
+def queue_sources(vault: Path, sources: list[dict], *, again: bool = False) -> dict:
+    """Add a research session's sources to the end of the worklist, leaving every row already
+    there. A URL already waiting is skipped, as is one already captured unless `again` (the
+    reporter asked to check it for updates). Returns `{added, already_queued, already_captured,
+    refused: [{url, error}], waiting}`. The host is checked when the source is downloaded."""
+    captured = set() if again else seen_urls(vault)
+    out: dict = {"added": [], "already_queued": [], "already_captured": [], "refused": []}
+    with _worklist_lock(vault):
+        entries = parse_worklist(read_queue_text(vault) or "")
+        waiting = {e["url"] for e in entries}
+        for src in sources:
+            # A tab or line break inside a value would split it into another column or row.
+            row = {k: " ".join(str(src.get(k) or "").split())
+                   for k in ("url", "title", "source_type", "relevance")}
+            url = row["url"]
+            try:
+                parts = urlsplit(url)
+                ok = parts.scheme.lower() in _ALLOWED_SCHEMES and bool(parts.hostname) and " " not in url
+            except ValueError:
+                ok = False
+            if not ok:
+                out["refused"].append({"url": url, "error": "not a full http:// or https:// address"})
+            elif url in waiting:
+                out["already_queued"].append(url)
+            elif url in captured:
+                out["already_captured"].append(url)
+            else:
+                entries.append(row)
+                waiting.add(url)
+                out["added"].append(url)
+        if out["added"]:
+            _write_worklist(vault, entries)
+    out["waiting"] = len(entries)
+    return out
+
+
+def remove_queued(vault: Path, urls) -> int:
+    """Take URLs off the worklist, leaving every other row, including any added since the caller
+    last read it. Returns how many were removed."""
+    drop = set(urls)
+    with _worklist_lock(vault):
+        entries = parse_worklist(read_queue_text(vault) or "")
+        keep = [e for e in entries if e["url"] not in drop]
+        if len(keep) < len(entries):
+            _write_worklist(vault, keep)
+    return len(entries) - len(keep)
 
 
 # Why a queued URL failed to download, kept beside the queue (D346): `{url: {"error", "attempts",
-# "last"}}`. The queue itself stays the research session's plain TSV; this only lets Web research
+# "last"}}`. The queue itself stays a plain TSV; this only lets Web research
 # tell a source never tried from one that failed, so a failure isn't shown as "queued" forever.
 FAILURES_REL = Path(".watchdog") / "research" / "failed.json"
 
@@ -522,12 +581,9 @@ def record_attempts(vault: Path, results: list) -> None:
 
 def dismiss(vault: Path, urls: list[str]) -> int:
     """Take URLs off the queue (the reporter gave up on them) and forget their failures."""
-    drop = set(urls)
-    entries = parse_worklist(read_queue_text(vault) or "")
-    keep = [e for e in entries if e["url"] not in drop]
-    retain_pending(vault, keep)
+    removed = remove_queued(vault, urls)
     record_attempts(vault, [])
-    return len(entries) - len(keep)
+    return removed
 
 
 def seen_urls(vault: Path) -> set[str]:

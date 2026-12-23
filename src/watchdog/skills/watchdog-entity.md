@@ -1,98 +1,52 @@
 ---
-description: Deep refresh of an entity's Summary and Timeline, re-synthesized from every document it appears in (writes through the write_entity tool)
+description: Rewrite an entity's Summary from every recorded fact about it, with citations (writes through the write_entity tool)
 argument-hint: <entity-id> [entity-id ...]
 ---
 
-# /watchdog-entity — Entity note refresh
+# /watchdog-entity — Entity summary refresh
 
-Refresh the Summary and Timeline for one or more entities by re-synthesizing from all documents they appear in.
+Rewrite the Summary of one or more entities from everything recorded about them.
 
 Usage: `/watchdog-entity <entity-id> [entity-id ...]`
 
-Run this when an entity has accumulated enough documents that its processing-time Summary may have drifted, or when you want a definitive Timeline for a central figure in the investigation.
+Run this when an entity has accumulated enough documents that its Summary may have drifted, or when a central figure in the investigation deserves a fuller one. Only the Summary changes. The entity's timeline, its facts and its relationships are built from what processing recorded, and a refresh leaves them alone.
 
 ---
 
-## For each entity ID in `$ARGUMENTS`
+## For each entity in `$ARGUMENTS`
 
-### 1. Load the entity
+### 1. Read the recorded facts
 
-Read `.watchdog/registry/entities.json`. Find the entry for this entity ID. If not found, print an error and skip to the next ID.
+Call the `mcp__watchdog__facts` tool with `entity` set to the id or name, and `limit` 200. If it matches no entity, or several, say so and move to the next one.
 
-Extract:
-- `name`, `type`, `note_path`, `appears_in` (list of SHA-256s)
+When the result has `next_start`, call again with that `start` until you have read every fact. For an entity with many hundreds of facts, tell the journalist how many there are before reading them all, since each costs tokens, and say in your answer if you stopped early.
 
-### 2. Load all document notes
+Then read the entity's note (`entities/<type>/<id>.md`) for its current Summary, its Contradictions and Relationships, and the journalist's `## Notes`, which show what matters to them.
 
-Read `.watchdog/registry/documents.json`. For each SHA-256 in `appears_in`:
-- Look up `document_note` (e.g. `documents/form-79`)
-- Read `<document_note>.md` from the vault
+You do not need to read the documents again. When a fact needs its context, read that page with `mcp__watchdog__read_page`.
 
-Collect the content of all those document notes. You do not need to re-read the original preprocessed text — the document notes contain the key facts, summary, and entities that were extracted during processing.
+### 2. Write the new Summary
 
-Also read the entity's current note at `<note_path>.md` to see its existing Summary, Timeline, and Analysis.
-
-### 3. Synthesize fresh Summary
-
-Write a new Summary for this entity, synthesizing everything you know from all document notes. The Summary should:
+It should:
 - State who or what this entity is (type, role, sector)
-- Describe their significance to this investigation
-- Mention the range of documents they appear in (earliest to latest date, document types)
-- Note any patterns, key relationships, or unresolved questions
-- Be as long as needed — a central figure with 20 documents warrants several paragraphs
+- Say what it did that matters to this investigation, specifically: names, dates, figures
+- Name patterns, key relationships, contradictions and unresolved questions
+- Be as long as the material needs: a few sentences for a minor entity, several paragraphs for a central one
+
+**Cite as you write.** End each sentence that rests on a recorded fact with that fact's `cite` link, copied exactly from the `facts` result: `[[documents/<slug>#^f-<id>|p. N]]`. A name, date, figure, role or event always needs one. A sentence that only connects what the cited ones say may stand without. Describe an allegation as an allegation, and say so where a fact is marked `disputed` or its `basis` is `inferred`.
 
 The new Summary **replaces** the existing one entirely.
 
-### 4. Re-extract Timeline events
+### 3. Store it
 
-Re-read all document notes and extract every datable event involving this entity. For each event:
-- `date` — finest granularity the document supports: `YYYY-MM-DD`, `YYYY-MM`, or `YYYY`
-- `event` — what happened, one clear sentence naming this entity
-- `source_sha256` — SHA-256 of the source document (from `documents.json`)
-- `page` — page number if known, else null
-- `basis` — `stated` (directly in the document) or `inferred` (reasoned from it); omit for `stated`, the default
+Call the `mcp__watchdog__write_entity` tool with `entity_id` and `summary`. The app asks the journalist first. Never edit the entity note or the registry yourself.
 
-Include only events that directly involve this entity — not background context. The Timeline **replaces** the existing one entirely (this is a full re-extraction, not an append).
+If the result has `fix`, correct those citations and store the summary again.
 
-### 5. Store the refresh with the write_entity tool
-
-Call the `mcp__watchdog__write_entity` tool with:
-
-```json
-{
-  "entity_id": "<id>",
-  "summary": "<refreshed summary>",
-  "timeline_events": [
-    {
-      "date": "<YYYY-MM-DD, YYYY-MM, or YYYY>",
-      "event": "<what happened>",
-      "source_sha256": "<sha256>",
-      "page": <n or null>,
-      "basis": "<stated|inferred — omit for stated>"
-    }
-  ]
-}
-```
-
-Never edit the entity note or the registry yourself.
-
-The tool stores your summary as the entity's AI-written summary (shown under `## Summary`) and replaces its timeline events in the registry. The rest of the note is rendered from data: its `## Facts` list, contradictions, relationships, and the journalist's `## Notes`, which are never touched. The vault-wide `timeline.md` is built from every document's extracted events, not from entity notes, so this refresh does not change it.
-
-Print a completion line after each entity:
-```
-Refreshed: <name> — <N> timeline events
-```
+Then print: `Refreshed: <name>`
 
 ---
 
 ## After all entities are processed
 
-Print a summary:
-```
-Entity refresh complete: <N> entities updated
-```
-
-If any entity IDs were not found, list them:
-```
-Not found: <id1>, <id2>
-```
+Say how many were refreshed, and list any that were not found.

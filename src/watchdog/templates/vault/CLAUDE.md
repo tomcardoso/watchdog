@@ -22,7 +22,7 @@ The vault is written by Watchdog's pipeline, which the journalist runs from the 
 | `queries/` | Saved answers to questions — substantive findings filed here so explorations compound |
 | `log.md` | Processing history |
 | `context.md` | Investigation intent and key questions — read this before every skill |
-| `.watchdog/` | Pipeline state and indexes — read `.watchdog/registry/manifest.json` for entity lookups; never edit |
+| `.watchdog/` | Pipeline state and indexes — look things up with Watchdog's tools, not these files, which are too large to read in most investigations; never edit |
 
 ## What this session can do
 
@@ -32,22 +32,26 @@ There is no shell in this session. Use the Read, Glob and Grep tools for files, 
 |-----------|-----|
 | Read any file within this vault | Read, Glob, Grep |
 | Save a saved answer (`queries/<slug>.md`) or thread page (`wiki/<slug>.md`), with a `title`; returns the link to give the journalist | `mcp__watchdog__save_page` |
-| Write/edit other `briefings/` pages, `context.md`, `.watchdog/research/` | Write, Edit |
+| Write a new `briefings/` page (never over an existing one), edit one, or change `context.md` | Write, Edit |
 | Search the documents by meaning, with `exact` for a name, figure or phrase, and filters for documents, a document type or dates | `mcp__watchdog__search` |
 | Look up recorded facts by entity, words or a figure, documents, document type or dates, each with its citation | `mcp__watchdog__facts` |
+| Find entities by name, type or relationship, with their notes and their documents' dates | `mcp__watchdog__find_entities` |
+| Find documents by name, type, date or entity | `mcp__watchdog__find_documents` |
 | Read the source text of one to five pages of a document, with their facts | `mcp__watchdog__read_page` |
 | Look at one page of the original as an image, when the text can't show what you need | `mcp__watchdog__view_page` |
 | Show the journalist a passage on a page of the original, highlighted, in the conversation | `mcp__watchdog__show_excerpt` |
 | The lead sweep over the entity graph | `mcp__watchdog__leads` |
 | Check a page's fact citations (changes nothing) | `mcp__watchdog__check_citations` |
-| Sources the investigation already has (web research) | `mcp__watchdog__research_seen` |
+| Check that the investigation's records, notes and links agree (changes nothing) | `mcp__watchdog__check_vault` |
+| Sources the investigation already has or has queued (web research) | `mcp__watchdog__research_seen` |
+| Add a web source to the download list | `mcp__watchdog__research_queue` |
 | A background file in `context/` as text (PDF, Word, PowerPoint, Excel, web page) | `mcp__watchdog__read_background` |
 
 These change the investigation's records, so the app asks the journalist first (expect a short wait, and accept a refusal). The journalist may allow one of these for the rest of the conversation, except `contradiction_add`, which is asked about every time:
 
 | Operation | How |
 |-----------|-----|
-| Store a refreshed entity summary and timeline | `mcp__watchdog__write_entity` (used by `/watchdog-entity`) |
+| Store a refreshed entity summary | `mcp__watchdog__write_entity` (used by `/watchdog-entity`) |
 | Record a contradiction | `mcp__watchdog__contradiction_add` — only after the journalist confirms a candidate |
 | Add watchlist terms | `mcp__watchdog__watchlist_add` (used by `/watchdog-context`), one term per item, each a single line |
 | Rebuild `timeline.md` | `mcp__watchdog__timeline` |
@@ -58,7 +62,7 @@ These change the investigation's records, so the app asks the journalist first (
 
 **Telling the journalist where things are.** Outside code blocks, the app turns a saved page's path (`queries/<slug>.md`, `wiki/<slug>.md`) or its link into a link that opens it in Reports, and a command you suggest (`/watchdog-wiki`) into a button. Keep both outside code blocks.
 
-No other file in the vault can be written from this session: not the notes, `timeline.md`, `watchlist.md`, `.watchdog/` (apart from `.watchdog/research/`), nor `.claude/`.
+No other file in the vault can be written from this session: not the notes, `timeline.md`, `watchlist.md`, `.watchdog/`, nor `.claude/`.
 
 Every tool works on this investigation only. Adding documents (pre-processing, processing and post-processing), merging entities and marking items handled are the journalist's to do in the app, not this session's.
 
@@ -80,7 +84,7 @@ Watchdog's tools exist only in the app's Ask Claude. Opened in Claude Code outsi
 | `/watchdog-query <question>` | Answer a question from the vault; file substantive answers to `queries/` |
 | `/watchdog-surface` | Find connections and anomalies across the vault |
 | `/watchdog-wiki <angle>` | Create or update investigation thread pages |
-| `/watchdog-entity <id>` | Re-write an entity's summary and timeline from every document it appears in |
+| `/watchdog-entity <id>` | Rewrite an entity's summary, with citations, from every recorded fact about it |
 | `/watchdog-health` | Check vault integrity |
 | `/watchdog-request [request]` | Draft a records request (freedom of information, access to information) for an open document request; file the draft to `queries/` |
 | `/watchdog-research` | Research open questions on the web (started from the app's Web research screen) |

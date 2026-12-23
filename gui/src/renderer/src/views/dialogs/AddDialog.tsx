@@ -262,7 +262,7 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
       const auto = pf.auto_approve.enabled && pf.auto_approve.approve && ready
       // The sample (D307) runs only its own example files; anything else stops at the pause.
       const local = !pf.ack_required && ready && !pf.sample?.unprepared.length
-      const somethingToRun = countFor(pf, retry, dirs.length) > 0 || !!pf.pending_finalization || pf.staged > 0
+      const somethingToRun = countFor(pf, retry, dirs.length) > 0 || finishes(pf)
       const askLanguage = (pf.language_questions?.length ?? 0) > 0
       if (local && somethingToRun && !askLanguage) {
         setAutoNote(pf.ack_note)
@@ -410,7 +410,7 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
       </>
     )
     const n = countFor(gate.pf, retry, folders.length)
-    const finishing = n === 0 && !!(gate.pf.pending_finalization || gate.pf.staged > 0)
+    const finishing = n === 0 && finishes(gate.pf)
     const nothing = n === 0 && !finishing
     footer = (
       <>
@@ -494,6 +494,11 @@ function countFor(pf: Preflight, retry: boolean, folderCount: number): number {
   return pf.documents_to_send + (retry ? pf.failed : 0) + folderCount * 0
 }
 
+/** Whether a run has work even with nothing to send: a batch to finish, or one to collect. */
+function finishes(pf: Preflight): boolean {
+  return !!pf.pending_finalization || pf.staged > 0 || (pf.in_batch ?? 0) > 0
+}
+
 function lastError(log: { stream: string; text: string }[]): string {
   const lines = log.filter((l) => l.text.trim())
   const err = [...lines].reverse().find((l) => /^\s*Error/i.test(l.text)) ?? [...lines].reverse().find((l) => l.stream === 'err')
@@ -575,7 +580,7 @@ function ChooseStep({ paths, setPaths, pf, loading, retry, setRetry, options, se
   const { data: pipe } = useRpc('vault.pipeline', { vault }, { staleTime: 0 })
   const waiting = pf ? ([
     pf.incoming > 0 && { text: `${plural(pf.incoming, 'file')} waiting to be added`, names: pipe?.incoming.map((f) => f.name) },
-    pf.queued - pf.staged > 0 && { text: `${plural(pf.queued - pf.staged, 'document')} read, waiting for extraction`, names: pipe?.queued.filter((q) => !q.staged).map((q) => q.filename) },
+    pf.queued - pf.staged > 0 && { text: `${plural(pf.queued - pf.staged, 'document')} read, waiting for extraction${pf.in_batch ? ` (${pf.in_batch} in a submitted batch)` : ''}`, names: pipe?.queued.filter((q) => !q.staged).map((q) => q.filename) },
     pf.staged > 0 && { text: `${plural(pf.staged, 'document')} extracted, waiting to be finished`, names: pipe?.queued.filter((q) => q.staged).map((q) => q.filename) },
     pf.pending_finalization && { text: 'a batch waiting to be finished' }
   ].filter(Boolean) as { text: string; names?: string[] }[]) : []
@@ -816,7 +821,7 @@ function GateStep({ gate, retry, folders, issues, error, rereading, onReread }: 
   const empty = blocked.filter((b) => !b.failed && !b.reason)
   const skipped = blocked.filter((b) => !b.failed && b.reason)
   const n = countFor(pf, retry, folders.length)
-  const finishing = n === 0 && !!(pf.pending_finalization || pf.staged > 0)
+  const finishing = n === 0 && finishes(pf)
   const auto = pf.auto_approve
   return (
     <div className="col gap-16">
@@ -858,7 +863,7 @@ function GateStep({ gate, retry, folders, issues, error, rereading, onReread }: 
                   {folders.length > 0 && <span className="muted">, plus the documents inside {plural(folders.length, 'folder')}, which are counted as they are read</span>}.
                 </>
               ) : (
-                <><b>No documents</b> need extraction. Only the finishing step runs: it sends what was already extracted to the model to write summaries, the timeline and the briefing.</>
+                <><b>No documents</b> need {pf.in_batch ? 'sending' : 'extraction'}. {pf.in_batch ? `Watchdog checks the submitted batch holding ${plural(pf.in_batch, 'document')} and collects it if it is ready. ` : ''}Only the finishing step runs: it sends what was already extracted to the model to write summaries, the timeline and the briefing.</>
               )}
               {retry && pf.failed > 0 && n > 0 && <div className="faint">Includes {plural(pf.failed, 'document')} being retried.</div>}
             </div>

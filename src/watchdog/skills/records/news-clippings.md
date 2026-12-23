@@ -97,10 +97,14 @@ Never treat a news story as establishing a fact for which the story itself is th
 ## Relationships to extract from news clippings
 
 1. **Person → Outlet**: Reporter byline at publication
-2. **Person → Claim**: What a named source said (with quote and date)
-3. **Person → Document**: Document cited in the story (even if you don't have it)
-4. **Story → Correction/Retraction**: Any subsequent correction or retraction
-5. **Story → Event**: The event or document the story is based on (as the lead for obtaining primary records)
+2. **Person → Organization**: The role the story gives a named source
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- What a named source said, with the quote and date
+- Each document the story cites, even if you don't have it
+- Any correction or retraction, with its date
+- The event or record the story is based on (as the lead for obtaining primary records)
 
 ---
 
