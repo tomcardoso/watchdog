@@ -6,12 +6,15 @@ backend and appear to Claude as `mcp__watchdog__<name>`:
 
 - `search`            hybrid search over the source passages, the notes and the exact wording
 - `facts`             the recorded facts matching filters (an entity, words, documents, dates)
+- `find_entities`     the entities by name, type or relationship, with their documents' dates
+- `find_documents`    the documents by name, type, date or entity
 - `read_page`         the source text of a few pages of one document, with their facts
 - `view_page`         one page of the original as an image, for what the text can't show
 - `show_excerpt`      show the reporter a passage on a page of the original, in the conversation
 - `save_page`         save a saved answer or thread page, keeping the reporter's Notes
 - `leads`             the deterministic lead sweep over the entity graph
 - `check_citations`   check the fact citations on saved pages
+- `check_vault`       the investigation's records, notes and links checked against each other
 - `research_seen`     the source addresses the investigation already has or is waiting to download
 - `research_queue`    add sources to the web-research download list (/watchdog-research)
 - `read_background`   one background file's text, converted as a document is (/watchdog-context)
@@ -38,8 +41,14 @@ from pathlib import Path
 
 SERVER = "watchdog"
 
-READ_TOOLS = ("search", "facts", "read_page", "view_page", "show_excerpt", "leads",
-              "check_citations", "research_seen", "read_background")
+READ_TOOLS = ("search", "facts", "find_entities", "find_documents", "read_page", "view_page",
+              "show_excerpt", "leads", "check_citations", "check_vault", "research_seen",
+              "read_background")
+# Characters of leads per reply, and mentions listed for one named-but-never-profiled entity; rows
+# listed for each kind of problem `check_vault` finds.
+LEADS_CHARS = 40_000
+LEADS_MENTIONS = 5
+CHECK_ROWS = 40
 # Characters of a background file returned per call; the rest is read from `next_page`.
 BACKGROUND_CHARS = 48_000
 # The `search` result's ceiling, in characters. Claude Code refuses an MCP result over about 25,000
@@ -325,14 +334,75 @@ class SessionTools:
                       "note": "The reporter now sees this passage on the page, highlighted. Don't "
                               "describe the picture; refer to it if useful."})
 
-    def leads(self) -> str:
+    def find_entities(self, name: str | None = None, type: str | None = None, relationship: str | None = None,
+                      min_documents: int | None = None, quiet: bool = False, start: int | None = None,
+                      limit: int | None = None) -> str:
+        """The entities matching every filter, with their notes and document dates (D464)."""
+        from watchdog import session_lookup
+        return _json(session_lookup.find_entities(self._require_vault(), name, type, relationship,
+                                                  min_documents, bool(quiet), start, limit))
+
+    def find_documents(self, name: str | None = None, document_type: str | None = None,
+                       date_from: str | None = None, date_to: str | None = None, entity: str | None = None,
+                       without_entities: bool = False, start: int | None = None, limit: int | None = None) -> str:
+        """The documents matching every filter, with their notes and own dates (D464)."""
+        from watchdog import session_lookup
+        return _json(session_lookup.find_documents(self._require_vault(), name, document_type, date_from,
+                                                   date_to, entity, bool(without_entities), start, limit))
+
+    def leads(self, kind: str | None = None, start: int | None = None) -> str:
         """Entities named but never profiled, recurring but unconnected, with open contradictions,
-        or with inferred relationships to verify. No model call."""
+        or with inferred relationships to verify. No model call. Every kind's first items, or one
+        `kind` from `start` (D464)."""
         from watchdog.pipeline import leads as _leads
         data = _leads.scan(self._require_vault())
+        if kind is not None and kind not in data:
+            raise ToolError(f"`kind` is one of {', '.join(data)}.")
+        if start and kind is None:
+            raise ToolError("Give the `kind` to go on with.")
         for c in data.get("contradictions") or []:
             c["callouts"] = [{"summary": x.get("summary"), "rid": x.get("rid")} for x in c.get("callouts") or []]
-        return _json({"total": _leads.total(data), **data})
+        for u in data.get("unprofiled") or []:
+            u.pop("docs", None)                       # shas, which name nothing a session can use
+            u["mentions"] = [{k: v for k, v in m.items() if k != "sha"} for m in u["mentions"][:LEADS_MENTIONS]]
+        out: dict = {"total": _leads.total(data), "counts": {k: len(v) for k, v in data.items()}}
+        first = max(0, int(start or 0))
+        if first and first >= len(data[kind]):
+            raise ToolError(f"There are {len(data[kind])} leads of that kind; `start` is past the last.")
+        budget = LEADS_CHARS if kind else LEADS_CHARS // len(data)
+        more = {}
+        for k, items in data.items():
+            if kind is not None and k != kind:
+                continue
+            shown, size = [], 0
+            for item in items[first:]:
+                size += len(_json(item)) + 20
+                if shown and size > budget:
+                    break
+                shown.append(item)
+            out[k] = shown
+            if first + len(shown) < len(items):
+                more[k] = first + len(shown)
+        if more:
+            out["next_start"] = more
+            out["more"] = "Call again with `kind` and that kind's `next_start` for the rest."
+        return _json(out)
+
+    def check_vault(self) -> str:
+        """The investigation's integrity check, done by code (`watchdog/health.py`, D463). Lists are
+        cut to `CHECK_ROWS` each, with the full count."""
+        from watchdog import health
+        report = health.check(self._require_vault())
+
+        def fit(value):
+            if isinstance(value, list):
+                return {"count": len(value), "first": value[:CHECK_ROWS]} if len(value) > CHECK_ROWS else value
+            return {k: fit(v) for k, v in value.items()} if isinstance(value, dict) else value
+        report = {k: fit(v) for k, v in report.items()}
+        damage = ("missing_notes", "orphaned_notes", "missing_fields", "dead_links", "index_mismatches",
+                  "missing_files", "old_lock")
+        report["healthy"] = not any(report[k] for k in damage)
+        return _json(report)
 
     def check_citations(self, pages: list[str] | None = None) -> str:
         """Every fact citation on the named pages (default: `queries/`, `wiki/` and `briefings/`),
@@ -882,10 +952,53 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
             "page": {**_STR, "description": "queries/<slug>.md or wiki/<slug>.md."},
             "content": {**_STR, "description": "The whole page as markdown, starting with front matter."},
         }, "required": ["page", "content"], "additionalProperties": False}),
+    "find_entities": (
+        "List this investigation's entities, most documents first, by any mix of filters (none lists them "
+        "all): the way to find an entity's id and note, or see who holds a role. Returns JSON: each with "
+        "`id`, `name`, `type`, `aliases`, `note` (its note's path, without .md), how many documents name "
+        "it, and the `first_document` and `last_document` dates (the documents' own, not when they were "
+        "added). `next_start` says where to go on when more match.",
+        {"type": "object", "properties": {
+            "name": {**_STR, "description": "Part of an entity's name, alias or id."},
+            "type": {"type": "string", "enum": ["person", "organization", "public-body", "place", "asset",
+                                                "proceeding"]},
+            "relationship": {**_STR, "description": "Only entities with a relationship worded like this "
+                                                    "(e.g. director); the matching ones are listed."},
+            "min_documents": {**_INT, "minimum": 1, "description": "Named in at least this many documents."},
+            "quiet": {"type": "boolean", "description": "Only entities with three years or more between two of "
+                                                        "their documents' dates, longest gap first."},
+            "start": {**_INT, "minimum": 0, "description": "The `next_start` of the last call."},
+            "limit": {**_INT, "minimum": 1, "maximum": 300, "description": "Entities to list (default 100)."},
+        }, "additionalProperties": False}),
+    "find_documents": (
+        "List this investigation's documents, oldest first by their own date, by any mix of filters (none "
+        "lists them all). Returns JSON: each with `title`, `filename`, `type`, `date`, `pages`, `note` "
+        "(its note's path, without .md) and how many entities it names. `next_start` says where to go on "
+        "when more match.",
+        {"type": "object", "properties": {
+            "name": {**_STR, "description": "Part of a document's title, file name or note."},
+            "document_type": {**_STR, "description": "Only documents of this type (part of it works)."},
+            "date_from": {**_STR, "description": "Only documents dated from this: YYYY, YYYY-MM or YYYY-MM-DD."},
+            "date_to": {**_STR, "description": "Only documents dated up to this."},
+            "entity": {**_STR, "description": "Only documents that name this entity (its id or name)."},
+            "without_entities": {"type": "boolean", "description": "Only documents no entity was taken from."},
+            "start": {**_INT, "minimum": 0, "description": "The `next_start` of the last call."},
+            "limit": {**_INT, "minimum": 1, "maximum": 300, "description": "Documents to list (default 100)."},
+        }, "additionalProperties": False}),
     "leads": (
-        "The lead sweep over the entity graph, with no model call: entities named but never profiled, "
-        "entities in many documents with no relationships, entities with open contradictions, and "
-        "inferred relationships to verify. Returns JSON.",
+        "The lead sweep over the entity graph, with no model call: entities named but never profiled "
+        "(`unprofiled`), entities in many documents with no relationships (`isolated`), entities with open "
+        "`contradictions`, and `inferred` relationships to verify. Returns JSON with the count of each kind "
+        "and its first items; for the rest, pass `kind` and that kind's `next_start`.",
+        {"type": "object", "properties": {
+            "kind": {"type": "string", "enum": ["unprofiled", "isolated", "contradictions", "inferred"]},
+            "start": {**_INT, "minimum": 0},
+        }, "additionalProperties": False}),
+    "check_vault": (
+        "Check that the investigation's records, notes and links agree, with no model call: notes missing "
+        "or without a record, missing fields, dead links, index mismatches, missing files and an "
+        "abandoned lock, plus open contradictions and possible duplicates. Changes nothing. Returns JSON; "
+        "`healthy` is true when nothing is damaged.",
         {"type": "object", "properties": {}, "additionalProperties": False}),
     "check_citations": (
         "Check the fact citations on saved pages against the stored facts. Changes nothing. Returns "

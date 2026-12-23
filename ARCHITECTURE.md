@@ -886,6 +886,9 @@ in a subprocess, D416) and `show_excerpt` (the look-ups in `watchdog/session_loo
 excerpt is checked against the page's stored text and drawn by the app from the original, D415),
 which say what a reply leaves out and where to go on: `next_start` for more matching facts or the
 rest of a page too long for one reply, `facts_more` for facts not listed (D462),
+`find_entities` and `find_documents`, which list the records by name, type, relationship or date a
+part at a time so no command reads the registry files (D464), `check_vault` (the integrity check of
+`watchdog/health.py`, D463),
 `leads`, `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are
 pre-approved; so is `save_page`, which writes only `queries/` and `wiki/` pages (a `title`
