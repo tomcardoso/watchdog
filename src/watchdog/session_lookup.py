@@ -16,8 +16,10 @@ class LookupError_(ValueError):
     """A name or filter that matches nothing, reported to Claude as the tool's error."""
 
 
-# Characters of page text one `read_page` call returns, and how many pages it may cover.
-PAGE_CHARS = 40_000
+# Characters of page text and of facts one `read_page` call returns (together within the reply limit
+# `session_tools.SEARCH_MAX_CHARS` is sized for), and how many pages it may cover.
+PAGE_CHARS = 34_000
+PAGE_FACTS_CHARS = 14_000
 PAGES_PER_CALL = 5
 # Facts one `facts` call lists at most, and the ceiling on its reply.
 FACTS_MAX = 200
@@ -154,11 +156,20 @@ def entity(vault: Path, name: str) -> str:
                        "; ".join(f"{eid} ({ents[eid].get('name')})" for eid in sorted(hits)[:12]))
 
 
+def _term_re(term: str) -> re.Pattern:
+    """A folded word or phrase as it must appear in a folded fact. A figure matches whole: "5000" is
+    not in 4125000 or 5000.75, but is in 5000.00."""
+    before = r"(?<!\d)(?<!\d\.)" if term[0].isdigit() else ""
+    after = r"(?!\d)(?!\.(?!0+(?!\d))\d)" if term[-1].isdigit() else ""
+    return re.compile(before + re.escape(term) + after)
+
+
 def facts(vault: Path, entity_name: str | None = None, contains: str | None = None,
           names: list[str] | None = None, document_type: str | None = None,
           date_from: str | None = None, date_to: str | None = None,
-          limit: int | None = None) -> dict:
-    """Facts matching every filter given, oldest first, each with its citation link. `contains`
+          limit: int | None = None, page: int | None = None, start: int | None = None) -> dict:
+    """Facts matching every filter given, oldest first, each with its citation link, from the
+    `start`th match (0 first). `page` is a page of the one document named. `contains`
     is words or a figure the fact's text must hold (every word; a quoted phrase as written); the
     date range applies to the fact's date, else its document's."""
     from watchdog.pipeline import citations
@@ -170,6 +181,8 @@ def facts(vault: Path, entity_name: str | None = None, contains: str | None = No
     docs = documents(vault)
     eid = entity(vault, entity_name) if entity_name else None
     allowed, _ = filter_documents(vault, names, document_type, None, None, index=index)
+    if page is not None and (not names or len(allowed or {}) != 1):
+        raise LookupError_("`page` needs `documents` to name exactly one document.")
     if eid:
         rows = index.facts_for(eid)
     else:
@@ -179,16 +192,23 @@ def facts(vault: Path, entity_name: str | None = None, contains: str | None = No
     if contains:
         phrases = [fold(p) for p in re.findall(r'"([^"]+)"', contains)]
         words = [fold(w) for w in re.sub(r'"[^"]*"', " ", contains).split()]
-        terms = [t for t in phrases + words if t]
-        rows = [f for f in rows if all(t in fold(f.get("fact") or "") for t in terms)]
+        terms = [_term_re(t) for t in phrases + words if t]
+        rows = [f for f in rows if all(t.search(fold(f.get("fact") or "")) for t in terms)]
+    if page is not None:
+        rows = [f for f in rows if page in (f.get("page"), f.get("passage_page"))]
+    undated = 0
     if date_from or date_to:
+        undated = sum(1 for f in rows if not (f.get("date") or f.get("doc_date")))
         rows = [f for f in rows if _date_ok(f.get("date") or f.get("doc_date"), date_from, date_to)]
     rows.sort(key=lambda f: (str(f.get("date") or f.get("doc_date") or "9999"), f.get("title") or "",
                              f.get("index") or 0))
     names_of = {k: (v.get("name") if isinstance(v, dict) else None) for k, v in index.entities.items()}
     n = max(1, min(int(limit or FACTS_DEFAULT), FACTS_MAX))
+    start = max(0, int(start or 0))
+    if start and start >= len(rows):
+        raise LookupError_(f"Only {len(rows)} fact(s) match; `start` is past the last.")
     out, size = [], 0
-    for f in rows[:n]:
+    for f in rows[start:start + n]:
         item = {"id": f["id"], "cite": citations.link(f) if f.get("note") else None, "fact": f.get("fact"),
                 "date": f.get("date") or None, "page": f.get("page"),
                 "document": f.get("title"), "document_type": (docs.get(f.get("sha")) or {}).get("document_type"),
@@ -196,15 +216,20 @@ def facts(vault: Path, entity_name: str | None = None, contains: str | None = No
                 "entities": [names_of.get(e) or e for e in f.get("entities") or []],
                 "mark": (f.get("mark") or {}).get("status"), "basis": f.get("basis")}
         size += len(str(item))
-        if size > FACTS_REPLY_CHARS:
+        if out and size > FACTS_REPLY_CHARS:
             break
         out.append(item)
     result = {"matched": len(rows), "shown": len(out), "facts": out}
     if eid:
         result["entity"] = {"id": eid, "name": names_of.get(eid)}
-    if len(out) < len(rows):
-        result["more"] = (f"{len(rows) - len(out)} more fact(s) match. Narrow the filters (dates, "
-                          "documents, words) or raise `limit` to see them.")
+    if undated:
+        result["undated"] = (f"{undated} more fact(s) match the other filters but have no date, and "
+                             "neither does their document, so the date range leaves them out. Look them "
+                             "up without dates.")
+    if start + len(out) < len(rows):
+        result["next_start"] = start + len(out)
+        result["more"] = (f"{len(rows) - start - len(out)} more fact(s) match. Call again with `start` "
+                          f"{start + len(out)}, or narrow the filters.")
     return result
 
 
@@ -218,6 +243,17 @@ def page_text(vault: Path, sha: str, first: int, last: int) -> list[dict]:
         rows = conn.execute("SELECT page, text FROM fulltext WHERE kind = 'corpus' AND key = ? "
                             "AND page BETWEEN ? AND ? ORDER BY page", (sha, first, last)).fetchall()
     return [{"page": r[0], "text": r[1]} for r in rows]
+
+
+def next_text_page(vault: Path, sha: str, after: int) -> int | None:
+    """The first page past `after` that has text, or None."""
+    from watchdog.pipeline import fulltext
+    if not fulltext._db_path(vault).exists():
+        return None
+    with fulltext._connection(vault) as conn:
+        row = conn.execute("SELECT min(page) FROM fulltext WHERE kind = 'corpus' AND key = ? AND page > ?",
+                           (sha, after)).fetchone()
+    return row[0] if row else None
 
 
 def page_count(vault: Path, sha: str, rec: dict) -> int | None:

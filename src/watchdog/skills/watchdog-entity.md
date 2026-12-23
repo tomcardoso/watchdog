@@ -19,7 +19,7 @@ Run this when an entity has accumulated enough documents that its Summary may ha
 
 Call the `mcp__watchdog__facts` tool with `entity` set to the id or name, and `limit` 200. If it matches no entity, or several, say so and move to the next one.
 
-The result says how many facts match and how many are shown. If some are left out, call it again with narrower filters (one document type, a range of dates, named documents) until you have read them all, or tell the journalist which part you did not read.
+When the result has `next_start`, call again with that `start` until you have read every fact. For an entity with many hundreds of facts, tell the journalist how many there are before reading them all, since each costs tokens, and say in your answer if you stopped early.
 
 Then read the entity's note (`entities/<type>/<id>.md`) for its current Summary, its Contradictions and Relationships, and the journalist's `## Notes`, which show what matters to them.
 
