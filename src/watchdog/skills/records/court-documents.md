@@ -43,11 +43,10 @@ Loaded by Watchdog when the document type is a statement of claim, affidavit, ju
 
 ### Party patterns
 
-- **A plaintiff appearing in an unrelated case** — if a plaintiff matches an entity that is party to other, unrelated proceedings, flag the repeat appearance: a serial litigant, or a person who frequently finds themselves in disputes.
-- **A defendant company appearing again** — if a defendant company matches one named in other cases, flag it as a possible pattern of non-payment, breach of contract, or regulatory violation.
+- **Other proceedings mentioned** — where this document refers to another case involving one of its parties, record the case, its court and file number, and the party's part in it; log a lead to obtain that file.
 - **Director or officer named personally** — piercing the corporate veil is significant; it means a court found or a plaintiff alleges personal liability.
 - **Party described as "also known as"** — AKAs in court documents are legally significant and should be captured as aliases.
-- **Amended pleadings** — if an amended statement of claim exists, compare to the original. Additions and deletions could be because of typos, but could also be significant.
+- **Amended pleadings** — where the document is marked as amended, record that and the date of the amendment. Where it shows its own changes (underlined additions, struck-out text), record any party, allegation or amount added or removed. Log a lead to compare it with the original.
 
 ### Monetary patterns
 
@@ -109,13 +108,16 @@ Loaded by Watchdog when the document type is a statement of claim, affidavit, ju
 
 ## Relationships to extract
 
-1. **Person → CourtCase**: Plaintiff, Defendant, Applicant, Respondent, Deponent, Third Party
-2. **Company → CourtCase**: Same roles as above
-3. **Person → Company**: Lawyer acting for [Company] in [CourtCase]
-4. **Person / Company → Address**: All addresses in pleadings — these may be the only record of a party's address at a specific point in time
-5. **CourtCase → Property**: Any property that is the subject of the proceeding
-6. **CourtCase → Transaction**: Any transaction alleged in the claim (amounts, dates, parties)
-7. **CourtCase → Judge**: The judge or judges handling a particular case.
+1. **Person / Company → Address**: All addresses in pleadings — these may be the only record of a party's address at a specific point in time
+2. **Person / Company → Proceeding**: Plaintiff, Defendant, Applicant, Respondent, Deponent, Third Party
+3. **Lawyer → Person / Company**: Counsel for that party
+4. **Lawyer → Proceeding**: Counsel, and for whom
+5. **Judge → Proceeding**: The judge or judges handling the matter
+6. **Proceeding → Property**: Property that is the subject of the proceeding
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each transaction alleged in the claim: the amounts, dates and parties
 
 ---
 
@@ -126,7 +128,7 @@ Loaded by Watchdog when the document type is a statement of claim, affidavit, ju
 3. **Counterclaims** — the defendant may be suing the plaintiff back. Always check whether a statement of defence includes a counterclaim.
 4. **The date of service vs. the date of filing** — a document filed on one date may have been served on a different date. The gap can be significant.
 5. **Clients switching representation mid-proceeding** — indicates something changed in the relationship between the client and their lawyer. Worth noting.
-6. **The litigation history of key parties** — a search for the party's name in court records may reveal a pattern across multiple proceedings.
+6. **The litigation history of key parties** — a search for the party's name in court records may reveal a pattern across multiple proceedings: a serial litigant, or a company repeatedly sued for non-payment, breach of contract or regulatory violations.
 
 ---
 

@@ -80,7 +80,11 @@ If terminology varies significantly by jurisdiction, use separate tables per jur
 2. **Company → [EntityType]**: [Role or relationship type]
 3. **[EntityType] → [EntityType]**: [Role or relationship type]
 
-Use `→` notation. Include the relationship type after the colon.
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- [Anything that is not an entity: an amount, a vote, a statement, a finding, a recommendation, a contract]
+
+Use `→` notation. Include the relationship type after the colon. Both ends must be something the extractor records as an entity: a person, organization, public body, place (including an address or property), asset (vehicle, aircraft, vessel, domain, account, security) or proceeding. Anything else goes in the facts list. Delete the facts list if it is empty.
 
 ---
 

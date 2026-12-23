@@ -111,11 +111,15 @@ This skill is loaded by Watchdog when the document type is a parole board decisi
 ## Relationships to extract from corrections records
 
 1. **Person → Correctional institution**: Current and past placements
-2. **Person → Parole board**: Decision type, date, outcome, and conditions
-3. **Person → Probation officer / supervisor**: Community supervision relationship
-4. **Person → Risk assessment**: Tool used, score or rating
-5. **Institution → Oversight body**: Inspection findings and recommendations
-6. **Correctional service → Legislative framework**: Which statutory provisions governed the decision
+2. **Person → Probation officer / supervisor**: Community supervision relationship
+3. **Institution → Oversight body**: Inspected by
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each parole decision: the board, type, date, outcome and conditions
+- Each risk assessment: the tool used, and its score or rating
+- Inspection findings and recommendations
+- The statutory provisions the decision relied on
 
 ---
 

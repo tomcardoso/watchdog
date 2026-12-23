@@ -89,10 +89,13 @@ This skill is loaded by Watchdog when the document type is a freedom of informat
 ## Relationships to extract from FOI responses
 
 1. **Person → Institution**: Requester (with request number and date), Decision-maker (access coordinator)
-2. **Document → Exemption**: Specific exemptions claimed on specific pages or document types
-3. **Institution → Institution**: Inter-departmental communications (reveals which agencies were consulted)
-4. **Person → Person**: Email correspondents (even when names are redacted, roles and titles often remain)
-5. **Institution → Event**: Response timing relative to political or policy events
+2. **Institution → Institution**: Inter-departmental communications (reveals which agencies were consulted)
+3. **Person → Person**: Email correspondents (even when names are redacted, roles and titles often remain)
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- The exemptions claimed, and the pages or records each was applied to
+- The dates of the request, any extension and the response, and any event the correspondence itself ties them to
 
 ---
 
