@@ -645,7 +645,39 @@ def _prefetch_transcription_model(files: list[Path]) -> None:
         print(f"  ⚠  {e}")
 
 
-def _filter_already_seen(files: list, vault: Path, incoming: Path, queue: Path) -> list:
+def _same_bytes(a: Path, b: Path) -> bool:
+    try:
+        return a.stat().st_size == b.stat().st_size and sha256_file(a) == sha256_file(b)
+    except OSError:
+        return False
+
+
+def _set_aside(f: Path, folder: Path) -> str:
+    """Move `f` and its `.yml` sidecar into `folder` (`incoming/failed` or `incoming/skipped`),
+    returning the name it has there. A different file already set aside under that name is kept:
+    the new one gets a number. The same file set aside again replaces its earlier copy, so adding
+    one duplicate repeatedly leaves one copy. A file that can't be moved stays where it is."""
+    folder.mkdir(exist_ok=True)
+    dest = folder / f.name
+    n = 1
+    while dest.exists() and not _same_bytes(f, dest):
+        n += 1
+        dest = folder / f"{f.stem}-{n}{f.suffix}"
+    side = f.with_name(f.name + ".yml")
+    try:
+        f.replace(dest)
+    except OSError:
+        return f.name
+    if side.exists():
+        try:
+            side.replace(dest.with_name(dest.name + ".yml"))
+        except OSError:
+            pass
+    return dest.name
+
+
+def _filter_already_seen(files: list, vault: Path, incoming: Path, queue: Path,
+                         set_aside: list | None = None) -> list:
     """Drop files whose exact content is already known, before paying for OCR (#146).
 
     Each file's sha256 is checked against the document registry (already ingested) and the pending
@@ -653,7 +685,7 @@ def _filter_already_seen(files: list, vault: Path, incoming: Path, queue: Path) 
     batch (intra-batch duplicates). A match is moved to ``incoming/skipped/`` with a warning
     rather than re-OCR'd and re-queued — the journalist keeps the file, it just isn't processed
     again. (Exact bytes only; a near-duplicate has a different sha and is handled by the MinHash
-    check at ingest.)
+    check at ingest.) Each match is added to `set_aside` (see `run_ingest`).
     """
     docs_path = vault / ".watchdog" / "registry" / "documents.json"
     ingested = set(_read_json_or(docs_path, []))
@@ -674,12 +706,9 @@ def _filter_already_seen(files: list, vault: Path, incoming: Path, queue: Path) 
             seen.add(sha)
             keep.append(f)
             continue
-        skipped_dir = incoming_skipped_dir(vault)
-        skipped_dir.mkdir(exist_ok=True)
-        try:
-            f.rename(skipped_dir / f.name)
-        except OSError:
-            pass
+        name = _set_aside(f, incoming_skipped_dir(vault))
+        if set_aside is not None:
+            set_aside.append({"name": name, "reason": reason, "failed": False})
         print(f"  ⚠ duplicate  {f.name}  "
               f"{reason} → incoming/skipped/")
         progress.emit("chew", state="file", name=f.name, outcome="duplicate", pages=None)
@@ -779,10 +808,14 @@ def run_ingest(
     chunk_workers: int | None = None,
     files: list | None = None,
     stop: threading.Event | None = None,
-) -> None:
+) -> list[dict]:
     """Pre-process `files` (default: everything in `incoming/`) into the queue, under the
     pre-processing lock. `stop`, once set, ends the reading as Stop does: files not yet read stay
-    in `incoming/` (for reading in a thread beside extraction, D431)."""
+    in `incoming/` (for reading in a thread beside extraction, D431).
+
+    Returns the files this reading set aside, `{name, reason, failed}` each: `failed` ones could
+    not be read, the others are exact duplicates or, with no `reason`, had no readable text. The
+    app tells the reporter about these and not about ones set aside before (D450)."""
     incoming = incoming_dir(vault)
     queue    = vault / ".watchdog" / "queue"
     staging  = vault / ".watchdog" / "staging"
@@ -804,12 +837,15 @@ def run_ingest(
         sys.exit(f"Error: {busy_message(holder)}")
 
     from watchdog.pipeline.locks import heartbeat
+    set_aside: list[dict] = []
     try:
         # OCR over thousands of pages routinely outlasts the 30-minute staleness window (#696).
         with heartbeat(lock_file):
-            _run_ingest_inner(vault, incoming, queue, staging, workers, chunk_workers, files, stop)
+            _run_ingest_inner(vault, incoming, queue, staging, workers, chunk_workers, files,
+                              stop, set_aside)
     finally:
         _locks.release_lock(lock_file)
+    return set_aside
 
 
 def _run_ingest_inner(
@@ -821,10 +857,12 @@ def _run_ingest_inner(
     chunk_workers: int | None,
     files: list | None,
     stop: threading.Event | None = None,
+    set_aside: list | None = None,
 ) -> None:
+    set_aside = [] if set_aside is None else set_aside
     if files is None:
         files = find_files([incoming])
-    files = _filter_already_seen(files, vault, incoming, queue)
+    files = _filter_already_seen(files, vault, incoming, queue, set_aside)
     if not files:
         queued = len(list(queue.glob("*.json")))
         if queued:
@@ -841,7 +879,8 @@ def _run_ingest_inner(
     try:
         with machine_lock.hold(machine_lock.PREPROCESSING, about=vault,
                                on_wait=_waiting_for_preprocessing, stop=stop):
-            _chew_files(vault, incoming, queue, staging, workers, chunk_workers, files, stop)
+            _chew_files(vault, incoming, queue, staging, workers, chunk_workers, files, stop,
+                        set_aside)
     except machine_lock.WaitCancelled:
         print("\n  Cancelled before pre-processing started. The files remain in incoming/.\n")
 
@@ -903,7 +942,9 @@ def _chew_files(
     chunk_workers: int | None,
     files: list,
     stop: threading.Event | None = None,
+    set_aside: list | None = None,
 ) -> None:
+    set_aside = [] if set_aside is None else set_aside
     total = len(files)
     pre_workers, chunk_workers, adaptive, page_counts = _resolve_workers(files, workers, chunk_workers)
     if page_counts:
@@ -1032,32 +1073,15 @@ def _chew_files(
             sidecar_path = path.with_name(path.name + ".yml")
 
             if is_err:
-                failed_dir = incoming_failed_dir(vault)
-                failed_dir.mkdir(exist_ok=True)
-                try:
-                    path.rename(failed_dir / path.name)
-                    record_unreadable(vault, path.name, result["error"])
-                except OSError:
-                    pass
-                if sidecar_path.exists():
-                    try:
-                        sidecar_path.rename(failed_dir / sidecar_path.name)
-                    except OSError:
-                        pass
+                name = _set_aside(path, incoming_failed_dir(vault))
+                if not path.exists():
+                    record_unreadable(vault, name, result["error"])
+                set_aside.append({"name": name, "reason": result["error"], "failed": True})
                 live.note(f"       → incoming/failed/  {result['error']}")
             elif is_empty:
                 skipped += 1
-                skipped_dir = incoming_skipped_dir(vault)
-                skipped_dir.mkdir(exist_ok=True)
-                try:
-                    path.rename(skipped_dir / path.name)
-                except OSError:
-                    pass
-                if sidecar_path.exists():
-                    try:
-                        sidecar_path.rename(skipped_dir / sidecar_path.name)
-                    except OSError:
-                        pass
+                name = _set_aside(path, incoming_skipped_dir(vault))
+                set_aside.append({"name": name, "reason": None, "failed": False})
                 live.note("       → incoming/skipped/  no text content extracted")
             else:
                 sha256 = result.get("sha256", "")
