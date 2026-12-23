@@ -104,7 +104,8 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   Where Docling runs on the GPU, its conversions go one at a time (`_docling_on_gpu`, D439) while
   GLiNER for the last file overlaps the next; `names_load` and `names_wait` split GLiNER's time.
 - **Exact duplicates are skipped before OCR (D27)** — sha256 against the registry, the queue and
-  the current batch. A match goes to `incoming/skipped/`.
+  the current batch. A match goes to `incoming/skipped/`. The `chew` operation returns the files
+  that reading set aside (`set_aside`), and Add documents names only those (D450).
 - **Near-duplicates (D10).** Word shingles (`shingle_size`) reduced to a MinHash signature,
   compared against committed, queued and same-batch documents in one vectorized index
   (`NearDupIndex`). Matches at or above `dup_threshold` (0.85) are flagged, never discarded. The
@@ -334,7 +335,7 @@ whole prompt fits; otherwise each section's text and checklist fit the line less
 evened out over the fewest sections. Only a single page too large for the line is planned over it,
 and logged. After every model call, a prompt the provider reports over the line that was planned
 under it is logged as a WARN (`orchestrate._warn_if_over_line`); nothing is retried. Each
-section's result is checkpointed (D157) so a retry replays finished sections. A sectioned document's `document.summary` is composed afterwards by one small
+section's result is checkpointed (D157) so a retry with the same model, effort, skill, brief and sidecar replays finished sections (D445). A sectioned document's `document.summary` is composed afterwards by one small
 extractor-tier call over the merged facts (`_compose_digest`), with a deterministic fallback;
 whole documents write it inline.
 
@@ -366,8 +367,8 @@ runs the embedding model after extraction.
 to `queue/_failed/` by `abort.run`, keeping section checkpoints so a retry resumes.
 The `requeue` operation (Requeue failed documents) puts failed documents back. A file pre-processing
 could not read sits in `incoming/failed/`; `unreadable-retry` moves it back into `incoming/` and
-the app's main process moves it to the system trash (`gui/src/main/unreadable.ts`), both from the
-Documents screen (D363).
+the app's main process moves it to the system trash (`gui/src/main/setAside.ts`), both from the
+Documents screen (D363). The same Remove empties `incoming/skipped/` (D450).
 
 ---
 
@@ -1064,7 +1065,9 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   modelled, keeping the original as `cost_usd_recorded`.
 - **Batch backends (D52, D144, D169).** `claude-batch` and `openai-batch` submit the whole queue to
   the provider's Batch API at half price; `dig` submits and exits, and a later `dig` collects
-  (`batch-pending.json`, one batch per vault). Each document resolves its own skill first.
+  (`batch-pending.json`, one batch per vault). A pending batch is checked by every run, whatever
+  extraction model is chosen now, with its own provider's key, and its documents are held back from
+  the run until it is collected or too old to collect (D447). Each document resolves its own skill first.
   Sectioned documents fall back to the provider's live backend.
 - **Setup (D95, D235).** How Claude Code signs in and which provider handles ingestion are asked
   separately.

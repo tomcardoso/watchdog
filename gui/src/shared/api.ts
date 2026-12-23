@@ -532,6 +532,8 @@ export interface Preflight {
   queued: number
   staged: number
   failed: number
+  /** Documents a submitted batch holds (D447): a run collects them and sends none again. */
+  in_batch?: number
   pending_finalization: { docs: number; entities: number } | null
   auth: { mode: 'subscription' | 'api-key' | 'none' | null; ok: boolean; reason: string | null }
   models: { stage: string; backend: string | null; model: string; effort: string | null; label: string }[]
@@ -717,6 +719,16 @@ export interface ProgressState {
   waiting?: { reason: 'pre-processing' | 'subscription'; vault: string | null } | null
   /** When the current stage began, in seconds since 1970 by this computer's clock (issue 842). */
   stage_since?: number | null
+}
+/** The two folders in `incoming/` for files that were not queued: `failed` could not be read,
+ * `skipped` are exact duplicates and files with no text. */
+export type SetAsideFolder = 'failed' | 'skipped'
+/** One file a `chew` job set aside, in its result's `set_aside` (D450). Not `failed` and no
+ * `reason`: it had no readable text. */
+export interface SetAsideFile {
+  name: string
+  reason: string | null
+  failed: boolean
 }
 export interface ChewFile {
   name: string
@@ -1366,8 +1378,9 @@ export interface WatchdogBridge {
   }
   files: {
     pathForFile(file: File): string
-    /** Moves the investigation's unreadable files and their sidecars to the system trash (D363); how many went. */
-    trashUnreadable(vault: string): Promise<number>
+    /** Moves the investigation's unreadable (`failed`, D363) or other set-aside (`skipped`, D450)
+     * files and their sidecars to the system trash; how many went. */
+    trashSetAside(vault: string, folder: SetAsideFolder): Promise<number>
     url(absPath: string): string
   }
   thumbs: {

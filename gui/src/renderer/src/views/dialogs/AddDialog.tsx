@@ -27,7 +27,7 @@ import { progressText, STAGE_LABELS } from '@renderer/shell/JobDock'
 import { pageRanges } from '@renderer/lib/readIn'
 import { buildTrack, stepList, type Track } from '@renderer/lib/addTrack'
 import { RunTrack } from '@renderer/components/RunTrack'
-import type { ChewFile, Effort, Estimate, Job, LanguageQuestion, Preflight, RunOptions } from '@shared/api'
+import type { ChewFile, Effort, Estimate, Job, LanguageQuestion, Preflight, RunOptions, SetAsideFile } from '@shared/api'
 
 type Phase = 'choose' | 'reading' | 'gate' | 'running' | 'done'
 
@@ -36,8 +36,8 @@ type ReadEntry = { name: string; outcome: ChewFile['outcome'] | 'folder' | 'more
 
 const NEW_PATHS_EVENT = 'wd:add'
 
-/** A file pre-processing set aside: in incoming/failed (unreadable) or incoming/skipped. */
-type Blocked = { name: string; reason: string | null; failed: boolean }
+/** A file this reading set aside: in incoming/failed (unreadable) or incoming/skipped. */
+type Blocked = SetAsideFile
 
 /** One Add documents flow per investigation (D422): each keeps its own files, pause and run, so
  * documents can be added to several investigations at once. The open investigation's flow is the
@@ -89,6 +89,9 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
   const [later, setLater] = useState<string[]>([])
   const laterRef = useRef(later)
   laterRef.current = later
+  // Files set aside since the last pause, for the next one to name once (D450). Ones set aside in
+  // earlier runs are on the Documents screen only.
+  const asideRef = useRef<SetAsideFile[]>([])
   const dragging = useApp((s) => s.dragging)
   const phaseRef = useRef(phase)
   phaseRef.current = phase
@@ -196,6 +199,7 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
       setFolders([])
       setReadIssues([])
       setGate(null)
+      asideRef.current = []
       setAutoNote(pre.ack_required ? 'Auto-approve is on for this investigation, so the public-records notice was not repeated. Change it in Settings.' : pre.ack_note)
       await run(pre, chosen, pre.ack_required, true)
       return
@@ -238,6 +242,7 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
       }
       setFolders(dirs)
       setReadIssues(issues)
+      asideRef.current.push(...((finJob.result as { set_aside?: SetAsideFile[] } | null)?.set_aside ?? []))
       // Files dropped meanwhile are read before anything is confirmed, so it all goes together.
       if (laterRef.current.length) {
         setPaths([...new Set([...dirs, ...laterRef.current])])
@@ -248,18 +253,16 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
         needYou('more files are ready to read')
         return
       }
-      const [pf, pipe] = await Promise.all([
-        call('ingest.preflight', { vault, options: cleanOptions(options) }),
-        call('vault.pipeline', { vault })
-      ])
-      const blocked = [...pipe.chew_failed.map((f) => ({ name: f.name, reason: f.reason, failed: true })), ...pipe.skipped.map((f) => ({ name: f.name, reason: f.reason, failed: false }))]
+      const pf = await call('ingest.preflight', { vault, options: cleanOptions(options) })
+      const blocked = asideRef.current
+      asideRef.current = []
       setGate({ pf, blocked })
       setBusy(false)
       const ready = pf.auth.ok && !billingBlocked(pf.billing)
       const auto = pf.auto_approve.enabled && pf.auto_approve.approve && ready
       // The sample (D307) runs only its own example files; anything else stops at the pause.
       const local = !pf.ack_required && ready && !pf.sample?.unprepared.length
-      const somethingToRun = countFor(pf, retry, dirs.length) > 0 || !!pf.pending_finalization || pf.staged > 0
+      const somethingToRun = countFor(pf, retry, dirs.length) > 0 || finishes(pf)
       const askLanguage = (pf.language_questions?.length ?? 0) > 0
       if (local && somethingToRun && !askLanguage) {
         setAutoNote(pf.ack_note)
@@ -407,7 +410,7 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
       </>
     )
     const n = countFor(gate.pf, retry, folders.length)
-    const finishing = n === 0 && !!(gate.pf.pending_finalization || gate.pf.staged > 0)
+    const finishing = n === 0 && finishes(gate.pf)
     const nothing = n === 0 && !finishing
     footer = (
       <>
@@ -491,6 +494,11 @@ function countFor(pf: Preflight, retry: boolean, folderCount: number): number {
   return pf.documents_to_send + (retry ? pf.failed : 0) + folderCount * 0
 }
 
+/** Whether a run has work even with nothing to send: a batch to finish, or one to collect. */
+function finishes(pf: Preflight): boolean {
+  return !!pf.pending_finalization || pf.staged > 0 || (pf.in_batch ?? 0) > 0
+}
+
 function lastError(log: { stream: string; text: string }[]): string {
   const lines = log.filter((l) => l.text.trim())
   const err = [...lines].reverse().find((l) => /^\s*Error/i.test(l.text)) ?? [...lines].reverse().find((l) => l.stream === 'err')
@@ -572,7 +580,7 @@ function ChooseStep({ paths, setPaths, pf, loading, retry, setRetry, options, se
   const { data: pipe } = useRpc('vault.pipeline', { vault }, { staleTime: 0 })
   const waiting = pf ? ([
     pf.incoming > 0 && { text: `${plural(pf.incoming, 'file')} waiting to be added`, names: pipe?.incoming.map((f) => f.name) },
-    pf.queued - pf.staged > 0 && { text: `${plural(pf.queued - pf.staged, 'document')} read, waiting for extraction`, names: pipe?.queued.filter((q) => !q.staged).map((q) => q.filename) },
+    pf.queued - pf.staged > 0 && { text: `${plural(pf.queued - pf.staged, 'document')} read, waiting for extraction${pf.in_batch ? ` (${pf.in_batch} in a submitted batch)` : ''}`, names: pipe?.queued.filter((q) => !q.staged).map((q) => q.filename) },
     pf.staged > 0 && { text: `${plural(pf.staged, 'document')} extracted, waiting to be finished`, names: pipe?.queued.filter((q) => q.staged).map((q) => q.filename) },
     pf.pending_finalization && { text: 'a batch waiting to be finished' }
   ].filter(Boolean) as { text: string; names?: string[] }[]) : []
@@ -813,7 +821,7 @@ function GateStep({ gate, retry, folders, issues, error, rereading, onReread }: 
   const empty = blocked.filter((b) => !b.failed && !b.reason)
   const skipped = blocked.filter((b) => !b.failed && b.reason)
   const n = countFor(pf, retry, folders.length)
-  const finishing = n === 0 && !!(pf.pending_finalization || pf.staged > 0)
+  const finishing = n === 0 && finishes(pf)
   const auto = pf.auto_approve
   return (
     <div className="col gap-16">
@@ -836,7 +844,7 @@ function GateStep({ gate, retry, folders, issues, error, rereading, onReread }: 
       )}
       {skipped.length > 0 && (
         <Callout tone="info" title="Already in this investigation">
-          These were read, matched a document Watchdog already has, and were set aside.
+          These are exact copies of documents Watchdog already has, so they were set aside. Nothing needs doing: you won’t be told about them again, and the Documents screen can remove the copies.
           <ul className="add-issues">
             {skipped.map((b) => <li key={b.name}>{b.name}: {b.reason}</li>)}
           </ul>
@@ -855,7 +863,7 @@ function GateStep({ gate, retry, folders, issues, error, rereading, onReread }: 
                   {folders.length > 0 && <span className="muted">, plus the documents inside {plural(folders.length, 'folder')}, which are counted as they are read</span>}.
                 </>
               ) : (
-                <><b>No documents</b> need extraction. Only the finishing step runs: it sends what was already extracted to the model to write summaries, the timeline and the briefing.</>
+                <><b>No documents</b> need {pf.in_batch ? 'sending' : 'extraction'}. {pf.in_batch ? `Watchdog checks the submitted batch holding ${plural(pf.in_batch, 'document')} and collects it if it is ready. ` : ''}Only the finishing step runs: it sends what was already extracted to the model to write summaries, the timeline and the briefing.</>
               )}
               {retry && pf.failed > 0 && n > 0 && <div className="faint">Includes {plural(pf.failed, 'document')} being retried.</div>}
             </div>
