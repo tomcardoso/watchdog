@@ -39,6 +39,34 @@ def clear_state(vault: Path) -> None:
     state_path(vault).unlink(missing_ok=True)
 
 
+# How long a batch's results can still be collected: Anthropic keeps them 29 days. OpenAI's output
+# file is kept about as long, so one limit serves both.
+_RESULTS_KEPT = datetime.timedelta(days=29)
+
+
+def results_expired(state: dict) -> bool:
+    """Whether `state`'s batch is older than providers keep results. A state with no readable
+    submission time is not called expired: its documents were paid for."""
+    try:
+        at = datetime.datetime.strptime(state.get("submitted_at") or "", _TS_FMT)
+    except ValueError:
+        return False
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return now - at > _RESULTS_KEPT
+
+
+def held_shas(vault: Path) -> set[str]:
+    """The documents a pending batch holds: sent and paid for already, so no run sends them (D447)."""
+    return set((read_state(vault) or {}).get("shas") or [])
+
+
+def _key_label(backend: str, api_key: str) -> str | None:
+    """The label of the key a batch is submitted with, never the key: only that account can
+    collect it."""
+    from watchdog import auth
+    return auth.label_for_key(model_client.provider_for_backend(backend), api_key)
+
+
 def est_prompt_tokens(docs: list[dict]) -> dict[str, int]:
     """`{sha: chars/4 estimate of that doc's whole rendered prompt}`, persisted in the batch state
     at submit time (#617). The live path computes this inside `_call_model`, which has the
@@ -143,6 +171,7 @@ async def _anthropic_submit(vault: Path, docs: list[dict], *, model: str, effort
         "skills": dict(skills),
         "est_prompt_tokens": est_prompt_tokens(docs),
         "backend": backend,
+        "key_label": _key_label(backend, api_key),
         "submitted_at": datetime.datetime.now(datetime.timezone.utc).strftime(_TS_FMT),
     })
     return batch.id
@@ -340,6 +369,7 @@ async def _openai_submit(vault: Path, docs: list[dict], *, model: str, effort: s
         "skills": dict(skills),
         "est_prompt_tokens": est_prompt_tokens(docs),
         "backend": backend,
+        "key_label": _key_label(backend, api_key),
         "submitted_at": datetime.datetime.now(datetime.timezone.utc).strftime(_TS_FMT),
     })
     return batch["id"]

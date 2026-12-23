@@ -75,10 +75,10 @@ class _RunState:
     # The label of the key a batch run submits or collects with (#690): batch-collected items are
     # recorded without a ModelResult to carry it.
     batch_key_label: "str | None" = None
-    # Admission control's in-flight reservations (#563): sha -> estimated tokens for a document
-    # admitted but whose real usage hasn't landed yet. `run()` dispatches every document at once,
-    # so each one's first `_admit` check runs before any call completes; reserving eagerly lets a
-    # later document see the earlier ones. Released in `_guarded`'s `finally`.
+    # Admission control's in-flight reservations (#563): sha -> estimated tokens of the next call of
+    # a document admitted but not finished. Made by `_admit` as it admits, so a document in the same
+    # burst sees the ones before it and never one still waiting (D449). Released in `_guarded`'s
+    # `finally`.
     admission_reserved: "dict[str, int]" = field(default_factory=dict)
     # The investigation the run records spend for, and the spend already recorded before this
     # run began, keyed by the reset time it was counted from (D324). None outside a run.
@@ -95,6 +95,9 @@ class _RunState:
     # one of this computer's shared slots too. None outside a run: those sections then run
     # one at a time.
     section_slot: "object | None" = None
+    # Set when a rate limit or an outage stops the run: a document under way finishes the call it
+    # is on and stops at its next checkpoint (`_check_spend`, D448).
+    halted: bool = False
 
 
 _run = _RunState()
@@ -104,6 +107,12 @@ _run = _RunState()
 class SpendingLimitReached(Exception):
     """The investigation's recorded spend has reached its spending limit (D324). Raised at a
     checkpoint before a model call, never mid-call; the run stops the way a rate limit stops it."""
+
+
+class RunHalted(SpendingLimitReached):
+    """A rate limit or an outage stopped the run while this document was under way (D448). Raised
+    at the spending limit's checkpoints and handled the same way: the queue file and the finished
+    sections' checkpoints stay, and nothing new is sent."""
 
 
 def _spending_stop() -> str | None:
@@ -150,7 +159,10 @@ def _key_limit_stop() -> str | None:
 
 
 def _check_spend() -> None:
-    """Raise `SpendingLimitReached` at a checkpoint when `_spending_stop` says so."""
+    """Raise `SpendingLimitReached` at a checkpoint when `_spending_stop` says so, or `RunHalted`
+    when the run is already stopping."""
+    if _run.halted:
+        raise RunHalted("the run is stopping")
     msg = _spending_stop()
     if msg:
         raise SpendingLimitReached(msg)
@@ -440,7 +452,7 @@ def _shared_subscription_slots(extract_backend: str | None) -> bool:
     return chosen == "claude-agent-sdk" and auth_mode == "subscription"
 
 
-async def _admit(sha: str, est_tokens: int, budget: int | None, cancelled: asyncio.Event) -> None:
+async def _admit(sha: str, est_tokens: int, budget, cancelled: asyncio.Event) -> None:
     """Block dispatching `sha` (estimated at `est_tokens`) until the run's recent tokens/min
     (`_recent_token_rate`) plus every *other* currently in-flight document's reservation
     (`_run.admission_reserved`, excluding `sha` itself) plus this document's own estimate would stay
@@ -448,11 +460,13 @@ async def _admit(sha: str, est_tokens: int, budget: int | None, cancelled: async
     matters because `run()` fires every queued document's dispatch at once: `_run.usage` alone only
     reflects *completed* calls, and every document's first admission check happens before any of
     them has completed one — checking `_run.usage` alone would let an entire concurrent burst through
-    regardless of budget, each one seeing the others as if they didn't exist. The caller (`run()`'s
-    `_guarded`) is responsible for adding/removing `sha`'s own entry in `_run.admission_reserved`; this
-    function only reads it.
+    regardless of budget, each one seeing the others as if they didn't exist. `sha`'s own entry is
+    made here, in the same step that admits it; the caller (`run()`'s `_guarded`) removes it.
 
-    A no-op — returns immediately — when `budget` is `None` (nothing known yet) or when
+    `budget` is a function, asked again at every check (D449): the provider's limit is only known
+    once a call has come back, so a limit read before the first call would never apply.
+
+    Admits at once when `budget()` is `None` (nothing known yet) or when
     `est_tokens` alone already exceeds the margin (nothing to wait for; the reactive
     `RateLimitError` stop is still the backstop for a single oversized document). Also returns
     immediately once `cancelled` is set, so a batch stop elsewhere doesn't leave a waiting
@@ -462,25 +476,25 @@ async def _admit(sha: str, est_tokens: int, budget: int | None, cancelled: async
     window only advances when a new call lands in `_run.usage`, so if every in-flight document were
     ever simultaneously waiting here, nothing would ever produce that new record — an otherwise
     real possibility of stalling forever that this cap forecloses."""
-    if budget is None:
-        return
-    ceiling = budget * _ADMISSION_SAFETY_MARGIN
-    if est_tokens >= ceiling:
-        return
     told = False
     started = time.monotonic()
     while not cancelled.is_set():
+        limit = budget()
+        ceiling = None if limit is None else limit * _ADMISSION_SAFETY_MARGIN
+        if ceiling is None or est_tokens >= ceiling:
+            break
         reserved = sum(v for k, v in _run.admission_reserved.items() if k != sha)
         if _recent_token_rate(_run.usage or [], now=time.time()) + reserved + est_tokens <= ceiling:
-            return
+            break
         if time.monotonic() - started >= _ADMISSION_MAX_WAIT_S:
             _say(f"Proceeding past the token budget after "
                  f"{_ADMISSION_MAX_WAIT_S:.0f}s waiting for headroom.")
-            return
+            break
         if not told:
             told = True
             _say("Holding new documents — near the token budget, waiting for headroom…")
         await asyncio.sleep(_ADMISSION_POLL_INTERVAL_S)
+    _run.admission_reserved[sha] = est_tokens
 
 
 def _usage_totals(records: list[dict]) -> dict:
@@ -607,6 +621,7 @@ def _begin_usage_run(vault: Path, *, benchmark_arm_id: str | None = None,
     _run.usage = []
     _run.admission_reserved.clear()
     _run.section_slot = None
+    _run.halted = False
     _run.vault = Path(vault)
     _run.spend_baseline = None
     _run.estimate = estimate
@@ -1953,6 +1968,42 @@ async def _resume_batch(vault: Path, state: dict, pinned_skill: str | None, brie
     return {"results": results, "batch_pending": False}
 
 
+async def _collect_pending_batch(vault: Path, state: dict, pinned_skill: str | None,
+                                 brief: str | None, force: bool = False) -> dict:
+    """Settle the investigation's pending batch, whatever extraction model is chosen now (D447):
+    checked and collected with the key of the provider that holds it, not the current model's.
+
+    A batch that can't be checked (no key for its provider, a network error, a key from another
+    account) stays pending, so its documents are held back rather than sent and paid for twice.
+    Returns `_resume_batch`'s answer; `expired` is set when the batch is past the time providers
+    keep results, and its documents are then free to be extracted again."""
+    from watchdog import auth
+    backend = state["backend"]
+    provider = model_client.provider_for_backend(backend)
+    n = len(state["shas"])
+    held = (f"Its {n} document{'s stay' if n != 1 else ' stays'} held back, so nothing is paid for "
+            f"twice.")
+    try:
+        api_key = auth.get_api_key(provider)
+        if not api_key:
+            raise model_client.ModelError(
+                f"it needs an API key for {auth.PROVIDERS[provider]['label']}; add one in Settings")
+        _run.batch_key_label = auth.label_for_key(provider, api_key)
+        return await _resume_batch(vault, state, pinned_skill, brief, api_key, force=force)
+    except Exception as e:
+        if batch_extract.results_expired(state):
+            _say(f"The pending batch can no longer be collected: {e} Providers keep a batch's "
+                 f"results for about a month. Its {n} document{'s' if n != 1 else ''} will be "
+                 f"extracted again.")
+            _log(vault, f"BATCH {state['batch_id']} given up: results no longer kept")
+            batch_extract.clear_state(vault)
+            return {"results": [], "batch_pending": False, "expired": True}
+        was = state.get("key_label")
+        key = f" It was submitted with the key \"{was}\"." if was else ""
+        _say(f"The pending batch could not be checked: {e}{key} {held}")
+        return {"results": [], "batch_pending": True}
+
+
 async def _submit_batch(vault: Path, shas: list[str], brief: str | None, extract_model: str,
                         pinned_skill: str | None, extract_effort: str | None, concurrency: int,
                         classify_model: str, classify_pages: int, classify_backend: str | None,
@@ -2100,6 +2151,13 @@ async def _run_batch(vault: Path, shas: list[str], brief: str | None, extract_mo
     provider in this codebase has no subscription mode at all, so it just needs its own stored
     key, the same resolution `_resolve_backend_auth` uses for a live call."""
     from watchdog import auth
+    # One batch per investigation: a pending one is settled first, on its own provider's key,
+    # whichever batch model is chosen now (D447).
+    state = batch_extract.read_state(vault)
+    if state is not None:
+        out = await _collect_pending_batch(vault, state, pinned_skill, brief, force=force)
+        if not out.get("expired"):
+            return out
     provider = model_client.provider_for_backend(backend)
     # `run()` has already scoped key lookups to this investigation (`_begin_usage_run`), so its
     # choice of labelled key applies here too (D290).
@@ -2122,9 +2180,6 @@ async def _run_batch(vault: Path, shas: list[str], brief: str | None, extract_mo
                 f"the {backend} backend needs an API key — "
                 + "add one in Settings")
 
-    state = batch_extract.read_state(vault)
-    if state is not None:
-        return await _resume_batch(vault, state, pinned_skill, brief, api_key, force=force)
     return await _submit_batch(vault, shas, brief, extract_model, pinned_skill, extract_effort,
                                concurrency, classify_model, classify_pages, classify_backend,
                                api_key, force=force, backend=backend, classify_effort=classify_effort)
@@ -3847,22 +3902,35 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             extra_summary["spending_limit"] = batch_out["spending_limit"]
             cancelled_flag = True
     else:
-        if not shas and feed is None:
+        # A batch submitted before the model was changed (D447): collected if it is ready, and
+        # its documents held back from this run if it isn't, since they are already paid for.
+        pending_batch = batch_extract.read_state(vault)
+        if not shas and feed is None and pending_batch is None:
             return {"results": [], "extracted": 0, "skipped": 0, "failed": 0}
 
         brief = None if withhold_brief else _read_brief(vault)
-        # One line per document as its state changes, through the extraction phase (#151).
-        _run.board = progress.Lines()
         _begin_usage_run(vault, benchmark_arm_id=benchmark_arm_id, config_snapshot=config_snapshot,
                          estimate=estimate)
+        batch_out: dict = {"results": []}
+        in_batch: set[str] = set()
+        if pending_batch is not None:
+            batch_out = await _collect_pending_batch(vault, pending_batch, pinned_skill, brief,
+                                                     force=force)
+            if not batch_out.get("expired"):
+                in_batch = set(pending_batch["shas"])
+                shas = [s for s in shas if s not in in_batch]
+            progress.emit("stage", stage="dig", done=0, total=len(shas))
+        # One line per document as its state changes, through the extraction phase (#151).
+        _run.board = progress.Lines()
         # Admission control (#563): every queued document's pre-flight output is read once, up
         # front — cheap (sync, local JSON only, no model call) — and reused for two things: the
         # per-document token estimate `_admit` gates on (`section.est_tokens_from_pages`, the same
         # heuristic the estimate already uses), and the already-extracted/already-staged skip
         # check, so a resumed run's free "nothing to do" documents are never held up waiting for
-        # budget they don't need. `budget` is resolved once for the whole run, not per document —
-        # `_current_token_budget` already falls back to whatever `rate_limit` the most recent call
-        # reported, so it naturally sharpens as the run itself makes calls.
+        # budget they don't need. A document counts as its next call, not its whole length (D449): a
+        # long one is sent a section at a time, and its finished sections are already in the
+        # measured rate. `_admit` reads the budget at every check, since the provider's limit
+        # is only known once a call has come back.
         # Only the estimate and the skip flags are kept: page text is dropped as each document is
         # sized and read again when it is extracted, so a large queue is never all in memory at
         # once. The registry is parsed once for the whole queue — nothing commits during `run()`
@@ -3871,15 +3939,17 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         pf_by_sha: dict[str, dict] = {}
         est_by_sha: dict[str, int] = {}
 
+        sizes = section.sizing(extract_model, extract_backend, vault)
+
         def _size(s: str) -> None:
             pf = preflight.run(vault, s, registry=registry_ctx)
             if not pf.get("error"):
-                est_by_sha[s] = section.est_tokens_from_pages(pf.get("pages", []))
+                est = section.est_tokens_from_pages(pf.get("pages", []))
+                est_by_sha[s] = est if est <= sizes["threshold"] else min(est, sizes["budget"])
             pf_by_sha[s] = {k: v for k, v in pf.items() if k != "pages"}
 
         for s in shas:
             _size(s)
-        budget = _current_token_budget(extract_token_budget)
         sem = asyncio.Semaphore(max(1, concurrency))
         # On a Claude subscription every investigation's run draws on one account (D136), so a
         # document also takes one of this computer's shared slots while it extracts (D421).
@@ -3913,14 +3983,18 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         cancelled = asyncio.Event()
         stop_reason: dict = {}      # {"rate_limit": "<notice>"} when a limit stopped the batch
         tasks: list = []
+        under_way: set = set()      # tasks past every wait, with a document being extracted
 
         def _request_stop(rate_limit: str | None = None, resets_at: int | None = None,
                           unavailable: bool = False,
                           auth_error: str | None = None, spending_limit: str | None = None) -> None:
             """Stop the batch once: flag it, record why, cancel in-flight work. Idempotent.
 
-            A spending-limit stop (D324) cancels nothing: a call already under way is paid for
-            either way, so each in-flight document stops at its own next checkpoint instead."""
+            A spending-limit stop (D324) cancels nothing, and a rate limit or an outage (D448)
+            only the documents not yet under way: a call already sent is paid for either way, so
+            each in-flight document stops at its own next checkpoint instead. A refused key or
+            account still cancels everything, since a call left running could be billed in a way
+            the reporter did not choose (D406)."""
             if cancelled.is_set():
                 return
             cancelled.set()
@@ -3933,13 +4007,16 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             if spending_limit:
                 stop_reason["spending_limit"] = spending_limit
                 return
+            _run.halted = bool(rate_limit)
             for t in tasks:
-                t.cancel()
+                if not (_run.halted and t in under_way):
+                    t.cancel()
 
         def _spending_stopped(sha: str, msg: str, started: bool = False) -> dict:
             if started:   # its row showed it under way; it is back in the queue
                 progress.emit("doc", sha=sha, filename=_queued_filename(vault, sha) or "",
-                              state="queued", detail="spending limit")
+                              state="queued",
+                              detail="the run is stopping" if _run.halted else "spending limit")
             if not cancelled.is_set():
                 print()
                 _say(msg)
@@ -3947,6 +4024,12 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                 _log(vault, f"SPENDING LIMIT {msg}")
                 _request_stop(spending_limit=msg)
             return {"sha256": sha, "filename": "", "status": "cancelled"}
+
+        @contextlib.asynccontextmanager
+        async def _admitted(sha: str):
+            await _admit(sha, est_by_sha.get(sha, 0),
+                         lambda: _current_token_budget(extract_token_budget), cancelled)
+            yield
 
         async def _guarded(sha: str) -> dict:
             if cancelled.is_set():                   # never started — leave queue file for resume
@@ -3962,21 +4045,15 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                                                classify_pages, pinned_skill, extract_effort,
                                                extract_backend, classify_backend, classify_effort,
                                                force=force, verify_pass=verify, pf=pf)
-            # Reserved *before* calling `_admit` — and before this document has even been checked
-            # for admission — so a sibling document dispatched in the same burst (every queued
-            # document starts at once; see `_run.admission_reserved`'s own comment) sees this one
-            # accounted for the moment its own turn comes, not only once real usage lands.
-            _run.admission_reserved[sha] = est_by_sha.get(sha, 0)
             try:
-                try:
-                    await _admit(sha, est_by_sha.get(sha, 0), budget, cancelled)
-                except asyncio.CancelledError:       # a Stop while waiting for token headroom
-                    return {"sha256": sha, "filename": "", "status": "cancelled"}
-                if cancelled.is_set():
-                    return {"sha256": sha, "filename": "", "status": "cancelled"}
-                async with sem, _call_slot():
+                # Admitted once it has one of the run's slots, not when it is queued (D449): by
+                # then the calls before it have told the run the provider's limit. This
+                # computer's shared slot comes after, so a document waiting for headroom never
+                # keeps another investigation's run waiting.
+                async with sem, _admitted(sha), _call_slot():
                     if cancelled.is_set():
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
+                    under_way.add(asyncio.current_task())
                     # Before the document is sent (D324): recorded spend against the limit.
                     msg = _spending_stop()
                     if msg:
@@ -4025,6 +4102,13 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                                 _say("Stopping; finished documents are saved. Add documents again "
                                      f"once it {'is back' if down else 'resets'} to continue.")
                             _request_stop(rate_limit=str(e), resets_at=e.resets_at, unavailable=down)
+                            others = sum(1 for t in under_way if not t.done()) - 1
+                            if others > 0:
+                                _say(f"{others} other document{'s' if others != 1 else ''} already "
+                                     f"under way will finish what was sent first.")
+                        else:     # the same limit, met by a call that was already under way
+                            progress.emit("doc", sha=sha, filename=_queued_filename(vault, sha) or "",
+                                          state="queued", detail="the run is stopping")
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
                     except model_client.ProviderAuthError as e:
                         # A bad key or an empty balance fails every document the same way —
@@ -4043,6 +4127,8 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
                     except Exception as e:               # one bad doc must not sink the batch
                         return _fail(vault, sha, "", f"unexpected error: {e}")
+            except asyncio.CancelledError:       # stopped while waiting for a slot or for headroom
+                return {"sha256": sha, "filename": "", "status": "cancelled"}
             finally:
                 _run.admission_reserved.pop(sha, None)
 
@@ -4053,9 +4139,9 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
 
         def _on_interrupt() -> None:
             if cancelled.is_set():
-                # A spending-limit stop lets in-flight documents run to their next checkpoint;
-                # Stop still cancels them.
-                if stop_reason.get("spending_limit") and not stop_reason.get("interrupted"):
+                # A spending limit, a rate limit or an outage lets in-flight documents run to
+                # their next checkpoint; Stop still cancels them.
+                if (stop_reason.get("spending_limit") or _run.halted) and not stop_reason.get("interrupted"):
                     stop_reason["interrupted"] = True
                     for t in tasks:
                         t.cancel()
@@ -4081,6 +4167,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                 # or spending limit ends the wait, and reading's own stop is the caller's.
                 while not cancelled.is_set():
                     new, finished = feed.poll()
+                    new = [s for s in new if s not in in_batch]
                     for s in new:
                         shas.append(s)
                         _size(s)
@@ -4098,14 +4185,18 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             # The progress lines stay open past this point, and are closed in the shared tail
             # below, once finalize() has also run.
 
-        results = [t.result() for t in tasks if t.done() and not t.cancelled()]
+        results = batch_out["results"] + [t.result() for t in tasks
+                                          if t.done() and not t.cancelled()]
         cancelled_flag = cancelled.is_set()
+        _run.halted = False      # every document has stopped
         rate_limit_msg = stop_reason.get("rate_limit")
         rate_limit_resets_at = stop_reason.get("resets_at")
         provider_unavailable = bool(stop_reason.get("unavailable"))
         extra_summary = {"auth_error": stop_reason["auth_error"]} if stop_reason.get("auth_error") else {}
         if stop_reason.get("spending_limit"):
             extra_summary["spending_limit"] = stop_reason["spending_limit"]
+        if batch_out.get("batch_pending"):
+            extra_summary["batch_pending"] = True
 
     def by_status(s):
         return sum(1 for r in results if r.get("status") == s)
@@ -4125,9 +4216,10 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
     # Finalize whenever something is waiting to be committed — this run's extractions, or a batch
     # an earlier `dig` staged (a re-run that extracts nothing new used to skip finalize entirely
     # and still report "Ingest complete"). Not while a submitted batch is still in flight with
-    # nothing extracted this run: its documents finalize when it is collected.
-    waiting = summary["extracted"] or (not extra_summary.get("batch_pending")
-                                       and has_pending_finalization(vault))
+    # nothing extracted this run: its documents finalize when it is collected. A live run beside a
+    # pending batch (D447) finishes what is staged as it always did.
+    in_flight = extra_summary.get("batch_pending") and extract_backend in model_client.BATCH_BACKENDS
+    waiting = summary["extracted"] or (not in_flight and has_pending_finalization(vault))
     if waiting and not cancelled_flag and skip_finalize:
         # Extract-only (#384): leave the post-ingest inputs on disk untouched — a later
         # post-processing (`bark`) (possibly on a vault copy, possibly with a different

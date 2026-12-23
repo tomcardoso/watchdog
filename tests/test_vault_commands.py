@@ -21,11 +21,9 @@ def test_install_skills_does_not_copy_records(tmp_path):
 def test_health_skill_covers_contradictions_and_near_dups(tmp_path):
     install_skills(tmp_path)
     health = (tmp_path / "watchdog-health.md").read_text()
-    # the two checks added in #188 must survive in the installed skill
-    assert "Unresolved contradictions" in health
-    assert "[!contradiction]" in health
-    assert "Unreviewed near-duplicates" in health
-    assert "near_duplicate_of" in health
+    # The checks added in #188 must survive, now done by the check_vault tool (D463).
+    assert "mcp__watchdog__check_vault" in health
+    assert "Open contradictions and possible duplicates" in health
 
 
 def test_installed_skills_have_frontmatter_descriptions(tmp_path):

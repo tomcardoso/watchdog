@@ -213,6 +213,19 @@ def test_read_background_pages_through_a_long_file(tools, vault, monkeypatch):
         tools.read_background("context/report.docx", first_page=4)
 
 
+def test_read_background_goes_on_through_one_long_page(tools, vault, monkeypatch):
+    (vault / "context").mkdir(exist_ok=True)
+    (vault / "context" / "memo.docx").write_bytes(b"x")
+    text = "".join(f"{n:07d} " for n in range(15_000))
+    _converted(monkeypatch, {"pages": [{"page": 1, "markdown": text}], "metadata": {"ocr_used": False}})
+    got, start = "", 0
+    while start is not None:
+        out = json.loads(tools.read_background("context/memo.docx", first_page=1, start=start))
+        got += out["pages"][0]["text"]
+        start = out.get("next_start")
+    assert got == text
+
+
 @pytest.mark.parametrize("file", ["context.md", "queries/x.pdf", "context/../log.md", "context/missing.pdf",
                                   "context/link.pdf", "context/photo.png", "context/notes.txt"])
 def test_read_background_reads_only_documents_in_context(tools, vault, tmp_path, monkeypatch, file):
@@ -594,7 +607,7 @@ def test_search_filtered_to_documents_limits_passages_and_exact_hits(tools, vaul
         return []
     monkeypatch.setattr(embed, "search", fake)
     out = json.loads(tools.search("Zanzibarquay", documents=["Contract C-2022-041"]))
-    assert seen == {"corpus": {rec["filename"]}}                 # notes aren't one document's
+    assert seen == {"corpus": embed.doc_ids(sha, rec["filename"])}                 # notes aren't one document's
     assert [h["path"] for h in out["exact"]] and all(h["text"].startswith("Zanzibarquay clause") for h in out["exact"])
     assert out["filtered_to"] == 1
     with pytest.raises(ValueError, match="No document matches"):
@@ -622,6 +635,119 @@ def test_read_page_returns_the_page_and_its_facts(tools, vault):
     out = json.loads(tools.read_page(rec["title"], page))
     assert out["pages"][0]["text"] == "The page's own words." and out["pages"][0]["facts"]
     assert "no page 999" in pytest.raises(ToolError, tools.read_page, rec["filename"], 999).value.args[0]
+
+
+def _committed(vault, sha):
+    """A document's stored extraction, to add facts to."""
+    path = vault / ".watchdog" / "extracted" / f"{sha}.json"
+    return path, json.loads(path.read_text())
+
+
+def _with_facts(vault, sha, facts):
+    path, art = _committed(vault, sha)
+    art["document"]["key_facts"] = facts
+    path.write_text(json.dumps(art))
+    entity_facts.clear_cache()
+
+
+def test_read_page_lists_every_fact_on_the_page(tools, vault):
+    """D462: it used to stop at twelve without saying so."""
+    sha, rec = _doc(vault)
+    _with_facts(vault, sha, [{"fact": f"Payment number {n} was made.", "page": 1, "entities": []} for n in range(31)])
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 1, "markdown": "A register."}])
+    page = json.loads(tools.read_page(rec["title"], 1))["pages"][0]
+    assert len(page["facts"]) == 31 and "facts_more" not in page
+
+
+def test_a_page_with_more_facts_than_fit_says_so_and_facts_lists_them_all(tools, vault):
+    sha, rec = _doc(vault)
+    _with_facts(vault, sha, [{"fact": f"Payment {n}: " + "w" * 300, "page": 1, "entities": []} for n in range(150)])
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 1, "markdown": "A register."}])
+    raw = tools.read_page(rec["title"], 1)
+    out = json.loads(raw)
+    page = out["pages"][0]
+    assert len(raw) < session_tools.SEARCH_MAX_CHARS and "facts_note" in out
+    assert len(page["facts"]) + page["facts_more"] == 150
+    seen, start = [], 0
+    while start is not None:
+        got = json.loads(tools.facts(documents=[rec["title"]], page=1, limit=200, start=start))
+        seen += [f["id"] for f in got["facts"]]
+        start = got.get("next_start")
+    assert len(seen) == len(set(seen)) == 150
+    with pytest.raises(ValueError, match="exactly one document"):
+        tools.facts(entity="robert-delacroix", page=1)
+
+
+def test_a_page_too_long_for_one_reply_can_be_read_to_its_end(tools, vault):
+    sha, rec = _doc(vault)
+    text = "".join(f"{n:08d} " for n in range(12_000))
+    fulltext.add_document(vault, rec["filename"], sha, [{"page": 1, "markdown": text}])
+    got, start = "", 0
+    while start is not None:
+        raw = tools.read_page(rec["title"], 1, start=start)
+        out = json.loads(raw)
+        assert len(raw) < session_tools.SEARCH_MAX_CHARS
+        got += out["pages"][0]["text"]
+        assert bool(out["pages"][0]["facts"]) is (start == 0)        # listed once, with the first part
+        start = out.get("next_start")
+        assert start is None or out["next_page"] == 1
+    assert got == text.strip() or got == text
+    with pytest.raises(ToolError, match="past its end"):
+        tools.read_page(rec["title"], 1, start=len(text) + 5)
+
+
+def test_read_page_goes_past_pages_without_text(tools, vault):
+    sha, rec = _doc(vault)
+    reg = vault / ".watchdog" / "registry" / "documents.json"
+    docs = json.loads(reg.read_text())
+    docs[sha]["page_count"] = 9
+    reg.write_text(json.dumps(docs))
+    fulltext.add_document(vault, rec["filename"], sha,
+                          [{"page": 1, "markdown": "One."}, {"page": 7, "markdown": "Seven."}])
+    out = json.loads(tools.read_page(rec["title"], 1, 3))
+    assert out["pages_without_text"] == [2, 3] and out["next_page"] == 7
+    out = json.loads(tools.read_page(rec["title"], 2, 6))
+    assert out["pages"] == [] and out["next_page"] == 7
+    out = json.loads(tools.read_page(rec["title"], 7, 8))
+    assert "next_page" not in out and "No page after 8" in out["end"]
+
+
+def test_facts_finds_a_whole_figure_only(tools, vault):
+    sha, rec = _doc(vault)
+    _with_facts(vault, sha, [{"fact": f"The fee was {x}.", "page": 1, "entities": []}
+                             for x in ("$5,000", "$4,125,000", "$5,000.00", "$5,000.75", "15,000", "$50,000", "5000 in 2022")])
+    found = [f["fact"] for f in json.loads(tools.facts(contains="5,000", documents=[rec["title"]]))["facts"]]
+    assert found == ["The fee was $5,000.", "The fee was $5,000.00.", "The fee was 5000 in 2022."]
+
+
+def test_facts_says_when_a_date_range_leaves_undated_facts_out(tools, vault):
+    sha, rec = _doc(vault)
+    path, art = _committed(vault, sha)
+    art["document"].pop("date_of_document", None)
+    path.write_text(json.dumps(art))
+    reg = vault / ".watchdog" / "registry" / "documents.json"
+    docs = json.loads(reg.read_text())
+    docs[sha]["date_of_document"] = None
+    reg.write_text(json.dumps(docs))
+    _with_facts(vault, sha, [{"fact": "Dated.", "page": 1, "date": "2022-01-01"}, {"fact": "Undated.", "page": 1}])
+    out = json.loads(tools.facts(documents=[rec["title"]], date_from="1900"))
+    assert out["matched"] == 1 and out["undated"].startswith("1 more fact(s)")
+
+
+def test_two_documents_with_one_filename_keep_their_own_facts_in_search(tools, vault, monkeypatch):
+    reg = vault / ".watchdog" / "registry" / "documents.json"
+    docs = json.loads(reg.read_text())
+    a, b = list(docs)[:2]
+    docs[b]["filename"] = docs[a]["filename"]
+    reg.write_text(json.dumps(docs))
+    entity_facts.clear_cache()
+    page = entity_facts.FactIndex(vault).document_facts(b)[0]["page"]
+    monkeypatch.setattr(embed, "index_stats", lambda v: {"passages": 1, "notes": 0, "total": 1})
+    monkeypatch.setattr(embed, "search", lambda v, q, scope="all", **kw: [] if scope != "corpus" else [
+        {"filename": docs[a]["filename"], "doc": b[:16], "page": page, "text": "x", "score": 0.5}])
+    hit = json.loads(tools.search("Zanzibarquay"))["passages"][0]
+    assert hit["note"] == docs[b]["document_note"] and hit["facts"]
+    assert all(f["id"].split(":")[2] == b[:12] or f["cite"].startswith(f"[[{docs[b]['document_note']}#") for f in hit["facts"])
 
 
 def test_show_excerpt_checks_the_words_are_on_the_page(tools, vault):
@@ -740,3 +866,42 @@ def test_the_facts_fold_never_joins_numbers_parted_by_a_plain_space():
     from watchdog import session_lookup
     assert session_lookup.fold("Note 5 120,000") == "note 5 120000"
     assert session_lookup.fold("$41,306,825") == "$41306825"
+
+
+# ── saved pages keep what Claude wrote, and need a source (D465) ──────────────────────────
+
+_PAGE = "---\ntitle: Who controls Northgate\n---\n\n## Answer\n\n{answer}\n\n## Notes\n\n{notes}"
+
+
+def test_sections_written_after_the_notes_are_moved_above_them(tools, vault):
+    tools.save_page("queries/n.md", _PAGE.format(answer="Q1.", notes=""))
+    page = vault / "queries" / "n.md"
+    page.write_text(page.read_text().rstrip() + "\n\nMy note.\n\n## My own heading\n\nMine.\n")
+    again = _PAGE.format(answer="Q1 and more.", notes="My note.\n\n## My own heading\n\nMine.\n\n## Update\n\nQ2 NEW\n")
+    out = json.loads(tools.save_page("queries/n.md", again))
+    text = page.read_text()
+    assert out["moved_above_notes"]["sections"] == ["Update"] and "left_out" not in out
+    assert text.index("Q2 NEW") < text.index("## Notes") < text.index("My note.") < text.index("## My own heading")
+    assert text.count("Mine.") == 1 and text.count("Q2 NEW") == 1
+
+
+def test_text_written_in_the_reporters_notes_is_reported_not_dropped_silently(tools, vault):
+    tools.save_page("queries/n.md", _PAGE.format(answer="Q1.", notes=""))
+    out = json.loads(tools.save_page("queries/n.md", _PAGE.format(answer="Q1.", notes="Claude was here.")))
+    assert out["left_out"]["text"] == "Claude was here." and "Claude was here" not in (vault / "queries/n.md").read_text()
+    out = json.loads(tools.save_page("queries/n.md", _PAGE.format(answer="Q1.", notes="<!-- x -->\n")))
+    assert "left_out" not in out
+
+
+@pytest.mark.parametrize("answer,flagged", [
+    ("The city paid $4,125,000 on 8 February 2022.", True),
+    ("The city paid 12% more.", True),
+    ("Nobody recorded who controls it.", False),
+    ("The city paid $4,125,000 (minutes.pdf, p. 3).", False),
+    ("The city paid $4,125,000 ([[documents/council-minutes-2022-02-08|Minutes]]).", False),
+    ("The register lists 14 (https://example.org, read 2026-01-02).", False),
+])
+def test_a_page_of_figures_with_no_source_is_sent_back(tools, answer, flagged):
+    out = json.loads(tools.save_page("queries/f.md", _PAGE.format(answer=answer, notes="")))
+    assert ("no_citations" in (out.get("fix") or {})) is flagged
+    assert ("First fix" in out["tell_the_reporter"]) is flagged

@@ -3772,6 +3772,30 @@ Tradeoff: editing the brief or the document's details between a stop and a retry
 
 Tradeoff: the notes are paid for once per section, and a very long note leaves slightly less room for the document in each. An extraction-prompt change, unmeasured, but only for sectioned documents that have a sidecar. No migration: a document already extracted without its notes needs processing again to use them.
 
+### D447 — A pending batch is settled by every run, whatever model is chosen now
+
+*2026-12-23.* A submitted batch was looked for only while a batch model was still the extraction model. After a switch to a live model, a run sent every document in the batch again, at full price, and left the batch uncollected; after a switch to the other provider's batch model, the pending batch was polled with the wrong provider's key. Every run now checks for a pending batch first (`_collect_pending_batch`), with the key of the provider recorded in its state (the app passes that key to the run too), collects it when it is ready, and extracts everything else as usual. A batch that is not ready, or cannot be checked, keeps its documents: they are left out of the run, its count and its estimate, and the run says so. The state now records the label of the key used, never the key, so that message can name the account.
+
+A state older than 29 days, the time Anthropic keeps results, that cannot be collected is given up, and its documents go back to the queue. No migration: a state without `key_label` works as before.
+
+Tradeoff: if the key a batch was submitted with is gone for good, its documents wait up to 29 days. Releasing them sooner would risk paying twice on what may be a temporary failure. The verification pass is not run on documents collected this way, as it never was for a batch.
+
+### D448 — A rate limit lets calls under way finish, and a short one is waited out in the call
+
+*2026-12-23.* One 429 cancelled every extraction in flight. The provider bills those calls whether or not the answer is read, so with five documents at once a limit could throw away four paid answers, and the next run sent them again. A rate limit or an outage (D444) now starts nothing new, as a spending limit does (D324), and leaves calls already sent to finish; a sectioned document stops at its next checkpoint, with its finished sections kept. **Stop** still cancels them. So does a refused key or account: one of its causes is a subscription call moving to paid extra usage the reporter has not allowed (D406), where a call left running could cost more.
+
+The OpenAI-compatible route also raised on the first 429 even when the response said to try again in a second. It now waits, at most 60 seconds at a time and three times, when the provider gives a time (`retry-after-ms`, `retry-after`, Gemini's `retryDelay`, OpenAI's `x-ratelimit-reset-tokens`). With no time given, or a longer one, it stops the run as before, and a longer one is kept as `resets_at` so **Wait out rate limits** sleeps for the right time. No migration: nothing stored changes.
+
+Tradeoff: a run stopped by a rate limit can take a few more minutes to end while a long answer finishes. Header and body formats are from the providers' documentation, not from a live 429.
+
+### D449 — The token budget is read as the run goes, and only admitted documents reserve it
+
+*2026-12-23.* Revises D185. On `auto` the budget is the limit the provider reports with each answer, but it was read once, before the first call, when no answer had come back. So it was always unset, and a run never held a document back unless `extract_token_budget` was set by hand, though the docs and the setting's help said it did. `_admit` now reads it at every check, and a document is checked when it gets one of the run's slots rather than when it is queued, so only the first few start ungated.
+
+Two faults that the unset budget had hidden are fixed with it. Every queued document reserved its tokens before it was admitted, so on a long queue the waiting documents counted one another and all sat out the five-minute cap; a document now reserves only as it is admitted. And a long document reserved its whole length, which could hold everything else until it finished, though it is sent a section at a time; it now counts as one section. No migration: nothing stored changes.
+
+Tradeoff: on an account with a low tokens-per-minute limit a run may now start documents more slowly than before, in place of hitting the limit and stopping. Several sections of one document side by side (D429) count as one, so a rate limit can still be met; D448 handles that. Measured with stubbed calls only.
+
 ### D450 — A set-aside file is reported once, by the reading that set it aside
 
 *2026-12-23.* The pause before sending listed everything in `incoming/failed/` and `incoming/skipped/`, which nothing empties on its own, so one duplicate was announced again on every later run. The `chew` operation now returns the files it set aside and the pause names only those. The folders are still listed on the Documents screen, where **Remove** now also covers `incoming/skipped/`, through the system trash as D363 does for unreadable files. Watchdog does not delete a duplicate by itself: the folder also holds files with no readable text, which the reporter may want to check. A different file set aside under a name already there gets a number instead of replacing it, and a duplicate's sidecar goes with it rather than staying in `incoming/`, where the next file of that name would have taken its details.
@@ -3817,6 +3841,30 @@ Tradeoff: a resumed conversation can no longer take back what it queued before i
 *2026-12-23.* `/watchdog-entity` had a session list the entity's events again and stored that list over the entity's `timeline_events`. The list came from prose, so it lost dates that were ranges, page numbers and sources, kept any source id Claude typed, and an empty list erased the timeline; the permission card said only how many events there would be. The timeline is built by code from the dated facts (D26), so a session has nothing to add to it. `write_entity` now takes a summary alone. The summary keeps its fact links, which the old code broke, and the tool reports links that name no fact, and a summary with none. The earlier analysis keeps the map its short citations need. The free migration `2026-12-entity-timelines` puts back recorded events missing from an entity's timeline.
 
 Tradeoff: events a session added in an earlier refresh stay, since nothing marks them, so a reworded one can sit beside the recorded fact it came from.
+
+### D462 — A session's look-up tools say what they leave out and how to reach it
+
+*2026-12-23.* Several of D414 and D415's limits were silent, so a session could answer from part of the record believing it had all of it. `read_page` listed at most twelve facts of a page; it now lists all of them, and counts any past the reply's room (`facts` takes `page` and `start` to list those). A page over the reply limit, which a text or Word file always is when long, could not be read past its start: `read_page` and `read_background` now return `next_start`. A run of pages without text ended the reading; `next_page` is now the next page that has text. A date range in `facts` dropped facts with no date, and no date on their document, without a word; it now counts them. `contains` matches a figure whole, so 5,000 no longer finds 4,125,000. A search passage carries the document it came from (`doc`, the index file's name), so two documents with one filename keep their own facts and a filter picks the right one; the cached index rebuilds itself on the next search, so no migration is needed.
+
+Tradeoff: part of a figure (41,306 for 41,306,825) no longer matches in `facts`. A page of `read_page` holds a little less text (34,000 characters, from 40,000) to leave room for its facts.
+
+### D463 — The investigation's integrity check is code, and "first seen" means a document's date
+
+*2026-12-23.* `/watchdog-health` had a session compare the registry with every note by hand. It built document paths wrongly (`documents/` twice), so it would have reported every document note missing, and it could not read the registry of a larger investigation at all. `watchdog/health.py` now does the comparison and the session explains the result (the `check_vault` tool). A link to an entity a relationship names but no document profiled is counted apart from dead links: it is a lead, not damage. `/watchdog-surface` read `date_first_seen`, the day a record was added to Watchdog, as an entity's first appearance, so its "timeline anomalies" and "dormant entities" were noise. It now uses the dates of the documents that name the entity (`first_document`, `last_document`, and `quiet` for three years or more between two of them).
+
+Tradeoff: the three-year gap is a judgement, and a gap can be in the investigation rather than in the entity's life; the command says so.
+
+### D464 — Commands look records up through tools, never by reading the registry files
+
+*2026-12-23.* The commands began by reading `manifest.json`, `documents.json` or `entities.json` whole. Claude Code refuses to read a file over 256 KB: `entities.json` passed that at 215 entities and all three did at 2,159, and `leads` returned a list too long for one reply. `find_entities` and `find_documents` list records by filter, a part at a time, and `leads` gives each kind's count and first items, then the rest by `kind`. The commands and the vault's instructions point at them. Entities the reporter removed are left out, as in the app's views (D326), and counted.
+
+Tradeoff: a session that wants the whole list of a large investigation pages through it, at a token cost it can see.
+
+### D465 — Saving a page never drops a session's text silently, and a page of figures needs a source
+
+*2026-12-23.* `save_page` puts the reporter's Notes back over everything after `## Notes`, which runs to the end of the file (D296). A section a session added below that heading was dropped while the tool reported success. Such a section is now moved above the Notes, and any other new text found inside them is reported as left out. A section already in the reporter's own Notes is theirs and stays. The citation check also passed a page that states amounts or dates and cites nothing; `save_page` now asks for a source in that case. A page with any citation still passes, since a sentence without one is allowed (D283), and a records-request draft is exempt.
+
+Tradeoff: the check is per page, so one citation is enough to pass it.
 
 ### D466 — A record skill's relationships join two entities; everything else is a fact
 

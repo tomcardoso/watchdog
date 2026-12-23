@@ -219,12 +219,20 @@ Models, efforts, concurrency and classification come from Settings or the run's 
   (`machine_lock.ahold`, inside the run's own semaphore), so two runs together send no more than
   one would. A run waiting for a slot emits a `waiting` event (`reason: "subscription"`) once.
   Metered keys share nothing: admission control reads the provider's account-wide headers.
-- **Admission control (D185).** A document is held before dispatch when recent tokens/min, plus
-  every in-flight document's reservation (`_run.admission_reserved`), plus its own estimate would
-  exceed the budget (`extract_token_budget`, else the provider's reported limit, else ungated).
-  Reservations are set before the check because every document is dispatched in the same
-  event-loop tick. A waiting document is force-admitted after a cap. Not engaged on
+- **Admission control (D185, D449).** A document that has one of the run's slots is held before its
+  first call when recent tokens/min, plus every admitted document's reservation
+  (`_run.admission_reserved`), plus its own estimate would exceed the budget (`extract_token_budget`,
+  else the provider's reported limit, else ungated). The budget is read at every check, since the
+  limit is known only once a call has come back. A document counts as its next call (at most one
+  section), and reserves as it is admitted, never while it waits. A waiting document is
+  force-admitted after a cap. Not engaged on
   `claude-agent-sdk`, which reports no limit.
+- **Rate limits (D448).** On the OpenAI-compatible route a 429 that says it clears within
+  `_RATE_LIMIT_MAX_WAIT_S` is waited out inside the call, `_RATE_LIMIT_RETRIES` times (the Anthropic
+  SDK does the same for `claude-api`); otherwise it is a `RateLimitError` carrying `resets_at`. That,
+  or an outage, stops the run without cancelling documents under way: each finishes the calls already
+  sent and stops at its next checkpoint (`RunHalted`). Stop, and a refused key or account, still
+  cancel them.
 - **Auth failures (D242).** A provider auth or billing error stops the run with exit code 1
   instead of quarantining every document.
 - **Spending limit (D324).** `orchestrate._spending_stop` compares the investigation's limit
@@ -907,6 +915,11 @@ and date; an `exact` lane run only for short or quoted wording; a result trimmed
 D414), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
 in a subprocess, D416) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
 excerpt is checked against the page's stored text and drawn by the app from the original, D415),
+which say what a reply leaves out and where to go on: `next_start` for more matching facts or the
+rest of a page too long for one reply, `facts_more` for facts not listed (D462),
+`find_entities` and `find_documents`, which list the records by name, type, relationship or date a
+part at a time so no command reads the registry files (D464), `check_vault` (the integrity check of
+`watchdog/health.py`, D463),
 `leads`, `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are
 pre-approved; so is `save_page`, which writes only `queries/` and `wiki/` pages (a `title`
@@ -1084,7 +1097,9 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   modelled, keeping the original as `cost_usd_recorded`.
 - **Batch backends (D52, D144, D169).** `claude-batch` and `openai-batch` submit the whole queue to
   the provider's Batch API at half price; `dig` submits and exits, and a later `dig` collects
-  (`batch-pending.json`, one batch per vault). Each document resolves its own skill first.
+  (`batch-pending.json`, one batch per vault). A pending batch is checked by every run, whatever
+  extraction model is chosen now, with its own provider's key, and its documents are held back from
+  the run until it is collected or too old to collect (D447). Each document resolves its own skill first.
   Sectioned documents fall back to the provider's live backend.
 - **Setup (D95, D235).** How Claude Code signs in and which provider handles ingestion are asked
   separately.

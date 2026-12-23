@@ -1049,8 +1049,13 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
     classify_pages = max(1, classify_pages)
 
     from watchdog.pipeline import orchestrate
-    from watchdog.pipeline.ingest_setup import needs_extraction, scan_queue
+    from watchdog.pipeline.ingest_setup import needs_extraction, not_in_batch, scan_queue
     from watchdog.pipeline.ingest_setup import run as is_run
+    from watchdog.model_client import BATCH_BACKENDS
+    from watchdog.pipeline import batch_extract
+    # A pending batch (#214, #530) must still be checked even with nothing newly queued, and
+    # whatever extraction model is chosen now (D447).
+    batch_pending = batch_extract.read_state(vault) is not None
 
     # A prior run may have left a batch un-finalized: processing alone stages without finalizing,
     # and a rate limit or Stop can end post-processing partway. Nothing in it is ever thrown
@@ -1067,10 +1072,10 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
         if not finalize:
             say(f"A previous batch is waiting to be finished{detail}; post-processing will finish "
                 f"it together with this run.")
-            if not new_docs and feed is None:
+            if not new_docs and feed is None and not batch_pending:
                 say("Nothing new to extract.")
                 return None
-        elif not new_docs and feed is None:
+        elif not new_docs and feed is None and not batch_pending:
             say(f"A previous batch is waiting to be finished{detail}; finishing it now.")
             return _run_finalize(vault, post_model, plan.post_effort, post_backend,
                                  skip_briefing=opts.skip_briefing, finalizer_overrides=overrides)
@@ -1078,12 +1083,7 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
             say(f"A previous batch is waiting to be finished{detail}; it will be finished together "
                 f"with the new documents.")
 
-    from watchdog.model_client import BATCH_BACKENDS
-    from watchdog.pipeline import batch_extract
-    # A pending batch (#214, #530) must still be checked even with nothing newly queued.
     # force_lock so two concurrent runs can't both try to collect the same batch.
-    batch_pending = extract_backend in BATCH_BACKENDS and batch_extract.read_state(vault) is not None
-
     # Documents still being read (D431) need the lock even while the queue is empty.
     result = is_run(vault, force_lock=batch_pending or feed is not None)
     if "error" in result:
@@ -1097,6 +1097,8 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
             say("The queue is empty: pre-process some documents first.")
         return None
 
+    # Its documents are held back from this run (D447), so they are not counted as sent again.
+    result["queue_files"] = not_in_batch(vault, result["queue_files"])
     only_shas = None
     if opts.reextract:
         keep = set(opts.reextract)
@@ -1147,7 +1149,7 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
                                 post_backend, post_model, plan.classify_effort, plan.extract_effort,
                                 plan.post_effort, overrides, concurrency=opts.concurrency,
                                 is_dig=not finalize))
-    elif batch_pending:
+    if batch_pending:
         say("Checking on a pending batch extraction…")
 
     pinned_skill = _resolve_pinned_skill(opts, config)

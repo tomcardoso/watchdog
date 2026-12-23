@@ -13,13 +13,14 @@ from watchdog.pipeline.json_io import _read_json_or
 from watchdog.projects import check_health
 
 
-# Facts listed beside one search hit, so a session can cite what it found (D283).
+# Facts listed beside one search hit, so a session can cite what it found (D283); `facts_more` counts
+# the rest of the page's (D462).
 FACTS_PER_HIT = 12
 
 
 def page_facts(vault: Path):
     """A function (sha, page) -> the facts of that page of that document, each with its citation
-    link, for search hits. Facts whose matched passage is on the page count too."""
+    link. Facts whose matched passage is on the page count too."""
     from watchdog.pipeline import citations, entity_facts
     index = entity_facts.FactIndex(vault)
 
@@ -31,8 +32,26 @@ def page_facts(vault: Path):
             if page in (f.get("page"), f.get("passage_page")) and f.get("note"):
                 out.append({"id": f["id"], "cite": citations.link(f), "fact": f.get("fact"),
                             "page": f.get("page"), "mark": (f.get("mark") or {}).get("status")})
-        return out[:FACTS_PER_HIT]
+        return out
     return facts, index
+
+
+def passage_document(documents: dict):
+    """A function from a passage to its document's sha: by the index file it came from, else by its
+    filename when only one document has that name, else None."""
+    by_doc: dict = {}
+    by_name: dict = {}
+    for sha, d in documents.items():
+        if isinstance(d, dict):
+            by_doc[sha[:16]] = sha
+            by_name.setdefault(d.get("filename"), []).append(sha)
+
+    def find(passage: dict) -> str | None:
+        if passage.get("doc") in by_doc:
+            return by_doc[passage["doc"]]
+        shas = by_name.get(passage.get("filename")) or []
+        return shas[0] if len(shas) == 1 else None
+    return find
 
 
 def build_json(query: str, passages: list[dict], notes: list[dict],
@@ -48,29 +67,28 @@ def build_json(query: str, passages: list[dict], notes: list[dict],
 
     With `vault`, each passage and each exact match in a document's text also carries `facts`:
     the facts recorded on that page, each with its D271 `id`, the `cite` link to paste into a
-    page (`[[documents/<slug>#^f-<hash>|p. 4]]`), its text, page and the reporter's mark (D283)."""
+    page (`[[documents/<slug>#^f-<hash>|p. 4]]`), its text, page and the reporter's mark (D283);
+    `facts_more` when the page has more than are listed; and `note`, the document's note."""
     facts_on, index = page_facts(vault) if vault is not None else (None, None)
-    sha_by_name: dict = {}
-    if index is not None:
-        for sha, d in index.documents.items():
-            if isinstance(d, dict):
-                sha_by_name.setdefault(d.get("filename"), []).append(sha)
+    find = passage_document(index.documents) if index is not None else None
 
     def with_facts(item: dict, sha: str | None) -> dict:
         if facts_on is not None:
-            item["facts"] = facts_on(sha, item.get("page"))
+            facts = facts_on(sha, item.get("page"))
+            item["facts"] = facts[:FACTS_PER_HIT]
+            if len(facts) > FACTS_PER_HIT:
+                item["facts_more"] = len(facts) - FACTS_PER_HIT
+            rec = index.documents.get(sha) if sha else None
+            if isinstance(rec, dict) and rec.get("document_note"):
+                item["note"] = rec["document_note"]
         return item
-
-    def by_name(name) -> str | None:
-        shas = sha_by_name.get(name) or []
-        return shas[0] if len(shas) == 1 else None
 
     return {
         "query": query,
         "passages": [
             with_facts({"filename": r.get("filename"), "page": r.get("page"),
                         "text": r.get("text"), "score": round(float(r["score"]), 4)},
-                       by_name(r.get("filename")))
+                       find(r) if find else None)
             for r in passages
         ],
         "notes": [

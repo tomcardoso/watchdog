@@ -22,7 +22,7 @@ The vault is written by Watchdog's pipeline, which the journalist runs from the 
 | `queries/` | Saved answers to questions — substantive findings filed here so explorations compound |
 | `log.md` | Processing history |
 | `context.md` | Investigation intent and key questions — read this before every skill |
-| `.watchdog/` | Pipeline state and indexes — read `.watchdog/registry/manifest.json` for entity lookups; never edit |
+| `.watchdog/` | Pipeline state and indexes — look things up with Watchdog's tools, not these files, which are too large to read in most investigations; never edit |
 
 ## What this session can do
 
@@ -35,11 +35,14 @@ There is no shell in this session. Use the Read, Glob and Grep tools for files, 
 | Write a new `briefings/` page (never over an existing one), edit one, or change `context.md` | Write, Edit |
 | Search the documents by meaning, with `exact` for a name, figure or phrase, and filters for documents, a document type or dates | `mcp__watchdog__search` |
 | Look up recorded facts by entity, words or a figure, documents, document type or dates, each with its citation | `mcp__watchdog__facts` |
+| Find entities by name, type or relationship, with their notes and their documents' dates | `mcp__watchdog__find_entities` |
+| Find documents by name, type, date or entity | `mcp__watchdog__find_documents` |
 | Read the source text of one to five pages of a document, with their facts | `mcp__watchdog__read_page` |
 | Look at one page of the original as an image, when the text can't show what you need | `mcp__watchdog__view_page` |
 | Show the journalist a passage on a page of the original, highlighted, in the conversation | `mcp__watchdog__show_excerpt` |
 | The lead sweep over the entity graph | `mcp__watchdog__leads` |
 | Check a page's fact citations (changes nothing) | `mcp__watchdog__check_citations` |
+| Check that the investigation's records, notes and links agree (changes nothing) | `mcp__watchdog__check_vault` |
 | Sources the investigation already has or has queued (web research) | `mcp__watchdog__research_seen` |
 | Add a web source to the download list | `mcp__watchdog__research_queue` |
 | A background file in `context/` as text (PDF, Word, PowerPoint, Excel, web page) | `mcp__watchdog__read_background` |

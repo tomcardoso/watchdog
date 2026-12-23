@@ -78,6 +78,36 @@ def with_section(text: str, body: str) -> str:
     return f"{head.rstrip(chr(10))}\n\n## Notes\n\n{body.strip(chr(10))}\n"
 
 
+def rescue(text: str, kept: str | None) -> tuple[str, list[str], str]:
+    """A page a session wrote, with the sections it put after `## Notes` moved above it (D465).
+
+    The Notes section runs to the end of the file and is the reporter's, so anything a session puts
+    there would be dropped when their Notes are put back. `kept` is the reporter's Notes as they
+    stand; a section already in them is theirs and is left alone. Returns the page, the headings
+    moved, and any other new text found in the Notes section, which stays out of the page."""
+    lines = (text or "").split("\n")
+    idx = _heading_index(lines)
+    if idx is None:
+        return text, [], ""
+    chunks, in_fence = [[]], False
+    for line in lines[idx + 1:]:
+        if _FENCE.match(line):
+            in_fence = not in_fence
+        if not in_fence and re.match(r"^##[ \t]+\S", line):
+            chunks.append([])
+        chunks[-1].append(line)
+    theirs = kept or ""
+    lead = "\n".join(chunks[0]).strip()
+    moved = [c for c in chunks[1:] if "\n".join(c).strip() not in theirs]
+    if moved:
+        stay = [c for c in chunks if c not in moved]
+        head = "\n".join(lines[:idx]).rstrip("\n")
+        body = "\n\n".join("\n".join(c).strip("\n") for c in moved)
+        text = f"{head}\n\n{body}\n\n{lines[idx]}\n" + "\n".join("\n".join(c) for c in stay)
+    stray = lead if lead and not lead.startswith("<!--") and lead not in theirs else ""
+    return text, [c[0].lstrip("# ").strip() for c in moved], stray
+
+
 # ── storage ─────────────────────────────────────────────────────────────────────────────────
 
 def _state(vault: Path) -> Path:

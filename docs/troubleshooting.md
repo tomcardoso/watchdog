@@ -160,6 +160,8 @@ A rate limit is a cap on how much work the AI provider lets you do in a window o
 
 Watchdog already holds new documents back on its own once it is close to your provider's real limit, discovered automatically from the provider's own responses. This works with the Claude API, OpenAI, DeepSeek, Gemini, local and OpenRouter routes, with nothing to configure. **Claude subscription sign-in is the one exception**: it never reports this number, so on that route the automatic backing-off does not engage, and lowering concurrency is the fix.
 
+When OpenAI, DeepSeek, Gemini or another metered provider refuses a call but says it can be sent again within a minute, Watchdog waits that long and sends it again, up to three times, so a brief limit only slows the run. Claude's own API does the same. If the limit lasts longer, the run stops: documents not yet started stay queued, and the ones already under way finish what was sent, since that is paid for either way. Choosing **Stop** in Activity ends those too.
+
 Two things help when a rate limit stops a run:
 
 - **Lower how many documents are read at once.** In **Add documents**, open **Options** and lower **Documents at once** for that run. To change it for every run, set **Extraction concurrency** under **Settings → Processing**; see [Processing](models-and-cost.md#processing) for its defaults.

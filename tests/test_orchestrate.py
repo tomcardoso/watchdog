@@ -4,6 +4,7 @@ the REAL preflight/postflight/write_vault with the model mocked."""
 import asyncio
 import hashlib
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -3000,14 +3001,14 @@ def test_admit_noop_when_budget_none():
     # polled — budget=None must return immediately. wait_for with a tight timeout, well under
     # that production fallback, turns a deleted early-return into a fast red failure instead of
     # a slow-but-still-green pass.
-    asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 1000, None, asyncio.Event()), timeout=1.0))
+    asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 1000, lambda: None, asyncio.Event()), timeout=1.0))
 
 
 def test_admit_noop_when_estimate_alone_exceeds_margin():
     # 1000 >= 1000 * 0.85 — nothing to wait for; the reactive RateLimitError is the backstop.
     orchestrate._run.usage = []
     try:
-        asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 1000, 1000, asyncio.Event()), timeout=1.0))
+        asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 1000, lambda: 1000, asyncio.Event()), timeout=1.0))
     finally:
         orchestrate._run.usage = None
 
@@ -3015,7 +3016,7 @@ def test_admit_noop_when_estimate_alone_exceeds_margin():
 def test_admit_returns_immediately_when_already_under_budget():
     orchestrate._run.usage = []
     try:
-        asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 10, 1000, asyncio.Event()), timeout=1.0))
+        asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 10, lambda: 1000, asyncio.Event()), timeout=1.0))
     finally:
         orchestrate._run.usage = None
 
@@ -3034,7 +3035,7 @@ def test_admit_counts_other_documents_reservations_not_just_own(monkeypatch):
         # estimate (4000) = 9000 > 8500 — must not pass immediately; only the max-wait force-admit
         # lets it through, proving the other document's reservation was actually consulted.
         start = time.monotonic()
-        asyncio.run(orchestrate._admit("this-doc", 4000, 10000, asyncio.Event()))
+        asyncio.run(orchestrate._admit("this-doc", 4000, lambda: 10000, asyncio.Event()))
         assert time.monotonic() - start >= 0.05
     finally:
         orchestrate._run.usage = None
@@ -3052,7 +3053,7 @@ def test_admit_polls_until_the_rate_drops_below_budget(monkeypatch):
     monkeypatch.setattr(orchestrate, "_recent_token_rate", fake_rate)
     orchestrate._run.usage = []
     try:
-        asyncio.run(orchestrate._admit("sha1", 10, 1000, asyncio.Event()))
+        asyncio.run(orchestrate._admit("sha1", 10, lambda: 1000, asyncio.Event()))
     finally:
         orchestrate._run.usage = None
     assert calls["n"] >= 3
@@ -3067,7 +3068,7 @@ def test_admit_force_admits_past_the_max_wait(monkeypatch, capsys):
     monkeypatch.setattr(orchestrate, "_recent_token_rate", lambda records, **k: 999_999)
     orchestrate._run.usage = []
     try:
-        asyncio.run(orchestrate._admit("sha1", 10, 1000, asyncio.Event()))
+        asyncio.run(orchestrate._admit("sha1", 10, lambda: 1000, asyncio.Event()))
     finally:
         orchestrate._run.usage = None
     assert "Proceeding past the token budget" in capsys.readouterr().out
@@ -3080,7 +3081,7 @@ def test_admit_returns_promptly_when_cancelled(monkeypatch):
     orchestrate._run.usage = []
 
     async def _run():
-        task = asyncio.ensure_future(orchestrate._admit("sha1", 10, 1000, cancelled))
+        task = asyncio.ensure_future(orchestrate._admit("sha1", 10, lambda: 1000, cancelled))
         await asyncio.sleep(0.02)
         cancelled.set()
         await asyncio.wait_for(task, timeout=1.0)
@@ -3124,7 +3125,7 @@ def test_admission_budget_from_config_reaches_admit(tmp_path, monkeypatch):
     admit_calls = []
 
     async def spy_admit(sha, est_tokens, budget, cancelled):
-        admit_calls.append((sha, budget))
+        admit_calls.append((sha, budget()))
     monkeypatch.setattr(orchestrate, "_admit", spy_admit)
 
     asyncio.run(orchestrate.run(vault, concurrency=1, extract_token_budget=12345))
@@ -3139,7 +3140,7 @@ def test_admission_budget_none_by_default(tmp_path, monkeypatch):
     admit_calls = []
 
     async def spy_admit(sha, est_tokens, budget, cancelled):
-        admit_calls.append((sha, budget))
+        admit_calls.append((sha, budget()))
     monkeypatch.setattr(orchestrate, "_admit", spy_admit)
 
     asyncio.run(orchestrate.run(vault, concurrency=1))
@@ -5856,3 +5857,232 @@ def test_later_checkpoints_are_not_trusted_without_the_first(tmp_path, monkeypat
     orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][1],
                                           _checkpoint_section_out(2), 0.05, _BASIS)
     assert orchestrate._load_section_checkpoints(vault, "abc123", plan["sections"], _BASIS) == []
+
+
+# ── a pending batch is settled whatever model is chosen now (D447) ───────────────────────────
+
+def _pending_batch(vault, shas, backend="claude-batch", submitted_at=None):
+    import datetime
+    batch_extract.write_state(vault, {
+        "batch_id": "b1", "shas": shas, "model": "claude-sonnet-5-5", "effort": None,
+        "skills": {s: "court-documents" for s in shas}, "backend": backend, "key_label": "Desk",
+        "submitted_at": submitted_at or datetime.datetime.now(datetime.timezone.utc)
+        .strftime("%Y-%m-%dT%H:%M:%SZ")})
+
+
+def _live_run(vault, monkeypatch, **kwargs):
+    sent = []
+
+    async def fake_extract(vault, sha, *a, **k):
+        sent.append(sha)
+        return {"sha256": sha, "filename": f"{sha}.pdf", "status": "ok"}
+    monkeypatch.setattr(orchestrate, "_extract_document", fake_extract)
+    monkeypatch.setattr(auth_module, "get_api_key", lambda provider="anthropic", vault=None: f"key-{provider}")
+    out = asyncio.run(orchestrate.run(vault, skip_finalize=True, **{"extract_backend": "claude-api", **kwargs}))
+    return sent, out
+
+
+def test_a_live_run_holds_back_the_documents_of_an_unfinished_batch(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    for sha in ("aaa", "bbb"):
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf")
+    _pending_batch(vault, ["aaa"])
+
+    async def fake_status(batch_id, api_key, backend=None):
+        return {"processing_status": "in_progress", "request_counts": {"processing": 1}}
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    sent, out = _live_run(vault, monkeypatch)
+    assert sent == ["bbb"]
+    assert out["batch_pending"] is True and out["extracted"] == 1
+    assert batch_extract.read_state(vault) is not None
+
+
+def test_a_live_run_collects_a_finished_batch_with_its_own_providers_key(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    for sha in ("aaa", "bbb"):
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf")
+    _pending_batch(vault, ["aaa"], backend="openai-batch")
+    keys = []
+
+    async def fake_status(batch_id, api_key, backend=None):
+        keys.append((backend, api_key))
+        return {"processing_status": "ended", "request_counts": {"succeeded": 1}}
+
+    async def fake_collect(batch_id, api_key, model_id, backend=None):
+        return {"aaa": {"ok": True, "parsed": _extraction(sha="aaa", filename="aaa.pdf"),
+                        "usage": {}, "cost_usd": 0.02, "error": None}}
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    monkeypatch.setattr(batch_extract, "collect", fake_collect)
+    sent, out = _live_run(vault, monkeypatch)
+    assert keys == [("openai-batch", "key-openai")]
+    assert sent == ["bbb"] and out["extracted"] == 2
+    assert not out.get("batch_pending") and batch_extract.read_state(vault) is None
+
+
+def test_another_batch_model_settles_the_pending_batch_with_its_own_key(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _pending_batch(vault, ["aaa"], backend="claude-batch")
+    monkeypatch.setattr(auth_module, "get_api_key", lambda provider="anthropic", vault=None: f"key-{provider}")
+    keys = []
+
+    async def fake_status(batch_id, api_key, backend=None):
+        keys.append(api_key)
+        return {"processing_status": "in_progress", "request_counts": {}}
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    out = asyncio.run(orchestrate._run_batch(vault, [], None, "gpt-6-luna", None, None, 5,
+                                             "haiku", 5, None, backend="openai-batch"))
+    assert keys == ["key-anthropic"] and out["batch_pending"] is True
+
+
+@pytest.mark.parametrize("submitted_at, sent_again", [(None, False), ("2026-01-01T00:00:00Z", True)])
+def test_a_batch_that_cannot_be_checked_holds_its_documents_until_it_is_too_old(
+        tmp_path, monkeypatch, capsys, submitted_at, sent_again):
+    vault = make_vault(tmp_path)
+    for sha in ("aaa", "bbb"):
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf")
+    _pending_batch(vault, ["aaa"], submitted_at=submitted_at)
+
+    async def fake_status(batch_id, api_key, backend=None):
+        raise RuntimeError("404 not found")
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    sent, out = _live_run(vault, monkeypatch)
+    assert sorted(sent) == (["aaa", "bbb"] if sent_again else ["bbb"])
+    assert (batch_extract.read_state(vault) is None) is sent_again
+    if not sent_again:
+        text = capsys.readouterr().out
+        assert '404 not found' in text and '"Desk"' in text and "held back" in text
+
+
+def test_a_live_run_still_finishes_staged_documents_beside_a_pending_batch(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _pending_batch(vault, ["aaa"])
+    monkeypatch.setattr(orchestrate, "has_pending_finalization", lambda v: True)
+
+    async def fake_status(batch_id, api_key, backend=None):
+        return {"processing_status": "in_progress", "request_counts": {"processing": 1}}
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    _sent, live = _live_run(vault, monkeypatch)
+    assert live["finalize_skipped"] is True
+    _sent, batch = _live_run(vault, monkeypatch, extract_backend="claude-batch")
+    assert "finalize_skipped" not in batch
+
+
+# ── a rate limit lets documents under way finish (D448) ──────────────────────────────────────
+
+def _limited_run(vault, monkeypatch, exc, *, concurrency=2, on_limit=None):
+    """aaa meets `exc` while bbb is under way; ccc waits for a slot. Returns (events, summary)."""
+    for sha in ("aaa", "bbb", "ccc"):
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf")
+    events = []
+
+    async def fake_extract(vault, sha, *a, **k):
+        events.append(f"start {sha}")
+        try:
+            if sha == "aaa":
+                await asyncio.sleep(0.01)
+                if on_limit:
+                    asyncio.get_running_loop().call_later(0.02, on_limit)
+                raise exc
+            await asyncio.sleep(0.1)
+        except asyncio.CancelledError:
+            events.append(f"cancelled {sha}")
+            raise
+        events.append(f"end {sha}")
+        return {"sha256": sha, "filename": f"{sha}.pdf", "status": "ok"}
+    monkeypatch.setattr(orchestrate, "_extract_document", fake_extract)
+    out = asyncio.run(orchestrate.run(vault, extract_backend="claude-api", concurrency=concurrency,
+                                      skip_finalize=True))
+    return events, out
+
+
+@pytest.mark.parametrize("exc", [model_client.RateLimitError("slow down"),
+                                 model_client.ProviderUnavailableError("overloaded")])
+def test_a_rate_limit_lets_a_document_under_way_finish_and_starts_no_other(tmp_path, monkeypatch, exc):
+    events, out = _limited_run(make_vault(tmp_path), monkeypatch, exc)
+    assert events == ["start aaa", "start bbb", "end bbb"]
+    assert out["rate_limited"] is True and out["extracted"] == 1
+    assert {r["sha256"]: r["status"] for r in out["results"]} == {
+        "aaa": "cancelled", "bbb": "ok", "ccc": "cancelled"}
+
+
+def test_a_refused_account_still_cancels_a_document_under_way(tmp_path, monkeypatch):
+    events, out = _limited_run(make_vault(tmp_path), monkeypatch, model_client.ProviderAuthError("no credit"))
+    assert "cancelled bbb" in events and "end bbb" not in events
+    assert out["auth_error"]
+
+
+def test_stop_cancels_documents_finishing_after_a_rate_limit(tmp_path, monkeypatch):
+    import os
+    import signal
+    if sys.platform == "win32":
+        pytest.skip("no asyncio signal handlers on Windows")
+    events, out = _limited_run(make_vault(tmp_path), monkeypatch, model_client.RateLimitError("slow down"),
+                               on_limit=lambda: os.kill(os.getpid(), signal.SIGINT))
+    assert "cancelled bbb" in events and out["cancelled"] is True
+
+
+def test_a_halted_run_stops_a_document_at_its_next_checkpoint(monkeypatch):
+    monkeypatch.setattr(orchestrate._run, "halted", True)
+    with pytest.raises(orchestrate.RunHalted):
+        orchestrate._check_spend()
+
+
+# ── the token budget is read as the run goes (D449) ──────────────────────────────────────────
+
+def _budgeted_run(tmp_path, monkeypatch, docs, *, limit, concurrency, tokens=100, **kwargs):
+    """Run `docs` ({sha: est tokens}) with calls that report `limit`; returns the most documents
+    under way at once after the first answer, and the summary."""
+    monkeypatch.setattr(orchestrate, "_ADMISSION_POLL_INTERVAL_S", 0.005)
+    vault = make_vault(tmp_path)
+    for sha, est in docs.items():
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf", text="x" * est * 4)
+    now, peak, answered = set(), [0], [False]
+
+    async def fake_extract(vault, sha, *a, **k):
+        now.add(sha)
+        if answered[0]:
+            peak[0] = max(peak[0], len(now))
+        await asyncio.sleep(0.03)
+        now.discard(sha)
+        answered[0] = True
+        orchestrate._run.usage.append({
+            "input_tokens": tokens, "output_tokens": 0, "cache_read_tokens": 0,
+            "cache_write_tokens": 0, "cost_usd": 0.0, "task": "extract", "model": "m",
+            "end_ts": time.time(), "rate_limit": {"limit_tokens": limit}})
+        return {"sha256": sha, "filename": f"{sha}.pdf", "status": "ok"}
+    monkeypatch.setattr(orchestrate, "_extract_document", fake_extract)
+    started = time.monotonic()
+    out = asyncio.run(orchestrate.run(vault, extract_backend="claude-api", concurrency=concurrency,
+                                      skip_finalize=True, **kwargs))
+    return peak[0], out, time.monotonic() - started
+
+
+def test_a_run_holds_documents_back_once_the_provider_reports_its_limit(tmp_path, monkeypatch, capsys):
+    docs = {f"d{i}": 4000 for i in range(6)}
+    peak, out, _ = _budgeted_run(tmp_path, monkeypatch, docs, limit=10_000, concurrency=3)
+    assert "Holding new documents" in capsys.readouterr().out
+    # 8,500 usable: two documents of 4,000 fit, a third does not.
+    assert peak == 2 and out["extracted"] == 6
+
+
+def test_waiting_documents_do_not_hold_one_another_back(tmp_path, monkeypatch):
+    """With every queued document reserving on arrival, a queue larger than the budget waited out
+    the whole force-admit cap."""
+    docs = {f"d{i}": 4000 for i in range(8)}
+    _, out, took = _budgeted_run(tmp_path, monkeypatch, docs, limit=10_000, concurrency=4,
+                                 extract_token_budget=10_000)
+    assert out["extracted"] == 8 and took < 10
+
+
+def test_a_long_document_reserves_one_section_not_its_whole_length(tmp_path, monkeypatch):
+    monkeypatch.setattr(orchestrate.section, "sizing",
+                        lambda *a, **k: {"threshold": 2000, "budget": 1000, "overlap": 0, "line": None})
+    seen = {}
+    real = orchestrate._admit
+
+    async def spy(sha, est, budget, cancelled):
+        seen[sha] = est
+        await real(sha, est, budget, cancelled)
+    monkeypatch.setattr(orchestrate, "_admit", spy)
+    _budgeted_run(tmp_path, monkeypatch, {"long": 50_000, "short": 1500}, limit=10_000, concurrency=2)
+    assert seen == {"long": 1000, "short": 1500}
