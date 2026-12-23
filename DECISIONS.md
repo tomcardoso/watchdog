@@ -3732,7 +3732,6 @@ Tradeoff: the cause of the stall was not confirmed (no error from the worker, on
 
 Tradeoff: a backend that exits on its own, or a status of `stopped` after a clean exit, still shows the failure card at once; only the engine's own install path is hidden behind the start-up card, and a failed or cancelled install still brings its screen back.
 
-
 ### D441 — A cut-off Claude answer is split and retried, never continued
 
 *2026-12-22.* Revises D104 for `claude-api`. Its continuation sent the partial answer back as a prefilled assistant turn, which Claude 4.6 and later reject with a 400, so it could not work on any Claude model in the catalogue. The 400 also replaced the truncation: the error was not marked `truncated`, so a cut-off section failed its document instead of being split in half (D175), and the first call's usage and cost were dropped. `claude-api` no longer continues; the truncation is reported as it is on OpenAI and Gemini, and the split takes over. DeepSeek still continues. The starvation check (D179) now also reads Claude's own total, `output_tokens`: it read only `completion_tokens`, which Claude doesn't send, so any cut-off answer with some thinking would have been called starved and retried at a lower effort instead of split.
@@ -3741,13 +3740,14 @@ Anthropic's Resumable Messages beta was considered instead and can't be used: a 
 
 Tradeoff: a cut-off answer's output is paid for and thrown away. Shown with stubbed responses only, not a live cut-off call.
 
-### D445 — A long document's saved sections are reused only with the settings that made them
-
-*2026-12-23.* A section's checkpoint (D157) was trusted on its boundaries alone. After a failed or stopped run, a retry on another model, effort, record skill or brief replayed the earlier sections, and the finished document was stamped with the retry's model and skill, so its provenance was wrong. Each checkpoint now keeps what the extraction depended on (`orchestrate._section_basis`: model, effort, whether it was verified, and hashes of the skill, brief and sidecar), and a mismatch extracts the section again.
-
-Tradeoff: editing the brief or the document's details between a stop and a retry now pays for the finished sections again. Checkpoints written by an earlier version carry no settings and are not reused, so one interrupted document may be read again once after updating. No migration: a committed document records only the retry's settings, so past mismatches cannot be told apart.
 ### D443 — Folding a month-only event into its day keeps the date ranges, and lost ones are put back
 
 *2026-12-23.* Cross-precision reconciliation (D63) leaves date ranges out of what it compares (D330), but `timeline.apply_precision_matches` then rewrote the month's files from the compared records alone. One match deleted every range filed under that month or starting on any of its days, without a word. It now writes back every line it did not compare as it stood, and touches only the day files a match changed. The free migration `2026-12-timeline-ranges` puts lost ranges back from the committed facts, staged as raw records for the next deduplication.
 
 Tradeoff: the migration treats a range as lost only when no timeline record has the same two ends, so a range lost while another document's identical range survived stays missing. One the model had folded into a single-date event comes back as a near-duplicate line until the next deduplication looks at it.
+
+### D445 — A long document's saved sections are reused only with the settings that made them
+
+*2026-12-23.* A section's checkpoint (D157) was trusted on its boundaries alone. After a failed or stopped run, a retry on another model, effort, record skill or brief replayed the earlier sections, and the finished document was stamped with the retry's model and skill, so its provenance was wrong. Each checkpoint now keeps what the extraction depended on (`orchestrate._section_basis`: model, effort, whether it was verified, and hashes of the skill, brief and sidecar), and a mismatch extracts the section again.
+
+Tradeoff: editing the brief or the document's details between a stop and a retry now pays for the finished sections again. Checkpoints written by an earlier version carry no settings and are not reused, so one interrupted document may be read again once after updating. No migration: a committed document records only the retry's settings, so past mismatches cannot be told apart.
