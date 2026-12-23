@@ -128,6 +128,14 @@ def _secrets(vault: Path | None, op: str | None = None, params: dict | None = No
     try:
         from watchdog.auth import secrets_for_run
         providers = run_providers_for(op, params or {}) if op else None
+        if providers is not None and op in ("add", "dig"):
+            # A pending batch is collected with its own provider's key, whatever the model
+            # chosen now (D447).
+            from watchdog.model_client import provider_for_backend
+            from watchdog.pipeline.batch_extract import read_state
+            batch = read_state(vault) if vault is not None else None
+            if batch:
+                providers = [*providers, provider_for_backend(batch.get("backend"))]
         keys = secrets_for_run(vault, providers)
         if op in ("research-fetch", "fetch-links"):
             # The Wayback Machine keys, for archiving what it downloads (D341). Nothing else

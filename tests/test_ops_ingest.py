@@ -1272,3 +1272,39 @@ def test_processing_only_with_nothing_new_leaves_a_pending_batch_for_later(wdg_h
     monkeypatch.setattr(ingest_setup, "needs_extraction", lambda v, q: [])
     monkeypatch.setattr(ing, "_run_finalize", lambda *a, **k: pytest.fail("processing only never finalizes"))
     assert ing.process(vault, RunOptions(skip_warning=True), finalize=False) is None
+
+
+def test_a_live_run_checks_a_batch_submitted_before_the_model_changed(wdg_home, tmp_path, monkeypatch, capsys):
+    """D447: with only the batch's own document queued, nothing is counted as sent, and the run
+    still starts so the batch is collected."""
+    from watchdog import auth as auth_module
+    from watchdog.pipeline import batch_extract, ingest_setup
+    from watchdog.pipeline import orchestrate as orch_module
+    vault = _vault_with_queued_doc(tmp_path)
+    shas = [q["sha256"] for q in ingest_setup.scan_queue(vault)]
+    batch_extract.write_state(vault, {"batch_id": "b1", "shas": shas, "backend": "openai-batch"})
+    assert ingest_setup.needs_extraction(vault, ingest_setup.scan_queue(vault)) == []
+    monkeypatch.setattr(auth_module, "resolve_auth", lambda: {"mode": "api-key", "key": "sk-x"})
+    ran = []
+
+    async def _fake_run(vault, **kwargs):
+        ran.append(kwargs)
+        return {"results": [], "extracted": 0, "skipped": 0, "failed": 0, "batch_pending": True}
+    monkeypatch.setattr(orch_module, "run", _fake_run)
+    ing.process(vault, RunOptions(extractor_model="claude-api:haiku"), finalize=True)
+    out = capsys.readouterr().out
+    assert len(ran) == 1
+    assert "Checking on a pending batch" in out and "Sending" not in out
+
+
+def test_a_run_gets_the_key_of_the_provider_holding_its_batch(wdg_home, tmp_path, monkeypatch):
+    from watchdog import auth as auth_module
+    from watchdog.gui import jobs
+    from watchdog.pipeline import batch_extract
+    vault = _vault_with_queued_doc(tmp_path)
+    batch_extract.write_state(vault, {"batch_id": "b1", "shas": ["a"], "backend": "openai-batch"})
+    asked = []
+    monkeypatch.setattr(auth_module, "secrets_for_run", lambda v, p=None: asked.append(p) or {})
+    jobs._secrets(vault, "add", {"extractor_model": "claude-api:haiku"})
+    jobs._secrets(vault, "bark", {})
+    assert "openai" in asked[0] and "openai" not in (asked[1] or [])

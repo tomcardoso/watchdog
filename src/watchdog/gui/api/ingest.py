@@ -50,11 +50,12 @@ def _queue(vault, opts: RunOptions) -> tuple[list, list]:
     """`(queue_files, to_send)` as a run counts them: the queue after the limit, then what is
     neither staged nor committed (everything, when re-extracting). Retry extraction (D367)
     counts just the documents it names, from their kept text."""
-    from watchdog.pipeline.ingest_setup import limit_queue, needs_extraction, reextract_queue, scan_queue
+    from watchdog.pipeline.ingest_setup import (limit_queue, needs_extraction, not_in_batch,
+                                                reextract_queue, scan_queue)
     if opts.reextract:
         files = reextract_queue(vault, opts.reextract)
         return files, files
-    queue_files = limit_queue(vault, scan_queue(vault), opts.limit, force=opts.force)
+    queue_files = limit_queue(vault, not_in_batch(vault, scan_queue(vault)), opts.limit, force=opts.force)
     return queue_files, (queue_files if opts.force else needs_extraction(vault, queue_files))
 
 
@@ -112,7 +113,7 @@ def preflight(vault: str, options: dict | None = None) -> dict:
     from watchdog.vault import count_awaiting_post, count_failed, count_incoming, count_queued
     from watchdog.ops.ingest import (_auto_approve_on, _auto_approve_verdict, _public_records_warning,
                                      local_only_note)
-    from watchdog.pipeline import orchestrate
+    from watchdog.pipeline import batch_extract, orchestrate
 
     from watchdog.ops import sample
     v = require_vault(vault)
@@ -140,6 +141,8 @@ def preflight(vault: str, options: dict | None = None) -> dict:
         "queued": count_queued(v),
         "staged": count_awaiting_post(v),
         "failed": count_failed(v),
+        # Documents a submitted batch holds: a run collects them, and sends none of them (D447).
+        "in_batch": len(batch_extract.held_shas(v)),
         "pending_finalization": (orchestrate.pending_finalization(v)
                                  if orchestrate.has_pending_finalization(v) else None),
         "auth": auth,

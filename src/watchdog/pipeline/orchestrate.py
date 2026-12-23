@@ -1935,6 +1935,42 @@ async def _resume_batch(vault: Path, state: dict, pinned_skill: str | None, brie
     return {"results": results, "batch_pending": False}
 
 
+async def _collect_pending_batch(vault: Path, state: dict, pinned_skill: str | None,
+                                 brief: str | None, force: bool = False) -> dict:
+    """Settle the investigation's pending batch, whatever extraction model is chosen now (D447):
+    checked and collected with the key of the provider that holds it, not the current model's.
+
+    A batch that can't be checked (no key for its provider, a network error, a key from another
+    account) stays pending, so its documents are held back rather than sent and paid for twice.
+    Returns `_resume_batch`'s answer; `expired` is set when the batch is past the time providers
+    keep results, and its documents are then free to be extracted again."""
+    from watchdog import auth
+    backend = state["backend"]
+    provider = model_client.provider_for_backend(backend)
+    n = len(state["shas"])
+    held = (f"Its {n} document{'s stay' if n != 1 else ' stays'} held back, so nothing is paid for "
+            f"twice.")
+    try:
+        api_key = auth.get_api_key(provider)
+        if not api_key:
+            raise model_client.ModelError(
+                f"it needs an API key for {auth.PROVIDERS[provider]['label']}; add one in Settings")
+        _run.batch_key_label = auth.label_for_key(provider, api_key)
+        return await _resume_batch(vault, state, pinned_skill, brief, api_key, force=force)
+    except Exception as e:
+        if batch_extract.results_expired(state):
+            _say(f"The pending batch can no longer be collected: {e} Providers keep a batch's "
+                 f"results for about a month. Its {n} document{'s' if n != 1 else ''} will be "
+                 f"extracted again.")
+            _log(vault, f"BATCH {state['batch_id']} given up: results no longer kept")
+            batch_extract.clear_state(vault)
+            return {"results": [], "batch_pending": False, "expired": True}
+        was = state.get("key_label")
+        key = f" It was submitted with the key \"{was}\"." if was else ""
+        _say(f"The pending batch could not be checked: {e}{key} {held}")
+        return {"results": [], "batch_pending": True}
+
+
 async def _submit_batch(vault: Path, shas: list[str], brief: str | None, extract_model: str,
                         pinned_skill: str | None, extract_effort: str | None, concurrency: int,
                         classify_model: str, classify_pages: int, classify_backend: str | None,
@@ -2082,6 +2118,13 @@ async def _run_batch(vault: Path, shas: list[str], brief: str | None, extract_mo
     provider in this codebase has no subscription mode at all, so it just needs its own stored
     key, the same resolution `_resolve_backend_auth` uses for a live call."""
     from watchdog import auth
+    # One batch per investigation: a pending one is settled first, on its own provider's key,
+    # whichever batch model is chosen now (D447).
+    state = batch_extract.read_state(vault)
+    if state is not None:
+        out = await _collect_pending_batch(vault, state, pinned_skill, brief, force=force)
+        if not out.get("expired"):
+            return out
     provider = model_client.provider_for_backend(backend)
     # `run()` has already scoped key lookups to this investigation (`_begin_usage_run`), so its
     # choice of labelled key applies here too (D290).
@@ -2104,9 +2147,6 @@ async def _run_batch(vault: Path, shas: list[str], brief: str | None, extract_mo
                 f"the {backend} backend needs an API key — "
                 + "add one in Settings")
 
-    state = batch_extract.read_state(vault)
-    if state is not None:
-        return await _resume_batch(vault, state, pinned_skill, brief, api_key, force=force)
     return await _submit_batch(vault, shas, brief, extract_model, pinned_skill, extract_effort,
                                concurrency, classify_model, classify_pages, classify_backend,
                                api_key, force=force, backend=backend, classify_effort=classify_effort)
@@ -3831,14 +3871,26 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             extra_summary["spending_limit"] = batch_out["spending_limit"]
             cancelled_flag = True
     else:
-        if not shas and feed is None:
+        # A batch submitted before the model was changed (D447): collected if it is ready, and
+        # its documents held back from this run if it isn't, since they are already paid for.
+        pending_batch = batch_extract.read_state(vault)
+        if not shas and feed is None and pending_batch is None:
             return {"results": [], "extracted": 0, "skipped": 0, "failed": 0}
 
         brief = None if withhold_brief else _read_brief(vault)
-        # One line per document as its state changes, through the extraction phase (#151).
-        _run.board = progress.Lines()
         _begin_usage_run(vault, benchmark_arm_id=benchmark_arm_id, config_snapshot=config_snapshot,
                          estimate=estimate)
+        batch_out: dict = {"results": []}
+        in_batch: set[str] = set()
+        if pending_batch is not None:
+            batch_out = await _collect_pending_batch(vault, pending_batch, pinned_skill, brief,
+                                                     force=force)
+            if not batch_out.get("expired"):
+                in_batch = set(pending_batch["shas"])
+                shas = [s for s in shas if s not in in_batch]
+            progress.emit("stage", stage="dig", done=0, total=len(shas))
+        # One line per document as its state changes, through the extraction phase (#151).
+        _run.board = progress.Lines()
         # Admission control (#563): every queued document's pre-flight output is read once, up
         # front — cheap (sync, local JSON only, no model call) — and reused for two things: the
         # per-document token estimate `_admit` gates on (`section.est_tokens_from_pages`, the same
@@ -4056,6 +4108,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                 # or spending limit ends the wait, and reading's own stop is the caller's.
                 while not cancelled.is_set():
                     new, finished = feed.poll()
+                    new = [s for s in new if s not in in_batch]
                     for s in new:
                         shas.append(s)
                         _size(s)
@@ -4073,13 +4126,16 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             # The progress lines stay open past this point, and are closed in the shared tail
             # below, once finalize() has also run.
 
-        results = [t.result() for t in tasks if t.done() and not t.cancelled()]
+        results = batch_out["results"] + [t.result() for t in tasks
+                                          if t.done() and not t.cancelled()]
         cancelled_flag = cancelled.is_set()
         rate_limit_msg = stop_reason.get("rate_limit")
         rate_limit_resets_at = stop_reason.get("resets_at")
         extra_summary = {"auth_error": stop_reason["auth_error"]} if stop_reason.get("auth_error") else {}
         if stop_reason.get("spending_limit"):
             extra_summary["spending_limit"] = stop_reason["spending_limit"]
+        if batch_out.get("batch_pending"):
+            extra_summary["batch_pending"] = True
 
     def by_status(s):
         return sum(1 for r in results if r.get("status") == s)
@@ -4098,9 +4154,10 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
     # Finalize whenever something is waiting to be committed — this run's extractions, or a batch
     # an earlier `dig` staged (a re-run that extracts nothing new used to skip finalize entirely
     # and still report "Ingest complete"). Not while a submitted batch is still in flight with
-    # nothing extracted this run: its documents finalize when it is collected.
-    waiting = summary["extracted"] or (not extra_summary.get("batch_pending")
-                                       and has_pending_finalization(vault))
+    # nothing extracted this run: its documents finalize when it is collected. A live run beside a
+    # pending batch (D447) finishes what is staged as it always did.
+    in_flight = extra_summary.get("batch_pending") and extract_backend in model_client.BATCH_BACKENDS
+    waiting = summary["extracted"] or (not in_flight and has_pending_finalization(vault))
     if waiting and not cancelled_flag and skip_finalize:
         # Extract-only (#384): leave the post-ingest inputs on disk untouched — a later
         # post-processing (`bark`) (possibly on a vault copy, possibly with a different

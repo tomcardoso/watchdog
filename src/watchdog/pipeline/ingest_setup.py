@@ -155,13 +155,20 @@ def limit_queue(vault: Path, queue_files: list[dict], limit: int | None,
 
 def needs_extraction(vault: Path, queue_files: list[dict]) -> list[dict]:
     """The queued documents a run would actually send to the model: neither staged
-    (`.watchdog/extracted/<sha>.json`) nor already committed. Queue files outlive extraction, so
+    (`.watchdog/extracted/<sha>.json`), already committed, nor in a pending batch (D447). Queue files outlive extraction, so
     counting the whole queue overstates what a run sends — the public-records gate and the
     pending-batch prompt both need this figure, not `len(queue_files)`."""
     extracted = vault / ".watchdog" / "extracted"
     documents = _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {})
-    return [q for q in queue_files
+    return [q for q in not_in_batch(vault, queue_files)
             if not (extracted / f"{q['sha256']}.json").exists() and q["sha256"] not in documents]
+
+
+def not_in_batch(vault: Path, queue_files: list[dict]) -> list[dict]:
+    """`queue_files` without the documents a pending batch already holds (D447)."""
+    from watchdog.pipeline.batch_extract import held_shas
+    held = held_shas(vault)
+    return [q for q in queue_files if q["sha256"] not in held]
 
 
 def _real_input_tokens(totals: dict, backend: str | None = None) -> int:

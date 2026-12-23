@@ -3746,3 +3746,11 @@ Tradeoff: a cut-off answer's output is paid for and thrown away. Shown with stub
 *2026-12-23.* Cross-precision reconciliation (D63) leaves date ranges out of what it compares (D330), but `timeline.apply_precision_matches` then rewrote the month's files from the compared records alone. One match deleted every range filed under that month or starting on any of its days, without a word. It now writes back every line it did not compare as it stood, and touches only the day files a match changed. The free migration `2026-12-timeline-ranges` puts lost ranges back from the committed facts, staged as raw records for the next deduplication.
 
 Tradeoff: the migration treats a range as lost only when no timeline record has the same two ends, so a range lost while another document's identical range survived stays missing. One the model had folded into a single-date event comes back as a near-duplicate line until the next deduplication looks at it.
+
+### D447 — A pending batch is settled by every run, whatever model is chosen now
+
+*2026-12-23.* A submitted batch was looked for only while a batch model was still the extraction model. After a switch to a live model, a run sent every document in the batch again, at full price, and left the batch uncollected; after a switch to the other provider's batch model, the pending batch was polled with the wrong provider's key. Every run now checks for a pending batch first (`_collect_pending_batch`), with the key of the provider recorded in its state (the app passes that key to the run too), collects it when it is ready, and extracts everything else as usual. A batch that is not ready, or cannot be checked, keeps its documents: they are left out of the run, its count and its estimate, and the run says so. The state now records the label of the key used, never the key, so that message can name the account.
+
+A state older than 29 days, the time Anthropic keeps results, that cannot be collected is given up, and its documents go back to the queue. No migration: a state without `key_label` works as before.
+
+Tradeoff: if the key a batch was submitted with is gone for good, its documents wait up to 29 days. Releasing them sooner would risk paying twice on what may be a temporary failure. The verification pass is not run on documents collected this way, as it never was for a batch.

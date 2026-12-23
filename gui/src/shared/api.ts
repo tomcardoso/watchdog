@@ -532,6 +532,8 @@ export interface Preflight {
   queued: number
   staged: number
   failed: number
+  /** Documents a submitted batch holds (D447): a run collects them and sends none again. */
+  in_batch?: number
   pending_finalization: { docs: number; entities: number } | null
   auth: { mode: 'subscription' | 'api-key' | 'none' | null; ok: boolean; reason: string | null }
   models: { stage: string; backend: string | null; model: string; effort: string | null; label: string }[]
