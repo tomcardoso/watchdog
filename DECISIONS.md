@@ -3740,3 +3740,9 @@ Tradeoff: a backend that exits on its own, or a status of `stopped` after a clea
 Anthropic's Resumable Messages beta was considered instead and can't be used: a request with an output format gets a resumption token only directly after a server tool call, and every pipeline call sets a format and uses no server tools. Dropping the format to qualify would bring back malformed JSON (`benchmarks/2026-11-10-enforced-json-replay-results.md`). No migration: nothing stored changes.
 
 Tradeoff: a cut-off answer's output is paid for and thrown away. Shown with stubbed responses only, not a live cut-off call.
+
+### D445 — A long document's saved sections are reused only with the settings that made them
+
+*2026-12-23.* A section's checkpoint (D157) was trusted on its boundaries alone. After a failed or stopped run, a retry on another model, effort, record skill or brief replayed the earlier sections, and the finished document was stamped with the retry's model and skill, so its provenance was wrong. Each checkpoint now keeps what the extraction depended on (`orchestrate._section_basis`: model, effort, whether it was verified, and hashes of the skill, brief and sidecar), and a mismatch extracts the section again.
+
+Tradeoff: editing the brief or the document's details between a stop and a retry now pays for the finished sections again. Checkpoints written by an earlier version carry no settings and are not reused, so one interrupted document may be read again once after updating. No migration: a committed document records only the retry's settings, so past mismatches cannot be told apart.
