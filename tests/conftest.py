@@ -36,6 +36,25 @@ def reset_pipeline_config_caches():
     near_dup_mod._reset_config_cache()
 
 
+from watchdog import obsidian as _obsidian  # noqa: E402
+
+_REAL_OBSIDIAN_CONFIG_PATH = _obsidian.config_path
+
+
+@pytest.fixture(autouse=True)
+def isolate_obsidian_list(tmp_path, monkeypatch):
+    """Point Obsidian's vault list into `tmp_path` for every test. Creating an investigation adds
+    it there, and tests that create one without `wdg_home` added their scratch folders to the
+    developer's real Obsidian list. A test that checks where the list lives asks for
+    `real_obsidian_config_path`."""
+    monkeypatch.setattr(_obsidian, "config_path", lambda: tmp_path / "obsidian-config" / "obsidian.json")
+
+
+@pytest.fixture
+def real_obsidian_config_path(monkeypatch):
+    monkeypatch.setattr(_obsidian, "config_path", _REAL_OBSIDIAN_CONFIG_PATH)
+
+
 @pytest.fixture(autouse=True)
 def isolate_telemetry_db(tmp_path, monkeypatch):
     """Redirect the global telemetry store (#611) into `tmp_path` for every test, independent of

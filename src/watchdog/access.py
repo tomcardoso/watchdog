@@ -120,11 +120,21 @@ def _exempt_roots() -> list[Path]:
     return [_resolve(c) for c in candidates if c]
 
 
+def _obsidian_list() -> tuple[Path, ...]:
+    """Obsidian's list of vaults, which Watchdog changes so each investigation opens in Obsidian
+    (`watchdog/obsidian.py`, D483). Only that one file, never the rest of its folder: Obsidian
+    keeps its own app data there."""
+    from watchdog import obsidian
+    return (_resolve(obsidian.config_path()),)
+
+
 def write_allowed(path) -> bool:
     p = _resolve(path)
     if p == _resolve(access_file()):
         return False  # only the app's main process changes the list of granted folders
     if any(_within(p, root) for root in _exempt_roots()):
+        return True
+    if p in _obsidian_list():
         return True
     if any(_within(p, root) for root in granted_folders()):
         return True

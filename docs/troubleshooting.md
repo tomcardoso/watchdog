@@ -261,6 +261,8 @@ Quit Obsidian completely (use **Quit**, not just close the window), then choose 
 
 When Watchdog can tell that Obsidian was already open before the investigation was added, it says so before opening, with the same advice. **Open anyway** opens it regardless.
 
+Earlier versions of Watchdog did not add new investigations to Obsidian's list at all, so Obsidian showed this error even when it was closed. Watchdog now adds an investigation that is missing from the list when you choose **Open in Obsidian**.
+
 If the error comes back after a restart, add the investigation in Obsidian yourself: choose **Open another vault**, then **Open folder as vault**, and pick the investigation's folder (**Show in folder** in Watchdog finds it).
 
 ## Getting help
