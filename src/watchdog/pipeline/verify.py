@@ -37,7 +37,7 @@ _JACCARD_SUPPRESS = 0.75
 # the reporter can't already read — the "sub-clause of a captured fact" restatement.
 #
 # Fitted, not hand-picked (#589). All 220 additions from the 2026-08-09 verify arm were graded
-# material/trivial by hand, then this threshold swept through `_is_restatement` itself against
+# material/trivial by hand, then this threshold swept through `is_restatement` itself against
 # those grades, document-scoped. 0.9 caught 3 trivial additions; 0.6 catches 11, and no material
 # one is lost anywhere down to 0.5. It is the numeric carve-out below that makes a threshold this
 # low safe — a material fact at high word overlap almost always carries a figure the matched fact
@@ -70,7 +70,7 @@ has have had will would shall should may might can could must not no nor if then
 """.split())
 
 
-def _tokens(text: str) -> frozenset[str]:
+def content_tokens(text: str) -> frozenset[str]:
     """Content tokens of a fact sentence: lowercased, punctuation-trimmed, stopwords removed.
     Numeric tokens keep their `$`/`%`/`,`/`.` so `$5.4` and `5.4` don't collide with `54`."""
     return frozenset(
@@ -79,11 +79,11 @@ def _tokens(text: str) -> frozenset[str]:
     )
 
 
-def _numeric(tokens: frozenset[str]) -> frozenset[str]:
+def numeric_tokens(tokens: frozenset[str]) -> frozenset[str]:
     return frozenset(t for t in tokens if _NUM_RE.search(t))
 
 
-def _is_restatement(candidate: frozenset[str], existing: frozenset[str]) -> bool:
+def is_restatement(candidate: frozenset[str], existing: frozenset[str]) -> bool:
     """Whether `candidate` says something `existing` already says.
 
     True when the two overlap heavily (Jaccard) or the candidate is essentially a subset of the
@@ -92,7 +92,7 @@ def _is_restatement(candidate: frozenset[str], existing: frozenset[str]) -> bool
     says."""
     if not candidate or not existing:
         return False
-    if _numeric(candidate) - _numeric(existing):
+    if numeric_tokens(candidate) - numeric_tokens(existing):
         return False
     shared = len(candidate & existing)
     if shared / len(candidate | existing) >= _JACCARD_SUPPRESS:
@@ -156,7 +156,7 @@ def merge_candidates(extraction: dict, candidates: list, prior_facts: list | Non
     on a sectioned extraction. Without them the guard's scope is one section while the ledger's
     scope is the document, and a candidate restating a fact captured in a *different* section can
     never be caught — structurally, not marginally, because section boundaries overlap by a page
-    (#589). Every fact in the 2026-08-09 verify arm's ledger that `_is_restatement` scores as a
+    (#589). Every fact in the 2026-08-09 verify arm's ledger that `is_restatement` scores as a
     duplicate got there this way.
     """
     doc = extraction.setdefault("document", {})
@@ -164,15 +164,15 @@ def merge_candidates(extraction: dict, candidates: list, prior_facts: list | Non
     known_ids = {e["id"] for e in extraction.get("entities") or []
                  if isinstance(e, dict) and isinstance(e.get("id"), str)}
 
-    seen = [_tokens(f.get("fact") or "") for f in list(prior_facts or []) + facts
+    seen = [content_tokens(f.get("fact") or "") for f in list(prior_facts or []) + facts
             if isinstance(f, dict)]
     added = 0
     for candidate in candidates or []:
         fact = _sanitize(candidate, known_ids)
         if fact is None:
             continue
-        tokens = _tokens(fact["fact"])
-        if any(_is_restatement(tokens, other) for other in seen):
+        tokens = content_tokens(fact["fact"])
+        if any(is_restatement(tokens, other) for other in seen):
             continue
         facts.append(fact)
         seen.append(tokens)
