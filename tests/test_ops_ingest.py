@@ -569,7 +569,7 @@ def test_process_wait_loops_until_rate_limit_clears(wdg_home, tmp_path, monkeypa
 
     waited = []
     monkeypatch.setattr(ing, "_wait_for_rate_limit",
-                        lambda lock_file, resets_at: waited.append(resets_at))
+                        lambda lock_file, resets_at, outage=None: waited.append(resets_at))
 
     ing.process(vault, RunOptions(skip_warning=True, wait=True), finalize=True)
 
@@ -581,6 +581,32 @@ def test_process_wait_loops_until_rate_limit_clears(wdg_home, tmp_path, monkeypa
     assert "1" in out and "extracted" in out   # merged total, not the first cycle's 0
     assert "not started" not in out            # sha1's cycle-1 "cancelled" stub must not survive
                                                 # alongside its cycle-2 "ok" outcome
+
+
+def test_process_wait_gives_up_on_a_long_outage(wdg_home, tmp_path, monkeypatch, capsys):
+    """Waits for an unavailable provider start short, start over once a document gets through, and
+    end the run after `_OUTAGE_MAX_WAITS` in a row with none (D444)."""
+    from watchdog import auth as auth_module
+    from watchdog.pipeline import orchestrate as orch_module
+    vault = _vault_with_queued_doc(tmp_path)
+    monkeypatch.chdir(vault)
+    monkeypatch.setattr(auth_module, "resolve_auth", lambda: {"mode": "api-key", "key": "sk-x"})
+    monkeypatch.setattr(orch_module, "has_pending_finalization", lambda v: False)
+    calls = []
+
+    async def fake_run(*a, **k):
+        calls.append(k)
+        assert len(calls) < 50, "an outage must not be waited out for ever"
+        return {"results": [], "extracted": 1 if len(calls) == 3 else 0, "skipped": 0, "failed": 0,
+                "cancelled": True, "rate_limited": True, "provider_unavailable": True,
+                "stop_message": "down", "rate_limit_resets_at": None, "quarantined": 0}
+    monkeypatch.setattr(orch_module, "run", fake_run)
+    waited = []
+    monkeypatch.setattr(ing, "_wait_for_rate_limit",
+                        lambda lock_file, resets_at, outage=None: waited.append(outage))
+    ing.process(vault, RunOptions(skip_warning=True, wait=True), finalize=True)
+    assert waited == [0, 1, *range(ing._OUTAGE_MAX_WAITS)]
+    assert "still unavailable" in capsys.readouterr().out
 
 
 def test_process_no_wait_stops_on_rate_limit_without_looping(wdg_home, tmp_path, monkeypatch):
@@ -638,7 +664,7 @@ def test_process_wait_stops_after_max_rate_limit_waits(wdg_home, tmp_path, monke
 
     waited = []
     monkeypatch.setattr(ing, "_wait_for_rate_limit",
-                        lambda lock_file, resets_at: waited.append(resets_at))
+                        lambda lock_file, resets_at, outage=None: waited.append(resets_at))
 
     summary = ing.process(vault, RunOptions(skip_warning=True, wait=True, max_rate_limit_waits=2), finalize=True)
 

@@ -206,6 +206,12 @@ Models, efforts, concurrency and classification come from Settings or the run's 
   stay queued and the next `dig` resumes. With `wait` (`RunOptions.wait`) the run sleeps until the
   reported reset and loops, refreshing the lock. The stop message reports the run's observed tokens/min and the provider's
   last reported remaining/limit.
+- **Provider outages (D444).** `ProviderUnavailableError` (no connection, HTTP 502, 503 or 529, an
+  overload reported partway through a streamed answer) is a `RateLimitError`, so it stops the
+  batch and keeps documents queued the same way. With `wait` the run tries again after 1, 2, 5, 10,
+  then every 15 minutes, and stops after eight tries in a row with no document finished. A failure
+  one request can cause (HTTP 500, a read timeout) stays that document's own. Anthropic's spending
+  caps are billing errors, which stop the run and are not waited out.
 - **Shared subscription slots (D421).** When extraction runs on a Claude subscription (the Agent
   SDK on the claude.ai login, `orchestrate._shared_subscription_slots`), each document also takes
   one of `concurrency` slots shared by every investigation's run on this computer

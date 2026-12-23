@@ -3294,6 +3294,29 @@ def test_rate_limit_stops_batch_keeps_queue(tmp_path, monkeypatch):
     assert {p.name for p in (vault / ".watchdog" / "queue").glob("*.json")} == {"aaa111.json", "bbb222.json"}
 
 
+def test_an_outage_keeps_every_document_queued(tmp_path, monkeypatch):
+    """With the provider down, documents are not quarantined or tried again in sections (D444)."""
+    vault = make_vault(tmp_path)
+    for i in range(3):
+        _queue_doc(vault, sha=f"sha{i}", filename=f"d{i}.pdf")
+    tasks = []
+
+    async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
+        tasks.append(task)
+        if task == "classify":
+            return model_client.ModelResult(parsed={"skill": "general-records.md"}, text="",
+                                            model="m", backend="claude-api", auth_mode="api-key")
+        raise model_client.ProviderUnavailableError("could not reach Anthropic: no route to host")
+    monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
+
+    summary = asyncio.run(orchestrate.run(vault, extract_backend="claude-api", concurrency=3))
+
+    assert summary["rate_limited"] and summary["provider_unavailable"]
+    assert summary["failed"] == summary["quarantined"] == 0
+    assert "extract-section" not in tasks
+    assert len(list((vault / ".watchdog" / "queue").glob("*.json"))) == 3
+
+
 def test_rate_limit_resets_at_reaches_summary(tmp_path, monkeypatch):
     """`RateLimitError.resets_at` (only populated on the claude-agent-sdk backend) must reach
     the summary so `watchdog ingest --wait` (#271) knows when to resume."""
