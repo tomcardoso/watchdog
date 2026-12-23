@@ -48,6 +48,9 @@ _JACCARD_SUPPRESS = 0.75
 # and their median containment is 0.39 — far under any threshold that keeps the material ones.
 # Word overlap cannot see a paraphrase, so this is a small correction to a guard with a low
 # ceiling, not a fix for the ledger's size. That lever is the verifier's materiality criterion.
+#
+# Checked again on 2026-12-23 against the rewritten prompt's 54 proposals (#670): 0.6 catches one
+# repeat, 0.5 five poor additions, neither loses a useful one, and 0.4 loses three.
 _CONTAINMENT_SUPPRESS = 0.6
 # …but only where the ratio can carry that much precision. Containment over a `k`-token candidate
 # is quantized to 1/k, so at four content tokens the only readings are 0, .25, .5, .75, 1 — and a
