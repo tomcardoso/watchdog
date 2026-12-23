@@ -39,7 +39,7 @@ The main alternatives for extraction:
 - **Claude Sonnet 5.6** (`sonnet`). At `high` effort it found somewhat more of a document's main facts than Haiku in testing, and no more of the items that matter most, at about ten times the cost. It was also faster. A reasonable choice for a small batch, or when speed matters. At `medium` it did no better than Haiku at `high`.
 - **OpenAI's GPT-6 Luna** (`openai:gpt-6-luna`) at `medium` effort. About a fifth of Haiku's cost per page, and it found less than Haiku at `high`. It needs an OpenAI key.
 
-The finishing steps run only a few times per batch, however many documents you add, so raising their model costs far less than raising the extractor's. If the briefing reads thin, or duplicate entities or contradictions keep slipping through, the finishing step's housekeeping or writing row raises just that kind of work.
+The finishing steps have two rows of their own. In testing, Claude Sonnet 5.6 on the **writing** row gave clearer entity summaries and briefings than Haiku, at about US$0.40 instead of US$0.02 for six documents of 209 pages. That is the one to raise if a briefing reads thin. On the **housekeeping** row it matched duplicates no better and found no more conflicts between documents, at about 20 times the cost.
 
 ### Using GPT-6 Luna
 
@@ -238,9 +238,9 @@ All the models are close on clear speech. The difference shows on a bad line, a 
 | <a id="auto-approve"></a>Auto-approve | off | Skips the public-records pause when every step of the run uses your Claude subscription, showing a one-line notice instead. A run where any step uses a paid API key always asks. Turn it on only if you already check that what you add is public record. |
 | Extraction concurrency | `20` (`3` on a Claude subscription) | Documents extracted at once. |
 | Extraction token budget | `auto` | A cap on tokens per minute. `auto` uses the limit your provider reports; a Claude subscription reports none, so there it sets no cap. |
-| Classify pages | `5` | Opening pages shown to the classifier. |
+| Classify pages | `3` | Opening pages shown to the classifier. In testing, 3 found the right type more often than 5. Raise it if your documents often start with several cover pages. |
 | Default skill | *(unset)* | Pins one [record skill](how-it-works.md#record-skills) for every document, skipping classification. |
-| Section token threshold / budget / overlap | `auto` / `auto` / `auto` | How a very large document is split into sections for extraction. `auto` sizes sections from the extractor's context window and keeps each request under any price step. Leave them on `auto`. |
+| Section token threshold / budget / overlap | `auto` / `auto` / `auto` | How a very large document is split into sections for extraction. `auto` sizes sections from the extractor's context window and keeps each request under any price step; Claude Haiku 5.5 gets smaller ones (about 35,000 tokens of text, or some 45 pages of a report), because it found more facts that way in Watchdog's tests. Leave them on `auto`. |
 | Empty-extraction minimum words | `500` | A document with more words than this that comes back with no facts is retried once, then failed, rather than accepted as empty. |
 | <a id="thin-extraction-words-per-fact"></a>Thin-extraction words per fact | `1000` | A document whose extraction keeps fewer than one fact for every this many words of text is added, but marked **Few facts** with a [Retry extraction](using-watchdog.md#few-facts-and-retry-extraction) button. A healthy extraction keeps about one fact per 250 words. Nothing is retried or spent unless you choose to. Raise it to warn less often; `0` turns the warning off. |
 | <a id="unreadable-text-letter-share"></a>Unreadable-text letter share | `0.1` | A page whose text has fewer than this share of words containing a letter, and is mostly codes or symbols rather than figures, is counted as unreadable: the document is added but marked **Unreadable text** (see [Text could not be read](using-watchdog.md#text-could-not-be-read)). Tables are not checked. Lower it to warn less often; `0` turns the warning off. |

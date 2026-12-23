@@ -176,6 +176,13 @@ def catalog_long_context_threshold(model_id: str) -> int | None:
     return entry.get("long_context_threshold") if entry else None
 
 
+def catalog_section_text_tokens(model_id: str) -> int | None:
+    """Most document text, in real tokens, one extraction call should carry on this model, where a
+    benchmark found it reads less of a longer one (D495), or None when none has been measured."""
+    entry = _entry(model_id)
+    return entry.get("section_text_tokens") if entry else None
+
+
 def fallback_max_output_tokens(model_id: str) -> int | None:
     """Substring-matched single-response output cap for an uncatalogued model (#598), or None (no
     match). Extends the per-family flats the catalog already documents to ids not listed yet — see

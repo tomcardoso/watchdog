@@ -38,6 +38,7 @@ pre-run cost estimate (`ingest_setup.long_prompt_plan`), so the two cannot disag
 """
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from watchdog import config as user_config
@@ -87,11 +88,12 @@ def model_defaults(model: str | None, backend: str | None = None,
     divided by `tokenizer_ratio` to convert to the chars/4 est-token units the planner packs against.
     `vault`, when given, lets `tokenizer_ratio` use this vault's measured ratio. No output-ceiling term
     and no effort parameter (D202). The budget is half the threshold, so a document just over the
-    threshold splits into two sections rather than one plus a sliver.
+    threshold splits into two sections rather than one plus a sliver. Both are also capped at the
+    model's measured `section_text_tokens`, where it has one (D495).
 
     These size the document TEXT only. On a model with a long-prompt line the clamp here is just an
     upper bound: what keeps each call's whole prompt under the line is `plan_calls` (D370)."""
-    from watchdog import model_client
+    from watchdog import model_catalog, model_client
     window = model_client.context_window(model, backend)
     threshold = int(window * _THRESHOLD_FRACTION)
     budget = int(window * _BUDGET_FRACTION)
@@ -103,6 +105,12 @@ def model_defaults(model: str | None, backend: str | None = None,
     if tier_cap is not None:
         threshold = min(threshold, tier_cap)
         budget = min(budget, tier_cap)
+    # Coverage, not cost or fit: a model measured to miss facts in longer text gets less per call.
+    text_cap = model_catalog.catalog_section_text_tokens(
+        model_client.resolve_model_id(model or model_client.DEFAULT_TIER))
+    if text_cap is not None:
+        threshold = min(threshold, text_cap)
+        budget = min(budget, text_cap)
     ratio = model_client.tokenizer_ratio(model, backend, vault)
     threshold = int(threshold / ratio)
     budget = max(1, int(budget / ratio))
@@ -162,6 +170,15 @@ def _est_ceil(text: str | None) -> int:
     """`est_tokens`, rounded up: the planner sums many small pieces and must not lose a token on
     each."""
     return -(-len(text or "") // _CHARS_PER_TOKEN)
+
+
+def _text_est(text: str | None) -> int:
+    """Est tokens of document text as the whole-prompt rule counts it (D495): by what the text is
+    made of (`chunking.content_est_tokens`), rounded up, never less than chars/4. Pages dense with
+    figures, citations and abbreviations (endnotes, financial tables) run 25-45% over chars/4, and
+    a call planned under the line at chars/4 was billed above it."""
+    from watchdog.pipeline import chunking
+    return math.ceil(chunking.content_est_tokens(text or ""))
 
 
 def _marked_page(page: int, markdown: str) -> str:
@@ -263,15 +280,18 @@ class PromptProfile:
     """What one document's extraction prompts are made of, in est tokens. `page_text[i]` is page
     i + 1's text as sectioning has always measured it (`est_tokens` of its markdown), so the
     window-sized rules decide exactly as before; `page_extra[i]` is what the page adds to a prompt
-    on top of that: its marker and separator, a token of rounding, and its checklist line. `fixed`
-    is the rest of the prompt (`fixed_prompt_tokens`), `carry` the room later sections keep for the
-    carry-forward block. `char_text` is a non-paginated document's length in characters."""
+    on top of that: its marker and separator, a token of rounding, its checklist line, and what
+    counting its text by content adds to the plain estimate (`_text_est`, D495). `fixed` is the rest of the prompt (`fixed_prompt_tokens`), `carry` the room later sections keep for the
+    carry-forward block. `char_text` is a non-paginated document's length in characters, and
+    `density` how many est tokens its text holds, counted by content, for each one chars/4 finds
+    (at least 1)."""
     page_text: tuple[int, ...]
     page_extra: tuple[int, ...]
     fixed: int
     carry: int = _CARRY_RESERVE_EST
     paginated: bool = True
     char_text: int = 0
+    density: float = 1.0
 
 
 def prompt_profile(pf: dict, *, skill_text=_UNKNOWN, brief=_UNKNOWN, model: str | None = None,
@@ -290,12 +310,17 @@ def prompt_profile(pf: dict, *, skill_text=_UNKNOWN, brief=_UNKNOWN, model: str 
     paginated = page_count > 1 and len(pages) > 1
     nums = range(1, page_count + 1)
     frame = _est_ceil(_marked_page(9_999, "") + _PAGE_SEP) + 1
+    page_text = [est_tokens(by_num.get(n, "")) for n in nums]
+    by_content = [_text_est(by_num.get(n, "")) for n in nums]
+    one_page = "" if paginated or not pages else pages[0].get("markdown", "")
     return PromptProfile(
-        page_text=tuple(est_tokens(by_num.get(n, "")) for n in nums),
-        page_extra=tuple(frame + c for c in page_checklist_tokens(pf)),
+        page_text=tuple(page_text),
+        page_extra=tuple(frame + c + max(0, full - plain) for c, full, plain
+                         in zip(page_checklist_tokens(pf), by_content, page_text)),
         fixed=fixed_prompt_tokens(pf, skill_text=skill_text, brief=brief, model=model),
         paginated=paginated,
-        char_text=0 if paginated or not pages else len(pages[0].get("markdown", "")))
+        char_text=len(one_page),
+        density=max(1.0, _text_est(one_page) * _CHARS_PER_TOKEN / len(one_page)) if one_page else 1.0)
 
 
 def _smallest_budget(count, lo: int, hi: int, n: int) -> int:
@@ -336,7 +361,7 @@ def plan_calls(profile: PromptProfile, *, threshold: int, budget: int, overlap: 
     if line is not None:
         room = line - profile.fixed - profile.carry
         if not profile.paginated:
-            room -= _CHAR_WINDOW_CHECKLIST_EST
+            room = int((room - _CHAR_WINDOW_CHECKLIST_EST) / profile.density)
         if room < capacity:
             capacity = max(1, room)
             # The overlap is a share of the section, so it shrinks with it.
@@ -363,7 +388,7 @@ def plan_calls(profile: PromptProfile, *, threshold: int, budget: int, overlap: 
             size = _smallest_budget(lambda b: len(char_windows(total, b, ov)), -(-total // n), size, n)
             ranges = char_windows(total, size, ov)
         prompts = [profile.fixed + (profile.carry if i else 0) + _CHAR_WINDOW_CHECKLIST_EST
-                   + -(-(e - s) // _CHARS_PER_TOKEN)
+                   + math.ceil((e - s) / _CHARS_PER_TOKEN * profile.density)
                    for i, (s, e) in enumerate(ranges)]
     return {"sectioned": True, "ranges": ranges, "prompts": prompts}
 

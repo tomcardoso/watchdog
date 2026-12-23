@@ -4019,3 +4019,15 @@ Tradeoff: one or a few more calls a run, and a model now decides what the report
 *2026-12-23.* Reading any document in was stopped after 10 minutes, whatever its length, and no setting changed that. A 398-page report with a good text layer reached the limit on a four-core computer and was set aside as failed. A PDF now has 20 seconds a page when that is more than 10 minutes, as a recording already has four times its length (D273). The limit is there to stop a hung process, and each slice of a long PDF keeps its own.
 
 Tradeoff: a hung reading of a very long file takes longer to be given up on. The 20 seconds is judgement, not fitted. No migration: a file that timed out can be tried again.
+
+### D494 — The classifier sees three opening pages, not five; Haiku stays for classifying and finishing
+
+*2026-12-23.* On 57 public documents of 31 types, three runs a setting, Haiku 5.5 picked the right type for 55 or 56 with three opening pages and 49 to 52 with five: later pages pull it toward what a document is about (a prison medical inspection read as healthcare licensing). Sonnet 5.6 did no better than Haiku at three pages (#531). For the finishing steps Sonnet found no more conflicts between documents and merged the same records; it wrote better summaries and briefings, for about 17 times the cost of the whole step, so the writing row is where to raise the model and the default stays (#432). Measured in `benchmarks/2026-12-23-post-processing-long-document-classifier-results.md`.
+
+Tradeoff: a document that opens with three or more pages of covers or letters is classified on those; the setting (Classify pages) can be raised. No migration: a document already classified keeps its type.
+
+### D495 — Haiku 5.5 is given less text per call than it could take, and dense text counts for more
+
+*2026-12-23.* A 398-page report was extracted by Haiku 5.5 three times at each of two section sizes (#626). At about 47,000 est tokens of text a call, the most the long-prompt line allowed, it found 63 to 66 of 97 key facts; at about 28,000, 74 to 81, and the two longest corpus-v1 documents gained as well. So the catalogue has a new field, `section_text_tokens`, the most document text a call carries on a model measured to miss facts in more. Only Haiku 5.5 has it (43,250 real tokens, 35,000 est). It caps both the size at which a document is split and the size of a section; without it D202 and D370 stand. The same runs showed the whole-prompt plan was low on endnotes: chars/4 planned two calls at 84,000 tokens that were billed at 103,000 and 112,000, five times the price. Page text is now counted by content for the line (`chunking.content_est_tokens`, D394), which puts those calls within 3% of what was billed.
+
+Tradeoff: a document between about 35,000 and 70,000 est tokens makes one more call and costs a few cents more, and more section edges mean more facts and entities to join. 35,000 is the one smaller size tried, not a fitted optimum. No migration: a document already extracted keeps its facts and can be re-extracted.

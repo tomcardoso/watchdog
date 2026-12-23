@@ -136,12 +136,12 @@ SETTINGS = {
         "min": 1,
     },
     "classify_pages": {
-        "short": "Pages shown to the document classifier during processing (default: 5)",
+        "short": "Pages shown to the document classifier during processing (default: 3)",
         "help": (
             "How many leading pages of each document the classifier reads to pick a record skill.\n"
-            "  Uses min(page_count, this). More pages classify ambiguous documents better (e.g. a\n"
-            "  cover letter before the real filing) at a small extra cost on the cheap classifier model.\n"
-            "  Default: 5. Minimum: 1."
+            "  Uses min(page_count, this). Later pages can pull the answer toward what a document is\n"
+            "  about instead of what it is; raise it if your documents often start with several pages\n"
+            "  of cover sheets. Default: 3. Minimum: 1."
         ),
         "type": "int",
         "default": defaults.CLASSIFY_PAGES,
@@ -264,7 +264,8 @@ SETTINGS = {
             "  'auto' (default): derived from the extraction model's context window (about 60% of\n"
             "  it), adjusted for how that model's tokenizer counts — so a 1M-window model like\n"
             "  DeepSeek V4 reads far more of a document in one call than a 200K Claude window\n"
-            "  (which resolves to 129032). Set a fixed number to pin it as an advanced override —\n"
+            "  (which resolves to 97165). Claude Haiku 5.5 is held to about 35000, because it was\n"
+            "  measured to find more facts in shorter stretches of text. Set a fixed number to pin it as an advanced override —\n"
             "  e.g. lower it if extraction quality drops on long documents. On a model that charges\n"
             "  more past a prompt length, each request's whole prompt (instructions, skill, brief,\n"
             "  candidate list and text) is kept under that line as well, whatever this is set to.\n"
@@ -281,7 +282,7 @@ SETTINGS = {
             "When a document is sectioned (see section_token_threshold), pages are grouped into\n"
             "  sections targeting roughly this many estimated tokens each.\n"
             "  'auto' (default): half the threshold (model-aware), so a document just over the\n"
-            "  threshold splits into two sections. Set a fixed number to pin it as an advanced\n"
+            "  threshold splits into two sections; on Claude Haiku 5.5, about 35000. Set a fixed number to pin it as an advanced\n"
             "  override.\n"
             "  Note: a fixed number does NOT rescale when you change extractor_model — pin it back to\n"
             "  'auto' (or re-check the value) if you switch to a model with a different context window."

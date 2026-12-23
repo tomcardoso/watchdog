@@ -185,6 +185,12 @@
 # tiered model — and note the boundary is a property of the model, not the family: Haiku 5.5 is the
 # only Claude model with one.
 #
+# `section_text_tokens` (D495) is the most document text, in real tokens, one extraction call is
+# given on a model measured to miss facts when it is given more. It caps both the size above which a
+# document is split and the size of a section, below whatever the window and the long-prompt line
+# allow. Haiku 5.5's 43,250 is the 35,000 est tokens (chars/4) of the 2026-12-23 runs (#626), over its 1.235
+# ratio. Set it only from a measurement: a model without the field is sized as before.
+#
 # The same caveat applies, as it always did, to a user who pins an absolute
 # `section_token_threshold`: `_resolve_override` honours a literal int as-is and does NOT rescale
 # it against the model's real window or this boundary (see its docstring).
@@ -263,6 +269,7 @@ models:
       output: 2.50e-6
       cache_write: 0.625e-6
       cache_read: 0.05e-6
+    section_text_tokens: 43_250       # document text per extraction call, measured (D495)
   # Claude Sonnet 5.6 — the bare `sonnet` default since 2026-12-23 (D442), replacing Sonnet 5.5 at
   # the same prices: $2 / $10 per MTok, 5m cache write $2.50, cache read $0.10 (0.05x input).
   # Figures from platform.claude.com/docs/en/models/sonnet-5-6/overview and .../whats-new-sonnet-5-6,
