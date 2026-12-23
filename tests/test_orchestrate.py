@@ -354,7 +354,7 @@ def test_briefing_facts_projects_fact_and_date_only():
 
 
 def test_an_inferred_fact_is_marked_for_the_summary_and_kept_out_of_the_fallback():
-    """D483: a long document's summary is written from its facts, so it has to know which of them
+    """D484: a long document's summary is written from its facts, so it has to know which of them
     the document does not state; the fallback, which copies facts, leaves those out."""
     doc = {"title": "Lease", "key_facts": [
         {"fact": "Rent was unpaid from March", "basis": "inferred"},
@@ -460,7 +460,7 @@ def test_write_briefing_links_its_citations_and_stores_the_ref_map(tmp_path):
 
 
 def test_a_briefing_lists_its_documents_with_their_summaries_and_counts_what_is_in_review(tmp_path):
-    """D484: what came in and what waits in Review are written by code, never by the model."""
+    """D485: what came in and what waits in Review are written by code, never by the model."""
     vault, sha, _ = _briefing_vault(tmp_path)
     path = vault / ".watchdog" / "extracted" / f"{sha}.json"
     stored = json.loads(path.read_text())

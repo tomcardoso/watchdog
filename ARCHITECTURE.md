@@ -350,7 +350,7 @@ evened out over the fewest sections. Only a single page too large for the line i
 and logged. After every model call, a prompt the provider reports over the line that was planned
 under it is logged as a WARN (`orchestrate._warn_if_over_line`); nothing is retried. Each
 section's result is checkpointed (D157) so a retry with the same model, effort, skill, brief and sidecar replays finished sections (D445). A sectioned document's `document.summary` is composed afterwards by one small
-extractor-tier call over the merged facts, inferred ones marked (`_compose_digest`, D483), with a deterministic fallback;
+extractor-tier call over the merged facts, inferred ones marked (`_compose_digest`, D484), with a deterministic fallback;
 whole documents write it inline.
 
 **Output caps and truncation (D19, D104, D197).** The wire `max_tokens` is one per-model envelope
@@ -659,7 +659,7 @@ registry, keyed for idempotent replay (D67).
   reporter's mark, Disputed labelled, D283). `_write_briefing` renders the model's `[f:…]`
   citations as links (§8.6) and writes `briefings/<ts>.md` (a counter suffix on collision): the
   model's headline, account, what the documents don't say and up to three next steps, then, from
-  code, a line per kind of Review item and each document folded on its summary (D484). It also writes
+  code, a line per kind of Review item and each document folded on its summary (D485). It also writes
   a `log.md` entry and
   `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
@@ -806,7 +806,7 @@ queries/ wiki/               session-written findings and threads
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
-  briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), its headline as `status` (D285, D484), word count and the open Review ids with those its batch added (D327)
+  briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), its headline as `status` (D285, D485), word count and the open Review ids with those its batch added (D327)
   research/                  research worklist (§14)
   backups/<ts>-<op>/         pre-mutation snapshots (merge-entities, undo-merge, a fresh run's wipe of leftovers)
   damaged/<ts>/              record files that could not be read, kept when repair-records replaced them (D452)

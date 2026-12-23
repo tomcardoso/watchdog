@@ -133,7 +133,7 @@ export interface EntityRow {
 export interface Summary {
   name: string
   path: string
-  /** `title` is the briefing's headline, null for one written before briefings had one (D484). */
+  /** `title` is the briefing's headline, null for one written before briefings had one (D485). */
   briefing: { path: string; name: string; date: string | null; title: string | null } | null
   headline: string | null
   contradictions: number

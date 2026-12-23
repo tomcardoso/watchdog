@@ -322,7 +322,7 @@ RECONCILE = _obj(
     ["merges", "contradictions"],
 )
 
-# The briefing written at the end of a run (D484). Python writes the page from this: the headline is
+# The briefing written at the end of a run (D485). Python writes the page from this: the headline is
 # its title, and the lines about Review and the documents' own summaries are added in code.
 BRIEFING = _obj(
     {

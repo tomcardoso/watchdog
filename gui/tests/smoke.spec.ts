@@ -200,7 +200,7 @@ test('every screen renders against the demo investigation', async () => {
       return [entry?.status, entry?.history?.at(-1)?.status]
     }, { timeout: 45_000 }).toEqual([null, 'unverifiable'])
 
-    // A briefing is listed and headed by its headline, and folds each document on its summary (D484).
+    // A briefing is listed and headed by its headline, and folds each document on its summary (D485).
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'briefings' }))
     await expect(page.locator('.bf-reader-title')).toContainText('Meridian was on both sides', { timeout: 10_000 })
     const listed = page.locator('.bf-article details.md-callout')
@@ -356,7 +356,7 @@ test('every screen renders against the demo investigation', async () => {
       return docs.find((d: { filename: string }) => d.filename.startsWith('foi-response')).sha as string
     }, slug)
     await page.evaluate((sha) => (window as any).__watchdogApp.getState().navigate({ view: 'document', sha }), foi)
-    // Opened on its own, a document starts with its summary, shown once; at a page, with its facts (D483).
+    // Opened on its own, a document starts with its summary, shown once; at a page, with its facts (D484).
     const openTab = page.locator('.docv-pane-right [role="tab"][aria-selected="true"]')
     await expect(openTab).toHaveText(/^Summary/)
     await expect(page.locator('.docv-right-body')).not.toContainText('Key facts')

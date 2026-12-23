@@ -95,7 +95,7 @@ export default function DocumentView() {
   }, [sha, routeTab, routePage])
 
   const d = q.data
-  // Opened on its own, a document starts with its summary (D483). Opened at a page, from a
+  // Opened on its own, a document starts with its summary (D484). Opened at a page, from a
   // citation, a fact or a search result, it starts with the facts, as does one with no summary.
   const tab: TabId = chosen ?? (routePage || (d && !d.summary) ? 'facts' : 'summary')
   // A citation opened this document at one fact (D283): show the Facts tab with that fact

@@ -98,7 +98,7 @@ def test_timeline_briefings_and_review_queues(demo_vault):
     assert len(briefings) == 2
     text = "\n".join(b.read_text(encoding="utf-8") for b in briefings)
     assert "1 possible duplicate of an earlier document" in text
-    # Every document added is listed with its stored summary, folded (D484).
+    # Every document added is listed with its stored summary, folded (D485).
     assert text.count("> [!summary]- [[documents/") == 14 and "No summary was written" not in text
     assert list((vault / "briefings").glob("alerts-*.md")) and list((vault / "briefings").glob("leads-*.md"))
     documents = _registry(vault, "documents.json")

@@ -877,7 +877,7 @@ async def _classify(doc_excerpt: str, model: str, backend: str | None = None,
 def _briefing_facts(doc: dict) -> list[dict]:
     """Project key_facts down to what the briefing needs — the fact text, its date when the fact is
     a datable occurrence (for chronology), and `inferred` when the document does not say it
-    outright, so prose written from these never states an inference as a finding (D483). Drops
+    outright, so prose written from these never states an inference as a finding (D484). Drops
     page/entities/quote, which are noise for narrative briefing. This is what now supplies the briefing its figures and timeline,
     in place of the scratchpad's hand-retyped 'Key figures'/'Chronological' sections (#150). The
     briefing call itself replaces these with citable lines read from the stored extractions
@@ -923,7 +923,7 @@ def _briefing_cited_facts(vault: Path, results: list) -> tuple[list, dict]:
 
 
 def _briefing_rows(vault: Path, results: list) -> list:
-    """The batch's result rows as the briefing reads them (D484): each document's title, type, date,
+    """The batch's result rows as the briefing reads them (D485): each document's title, type, date,
     stored summary, entities and key facts, without the run's own bookkeeping. The title and summary
     come from the stored extraction, so a batch finished in a later run has them too."""
     from watchdog.pipeline import entity_facts
@@ -947,7 +947,7 @@ _EARLIER_DOCUMENTS_MAX = 150
 
 def _earlier_documents(vault: Path, batch: set, budget: int) -> list[str]:
     """Titles of the documents that were here before this batch, so the briefing never suggests
-    getting one the reporter has (D484): those sharing the most entities with the batch first, at
+    getting one the reporter has (D485): those sharing the most entities with the batch first, at
     most `_EARLIER_DOCUMENTS_MAX` and `budget` characters."""
     from watchdog.pipeline import entity_facts
     index = entity_facts.FactIndex(vault)
@@ -1173,7 +1173,7 @@ def _stitch_digest(doc: dict, page_count: int | None) -> str:
     """Deterministic fallback when the digest call fails or returns empty: an orientation line
     from title/type/page_count, then the first few facts as plain sentences. Degraded but
     valid — never worth a retry loop (#279). Inferred facts are left out: nothing here can word
-    them as inferences (D483)."""
+    them as inferences (D484)."""
     head = doc.get("title") or "Untitled document"
     dtype = doc.get("document_type") or ""
     line = f"{head} — {dtype}" if dtype else head
@@ -2457,7 +2457,7 @@ _BRIEFING_DOCUMENTS_MAX = 100
 
 
 def _briefing_documents(index, results: list) -> str:
-    """The briefing's last section (D484): each document as a folded callout, its title linked to
+    """The briefing's last section (D485): each document as a folded callout, its title linked to
     its note, opening on the summary already stored for it. Written by code, so a briefing's own
     account never has to list what came in."""
     from watchdog.pipeline.write_vault import _defang, _defang_links
@@ -2479,7 +2479,7 @@ def _briefing_documents(index, results: list) -> str:
 
 def _briefing_review_lines(neardup_alerts: list, contradiction_flags: list,
                            n_new_requests: int) -> list[str]:
-    """One line per kind of thing this batch left to look at, counted by code (D484)."""
+    """One line per kind of thing this batch left to look at, counted by code (D485)."""
     def names(items: list) -> str:
         seen = list(dict.fromkeys(str(x) for x in items if x))
         return ", ".join(seen[:3]) + (f" and {len(seen) - 3} more" if len(seen) > 3 else "")

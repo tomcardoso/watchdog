@@ -128,7 +128,7 @@ export default function HomeView() {
                 {!empty && (
                   <>
                     <StartHere s={s} />
-                    {/* An older briefing's status line; a newer one's headline is its title below (D484). */}
+                    {/* An older briefing's status line; a newer one's headline is its title below (D485). */}
                     {s.headline && !s.briefing?.title && (
                       <blockquote className="home-pull">
                         <span className="eyebrow">Where things stand</span>

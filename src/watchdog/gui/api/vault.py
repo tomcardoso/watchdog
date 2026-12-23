@@ -90,7 +90,7 @@ def summary(vault: str) -> dict:
     if latest is not None:
         briefing = {"path": f"briefings/{latest.name}", "name": latest.stem,
                     "date": _briefing_date(latest.stem, latest),
-                    # Its headline, or null for one written before briefings had one (D484).
+                    # Its headline, or null for one written before briefings had one (D485).
                     "title": _own_title(vaultio.split_frontmatter(vaultio.read_text(latest))[0])}
     return {
         "name": vaultio.vault_name(v),
@@ -1020,7 +1020,7 @@ def _own_title(fm: dict) -> str | None:
 
 
 def _run_title(fm: dict) -> str | None:
-    """A briefing's name in the list: its headline (D484), or for one written before it had one,
+    """A briefing's name in the list: its headline (D485), or for one written before it had one,
     what its run added ("4 documents added · 8 new entities"), read from the counts every
     briefing records, since that heading only repeats the date."""
     if own := _own_title(fm):

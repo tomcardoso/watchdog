@@ -81,7 +81,7 @@ def _fixed_note_specs(vault: Path) -> list[tuple[Path, str, str]]:
         for md_path in sorted((vault / "briefings").glob("*.md")):
             title = f"Briefing {md_path.stem}"
             if _BRIEFING_NAME.match(md_path.name):
-                # A run briefing is headed by its headline (D484); an older one only by its date.
+                # A run briefing is headed by its headline (D485); an older one only by its date.
                 own = _title_from_note(md_path.read_text(encoding="utf-8", errors="replace"))
                 title = own if own and not own.startswith("Briefing —") else title
             specs.append((md_path, "briefing", title))

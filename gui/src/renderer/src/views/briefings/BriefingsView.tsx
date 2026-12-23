@@ -177,7 +177,7 @@ function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: {
   }, [path])
 
   const text = q.data?.text ?? ''
-  // A briefing's heading is its title (D484), which the bar above it already shows.
+  // A briefing's heading is its title (D485), which the bar above it already shows.
   const whole = stripFrontmatter(text)
   const heading = /^\s*# (.*)\n?/.exec(whole)
   const body = heading && row?.title && heading[1].trim() === row.title.trim() ? whole.slice(heading[0].length) : whole
