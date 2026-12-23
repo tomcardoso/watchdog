@@ -6,6 +6,7 @@ source text (`read_page`), and checking an excerpt the session shows the reporte
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -154,6 +155,147 @@ def entity(vault: Path, name: str) -> str:
         raise LookupError_(f"No entity matches {name!r}.")
     raise LookupError_(f"{name!r} matches {len(hits)} entities; give one id: " +
                        "; ".join(f"{eid} ({ents[eid].get('name')})" for eid in sorted(hits)[:12]))
+
+
+# Rows one `find_entities` or `find_documents` call lists by default, at most, and in characters.
+ROWS_DEFAULT = 100
+ROWS_MAX = 300
+ROWS_REPLY_CHARS = 45_000
+# How long an entity must go unmentioned by any document's date before `find_entities` reports it.
+GAP_YEARS = 3
+
+
+def _pages(rows: list, start: int | None, limit: int | None, what: str) -> dict:
+    """The rows from `start`, as many as `limit` and one reply hold, and where to go on (D464)."""
+    start = max(0, int(start or 0))
+    if start and start >= len(rows):
+        raise LookupError_(f"Only {len(rows)} {what} match; `start` is past the last.")
+    n = max(1, min(int(limit or ROWS_DEFAULT), ROWS_MAX))
+    out, size = [], 0
+    for row in rows[start:start + n]:
+        size += len(json.dumps(row, ensure_ascii=False, indent=1)) + 20
+        if out and size > ROWS_REPLY_CHARS:
+            break
+        out.append(row)
+    result = {"matched": len(rows), "shown": len(out), what: out}
+    if start + len(out) < len(rows):
+        result["next_start"] = start + len(out)
+    return result
+
+
+def _name_hit(want: str, names: list) -> bool:
+    return any(isinstance(n, str) and want in fold(n) for n in names)
+
+
+def _quiet_gap(dates: list[str]) -> dict | None:
+    """The longest stretch of `GAP_YEARS` or more between two of an entity's documents, by year and
+    month as far as each date gives them."""
+    def months(d: str) -> int:
+        return int(d[:4]) * 12 + (int(d[5:7]) - 1 if re.match(r"^\d{4}-\d{2}", d) else 0)
+    best = None
+    for a, b in zip(dates, dates[1:]):
+        span = months(b) - months(a)
+        if span >= GAP_YEARS * 12 and (best is None or span > best[0]):
+            best = (span, a, b)
+    return {"from": best[1], "to": best[2], "years": round(best[0] / 12, 1)} if best else None
+
+
+def find_entities(vault: Path, name: str | None = None, entity_type: str | None = None,
+                  relationship: str | None = None, min_documents: int | None = None,
+                  quiet: bool = False, start: int | None = None, limit: int | None = None) -> dict:
+    """The investigation's entities matching every filter, most documents first: id, name, type,
+    note, how many documents name it and the first and last of those documents' own dates. Entities
+    the reporter removed are left out, as in the app (D326). `quiet` keeps those with a gap of
+    `GAP_YEARS` between two documents, longest first."""
+    from watchdog.pipeline import hidden
+    from watchdog.pipeline.entity_facts import FactIndex
+    index = FactIndex(vault)
+    removed = hidden.hidden_ids(vault)
+    want, rel = fold(name or ""), fold(relationship or "")
+    kind = str(entity_type or "").strip().casefold()
+    doc_dates = {sha: d for sha in documents(vault)
+                 if re.match(r"^\d{4}", d := str((index.document(sha) or {}).get("date") or ""))}
+    rows, left_out = [], 0
+    for eid, e in index.entities.items():
+        if not isinstance(e, dict):
+            continue
+        aliases = [a for a in e.get("aliases") or [] if isinstance(a, str)]
+        if want and not _name_hit(want, [eid, e.get("name"), *aliases]):
+            continue
+        if kind and str(e.get("type") or "").casefold() != kind:
+            continue
+        roles = [r for r in e.get("roles") or [] if isinstance(r, dict)]
+        hits = [r for r in roles if not r.get("is_reverse") and rel in fold(r.get("relationship") or "")] if rel else []
+        if rel and not hits:
+            continue
+        shas = e.get("appears_in") or []
+        if min_documents and len(shas) < int(min_documents):
+            continue
+        dates = sorted(doc_dates[s] for s in shas if s in doc_dates)
+        gap = _quiet_gap(dates)
+        if quiet and not gap:
+            continue
+        if eid in removed:
+            left_out += 1
+            continue
+        row = {"id": eid, "name": e.get("name"), "type": e.get("type"), "note": e.get("note_path"),
+               "documents": len(shas), "relationships": len(roles)}
+        if aliases:
+            row["aliases"] = aliases[:5] + ([f"and {len(aliases) - 5} more"] if len(aliases) > 5 else [])
+        if dates:
+            row["first_document"], row["last_document"] = dates[0], dates[-1]
+        if gap:
+            row["quiet"] = gap
+        if rel:
+            row["matching_relationships"] = [
+                {"relationship": r.get("relationship"), "with": r.get("target_name") or r.get("target_id"),
+                 "with_id": r.get("target_id")} for r in hits[:20]]
+            if len(hits) > 20:
+                row["matching_relationships_more"] = len(hits) - 20
+        rows.append(row)
+    rows.sort(key=lambda r: (-r["quiet"]["years"] if quiet else 0, -r["documents"], str(r["name"]).casefold()))
+    out = _pages(rows, start, limit, "entities")
+    if left_out:
+        out["removed"] = f"{left_out} matching entities the reporter removed from the investigation are left out."
+    return out
+
+
+def find_documents(vault: Path, name: str | None = None, document_type: str | None = None,
+                   date_from: str | None = None, date_to: str | None = None, entity_name: str | None = None,
+                   without_entities: bool = False, start: int | None = None, limit: int | None = None) -> dict:
+    """The investigation's documents matching every filter, oldest first by their own date (undated
+    last): title, file name, type, date, pages, note and how many entities each names."""
+    from watchdog.pipeline.entity_facts import FactIndex
+    index = FactIndex(vault)
+    want = fold(name or "")
+    kind = str(document_type or "").strip().casefold()
+    about = set((index.entities.get(entity(vault, entity_name)) or {}).get("appears_in") or []) if entity_name else None
+    rows, undated = [], 0
+    for sha, rec in documents(vault).items():
+        if want and not _name_hit(want, _names(sha, rec)):
+            continue
+        if kind and kind not in str(rec.get("document_type") or "").casefold():
+            continue
+        if about is not None and sha not in about:
+            continue
+        found = rec.get("entities_extracted") or []
+        if without_entities and found:
+            continue
+        date = (index.document(sha) or {}).get("date") or None
+        if date_from or date_to:
+            if not date:
+                undated += 1
+                continue
+            if not _date_ok(date, date_from, date_to):
+                continue
+        rows.append({"title": rec.get("title"), "filename": rec.get("filename"), "type": rec.get("document_type"),
+                     "date": date, "pages": rec.get("page_count"), "note": rec.get("document_note"),
+                     "entities": len(found)})
+    rows.sort(key=lambda r: (str(r["date"] or "9999"), str(r["title"] or r["filename"]).casefold()))
+    out = _pages(rows, start, limit, "documents")
+    if undated:
+        out["undated"] = f"{undated} matching document(s) have no date of their own, so the date range leaves them out."
+    return out
 
 
 def _term_re(term: str) -> re.Pattern:

@@ -19,16 +19,16 @@ Read `context.md` if it exists. This tells you what the journalist is pursuing, 
 
 ## 1. Load the vault
 
-Read the lightweight index files first with the Read tool — these are small and give you a complete picture without loading every note:
+Get the lay of the investigation from Watchdog's look-up tools, not the registry files, which are too large to read in most investigations:
 
-- `.watchdog/registry/manifest.json` — the entity index: id, name, type, aliases, note_path
-- `.watchdog/registry/documents.json` — the document index: sha256 → title, document_type, entities_extracted, page_count, document_note
+- `mcp__watchdog__find_entities` — the entities, most documents first (filter by `name`, `type`, `relationship` or `min_documents`), each with its `note`
+- `mcp__watchdog__find_documents` — the documents by date (filter by `name`, `document_type`, dates or `entity`), each with its `note`
 
-Read all briefing notes (these are small and inform which angles are already active) — list them with the Glob tool (`briefings/**/*.md`).
+List the briefings with the Glob tool (`briefings/**/*.md`) and read the most recent ones, which show which angles are already active.
 
 Read existing thread pages — list them with the Glob tool (`wiki/**/*.md`).
 
-Do **not** load all entity notes or document notes upfront. Read individual notes on demand as you identify angles worth a thread. Use `note_path` from the manifest and `document_note` from documents.json to read specific notes when needed.
+Do **not** load all entity notes or document notes upfront. Read individual notes on demand as you identify angles worth a thread. Each `note` is a path without its `.md`.
 
 For each central entity you decide to write about, read its note's `## Summary` section — a model's overview of who the entity is and their significance — and check what you use against the `## Facts` list below it, which cites each document and page.
 

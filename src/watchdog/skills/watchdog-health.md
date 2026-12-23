@@ -1,144 +1,47 @@
 ---
-description: Audit vault integrity — registry/note consistency, dead links, stale locks, unresolved contradictions, unreviewed near-duplicates
+description: Check the investigation's files — missing or orphaned notes, dead links, index mismatches, an abandoned lock — and list open contradictions and possible duplicates
 ---
 
-# /watchdog-health — Check vault integrity
+# /watchdog-health — Check the investigation
 
-Audit the vault for structural problems: orphaned notes, broken links, registry mismatches, and missing required fields.
+Watchdog does the checking; you explain what it found.
 
----
+## 1. Run the check
 
-## 1. Registry vs. notes consistency
+Call the `mcp__watchdog__check_vault` tool. It compares every record, note and link in the investigation, however large, and returns:
 
-### Documents
+| Field | What it holds |
+|-------|---------------|
+| `checked` | How many documents, entities, notes and saved pages were checked |
+| `missing_notes` | Records whose note is gone |
+| `orphaned_notes` | Notes with no record |
+| `missing_fields` | Notes missing a front-matter field Watchdog writes |
+| `dead_links` | Links to a file that doesn't exist, with the page they are on |
+| `index_mismatches` | Where the entity list (`manifest.json`) or the counts (`registry.json`) disagree with the records |
+| `missing_files` | `timeline.md` or `log.md`, when gone |
+| `old_lock` | A processing lock left behind by a run that stopped |
+| `waiting_on_the_reporter` | Open contradictions and possible duplicates: judgements for the journalist, not damage |
+| `entities_without_relationships`, `entities_named_but_never_profiled` | Counts, for information |
+| `healthy` | True when nothing is damaged |
 
-Read `.watchdog/registry/documents.json`. For each entry:
-- Check that `documents/<document_note>.md` exists
-- If the file is missing, report: `MISSING NOTE: documents/<slug>.md (registered as <sha256>)`
+A list longer than 40 comes back as `count` and `first`. Do not repeat the check by reading the registry files or the notes yourself.
 
-List all files in `documents/`. For each:
-- Check that it has a corresponding entry in `.watchdog/registry/documents.json` (match on `file` frontmatter field)
-- If no registry entry, report: `ORPHANED NOTE: documents/<filename> (no registry entry)`
+## 2. Report
 
-### Entities
+Start with the verdict in one sentence: nothing is damaged, or what is. Then:
 
-Read `.watchdog/registry/entities.json`. For each entry:
-- Check that `entities/<type-lowercase>/<id>.md` exists
-- If missing, report: `MISSING NOTE: entities/<type>/<id>.md (registered as entity)`
+- **Damage**, if any: each kind with its count and the items, or the first few and the total when there are many. Say what it means in plain words and what fixes it, from the table below.
+- **Waiting on the journalist:** how many contradictions and possible duplicates are open, naming a few. They are handled in the app's Review.
+- The information counts, in one line. An entity without relationships is not a fault.
 
-List all files in `entities/` recursively. For each:
-- Check that it has a corresponding entry in `.watchdog/registry/entities.json` (match on `id` frontmatter)
-- If no registry entry, report: `ORPHANED NOTE: <path> (no registry entry)`
+| Problem | What to say |
+|---------|-------------|
+| A missing or incomplete note, or an index mismatch | Notes and indexes are written from the records; those the next batch of documents touches are written again. If the journalist deleted or moved a note, version history may still have it. |
+| An orphaned note | It may be a page the journalist added. Ask before suggesting anything be deleted. |
+| A dead link in a saved page (`queries/`, `wiki/`) | Offer to correct the link in that page. |
+| A missing `timeline.md` | Offer to rebuild it with the `mcp__watchdog__timeline` tool, which asks the journalist first. |
+| An old lock | The next run, or opening the investigation in Watchdog, clears it. |
 
----
+Never edit the notes, the registry or the lock. You cannot merge entities from this session: if two documents that turn out to be the same produced two records for one person or company, suggest merging them in the app (Review → Possible same, or Merge on the entity's page).
 
-## 2. Frontmatter completeness
-
-For each entity note, check that all required frontmatter fields are present:
-- `id`, `name`, `type`, `aliases`, `appears_in`, `date_first_seen`, `date_last_updated`
-
-For each document note, check:
-- `title`, `type`, `document_type`, `file`, `date_ingested`, `entities_mentioned`, `page_count`
-
-Report any missing field: `MISSING FIELD: <file> — missing: <field>`
-
----
-
-## 3. Dead wiki links
-
-Scan all `.md` files in `entities/` and `documents/` for `[[...]]` links.
-
-For each link, check that the target file exists. Use the Grep tool (not a shell `grep`, whose options differ between macOS and Linux) to list the links: search `entities/` and `documents/` for the pattern `\[\[[^\]|]+` with output mode `content` and only-matching on, then strip the leading `[[`.
-
-Note: links use pipe-alias syntax (`[[path|Display Name]]`). Extract only the path portion before any `|` when checking file existence. Report broken links: `DEAD LINK: <source file> → [[<target>]] (file not found)`
-
----
-
-## 4. Lock file check
-
-Check whether `.watchdog/registry/.processing-lock` exists. If it does, read its `started_at` and `host` fields. Watchdog clears a lock on its own when the run that holds it stops, so a lock is normally a run in progress. Report it only when `started_at` is more than 15 minutes old, as:
-`OLD LOCK: .watchdog/registry/.processing-lock (host <host>, last updated <timestamp>, <N>m ago) — the next run, or opening the investigation in the Watchdog app, clears it if that run has stopped`
-
----
-
-## 5. Manifest consistency
-
-Read `.watchdog/registry/manifest.json` and `.watchdog/registry/entities.json`.
-
-For each entity in `entities.json`, check that:
-- An entry with the same `id` exists in `manifest.json`
-- The `name` matches
-- The `type` matches
-- All aliases in `entities.json` are present in the manifest's `aliases` list
-- The `note_path` in the manifest resolves to an existing file
-
-For each entry in `manifest.json`, check that a corresponding entity exists in `entities.json`.
-
-Report mismatches as warnings:
-- `MANIFEST STALE: entity <id> — name mismatch (manifest: "<a>", entities.json: "<b>")`
-- `MANIFEST STALE: entity <id> — missing from manifest.json`
-- `MANIFEST STALE: entity <id> — alias "<alias>" in entities.json but not in manifest`
-- `MANIFEST ORPHAN: entity <id> in manifest.json but not in entities.json`
-
----
-
-## 6. Registry counts
-
-Read `.watchdog/registry/registry.json`. Compare `document_count` and `entity_count` against the actual counts in `documents.json` and `entities.json`. If they differ, report:
-`COUNT MISMATCH: registry.json says <n> documents but documents.json has <m>`
-
-Also check that the following files exist at the vault root. Report any that are missing:
-- `timeline.md` — `MISSING FILE: timeline.md` (rebuild it with the `mcp__watchdog__timeline` tool, then report that you did)
-- `log.md` — `MISSING FILE: log.md (created automatically by processing; create manually if needed)`
-
----
-
-## 7. Entities with no relationships
-
-Find all entities in `entities.json` where `roles` is an empty list or absent. These entities appear in documents but haven't been connected to any other entity via a relationship. Report as a low-priority list: `ISOLATED ENTITY: <id> — appears in <n> documents but has no relationships`
-
----
-
-## 8. Unresolved contradictions
-
-The pipeline flags conflicts between sources as `> [!contradiction]` callouts in an entity's `## Contradictions` section, written during post-processing when reconciliation finds two documents disagree, and never auto-removed. They sit there until a journalist resolves them — but nothing surfaces the full list in one place. Find them with the Grep tool: search `entities/` for the pattern `\[!contradiction\]` in `*.md` files, with line numbers.
-
-For each callout, report: `CONTRADICTION: entities/<type>/<id>.md — <first line of the callout>`. These are conflicting claims a journalist should resolve (confirm which source is right; check dates and primary sources). Count them for the summary. They are append-only by design, so a callout the journalist has already worked through may still appear — treat the list as "conflicts on record," highest-value first.
-
----
-
-## 9. Unreviewed near-duplicates
-
-During chew, MinHash flags a document that closely matches an earlier one, and extraction writes `near_duplicate_of` (a link to the closest match) into its registry entry — detection only, never auto-discarded, so the journalist decides whether they are the same document. Read `.watchdog/registry/documents.json`; for every entry with a non-empty `near_duplicate_of`, report:
-
-`NEAR-DUPLICATE: documents/<slug>.md ~ <near_duplicate_of> — confirm same or different`
-
-Skip any entry whose id `duplicate:<first 12 characters of its sha256>` is listed in `.watchdog/registry/resolutions.json` under `resolved` — the journalist has already reviewed it. Count the rest for the summary. A flagged pair stays flagged until the journalist acts (the journalist marks it handled in the app's Review; removing the flagged copy also clears it), so this list is everything still awaiting that judgement. If the two documents also produced two separate entity records for what turns out to be the same real-world person or company (check the dashboard's "Single-source entities (review)" table, or look for entities with near-identical names or aliases in `entities.json` — the dashboard's "Possible duplicate documents" table lists documents, not entities), say so and suggest the journalist merge them in the app (Review → Possible same, or Merge on the entity's page). You cannot merge entities from this session. The merge keeps only one entity's prose Summary, so when both entities had one, suggest `/watchdog-entity <keep-id>` afterwards to re-synthesize the Summary and Timeline from every merged source.
-
----
-
-## 10. Report
-
-Print a health summary:
-
-```
-Vault health check — <date>
-===========================
-Documents:   <n> registered, <n> notes found
-Entities:    <n> registered, <n> notes found
-Dead links:  <n>
-Missing fields: <n>
-Contradictions: <n> unresolved
-Near-duplicates: <n> unreviewed
-
-Issues:
-  CRITICAL  (<n>): missing notes, orphaned notes, stale lock
-  WARNING   (<n>): missing frontmatter fields, dead links, count mismatches, unresolved contradictions
-  INFO      (<n>): isolated entities, unreviewed near-duplicates
-
-<list of issues>
-
-Run `/watchdog-surface` to find connections and anomalies.
-```
-
-If no issues are found: `Vault is healthy. No issues found.`
+End by suggesting `/watchdog-surface` to look for connections and anomalies.
