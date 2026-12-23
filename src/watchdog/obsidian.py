@@ -33,17 +33,20 @@ def installed() -> bool:
 
 
 def register(vault: Path) -> None:
+    """Add `vault` to Obsidian's list. Nothing is done when Obsidian has never run here (no folder):
+    the app adds an investigation the first time it is opened in Obsidian (D483)."""
     cfg = config_path()
+    if not cfg.parent.is_dir():
+        return
     try:
         data = json.loads(cfg.read_text()) if cfg.exists() else {"vaults": {}}
         data.setdefault("vaults", {})[secrets.token_hex(8)] = {
             "path": str(vault),
             "ts": int(datetime.now(timezone.utc).timestamp() * 1000),
         }
-        cfg.parent.mkdir(parents=True, exist_ok=True)
         cfg.write_text(json.dumps(data))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        _warn("add", vault, e)
 
 
 def unregister(vault: Path) -> None:
@@ -71,5 +74,11 @@ def _edit(change) -> None:
         data = json.loads(cfg.read_text())
         data["vaults"] = change(data.get("vaults", {}))
         cfg.write_text(json.dumps(data))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        _warn("update", cfg, e)
+
+
+def _warn(action: str, path: Path, e: Exception) -> None:
+    """Best-effort still, but never silent: a refused write here once went unnoticed for weeks
+    (D483). Goes to the backend's log."""
+    print(f"WARN Obsidian's vault list: could not {action} {path}: {e}", file=sys.stderr)

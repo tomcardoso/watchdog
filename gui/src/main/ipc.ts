@@ -14,7 +14,7 @@ import { isSetAsideFolder, trashSetAside } from './setAside'
 import { getThumb, putThumb } from './thumbs'
 import { prepareRequest } from './secrets'
 import { childEnv } from './childEnv'
-import { obsidianNeedsRestart } from './obsidian'
+import { ensureListed, obsidianNeedsRestart } from './obsidian'
 
 export function registerIpc(backend: PythonBackend, engine: Engine, claude: ClaudeSignIn, getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('rpc', async (_e, method: string, params: unknown) => {
@@ -130,6 +130,9 @@ export function registerIpc(backend: PythonBackend, engine: Engine, claude: Clau
   ipcMain.handle('shell:openInObsidian', async (_e, vault: string, note?: string) => {
     // Obsidian's own URL scheme: obsidian://open?path=<absolute file>
     const target = note ? join(vault, note.endsWith('.md') || /\.[a-z0-9]{2,5}$/i.test(note) ? note : note + '.md') : vault
+    // An investigation missing from Obsidian's vault list is added now (D483); a running Obsidian
+    // then has not read it yet, which the check below catches.
+    await ensureListed(vault, app.getPath('appData'))
     // A running Obsidian that started before this investigation was added to its vault list
     // cannot find it (#843, D418): say so, rather than let Obsidian show "Vault not found".
     if (await obsidianNeedsRestart(vault, app.getPath('appData'), childEnv())) {
