@@ -3760,7 +3760,6 @@ Tradeoff: the migration treats a range as lost only when no timeline record has 
 
 Tradeoff: HTTP 500, 504, a read timeout and a connection dropped partway through three tries stay the document's own failure, since one request can cause them and must not hold up the queue; an outage that shows only as those still quarantines documents. Retrying a broken-off answer can pay twice for the part already written. The caps are recognized by Anthropic's documented wording, so a change of wording would bring the old behaviour back for them.
 
-
 ### D448 — A rate limit lets calls under way finish, and a short one is waited out in the call
 
 *2026-12-23.* One 429 cancelled every extraction in flight. The provider bills those calls whether or not the answer is read, so with five documents at once a limit could throw away four paid answers, and the next run sent them again. A rate limit or an outage (D444) now starts nothing new, as a spending limit does (D324), and leaves calls already sent to finish; a sectioned document stops at its next checkpoint, with its finished sections kept. **Stop** still cancels them. So does a refused key or account: one of its causes is a subscription call moving to paid extra usage the reporter has not allowed (D406), where a call left running could cost more.
