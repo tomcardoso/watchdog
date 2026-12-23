@@ -107,10 +107,13 @@ This skill is loaded by Watchdog when the document type is an aircraft registrat
 
 1. **Aircraft → Owner**: Registered owner (individual or company) with registration dates
 2. **Aircraft → Operator**: Operating entity if different from owner
-3. **Person → Aircraft**: Pilot certification records
-4. **Aircraft → Flight**: Tracked flight (route, date, time, altitude)
-5. **Aircraft → Incident**: Safety occurrence record (with date, location, and finding)
-6. **Company → Fleet**: All aircraft registered to the same company
+3. **Person → Aircraft**: Pilot, where the record names one
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each tracked flight: route, date, time and altitude
+- Each safety occurrence: date, location and finding
+- Pilot certificates and ratings, with their dates
 
 ---
 

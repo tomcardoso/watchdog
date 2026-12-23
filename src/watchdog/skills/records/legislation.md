@@ -94,11 +94,16 @@ This skill is loaded by Watchdog when the document type is a statute, regulation
 
 ## Relationships to extract from legislation
 
-1. **Legislation → Responsible department/minister**: Who administers the law
-2. **Regulation → Enabling statute**: The parent Act under which the regulation was made
-3. **Amendment → Original legislation**: How and when the law was changed
-4. **Legislation → Exempted entities**: Who is carved out of the law's requirements
-5. **Legislation → Affected regulated class**: Who the law applies to (with attention to defined terms that narrow this class)
+1. **Department / Minister → Organization**: Body the law makes it responsible for
+2. **Organization → Organization**: Regulator and a named body it regulates
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- The minister or department that administers the law
+- The parent Act a regulation was made under
+- How and when the law was amended
+- Who is exempt from the law's requirements
+- Who the law applies to, with the defined terms that narrow that group
 
 ---
 

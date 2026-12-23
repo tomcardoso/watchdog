@@ -104,13 +104,18 @@ This skill is loaded by Watchdog when the document type is a campaign finance di
 
 ## Relationships to extract from election filings
 
-1. **Person → Campaign**: Donor (with amount, date, aggregate-to-date, address, and employer/occupation where stated), Official Agent, Chief Agent
-2. **Person → Candidate**: Donor (with the same contribution attributes) where the filing is candidate-specific rather than party-wide
-3. **Person → Party/EDA**: Donor, Officer, Director
-4. **Company → Campaign**: Vendor (with payment amount and purpose) — flag if corporate, as corporate donations are restricted in many jurisdictions
-5. **Third party → Election**: Registered third party (with registration date, sponsor, and total spend)
-6. **Campaign → Vendor**: Payment (with amount, date, and stated purpose)
-7. **Campaign → Campaign**: Transfer (inter-candidate or candidate-to-party)
+1. **Person → Candidate**: Donor (with the same contribution attributes) where the filing is candidate-specific rather than party-wide
+2. **Person → Party/EDA**: Donor, Officer, Director
+3. **Campaign → Campaign**: Transfer (inter-candidate or candidate-to-party)
+4. **Person → Campaign**: Donor, Official Agent, Chief Agent
+5. **Company → Campaign**: Vendor, or Donor (flag a corporate donor, as corporate donations are restricted in many jurisdictions)
+6. **Third party → Person / Organization**: Sponsor or officer of a registered third party
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each contribution: amount, date, aggregate to date, and the donor's employer or occupation where stated
+- Each payment to a vendor: amount, date and stated purpose
+- A third party's registration date and total spending
 
 ---
 

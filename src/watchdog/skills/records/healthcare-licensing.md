@@ -94,9 +94,14 @@ This skill is loaded by Watchdog when the document type is a health regulatory b
 
 1. **Person → Regulatory body**: Registered member (with registration number, status, and any conditions)
 2. **Person → Facility**: Practised at (hospital, clinic, long-term care home)
-3. **Person → Patient**: Alleged misconduct (identified by patient initials or pseudonym)
-4. **Person → Decision**: Discipline finding (with date, finding, and order)
-5. **Facility → Regulator**: Inspection outcome (with deficiencies, compliance orders, and dates)
+3. **Person → Proceeding**: Subject of the discipline case, Panel member, Counsel
+4. **Facility → Regulator**: Inspected or licensed by
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- The alleged misconduct, with any patient identified only as the document does (initials or pseudonym)
+- Each discipline finding and order, with its date
+- Each inspection outcome: deficiencies, compliance orders and dates
 
 ---
 
