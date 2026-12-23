@@ -94,11 +94,15 @@ This skill is loaded by Watchdog when the document type is a WHOIS registration 
 ## Relationships to extract from DNS and WHOIS records
 
 1. **Person/Organization → Domain**: Registrant (with registration and expiry dates)
-2. **Domain → IP address**: Resolution (current and historical)
-3. **Domain → Name server**: DNS infrastructure (shared name servers link domains)
-4. **IP address → ASN/Organization**: Network owner
-5. **Domain → SSL certificate**: Issued to/by, validity, Subject Alternative Names (links to co-hosted domains)
-6. **Domain → Domain**: Shared registrant, IP, or name server (infrastructure clustering)
+2. **Person / Organization → Domain**: Registrar, Administrative contact, Technical contact
+3. **Organization → Domain**: Hosting provider or network owner
+4. **Domain → Domain**: Same registrant, IP address, name server or certificate, where this document shows both
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each IP address the domain resolves to, current and historical, and its network (ASN)
+- The name servers, in full
+- Each SSL certificate: issuer, validity, and every Subject Alternative Name
 
 ---
 

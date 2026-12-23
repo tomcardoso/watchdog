@@ -1174,7 +1174,7 @@ async def _extract_one_section(vault, sha, pf, skill_text, sec, *, is_first, car
         is_first=is_first, brief=brief,
         known_document_types=pf.get("known_document_types", []),
         file_metadata=pf.get("file_metadata", {}), processing=pf.get("processing", {}),
-        candidates=candidates, cache_document=verify_pass, model=model,
+        candidates=candidates, cache_document=verify_pass, model=model, sidecar=pf.get("sidecar"),
     )
     prompt, detail = base, sec["label"]
     # Marks where the section's model call — the thing that can silently run for minutes —

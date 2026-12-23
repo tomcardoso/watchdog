@@ -53,3 +53,22 @@ def test_read_skill_unknown_returns_empty(monkeypatch, tmp_path):
     assert sc.read_skill("nonexistent") == ""
 
 
+def test_record_skills_ask_only_for_relationships_between_entities():
+    """D466: a relationship to a statute, vote or payment is dropped, or invents a record."""
+    import re
+    not_entities = re.compile(
+        r"statement|document|event|vote|recommendation|response|finding|transaction|instrument|amendment|charge|outcome"
+        r"|decision(?!-)|remedy|award|sanction|stage|bill|legislation|statute|regulation|story|claim|corrections?\b|retraction"
+        r"|exemption|grant|paper|flight|incident|fleet|substance|amount|contract|report|complaint|conflict|application"
+        r"|certificate|ip address|name server|risk assessment|security interest|framework|courtcase|\border\b", re.I)
+    checked = 0
+    for name, path in sc.catalog().items():
+        text = open(path, encoding="utf-8").read()
+        section = re.search(r"(?ms)^## Relationships to extract.*?(?=^---|^## |\Z)", text)
+        assert section, name
+        rows = re.findall(r"(?m)^\d+\. \*\*(.+?) → (.+?)\*\*", section.group())
+        assert rows, name
+        for ends in rows:
+            checked += 1
+            assert not any(not_entities.search(e) for e in ends), (name, ends)
+    assert checked > 100

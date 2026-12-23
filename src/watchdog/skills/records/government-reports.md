@@ -99,10 +99,13 @@ This is distinct from audit reports (see `audit-reports` skill), which cover aud
 ## Relationships to extract from government reports
 
 1. **Commission/Committee → Government**: Reporting relationship and tabling date
-2. **Report → Recommendation**: Each formal recommendation (numbered, with text)
-3. **Recommendation → Government response**: Accepted/rejected/in principle, with committed action
-4. **Person → Commission**: Commissioner, chair, member, expert witness
-5. **Report → Prior report**: Where a current report repeats findings from an earlier one (cite both)
+2. **Person → Commission**: Commissioner, chair, member, expert witness
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each formal recommendation, with its number and text
+- The government's response to each: accepted, rejected or accepted in principle, with any committed action
+- Any earlier report whose findings this one says it repeats (cite both)
 
 ---
 

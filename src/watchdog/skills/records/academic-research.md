@@ -96,12 +96,15 @@ This skill is loaded by Watchdog when the document type is a grant application, 
 ## Relationships to extract from academic records
 
 1. **Person → Institution**: Researcher affiliated with university or institute
-2. **Person → Grant**: PI or co-investigator on a funded grant (with amount and agency)
-3. **Person → Paper**: Author or co-author (with any subsequent authorship change noted)
-4. **Person → Company**: Consulting relationship, equity holding, board membership (conflict disclosure)
-5. **Company → Grant**: Industry co-funder or in-kind contributor (with type and value of contribution)
-6. **Institution → Company**: Technology transfer, licensing, or equity arrangement
-7. **Paper → Retraction**: Retracted publication (with date, journal, and stated reason)
+2. **Person → Company**: Consulting relationship, equity holding, board membership (conflict disclosure)
+3. **Institution → Company**: Technology transfer, licensing, or equity arrangement
+4. **Company → Institution**: Industry co-funder or in-kind contributor to its research
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each grant: its principal and co-investigators, amount, agency and any industry share
+- Each paper: its authors, and any later change of authorship
+- Each retraction: the date, journal and stated reason
 
 ---
 

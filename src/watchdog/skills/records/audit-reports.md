@@ -92,11 +92,15 @@ This skill is loaded by Watchdog when the document type is an auditor general re
 
 ## Relationships to extract from audit reports
 
-1. **Audit office → Department/program**: Audit relationship (with finding types and dates)
-2. **Finding → Recommendation**: Each finding maps to one or more formal recommendations
-3. **Recommendation → Management response**: Agreed/disagreed, committed action, and deadline
-4. **Department → Prior recommendations**: Outstanding recommendations from earlier audits
-5. **Program → Third party**: Grant recipients or contractors who were themselves subject to audit findings
+1. **Audit office → Department**: Audited
+2. **Person → Organization**: Auditor general, deputy head, or official who responded for management
+3. **Department → Third party**: Grant recipient or contractor covered by the audit
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each finding, with the recommendations that follow from it
+- Each management response: agreed or disagreed, the committed action and its deadline
+- Any earlier recommendation the report says is outstanding
 
 ---
 
