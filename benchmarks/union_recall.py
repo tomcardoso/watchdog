@@ -107,7 +107,7 @@ def distinct_fact_curve(arm_dirs):
     key can barely move — it would print a flat line whether or not the samples differ, which is
     the wrong reason to conclude anything. Counting distinct facts has no ceiling.
 
-    Two facts count as one using `pipeline/verify._is_restatement` — the pipeline's own
+    Two facts count as one using `pipeline/verify.is_restatement` — the pipeline's own
     near-duplicate test (Jaccard 0.75 / containment 0.9), so "distinct" here means exactly what
     it would mean if these facts were merged by an actual ingest. Facts are pooled per document,
     never across documents.
@@ -119,7 +119,7 @@ def distinct_fact_curve(arm_dirs):
     """
     from watchdog.pipeline import verify
 
-    print("\n=== distinct facts, union of the first N samples (verify._is_restatement dedup) ===")
+    print("\n=== distinct facts, union of the first N samples (verify.is_restatement dedup) ===")
     print(f"{'N':>3} {'distinct':>9} {'vs N=1':>8} {'new':>6}")
     accepted = {}       # sha -> [token-set, ...]
     base = None
@@ -135,8 +135,8 @@ def distinct_fact_curve(arm_dirs):
             sha = f[:-5]
             seen = accepted.setdefault(sha, [])
             for fact in (doc.get("document") or {}).get("key_facts") or []:
-                toks = verify._tokens(fact.get("fact") or "")
-                if not toks or any(verify._is_restatement(toks, e) for e in seen):
+                toks = verify.content_tokens(fact.get("fact") or "")
+                if not toks or any(verify.is_restatement(toks, e) for e in seen):
                     continue
                 seen.append(toks)
                 added += 1

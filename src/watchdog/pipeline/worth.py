@@ -1,4 +1,4 @@
-"""Which of Review's open items are worth the reporter's time, and which are only noise (D486).
+"""Which of Review's open items are worth the reporter's time, and which are only noise (D487).
 
 Every contradiction, inferred link and document request used to wait in Review alike, so a real
 investigation held hundreds and the reporter read none. This housekeeping chore puts each open one

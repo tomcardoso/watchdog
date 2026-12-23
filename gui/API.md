@@ -99,7 +99,7 @@ Summary = {               // overview.summary(), made JSON-safe
   briefing: {path, name, date, title|null}|null,   // title: its headline, null before D485
   headline|null,         // the latest briefing's status line, Markdown with fact links, from its sidecar (D285)
   contradictions, leads, gaps, near_duplicates, possible_same, alerts, requests, // waiting on you, not counting set_aside
-  set_aside,             // contradictions and requests set aside with a reason (D486)
+  set_aside,             // contradictions and requests set aside with a reason (D487)
   incoming, awaiting_dig, awaiting_bark, pending_finalize: bool,
   failed, research_urls, context_unseeded: bool,               // in progress
   has_work: bool,                                              // overview.has_work()
@@ -109,7 +109,7 @@ Summary = {               // overview.summary(), made JSON-safe
   recent_documents: DocumentRow[],   // newest 8 by ingested_at
   top_entities: EntityRow[],         // 8 with the most documents, none removed (D326)
   judgement, tidy_up,    // contradictions + leads + alerts + disputed facts; near_duplicates + possible_same + requests + gaps + set_aside (D327, D328, D399)
-  worth: WorthList,      // Worth your time (D486); start_here is shown until judged
+  worth: WorthList,      // Worth your time (D487); start_here is shown until judged
   start_here: StartHereItem[],       // triage.rank: up to 7 judgement items, best first, none of a removed entity
   batch: {briefing, at, added: {[kind]: n}}|null,      // what the latest briefing's batch added to Review
   since_review: {since, added: {[kind]: n}}|null,      // open items batches added since Review was last opened
@@ -494,8 +494,8 @@ afterwards. Merging it is the existing `merge-entities` job (I10), which closes 
 
 | Method | Params | Result |
 |---|---|---|
-| `review.items` | `{vault, kinds?: string[], since?}` | `{items: ReviewItem[], counts: {[kind]: n}, start_here: StartHereItem[], worth: WorthList}` — `review.open_items`, plus the ranked Start here slice (`triage.rank`, D327); with `since`, an item a batch added after that time carries `new: true`; `set_aside` is `"sides"`, `"slip"`, `"repeat"` or null, and an item set aside is not in `counts` (D486) |
-| `review.place` | `{vault, rids, where: "worth"\|"other"}` | `{placed: string[]}` — puts contradictions, inferred links or requests on Worth your time, or takes them off it or back from set aside (D486); recorded in history; no later run changes it |
+| `review.items` | `{vault, kinds?: string[], since?}` | `{items: ReviewItem[], counts: {[kind]: n}, start_here: StartHereItem[], worth: WorthList}` — `review.open_items`, plus the ranked Start here slice (`triage.rank`, D327); with `since`, an item a batch added after that time carries `new: true`; `set_aside` is `"sides"`, `"slip"`, `"repeat"` or null, and an item set aside is not in `counts` (D487) |
+| `review.place` | `{vault, rids, where: "worth"\|"other"}` | `{placed: string[]}` — puts contradictions, inferred links or requests on Worth your time, or takes them off it or back from set aside (D487); recorded in history; no later run changes it |
 | `review.opened` | `{vault}` | `{opened_at, previous}` — records that Review was opened now in `.watchdog/review-seen.json` (D327); `previous` is the time to pass as `since` |
 | `review.resolve` | `{vault, rids, label?}` | `{resolved: string[]}` — `resolutions.resolve(label=…)`, "review" by default; a possible duplicate takes "copies" or "different" (D328); report files are not edited (D294) |
 | `review.unresolve` | `{vault, rids}` | `{unresolved: string[]}` |

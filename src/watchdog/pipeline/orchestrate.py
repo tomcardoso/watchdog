@@ -2480,7 +2480,7 @@ def _briefing_documents(index, results: list) -> str:
 def _briefing_review_lines(neardup_alerts: list, n_new_requests: int) -> list[str]:
     """One line per kind of thing this batch left to look at, counted by code (D485). Where
     documents disagree is not here: most of that is noise, and what is not is under Worth your
-    time, added once Review's items have been judged (`_add_worth_to_briefing`, D486)."""
+    time, added once Review's items have been judged (`_add_worth_to_briefing`, D487)."""
     def names(items: list) -> str:
         seen = list(dict.fromkeys(str(x) for x in items if x))
         return ", ".join(seen[:3]) + (f" and {len(seen) - 3} more" if len(seen) > 3 else "")
@@ -2583,7 +2583,7 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
 
 
 def _add_worth_to_briefing(vault: Path, briefing: str, items: list[dict]) -> None:
-    """Name in the briefing the items its batch put on Review's list (D486), ahead of the lines on
+    """Name in the briefing the items its batch put on Review's list (D487), ahead of the lines on
     the rest of Review. The pass that chooses them runs after the briefing is written."""
     from watchdog.pipeline.write_vault import _defang, _defang_links
     p = vault / briefing
@@ -2880,7 +2880,7 @@ async def _request_source_pass(vault: Path, out: dict, model: str, backend: str 
 
 async def _worth_pass(vault: Path, out: dict, brief: str | None, model: str, backend: str | None,
                       effort: str | None) -> None:
-    """Put each new open contradiction, inferred link and document request in its place (D486,
+    """Put each new open contradiction, inferred link and document request in its place (D487,
     `worth.chore`, on the request-dedup model): worth the reporter's time, set aside with a reason,
     or left where it is. When that proposes more than a short list holds, a second call chooses
     which join (`worth.shortlist_chore`); if it fails, all of them do. No call when nothing is new;
@@ -3366,7 +3366,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
              f"{'s' if n != 1 else ''} (documents to go and get) — "
              f"{requests_relpath}")
 
-    # 7. What in Review is worth the reporter's time (D486). Last, over everything above.
+    # 7. What in Review is worth the reporter's time (D487). Last, over everything above.
     if not out.get("spending_limit"):
         await _worth_pass(vault, out, brief, request_dedup_model, request_dedup_backend, post_effort)
     return out

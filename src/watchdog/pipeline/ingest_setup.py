@@ -737,7 +737,7 @@ def housekeeping_estimate(vault: Path, shas: list[str]) -> dict:
     prompts it would send for the staged documents `shas`, at chars/4. Returns ``{"items",
     "calls", "est_tokens"}`` summed over the chores: fact tags naming no entity (D333),
     relationship targets named by an unknown id (D332), dates (D330), the requests' likely
-    sources (D334) and Review's new items (D486)."""
+    sources (D334) and Review's new items (D487)."""
     from watchdog.pipeline import orchestrate
     from watchdog.pipeline import dates, fact_tags, housekeeping, request_sources, role_targets, worth
     out = {"items": 0, "calls": 0, "est_tokens": 0}

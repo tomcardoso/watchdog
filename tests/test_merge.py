@@ -275,3 +275,39 @@ def test_an_undated_copy_takes_the_date_of_a_later_one():
         {"document": {"key_facts": [{"fact": "It closed.", "page": 1}]}, "entities": []},
         {"document": {"key_facts": [{"fact": "It closed.", "date": "2021", "page": 1}]}, "entities": []}])
     assert [f.get("date") for f in merged["document"]["key_facts"]] == ["2021"]
+
+
+def _overlap(first, second):
+    return merge_extractions([
+        {"document": {"title": "T", "key_facts": first}, "entities": []},
+        {"document": {"key_facts": second}, "entities": []}])["document"]["key_facts"]
+
+
+def test_a_reworded_fact_from_the_shared_page_is_kept_once():
+    """Two sections read the page they overlap on, and word its facts differently."""
+    facts = _overlap(
+        [{"fact": "The holdback on the harbour contract is capped at $420,000.", "page": 12,
+          "entities": ["harbour-contract"]}],
+        [{"fact": "The holdback on the harbour contract is capped at $420,000, to secure the "
+                  "repair costs of the port authority.", "page": 12, "entities": ["port-authority"],
+          "date": "2024-03-01"}])
+    assert len(facts) == 1
+    assert "port authority" in facts[0]["fact"]                       # the fuller wording
+    assert facts[0]["entities"] == ["port-authority", "harbour-contract"]
+    assert facts[0]["date"] == "2024-03-01"
+
+
+@pytest.mark.parametrize("change", [
+    {"fact": "The harbour contract holdback is capped at $420,000.", "page": 13},     # another page
+    {"fact": "The holdback on the harbour contract is capped at $85,000."},          # another figure
+])
+def test_a_similar_fact_that_differs_is_kept(change):
+    fact = {"fact": "The holdback on the harbour contract is capped at $420,000.", "page": 12}
+    assert len(_overlap([fact], [{**fact, **change}])) == 2
+
+
+def test_similar_facts_with_two_dates_or_in_one_section_are_kept():
+    a = {"fact": "The port authority paid the contractor for harbour repairs.", "page": 12}
+    b = {"fact": "The port authority paid the contractor for the harbour repairs again.", "page": 12}
+    assert len(_overlap([{**a, "date": "2024-03-01"}], [{**b, "date": "2024-04-01"}])) == 2
+    assert len(_overlap([a, b], [])) == 2

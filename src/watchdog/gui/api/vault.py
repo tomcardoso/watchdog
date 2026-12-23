@@ -1154,7 +1154,7 @@ def write_file(vault: str, path: str, text: str, base: str | None = None) -> dic
 @method("vault.requests")
 def requests_(vault: str) -> dict:
     """The open document requests, most-cited first, each with its source group's key, and the
-    groups (`requests.worklist`, D328), which leave out the ones set aside (D486)."""
+    groups (`requests.worklist`, D328), which leave out the ones set aside (D487)."""
     from watchdog import triage
     from watchdog.pipeline import request_sources
     from watchdog.pipeline import requests as _requests
@@ -1178,7 +1178,7 @@ def requests_(vault: str) -> dict:
         "added": r.get("added") or None,
         "cite_count": r["cite_count"],
         "source_key": r["source_key"],
-        # Set aside because the investigation seems to hold it already, and as which document (D486).
+        # Set aside because the investigation seems to hold it already, and as which document (D487).
         "set_aside": (aside.get(r["rid"]) or {}).get("place"),
         "held": [{"sha": sha, "title": (docs.get(sha) or {}).get("title") or (docs.get(sha) or {}).get("filename") or sha[:12]}
                  for sha in (aside.get(r["rid"]) or {}).get("held") or []],

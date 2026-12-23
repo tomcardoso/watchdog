@@ -79,7 +79,7 @@ def summary(vault: Path) -> dict:
         "possible_same": count_open_same_entities(vault, resolved),
         "alerts": _open_alerts(vault, resolved),
         "requests": sum(rid not in aside for rid in wanted),
-        # Likely slips, each side's version of a dispute, and documents already held (D486).
+        # Likely slips, each side's version of a dispute, and documents already held (D487).
         "set_aside": sum(rid in aside for rid in conflicts + wanted),
         "incoming": count_incoming(vault),
         "awaiting_dig": count_awaiting_processing(vault),

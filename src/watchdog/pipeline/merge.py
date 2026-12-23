@@ -71,6 +71,48 @@ def _dedup_key_facts(facts: list) -> list:
     return out
 
 
+def _fold_overlap_repeats(per_section: list[list[dict]]) -> list[dict]:
+    """The sections' facts in order, with a fact two sections both read on their shared page kept
+    once. Consecutive sections overlap by whole pages, and two calls word the same fact
+    differently, so `_dedup_key_facts`'s exact text misses it. Two facts are one only when they come
+    from different sections, cite the same page, do not carry two different dates, print the same
+    figures, and one says what the other says by the second read's own test
+    (`verify.is_restatement`). The fuller wording is kept, with both facts' entity tags."""
+    from watchdog.pipeline.dates import comparable
+    from watchdog.pipeline.verify import content_tokens, is_restatement, numeric_tokens
+
+    kept: list[dict] = []
+    seen: dict[int, list[tuple[int, int, frozenset]]] = {}   # page -> (section, index in kept, tokens)
+    for n, facts in enumerate(per_section):
+        for f in facts:
+            page, tokens = f.get("page"), content_tokens(f.get("fact") or "")
+            match = None
+            if isinstance(page, int) and tokens:
+                for section, i, other in seen.get(page, []):
+                    if section == n or numeric_tokens(tokens) != numeric_tokens(other):
+                        continue
+                    dates = {comparable(f.get("date")), comparable(kept[i].get("date"))} - {""}
+                    small, large = sorted((tokens, other), key=len)
+                    if len(dates) < 2 and is_restatement(small, large):
+                        match = i
+                        break
+            if match is None:
+                if isinstance(page, int) and tokens:
+                    seen.setdefault(page, []).append((n, len(kept), tokens))
+                kept.append(f)
+                continue
+            first = kept[match]
+            main, other = (f, first) if len(f["fact"]) > len(first["fact"]) else (first, f)
+            joined = dict(main)
+            tags = list(dict.fromkeys([*(main.get("entities") or []), *(other.get("entities") or [])]))
+            if tags:
+                joined["entities"] = tags
+            if not joined.get("date") and other.get("date"):
+                joined["date"] = other["date"]
+            kept[match] = joined
+    return kept
+
+
 def _dedup_document_requests(requests: list) -> list:
     """Dedup by normalized `what` (whitespace-collapsed, lowercased), keeping first-seen order
     and first-seen wording — same idea as `_dedup_key_facts`, one field instead of the whole
@@ -196,8 +238,10 @@ def merge_extractions(sections: list[dict], sha: str | None = None) -> dict:
         remaps.append(remap)
 
     # Each section's facts and role targets follow that section's folds.
-    key_facts: list = []
+    per_section: list[list[dict]] = []
     for d, remap in zip(docs, remaps):
+        key_facts: list = []
+        per_section.append(key_facts)
         for f in d.get("key_facts", []):
             tags = f.get("entities")
             if remap and tags and any(t in remap for t in tags):
@@ -226,7 +270,7 @@ def merge_extractions(sections: list[dict], sha: str | None = None) -> dict:
         entities.append(cur)
 
     document.pop("key_facts", None)
-    document["key_facts"] = _dedup_key_facts(key_facts)
+    document["key_facts"] = _dedup_key_facts(_fold_overlap_repeats(per_section))
 
     # Fallback if no section ever supplied morgue_entity_id (#505) — section 1 is the only
     # section ever asked for it (prompts.py), so a single miss there is otherwise a single point

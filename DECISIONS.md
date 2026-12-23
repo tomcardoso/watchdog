@@ -3970,7 +3970,13 @@ Tradeoff: the facts are one click further away when a document is opened from a 
 
 Tradeoff: entity lists and minor findings no longer appear in a briefing; they are in Entities, Review and each document. The length and the three-step limit are judgement: code caps the steps and records the word count, but does not cut the account. No migration: earlier briefings stay as they were written and are still listed by what their run added.
 
-### D486 — A model sorts Review: a short list worth the reporter's time, and noise set aside with the reason
+### D486 — A fact two sections read on their shared page is kept once, even when they word it differently
+
+*2026-12-23.* Consecutive sections of a long document overlap by whole pages, and each call words a shared page's facts its own way, so the merge's exact-text check kept both. The merge now joins two facts when they come from different sections, cite the same page, print the same figures, do not carry two different dates, and one says what the other says by the second read's own test (`verify.is_restatement`). The fuller wording is kept, with both facts' entity tags. Facts from one section are never joined with each other. Measured in `benchmarks/2026-12-23-sonnet-5.6-second-read-sections-results.md`.
+
+Tradeoff: a minor detail that only the shorter wording carried is lost with it, and a repeat reworded past what shared words can show is still kept twice. No migration: the section answers are not stored, so documents already extracted keep what they have until they are extracted again.
+
+### D487 — A model sorts Review: a short list worth the reporter's time, and noise set aside with the reason
 
 *2026-12-23.* Review held every contradiction, inferred link and document request alike, so a live investigation had hundreds and its reporter read none. A last post-processing pass now judges each open item once (`pipeline/worth.py`) and puts it on **Worth your time**, sets it aside (opposing parties' versions, a likely slip, a document already held, a repeat) or leaves it in its queue. The test for the list is whether settling the item could change what the reporter believes or does next. There is no fixed cap, because a cap either hides something or pads the list; the prompt raises the bar as it grows, and a second call chooses when a run proposes too many. An item leaves only when it is handled, the reporter moves it, or its document arrives, so newer items never push it off. The reporter's own placing is final. Setting aside is not resolving: every such item is listed with its reason and can be put back, since the model will sometimes be wrong. Watchlist alerts are not judged, because the reporter chose the terms. Leads are now called inferred links, and duplicates, merges and gaps are housekeeping. **Start here** (D327) stays only until an investigation has been sorted.
 

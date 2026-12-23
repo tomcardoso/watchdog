@@ -36,7 +36,7 @@ Each step has its own model, chosen in the **Models** table at the top of **Sett
 
 The main alternatives for extraction:
 
-- **Claude Sonnet 5.6** (`sonnet`). The version before it, Sonnet 5.5, was several times faster per page than Haiku at `high`, at about five times the cost, and found less in testing. Sonnet 5.6 costs the same per token and has not been tested yet. The choice when speed matters more than recall.
+- **Claude Sonnet 5.6** (`sonnet`). At `high` effort it found somewhat more of a document's main facts than Haiku in testing, and no more of the items that matter most, at about ten times the cost. It was also faster. A reasonable choice for a small batch, or when speed matters. At `medium` it did no better than Haiku at `high`.
 - **OpenAI's GPT-6 Luna** (`openai:gpt-6-luna`) at `medium` effort. About a fifth of Haiku's cost per page, and it found less than Haiku at `high`. It needs an OpenAI key.
 
 The finishing steps run only a few times per batch, however many documents you add, so raising their model costs far less than raising the extractor's. If the briefing reads thin, or duplicate entities or contradictions keep slipping through, the finishing step's housekeeping or writing row raises just that kind of work.
@@ -171,9 +171,17 @@ The latest run, in October 2026, briefed every model with the same short investi
 
 \* At Google's promotional price, which ends on 31 December 2026.
 
-The test has not been repeated on the models Watchdog added in December 2026: Claude Sonnet 5.6 (which replaced Sonnet 5.5), Gemini Helium (which replaced Gemini 3.8 Flash) and GPT-6.1 Terra.
+A smaller test in December 2026 compared Claude Sonnet 5.6, which replaced Sonnet 5.5, with Haiku, three runs each. The documents were read on a different computer, so compare these figures with each other and not with the table above:
 
-None of these needs to reach 100% for Watchdog to be useful: its job is to surface facts for you to check, not to hand over a finished read. Every setting ran once, and single runs of one setting have differed by up to three times, so read a gap as a lead, not a result; a repeat with three runs each is planned. DeepSeek, local models and the finishing steps have not been measured in this run. The full results and method are in the repository's [`benchmarks/`](https://github.com/tomcardoso/watchdog/tree/main/benchmarks) folder.
+| Model and effort | Main facts | Must not miss | Cost per page |
+|---|---|---|---|
+| Claude Sonnet 5.6, high | 77–80% | 78–81% | $0.0098 |
+| Claude Haiku 5.5, high | 71–74% | 76–81% | $0.0010 |
+| Claude Sonnet 5.6, medium | 70–74% | 75–78% | $0.0077 |
+
+Neither test has covered Gemini Helium (which replaced Gemini 3.8 Flash) or GPT-6.1 Terra.
+
+None of these needs to reach 100% for Watchdog to be useful: its job is to surface facts for you to check, not to hand over a finished read. In the October test every setting ran once, and single runs of one setting have differed by up to three times, so read a gap there as a lead, not a result. DeepSeek, local models and the finishing steps have not been measured in this run. The full results and method are in the repository's [`benchmarks/`](https://github.com/tomcardoso/watchdog/tree/main/benchmarks) folder.
 
 ## Settings reference
 
