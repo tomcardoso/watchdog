@@ -3732,7 +3732,6 @@ Tradeoff: the cause of the stall was not confirmed (no error from the worker, on
 
 Tradeoff: a backend that exits on its own, or a status of `stopped` after a clean exit, still shows the failure card at once; only the engine's own install path is hidden behind the start-up card, and a failed or cancelled install still brings its screen back.
 
-
 ### D441 — A cut-off Claude answer is split and retried, never continued
 
 *2026-12-22.* Revises D104 for `claude-api`. Its continuation sent the partial answer back as a prefilled assistant turn, which Claude 4.6 and later reject with a 400, so it could not work on any Claude model in the catalogue. The 400 also replaced the truncation: the error was not marked `truncated`, so a cut-off section failed its document instead of being split in half (D175), and the first call's usage and cost were dropped. `claude-api` no longer continues; the truncation is reported as it is on OpenAI and Gemini, and the split takes over. DeepSeek still continues. The starvation check (D179) now also reads Claude's own total, `output_tokens`: it read only `completion_tokens`, which Claude doesn't send, so any cut-off answer with some thinking would have been called starved and retried at a lower effort instead of split.
@@ -3741,13 +3740,14 @@ Anthropic's Resumable Messages beta was considered instead and can't be used: a 
 
 Tradeoff: a cut-off answer's output is paid for and thrown away. Shown with stubbed responses only, not a live cut-off call.
 
-### D444 — A provider outage or spending cap stops the run; it never fails the documents
-
-*2026-12-23.* Every model error that was not a 429 or an auth failure counted as the document's own: with the connection down, or Anthropic answering 529, each queued document was tried whole, tried again in sections, and moved to `_failed/`. The same happened at a spending cap set in the Claude Console, which arrives as an HTTP 400. `ProviderUnavailableError` now covers an outage (no connection, 502, 503, 529, an `overloaded_error` partway through a streamed answer, and Claude Code's wording for them). It is a subclass of `RateLimitError`, so every place that keeps documents queued for a rate limit keeps them for an outage, with its own waits. Both of Anthropic's caps (the Console's, and the monthly one of the account's tier, a 429) are read as billing errors, since waiting does not clear them. An answer that breaks off partway for a passing reason is asked for again up to twice, because the SDK retries only a request that fails to start.
-
-Tradeoff: HTTP 500, 504, a read timeout and a connection dropped partway through three tries stay the document's own failure, since one request can cause them and must not hold up the queue; an outage that shows only as those still quarantines documents. Retrying a broken-off answer can pay twice for the part already written. The caps are recognized by Anthropic's documented wording, so a change of wording would bring the old behaviour back for them.
 ### D443 — Folding a month-only event into its day keeps the date ranges, and lost ones are put back
 
 *2026-12-23.* Cross-precision reconciliation (D63) leaves date ranges out of what it compares (D330), but `timeline.apply_precision_matches` then rewrote the month's files from the compared records alone. One match deleted every range filed under that month or starting on any of its days, without a word. It now writes back every line it did not compare as it stood, and touches only the day files a match changed. The free migration `2026-12-timeline-ranges` puts lost ranges back from the committed facts, staged as raw records for the next deduplication.
 
 Tradeoff: the migration treats a range as lost only when no timeline record has the same two ends, so a range lost while another document's identical range survived stays missing. One the model had folded into a single-date event comes back as a near-duplicate line until the next deduplication looks at it.
+
+### D444 — A provider outage or spending cap stops the run; it never fails the documents
+
+*2026-12-23.* Every model error that was not a 429 or an auth failure counted as the document's own: with the connection down, or Anthropic answering 529, each queued document was tried whole, tried again in sections, and moved to `_failed/`. The same happened at a spending cap set in the Claude Console, which arrives as an HTTP 400. `ProviderUnavailableError` now covers an outage (no connection, 502, 503, 529, an `overloaded_error` partway through a streamed answer, and Claude Code's wording for them). It is a subclass of `RateLimitError`, so every place that keeps documents queued for a rate limit keeps them for an outage, with its own waits. Both of Anthropic's caps (the Console's, and the monthly one of the account's tier, a 429) are read as billing errors, since waiting does not clear them. An answer that breaks off partway for a passing reason is asked for again up to twice, because the SDK retries only a request that fails to start.
+
+Tradeoff: HTTP 500, 504, a read timeout and a connection dropped partway through three tries stay the document's own failure, since one request can cause them and must not hold up the queue; an outage that shows only as those still quarantines documents. Retrying a broken-off answer can pay twice for the part already written. The caps are recognized by Anthropic's documented wording, so a change of wording would bring the old behaviour back for them.
