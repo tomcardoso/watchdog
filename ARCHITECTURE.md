@@ -1059,7 +1059,9 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   modelled, keeping the original as `cost_usd_recorded`.
 - **Batch backends (D52, D144, D169).** `claude-batch` and `openai-batch` submit the whole queue to
   the provider's Batch API at half price; `dig` submits and exits, and a later `dig` collects
-  (`batch-pending.json`, one batch per vault). Each document resolves its own skill first.
+  (`batch-pending.json`, one batch per vault). A pending batch is checked by every run, whatever
+  extraction model is chosen now, with its own provider's key, and its documents are held back from
+  the run until it is collected or too old to collect (D447). Each document resolves its own skill first.
   Sectioned documents fall back to the provider's live backend.
 - **Setup (D95, D235).** How Claude Code signs in and which provider handles ingestion are asked
   separately.

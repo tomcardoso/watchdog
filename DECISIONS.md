@@ -3772,6 +3772,14 @@ Tradeoff: editing the brief or the document's details between a stop and a retry
 
 Tradeoff: the notes are paid for once per section, and a very long note leaves slightly less room for the document in each. An extraction-prompt change, unmeasured, but only for sectioned documents that have a sidecar. No migration: a document already extracted without its notes needs processing again to use them.
 
+### D447 — A pending batch is settled by every run, whatever model is chosen now
+
+*2026-12-23.* A submitted batch was looked for only while a batch model was still the extraction model. After a switch to a live model, a run sent every document in the batch again, at full price, and left the batch uncollected; after a switch to the other provider's batch model, the pending batch was polled with the wrong provider's key. Every run now checks for a pending batch first (`_collect_pending_batch`), with the key of the provider recorded in its state (the app passes that key to the run too), collects it when it is ready, and extracts everything else as usual. A batch that is not ready, or cannot be checked, keeps its documents: they are left out of the run, its count and its estimate, and the run says so. The state now records the label of the key used, never the key, so that message can name the account.
+
+A state older than 29 days, the time Anthropic keeps results, that cannot be collected is given up, and its documents go back to the queue. No migration: a state without `key_label` works as before.
+
+Tradeoff: if the key a batch was submitted with is gone for good, its documents wait up to 29 days. Releasing them sooner would risk paying twice on what may be a temporary failure. The verification pass is not run on documents collected this way, as it never was for a batch.
+
 ### D450 — A set-aside file is reported once, by the reading that set it aside
 
 *2026-12-23.* The pause before sending listed everything in `incoming/failed/` and `incoming/skipped/`, which nothing empties on its own, so one duplicate was announced again on every later run. The `chew` operation now returns the files it set aside and the pause names only those. The folders are still listed on the Documents screen, where **Remove** now also covers `incoming/skipped/`, through the system trash as D363 does for unreadable files. Watchdog does not delete a duplicate by itself: the folder also holds files with no readable text, which the reporter may want to check. A different file set aside under a name already there gets a number instead of replacing it, and a duplicate's sidecar goes with it rather than staying in `incoming/`, where the next file of that name would have taken its details.

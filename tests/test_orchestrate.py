@@ -5856,3 +5856,111 @@ def test_later_checkpoints_are_not_trusted_without_the_first(tmp_path, monkeypat
     orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][1],
                                           _checkpoint_section_out(2), 0.05, _BASIS)
     assert orchestrate._load_section_checkpoints(vault, "abc123", plan["sections"], _BASIS) == []
+
+
+# ── a pending batch is settled whatever model is chosen now (D447) ───────────────────────────
+
+def _pending_batch(vault, shas, backend="claude-batch", submitted_at=None):
+    import datetime
+    batch_extract.write_state(vault, {
+        "batch_id": "b1", "shas": shas, "model": "claude-sonnet-5-5", "effort": None,
+        "skills": {s: "court-documents" for s in shas}, "backend": backend, "key_label": "Desk",
+        "submitted_at": submitted_at or datetime.datetime.now(datetime.timezone.utc)
+        .strftime("%Y-%m-%dT%H:%M:%SZ")})
+
+
+def _live_run(vault, monkeypatch, **kwargs):
+    sent = []
+
+    async def fake_extract(vault, sha, *a, **k):
+        sent.append(sha)
+        return {"sha256": sha, "filename": f"{sha}.pdf", "status": "ok"}
+    monkeypatch.setattr(orchestrate, "_extract_document", fake_extract)
+    monkeypatch.setattr(auth_module, "get_api_key", lambda provider="anthropic", vault=None: f"key-{provider}")
+    out = asyncio.run(orchestrate.run(vault, skip_finalize=True, **{"extract_backend": "claude-api", **kwargs}))
+    return sent, out
+
+
+def test_a_live_run_holds_back_the_documents_of_an_unfinished_batch(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    for sha in ("aaa", "bbb"):
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf")
+    _pending_batch(vault, ["aaa"])
+
+    async def fake_status(batch_id, api_key, backend=None):
+        return {"processing_status": "in_progress", "request_counts": {"processing": 1}}
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    sent, out = _live_run(vault, monkeypatch)
+    assert sent == ["bbb"]
+    assert out["batch_pending"] is True and out["extracted"] == 1
+    assert batch_extract.read_state(vault) is not None
+
+
+def test_a_live_run_collects_a_finished_batch_with_its_own_providers_key(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    for sha in ("aaa", "bbb"):
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf")
+    _pending_batch(vault, ["aaa"], backend="openai-batch")
+    keys = []
+
+    async def fake_status(batch_id, api_key, backend=None):
+        keys.append((backend, api_key))
+        return {"processing_status": "ended", "request_counts": {"succeeded": 1}}
+
+    async def fake_collect(batch_id, api_key, model_id, backend=None):
+        return {"aaa": {"ok": True, "parsed": _extraction(sha="aaa", filename="aaa.pdf"),
+                        "usage": {}, "cost_usd": 0.02, "error": None}}
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    monkeypatch.setattr(batch_extract, "collect", fake_collect)
+    sent, out = _live_run(vault, monkeypatch)
+    assert keys == [("openai-batch", "key-openai")]
+    assert sent == ["bbb"] and out["extracted"] == 2
+    assert not out.get("batch_pending") and batch_extract.read_state(vault) is None
+
+
+def test_another_batch_model_settles_the_pending_batch_with_its_own_key(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _pending_batch(vault, ["aaa"], backend="claude-batch")
+    monkeypatch.setattr(auth_module, "get_api_key", lambda provider="anthropic", vault=None: f"key-{provider}")
+    keys = []
+
+    async def fake_status(batch_id, api_key, backend=None):
+        keys.append(api_key)
+        return {"processing_status": "in_progress", "request_counts": {}}
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    out = asyncio.run(orchestrate._run_batch(vault, [], None, "gpt-6-luna", None, None, 5,
+                                             "haiku", 5, None, backend="openai-batch"))
+    assert keys == ["key-anthropic"] and out["batch_pending"] is True
+
+
+@pytest.mark.parametrize("submitted_at, sent_again", [(None, False), ("2026-01-01T00:00:00Z", True)])
+def test_a_batch_that_cannot_be_checked_holds_its_documents_until_it_is_too_old(
+        tmp_path, monkeypatch, capsys, submitted_at, sent_again):
+    vault = make_vault(tmp_path)
+    for sha in ("aaa", "bbb"):
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf")
+    _pending_batch(vault, ["aaa"], submitted_at=submitted_at)
+
+    async def fake_status(batch_id, api_key, backend=None):
+        raise RuntimeError("404 not found")
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    sent, out = _live_run(vault, monkeypatch)
+    assert sorted(sent) == (["aaa", "bbb"] if sent_again else ["bbb"])
+    assert (batch_extract.read_state(vault) is None) is sent_again
+    if not sent_again:
+        text = capsys.readouterr().out
+        assert '404 not found' in text and '"Desk"' in text and "held back" in text
+
+
+def test_a_live_run_still_finishes_staged_documents_beside_a_pending_batch(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _pending_batch(vault, ["aaa"])
+    monkeypatch.setattr(orchestrate, "has_pending_finalization", lambda v: True)
+
+    async def fake_status(batch_id, api_key, backend=None):
+        return {"processing_status": "in_progress", "request_counts": {"processing": 1}}
+    monkeypatch.setattr(batch_extract, "status", fake_status)
+    _sent, live = _live_run(vault, monkeypatch)
+    assert live["finalize_skipped"] is True
+    _sent, batch = _live_run(vault, monkeypatch, extract_backend="claude-batch")
+    assert "finalize_skipped" not in batch
