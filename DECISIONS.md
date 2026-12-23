@@ -3843,3 +3843,69 @@ Tradeoff: the check is per page, so one citation is enough to pass it.
 *2026-12-23.* About a third of the relationships the record skills asked for pointed at things the extractor has no entity type for: a statement, a vote, a statute, a finding, a contract, a payment. Such a role is dropped, resolved to the wrong record, or makes the model invent an entity to hold it. Each skill now lists relationships between the six entity types only, and names the rest under "Record these as facts". Three skills also asked for comparisons with other documents, which an extraction cannot see (D118): they now capture what the document itself says and log a lead. `lobbying-records` gave the wrong length for the federal ban on former ministerial staff: it is five years (Lobbying Act, s. 10.11). A test holds the relationship lists to entities. Existing investigations are unchanged; no migration, since only a new extraction reads a skill.
 
 Tradeoff: not measured. A role the old lists produced by accident may now be a fact only.
+
+### D470 — The same words on two dates are two facts
+
+*2026-12-23.* When a long document's sections were joined, facts were folded by their wording alone, so a payment described in the same words on three dates kept one date and lost two. The fold now compares the wording and the date, the date as code reads it ("March 1, 2021" and "2021-03-01" are one). A copy with no date still folds onto a dated one, since overlapping sections print the same fact with and without it.
+
+Tradeoff: a model that dates one event differently in two overlapping sections now leaves two facts where it left one; the timeline's own deduplication and the reporter can see both. Facts already dropped are in no stored record, so there is nothing to migrate: only reprocessing the document brings them back.
+
+### D471 — A date with two readings is never settled by a default
+
+*2026-12-23.* Four more wordings were read as a date they do not state. A two-digit year took `dateparser`'s century, so a birth date printed "3-Mar-65" became 2065: a two-digit year that would land in the future is now `date_pending: "century"` with both readings, and the date pass may answer only one of them. "The 1990s" became 1990 and "c. 1990" lost its "circa"; both now go to the pass, which may answer within the decade. An answer to a date printed with a two-digit year must end in those digits. A date in ISO shape that is not on the calendar (2021-02-30) went into the timeline as it was; the fact now keeps the wording and no date, with a warning.
+
+Tradeoff: more dates go to the pass, a small cost. A two-digit year that is not in the future is still read as this century ("3-Mar-21"), which is wrong for an old record; sending every one to the model was judged worse. No migration: a stored date does not say it came from a two-digit year unless its `date_text` does, and re-reading those could undo an answer the reporter has seen.
+
+### D472 — The document's own date is read like a fact's
+
+*2026-12-23.* `date_of_document` was stored exactly as the model gave it, so "March 3, 2021" sorted under M, matched no date filter in a session's look-ups and gave the date pass no year to work from. It now goes through `dates.py` with the facts' rules, using the document's own day and month order for an ambiguous one, with the printed wording kept in `date_of_document_text`. It gets no model pass: one that code cannot settle stays as printed, and the app shows it as printed rather than letting the browser guess. Everything that sorts, filters or compares by it reads it through `dates.placed`.
+
+Tradeoff: an ambiguous date with nothing to settle it is placed at its year only. No migration: documents already stored keep the printed wording, and `placed` reads that the same way wherever it is used.
+
+### D473 — A text file is read in the encoding it was saved in, and codes are never read as text
+
+*2026-12-23.* Every `.txt` and `.csv` was read as UTF-8 with replacement characters, so a CSV saved by Excel lost each accent ("J�r�me") and one saved as Unicode text became noise. `pipeline/text_encoding.py` now decides: a byte-order mark, UTF-16 by its zero bytes, strict UTF-8, then cp1252 or Mac Roman, whichever puts accented letters inside words and punctuation outside them. A file in neither goes to `charset_normalizer`'s guess, which comes with Docling. An `.htm` page was read as raw HTML, and `.rtf` and email files as their own markup, because an unknown suffix is read as text; Docling now converts them, and one it cannot convert is refused with what to do rather than read as codes.
+
+Tradeoff: cp1252 and Mac Roman can only be told apart by how the result reads, so a file with one or two accents can be read wrong. An email's attachments are not read, and the docs say to add them separately. No migration: the text is only read again by adding the original again.
+
+### D474 — Pages that gave no text are counted and named
+
+*2026-12-23.* A page Docling found nothing on was dropped without a word, and a short PDF's page count was that of its last page with text, so a missed page left no trace. The page count is now the file's own, and the pages with no text are recorded and shown on the document's Details tab and in the reading log, as are scanned pages whose OCR'd lines average under 0.5 confidence (Docling's own "poor" grade). They are kept with the extraction, not in the registry, since nothing decides by them.
+
+Tradeoff: they are a line of detail, not a warning, because most are blank pages. A trailing blank page now counts toward the skipped-pages check's length. No migration: documents already read did not record them.
+
+### D475 — A scan with a stamp typed over it is read by OCR
+
+*2026-12-23.* A page with any text layer kept it, so a scan carrying an e-filing stamp or a running header was not forced to full-page OCR and was recorded as not scanned: no text positions, no second reading in its language, and a false warning that the file was made after the date on it. A page whose images cover at least 70% of it and whose text layer has 40 words or fewer is now read like any other scan. The images' areas are added up, since some scanners store strips.
+
+Tradeoff: a full-page photograph with a caption, such as a report's cover, looks the same and is read by OCR too. In the benchmark corpus that is one page of the 204 checked, a back cover with an address. Both numbers are judgement.
+
+### D476 — Two kinds of bad text layer that look like words
+
+*2026-12-23.* The garble signals (D189) read shapes, so two bad layers passed. A font whose codes are shifted gives words in no language ("Wkh frpsdqb"): the language detector has a class for that, and on a page made mostly of whole words its verdict is decisive alone, an exception to two signals agreeing because no real page reads that way. Lists of codes are not judged. A scan's own embedded OCR can be poor ("c0ntractor", "0f"): when a page is mostly a picture and at least 3% of its words, and four, have a digit where a letter belongs, it is read again.
+
+Tradeoff: a poor OCR layer that confuses letters only ("tbe", "aud") still passes. No page of the benchmark corpus is flagged by either check. Thresholds are judgement, on invented text.
+
+### D477 — An image file is read by the configured OCR engine
+
+*2026-12-23.* A photograph or a scanned image was read by Docling's own automatic choice of engine, which ignored the OCR engine setting and D382's fix for upside-down lines; only a second reading in another language used the setting. Images now use the same engine and options as a scanned PDF page, and an engine that is set but not installed stops the file with its message, as it does a PDF.
+
+Tradeoff: someone who set Tesseract for PDFs will see images read by it too. Images already read are not read again.
+
+### D478 — Accents and hyphens never keep one name as two
+
+*2026-12-23.* A name's comparison key kept accents and dropped hyphens, so "Hydro-Québec", "Hydro-Quebec" and "Hydro Québec" were three bodies, and blocking never offered the first and last as a pair. `entity_norm` now folds a Latin letter's accents and reads a hyphen as a space, and a hyphenated name also answers to its closed-up spelling ("Wal-Mart", "Wal Mart", "Walmart"). A person's hyphenated given name equals the same words with a space, but "Jean Roy" is no longer offered as a short form of "Jean-Pierre Roy": a compound name is a name of its own. Marks in other scripts are kept, since they can make another letter (й, が). A hyphenated role stays one word, so a vice-president does not match a president.
+
+Tradeoff: two names that differ only by an accent, such as "Côté" and "Cote", are now one spelling; for people that still only leads to a question. The migration `2026-12-matching-rules` applies this and the next two entries to stored records without a model call: merges code can make, new Review pairs, and the rest carried to the next run.
+
+### D479 — Different numbers are a question for the reporter, and numbers are compared by kind
+
+*2026-12-23.* Two records with one name and two "registration" numbers were kept apart in silence, though the label covered a corporation number and a business number, a driver's licence and a realtor's. Numbers are now kept by kind and normalized: a business number without its program account (RC0001), a corporation number without leading zeros or its check digit, a court file without its office suffix. Numbers of different kinds say nothing about each other. Two different ones of the same kind make the pair a "possible same" item with both numbers shown, never a merge, whatever a group or a third record says. A company's licences and a property's parcels are exempt, since one thing holds several. The reverse was missed too: a company that changed its name was never compared with its old record. Organizations and people given one number under different names now reach Review.
+
+Tradeoff: a trial and its appeal, or two suits with the same parties, are now asked about once each. Looking for a number under another name reads every stored extraction, only when the batch gave a number. A number filed under the wrong record can raise a false question, which is why it never merges.
+
+### D480 — A proper name that many things share does not merge on its own, and a surname is not a title
+
+*2026-12-23.* Revises D401. "Lot 12", "Room 200", "Motion 3", "Human Resources Department" and "100 Main Street" are proper names, and still name a different thing in each lease or town, so code no longer joins two records on one of them, even where the documents marked it proper; the model compares their facts. A short number with a word for what is numbered, a department or committee named for one common subject, and a common or numbered street with no town count. Such an address no longer makes two John Smiths one person either. In people's names, "Q.C.", "Ph.D.", "CPA, CA", "avocat" and offices after a comma are dropped, and so is a leading "Me" or "Juge"; a title at the end is dropped only if it can never be a surname. Before, Amartya Sen and Aaron Judge were read as "Amartya" and "Aaron".
+
+Tradeoff: more pairs go to the model where one investigation really has one Lot 12. The word lists are judgement, in English with a little French.

@@ -832,6 +832,11 @@ def _stamp_document(extraction: dict, *, sha: str, pf: dict, skill_label: str,
     language = (pf.get("processing") or {}).get("language")
     if isinstance(language, dict):
         doc["language"] = language
+    # Pages that gave no text, and scanned pages the OCR engine was unsure of (D474), for the
+    # document's details. Kept with the extraction only: nothing decides by them.
+    for key in ("pages_without_text", "ocr_unsure_pages"):
+        if pages := (pf.get("processing") or {}).get(key):
+            doc[key] = pages
     doc["near_duplicate_of"] = _near_duplicate_of(pf.get("near_dup"))
     # morgue_document_type is just the slug form of document_type — derive it deterministically
     # rather than asking the model for the same fact twice (it names the morgue folder).

@@ -136,6 +136,9 @@ def fake(monkeypatch, wdg_home):  # noqa: F811
     return f
 
 
+_SETTLED = {"2026-12-timeline-ranges", "2026-12-matching-rules"}
+
+
 def _run(vault):
     return migrations.run(vault, say=lambda m: None, warn=lambda m: None, check_keys=False)
 
@@ -167,9 +170,10 @@ def test_an_old_investigation_without_documents_is_stamped_at_its_first_commit(t
 def test_an_old_investigation_has_every_step_pending_and_a_banner(tmp_path):
     vault = old_vault(tmp_path)
     st = migrations.status(vault)
-    # Nothing is missing from this timeline, so that step settles itself (D443).
+    # Nothing is missing from this timeline (D443), and no name here is matched differently by the
+    # newer rules (D478), so those steps settle themselves.
     assert [s["id"] for s in st["pending"]] == [m.id for m in migrations.MIGRATIONS
-                                                if m.id != "2026-12-timeline-ranges"]
+                                                if m.id not in _SETTLED]
     assert st["banner"] is True
     migrations.dismiss_banner(vault)
     st = migrations.status(vault)
@@ -379,7 +383,7 @@ def test_the_app_shows_the_estimate_and_starts_the_job(tmp_path, fake, monkeypat
     est = call("migrations.estimate", vault=str(vault))
     assert est["calls"] >= 3 and est["auth"]["ok"] and est["cost_high"] >= est["cost_low"] > 0
     assert [s["id"] for s in est["steps"]] == [m.id for m in migrations.MIGRATIONS
-                                               if m.id != "2026-12-timeline-ranges"]
+                                               if m.id not in _SETTLED]
     started = []
     monkeypatch.setattr(jobs.MANAGER, "start", lambda v, op, params, label, kind=None: (
         started.append((op, params, label)) or type("J", (), {"to_dict": lambda self: {"id": "j"}})()))
@@ -442,6 +446,40 @@ def test_lost_date_ranges_are_put_back_once(tmp_path, fake):
     assert [(r["event"], r["date_end"], r["entity_ids"]) for r in back] == \
         [("The audit ran through the spring.", "2020-05", ["acme-corp"])]
     assert asyncio.run(m.apply(ctx))["ranges"] == 0
+
+
+def test_the_newer_matching_rules_reach_records_already_stored(tmp_path, fake, monkeypatch):
+    """D478–D480: an accent no longer keeps two records apart, and a number they share or do not
+    share becomes a question, with no model call and nothing left to do the second time."""
+    from watchdog.pipeline import write_vault
+    vault = make_vault(tmp_path)
+    docs = {
+        "sha-a": [("hq", "Hydro-Québec Works", "Founded in 1944."), ("old", "1234567 Ontario Inc.", "Corporation number 1234567.")],
+        "sha-b": [("hq2", "Hydro Quebec Works", "It built a dam."), ("new", "Dockside Holdings Ltd.", "Corporation number 1234567.")],
+        "sha-c": [("mtl", "Finance Committee", "It met."), ("jr", "Finance-Committee", "It voted.")],
+    }
+    monkeypatch.setattr(write_vault, "_reconcile_entity_ids", lambda *a, **k: {})
+    for sha, ents in docs.items():
+        _stage_extracted(vault, tmp_path / sha, sha, f"{sha}.pdf", overrides={
+            "entities": [_ent(i, n, "organization") for i, n, _ in ents],
+            "morgue_entity_id": ents[0][0], "morgue_document_type": "report",
+            "document": {"page_count": 4, "key_facts": [_fact(t, [i]) for i, _, t in ents]}})
+    orchestrate._commit_pending(vault, list(docs))
+    entity_facts.clear_cache()
+    ctx = migrations._context(vault)
+    m = next(m for m in migrations.MIGRATIONS if m.id == "2026-12-matching-rules")
+    est = m.estimate(ctx)
+    assert est["calls"] == 0 and est["items"] == 4
+    out = asyncio.run(m.apply(ctx))
+    assert (out["merged"], out["candidates"], out["carried"]) == (1, 1, 2)
+    reg = _reg(vault)
+    assert "hq2" not in reg or reg["hq2"].get("merged_into") == "hq"
+    log = merge_log.load(vault)
+    assert [c["rule"] for c in log["candidates"].values()] == ["same-identifier-other-name"]
+    assert merge_log.carried_ids(vault) == {"mtl", "jr"}
+    entity_facts.clear_cache()
+    assert m.estimate(migrations._context(vault))["items"] == 0
+    assert fake.tasks == []
 
 
 def test_events_a_refresh_erased_from_an_entity_are_put_back_once(tmp_path, fake):

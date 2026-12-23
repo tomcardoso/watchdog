@@ -84,10 +84,15 @@ def one_document(docs: dict[str, dict], name: str) -> str:
     raise LookupError_(f"{name!r} matches {len(shas)} documents; name one: " + "; ".join(names[:12]))
 
 
+def _placed(date) -> str:
+    from watchdog.pipeline.dates import placed
+    return placed(str(date or ""))
+
+
 def _date_ok(date: str | None, date_from: str | None, date_to: str | None) -> bool:
-    """Whether a YYYY, YYYY-MM or YYYY-MM-DD date falls in the range, compared on the parts both
-    give (a document dated 2024 is in a range from 2024-06)."""
-    d = str(date or "").strip()
+    """Whether a date falls in the range, compared on the parts both give (a document dated 2024 is
+    in a range from 2024-06). A document's date stored as printed is placed first (D472)."""
+    d = _placed(date)
     if not re.match(r"^\d{4}", d):
         return False
     for bound, ok in ((date_from, lambda a, b: a >= b), (date_to, lambda a, b: a <= b)):
@@ -126,10 +131,10 @@ def filter_documents(vault: Path, names: list[str] | None = None, document_type:
             from watchdog.pipeline.entity_facts import FactIndex
             index = FactIndex(vault)
         dated = {s: (index.document(s) or {}).get("date") or docs[s].get("date_of_document") for s in keep}
-        undated = sum(1 for d in dated.values() if not d)
+        undated = sum(1 for d in dated.values() if not _placed(d))
         keep = {s for s, d in dated.items() if _date_ok(d, date_from, date_to)}
         if undated:
-            note = (f"{undated} document(s) have no date of their own, so a date filter leaves them "
+            note = (f"{undated} document(s) have no date Watchdog can place, so a date filter leaves them "
                     "out; search without dates to include them.")
     if not keep:
         raise LookupError_("No document matches those filters.")
@@ -342,7 +347,7 @@ def facts(vault: Path, entity_name: str | None = None, contains: str | None = No
     if date_from or date_to:
         undated = sum(1 for f in rows if not (f.get("date") or f.get("doc_date")))
         rows = [f for f in rows if _date_ok(f.get("date") or f.get("doc_date"), date_from, date_to)]
-    rows.sort(key=lambda f: (str(f.get("date") or f.get("doc_date") or "9999"), f.get("title") or "",
+    rows.sort(key=lambda f: (_placed(f.get("date") or f.get("doc_date")) or "9999", f.get("title") or "",
                              f.get("index") or 0))
     names_of = {k: (v.get("name") if isinstance(v, dict) else None) for k, v in index.entities.items()}
     n = max(1, min(int(limit or FACTS_DEFAULT), FACTS_MAX))

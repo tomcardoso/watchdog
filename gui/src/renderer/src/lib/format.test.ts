@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 // Pin a time zone away from UTC before the formatters are built, so a stamp read in the wrong
 // zone shows a different hour.
 process.env.TZ = 'America/Toronto'
-const { fmtDateTime, fmtStamp } = await import('./format.ts')
+const { docDateKey, fmtDate, fmtDateTime, fmtStamp } = await import('./format.ts')
 
 test('a UTC stamp is shown in local time', () => {
   assert.equal(fmtStamp('20261214T161751Z'), fmtDateTime(new Date(Date.UTC(2026, 11, 14, 16, 17, 51)).toISOString()))
@@ -19,4 +19,18 @@ test('a stamp without a Z is read as local time', () => {
 
 test('anything else is shown as written', () => {
   assert.equal(fmtStamp('latest'), 'latest')
+})
+
+test('a date kept as printed is shown as printed, never read month first', () => {
+  assert.equal(fmtDate('03/04/2019'), '03/04/2019')
+  assert.equal(fmtDate('3 mars 2019'), '3 mars 2019')
+  assert.match(fmtDate('2019-04-03'), /2019/)
+  assert.notEqual(fmtDate('2026-12-14T16:17:51Z'), '2026-12-14T16:17:51Z')
+})
+
+test('a document date sorts by its ISO form, or the one year it names', () => {
+  assert.equal(docDateKey('2019-04-03'), '2019-04-03')
+  assert.equal(docDateKey('03/04/2019'), '2019')
+  assert.equal(docDateKey('between 2019 and 2021'), null)
+  assert.equal(docDateKey(null), null)
 })

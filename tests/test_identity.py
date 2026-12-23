@@ -159,13 +159,14 @@ def test_a_generic_alias_alone_is_not_enough_for_a_high_merge():
     assert identity.classify(a, b)["evidence"]["surface"] in ("Council", "Westbrook Town Council")
 
 
-def test_same_identifier_is_high_and_a_conflicting_one_rules_the_pair_out():
+def test_same_identifier_is_high_and_a_conflicting_one_is_the_reporters_question():
     org = "organization"
     a = _p("a", "Harbour Point Holdings", org, identifiers={"registration": {"BC1234567"}})
     b = _p("b", "Harbour Point Holdings Inc.", org, identifiers={"registration": {"BC1234567"}})
     c = _p("c", "Harbour Point Holdings Inc.", org, identifiers={"registration": {"BC7654321"}})
     assert _tier(a, b) == ("high", "same-identifier")
-    assert _tier(b, c) is None
+    assert _tier(b, c) == ("low", "different-identifier")
+    assert _tier(a, _p("d", "Harbour Point Marina", org, identifiers={"registration": {"BC7654321"}})) is None
 
 
 def test_identifiers_are_harvested_only_from_facts_about_one_entity():
@@ -523,8 +524,8 @@ def test_the_fold_joins_an_address_written_another_way_but_not_the_house_next_do
     ("Corporation Key: 4567890", "4567890"),
     ("Entity ID 1234567", "1234567"),
     ("Company Registration Number BC1234567", "BC1234567"),
-    ("Business Identification Number (BIN) 123456789", "123456789"),
-    ("Westshire Corporation Number 0012345", "0012345"),
+    ("Company Identification Number (CIN) 123456789", "123456789"),
+    ("Westshire Corporation Number 0012345", "12345"),
     ("Its registration number is 5551234.", "5551234"),
     ("Corporation No. 1234567", "1234567"),
 ])
@@ -601,12 +602,14 @@ def test_a_stand_in_never_joins_on_its_name(kinds):
     assert v["tier"] == "medium" and v["rule"] == "stand-in-name"
 
 
-def test_a_proper_name_with_different_identifiers_is_two_things():
+def test_a_proper_name_with_different_identifiers_is_never_joined_by_code():
     a = _marked("a", "General Holdings Corp.", "organization", "proper",
                 identifiers={"registration": {"7700000001"}})
     b = _marked("b", "General Holdings Corp.", "organization", "proper",
                 identifiers={"registration": {"7700000002"}})
-    assert identity.classify(a, b) is None
+    v = identity.classify(a, b)
+    assert (v["tier"], v["rule"]) == ("low", "different-identifier")
+    assert "7700000001 and 7700000002" in v["reason"]
 
 
 def test_a_dismissed_pair_is_never_joined_on_a_proper_name():
@@ -665,3 +668,127 @@ def test_the_fold_keeps_unmarked_generic_names_apart(tmp_path):
     _commit(vault, ["sha-b"])
     reg = _registry(vault)
     assert len([k for k in reg if k.startswith("government-of-northland")]) == 2
+
+
+# ── spelling, numbers and shared names (D478–D480) ───────────────────────────────────────────
+
+@pytest.mark.parametrize("a, b", [
+    ("Hydro-Québec", "Hydro Quebec"), ("Toronto-Dominion Bank", "Toronto Dominion Bank"),
+    ("Côté Construction Inc.", "Cote Construction Inc"), ("Wal-Mart Canada", "Walmart Canada"),
+    ("Wal-Mart Canada", "Wal Mart Canada"), ("Ørsted Wind Power", "Orsted Wind Power"),
+])
+def test_accents_and_hyphens_do_not_keep_one_body_as_two(a, b):
+    assert _tier(_p("a", a, "organization"), _p("b", b, "organization")) == ("high", "distinctive-name")
+
+
+def test_marks_that_make_another_letter_are_kept():
+    from watchdog.pipeline.entity_norm import normalize_entity_name as key
+    assert key("Андрей") != key("Андреи") and key("が") != key("か")
+
+
+@pytest.mark.parametrize("a, b, relation", [
+    ("Marie-Claude Bibeau", "Marie Claude Bibeau", "same-full"),
+    ("José García", "Jose Garcia", "same-full"),
+    ("John Smith", "John Smith, Q.C.", "same-full"), ("John Smith", "Dr. John Smith Ph.D.", "same-full"),
+    ("John Smith", "Smith, John, CPA, CA", "same-full"), ("Jean Roy", "Me Jean Roy", "same-full"),
+    ("Jean Roy", "Jean Roy, avocat", "same-full"), ("Amartya Sen", "Amartya Sen", "same-full"),
+    ("J.-P. Roy", "Jean-Pierre Roy", "partial"), ("J. Roy", "Jean-Pierre Roy", "partial"),
+    ("Jean Roy", "Jean-Pierre Roy", None), ("Amartya Sen", "Amartya Judge", None),
+    ("Aaron Judge", "Aaron Pastor", None),
+])
+def test_how_two_spellings_of_a_person_relate(a, b, relation):
+    assert identity.person_relation(a, b) == identity.person_relation(b, a) == relation
+
+
+def test_a_number_is_compared_as_its_register_means_it():
+    def ids(etype, text):
+        return identity.harvest_identifiers(etype, [], [{"fact": text, "entities": ["x"]}])
+    org = "organization"
+    assert ids(org, "Its business number is 98765 4321 RC0001.") == {"business": {"987654321"}}
+    assert ids(org, "Business number 987654321") == {"business": {"987654321"}}
+    assert ids(org, "Corporation number 1234567-0") == ids(org, "Corporation number 001234567") \
+        == {"registration": {"1234567"}}
+    assert ids(org, "Vehicle registration number 88221 was seen.") == {}
+    assert ids("proceeding", "Court file number CV-21-00661234-0000") == {"court-file": {"CV2100661234"}}
+    assert ids("person", "Driver's licence number D1234-5678") == {"licence:driver": {"D12345678"}}
+    assert ids("person", "His real estate licence number 4455667") == {"licence:estate": {"4455667"}}
+
+
+def test_numbers_of_different_kinds_never_keep_one_thing_apart():
+    n, org = "Northgate Civil Works Ltd.", "organization"
+    assert _tier(_p("a", n, org, identifiers={"registration": {"1234567"}}),
+                 _p("b", n, org, identifiers={"business": {"987654321"}})) == ("high", "distinctive-name")
+    # A company holds many licences, a person one driver's.
+    assert _tier(_p("a", n, org, identifiers={"licence:liquor": {"55012"}}),
+                 _p("b", n, org, identifiers={"licence:liquor": {"77310"}}))[0] == "high"
+    assert _tier(_p("a", "Jane Doe", identifiers={"licence:driver": {"D1"}}),
+                 _p("b", "Jane Doe", identifiers={"licence:estate": {"44"}})) == ("medium", "same-name")
+    assert _tier(_p("a", "Jane Doe", identifiers={"licence:driver": {"D1"}}),
+                 _p("b", "Jane Doe", identifiers={"licence:driver": {"D2"}})) == ("low", "different-identifier")
+
+
+def test_one_number_under_two_names_is_the_reporters_question():
+    org = "organization"
+    a = _p("a", "1234567 Ontario Inc.", org, identifiers={"registration": {"1234567"}})
+    b = _p("b", "Dockside Holdings Ltd.", org, identifiers={"registration": {"1234567"}})
+    assert _tier(a, b) == ("low", "same-identifier-other-name")
+
+
+@pytest.mark.parametrize("name, etype", [
+    ("Lot 12", "place"), ("Room 200", "place"), ("Building 4", "place"), ("100 Main Street", "place"),
+    ("20 5th Avenue", "place"), ("Motion 3", "proceeding"), ("Account 1", "asset"),
+    ("Human Resources Department", "organization"), ("Finance Committee", "public-body"),
+])
+def test_a_name_many_things_share_is_never_joined_by_code_even_marked_proper(name, etype):
+    assert identity.classify(_marked("a", name, etype, "proper"),
+                             _marked("b", name, etype, "proper"))["tier"] == "medium"
+
+
+@pytest.mark.parametrize("name", ["Pier 9", "14 Dockside Road", "100 Main Street, Port Calder", "1200 5 Ave NW",
+                                  "1234567 Ontario Inc.", "Planning and Procurement Committee"])
+def test_a_specific_name_still_is(name):
+    assert identity.is_distinctive(name)
+
+
+def test_a_street_address_in_many_towns_does_not_make_two_people_one():
+    a, b = _p("a", "John Smith"), _p("b", "John Smith")
+    a.add_relation("addr", "tenant at", "100 Main Street", "place")
+    b.add_relation("addr", "owner", "100 Main Street", "place")
+    assert _tier(a, b) == ("medium", "same-name")
+    a.add_relation("addr2", "tenant at", "14 Dockside Road", "place")
+    b.add_relation("addr2", "owner", "14 Dockside Road", "place")
+    assert _tier(a, b) == ("high", "same-name-shared-attribute")
+
+
+def test_a_vice_president_is_not_a_president():
+    a, b = _p("a", "John Smith"), _p("b", "John Smith")
+    a.add_relation("n", "vice-president of", "Northgate", "organization")
+    b.add_relation("n", "president of", "Northgate", "organization")
+    assert _tier(a, b) == ("medium", "same-name")
+
+
+def test_a_renamed_company_reaches_review_through_its_number(tmp_path):
+    from watchdog.pipeline import reconcile
+    vault = make_vault(tmp_path)
+    _stage(vault, tmp_path, "sha-a", [_org("a", "1234567 Ontario Inc.")],
+           facts=[("Its corporation number is 1234567.", ["a"])])
+    _commit(vault, ["sha-a"])
+    _stage(vault, tmp_path, "sha-b", [_org("b", "Dockside Holdings Ltd.")],
+           facts=[("Its corporation number is 1234567.", ["b"])])
+    bundle = reconcile.build_bundle(vault, ["sha-b"])
+    assert [(c["a"], c["b"], c["verdict"]["rule"]) for c in bundle["candidates"]] == \
+        [("a", "b", "same-identifier-other-name")]
+    assert not bundle["rule_merges"]
+
+
+def test_a_third_record_never_joins_two_with_different_numbers(tmp_path):
+    from watchdog.pipeline import reconcile
+    vault = make_vault(tmp_path)
+    n = "Northgate Civil Works Ltd."
+    for sha, eid, text in (("sha-a", "a", "Corporation number 1234567."), ("sha-b", "b", "It is a builder."),
+                           ("sha-c", "c", "Corporation number 7654321.")):
+        _stage(vault, tmp_path, sha, [_org(eid, n)], facts=[(text, [eid])])
+    bundle = reconcile.build_bundle(vault, ["sha-a", "sha-b", "sha-c"])
+    result = reconcile.apply_merges(vault, ["sha-a", "sha-b", "sha-c"], {}, bundle, lambda m: None)
+    assert [(m["keep_id"], m["merge_id"]) for m in result["merged"]] == [("a", "b")]
+    assert [c["verdict"]["rule"] for c in bundle["candidates"]] == ["different-identifier"]

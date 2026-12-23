@@ -178,6 +178,10 @@ def _ocr_note(result: dict, is_garbled: bool) -> str:
         note = "  ·  ".join(n for n in (note, f"read in {' and '.join(words)}") if n)
     if lang.get("ask"):
         note = "  ·  ".join(n for n in (note, "partly in another language") if n)
+    from watchdog.pipeline.postflight import _pages_label as pages_label
+    for key, words in (("pages_without_text", "no text on"), ("ocr_unsure_pages", "hard to read:")):
+        if pages := meta.get(key):
+            note = "  ·  ".join(n for n in (note, f"{words} {pages_label(pages)}") if n)
     return note
 
 

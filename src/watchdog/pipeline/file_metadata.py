@@ -376,6 +376,8 @@ def _doc_date_upper_bound(date_of_document: str) -> "datetime | None":
     """The latest moment `date_of_document` could plausibly mean, so a partial date only
     triggers the warning when the gap is unambiguous even under the most generous reading:
     a bare year -> its last day (Dec 31); a year-month -> the last day of that month."""
+    from watchdog.pipeline.dates import placed
+    date_of_document = placed(date_of_document)      # "March 3, 2019" as well as ISO (D472)
     if not date_of_document:
         return None
     if _YEAR_RE.match(date_of_document):

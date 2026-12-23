@@ -240,6 +240,10 @@ export interface DocumentDetail extends DocumentRow {
   media: MediaInfo | null
   /** The language its pages were read in (D383); null for a document read before it was recorded. */
   language: DocumentLanguage | null
+  /** Pages that gave no text (blank, a picture, or missed), and scanned pages the OCR engine was
+   * unsure of (D474). Empty for a document read before they were recorded. */
+  pages_without_text: number[]
+  ocr_unsure_pages: number[]
   /** Pages with saved positions of OCR'd text, fetched with `vault.textPositions` (D289). */
   positions_pages: number[]
 }
