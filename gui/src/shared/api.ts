@@ -285,6 +285,8 @@ export interface TimelineEvent {
   page: number | null
   note: string | null
   disputed: boolean                    // the reporter disputes the fact behind it (D285)
+  /** `vault.timeline` only: why it is one of the Timeline's key events, or null (D489). */
+  key?: 'verified' | 'watchlist' | 'main' | null
 }
 
 /** One document's wording of a relationship, with where each document states it (D291). */

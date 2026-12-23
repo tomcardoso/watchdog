@@ -255,6 +255,24 @@ def start_here(vault: Path, items: list[dict] | None = None, limit: int = SLICE)
                 subjects=subjects, hidden=removed, limit=limit)
 
 
+# ── The Timeline's key events ──────────────────────────────────────────────────────────────────
+
+def key_event(text: str, ids: list[str], *, names: dict[str, list[str]], terms: list[dict],
+              main: set[str], verified: bool = False, background: bool = False) -> str | None:
+    """Pure: why a timeline event belongs in the Timeline's Key events (#845, D489), or None.
+
+    `verified` when the reporter marked its fact verified; `watchlist` when its words or the name
+    of an entity in it match a watchlist term; `main` when it ties together two of the
+    investigation's `main` entities, which an event from a `background` document can't do."""
+    if verified:
+        return "verified"
+    if any(t["regex"].search(text) for t in terms) or _watch_term({}, ids, names, terms):
+        return "watchlist"
+    if not background and len(main.intersection(ids)) >= 2:
+        return "main"
+    return None
+
+
 # ── Judgement and tidy-up ──────────────────────────────────────────────────────────────────────
 
 def groups(counts: dict) -> dict:

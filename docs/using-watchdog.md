@@ -261,6 +261,8 @@ Removed entities are listed under **Removed** at the bottom of the Entities scre
 
 **Timeline** lays out every dated event by year and month, each linked to its page. Filter it by entity, type, years or a word. An event whose fact you disputed stays, labelled **disputed**.
 
+It opens on **Everything**. When that is more than you want to read, choose **Key events**. It keeps an event when at least one of these is true: you marked its fact verified; its words, or someone or something it names, match your [watchlist](#watchlist); or it connects two of the investigation's main names, meaning the most connected entities and those that several documents are mainly about. The other events are not dropped: each month has a line such as "4 more events" that shows them in place. A [background document](#background-documents)'s events count as key only for the first two reasons. Watchdog applies these rules itself, without a model, and they are a way to skim, not a judgement of what matters: read **Everything** before you conclude that something isn't there.
+
 An event dated only to a month or a year says **month only** or **year only**. One that covers a period is shown as a range, such as "Apr–Jun 2024", under the month it starts, and says **range**. When a model, not the document's own wording, settled a date (a period, a quarter, a date in words or one written in figures that could be read two ways), the event says **date inferred**; hover over it to see the date as printed, and check the page before you rely on it. [How it works](how-it-works.md#dates) explains how dates are read.
 
 ![The Timeline: a bar chart of events by year, then each dated event with its entities and the page it came from.](images/app-timeline.png)

@@ -1,10 +1,10 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { AddDocumentsButton } from '@renderer/components/EngineWait'
-import { CalendarClock, FileText, MoreHorizontal, RefreshCw, Search, Users, X } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronRight, FileText, MoreHorizontal, RefreshCw, Search, Users, X } from 'lucide-react'
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { EntityAvatar, EntityChip } from '@renderer/components/EntityChip'
 import { DisputedBadge } from '@renderer/components/FactCheck'
-import { Button, Dropdown, Empty, ErrorNote, Modal, Skeleton, useDebounced } from '@renderer/components/ui'
+import { Button, Dropdown, Empty, ErrorNote, Modal, Segmented, Skeleton, useDebounced } from '@renderer/components/ui'
 import { ENTITY_TYPES, TimelineEvent } from '@shared/api'
 import { TYPE_META, typeMeta } from '@renderer/lib/entityTypes'
 import { spanLabel } from '@renderer/lib/dateSpan'
@@ -23,11 +23,23 @@ type Item =
   | { k: 'year'; year: string; count: number }
   | { k: 'month'; label: string }
   | { k: 'event'; ev: TimelineEvent }
+  | { k: 'fold'; id: string; count: number; open: boolean; none: boolean }
+
+type Detail = 'all' | 'key'
 
 const yearOf = (d: string) => (/^\d{4}/.test(d) ? d.slice(0, 4) : '')
 const monthOf = (d: string) => {
   const m = /^\d{4}-(\d{2})/.exec(d)
   return m ? Number(m[1]) : 0
+}
+function groupBy<K>(evs: TimelineEvent[], key: (ev: TimelineEvent) => K): Map<K, TimelineEvent[]> {
+  const out = new Map<K, TimelineEvent[]>()
+  for (const ev of evs) {
+    const list = out.get(key(ev))
+    if (list) list.push(ev)
+    else out.set(key(ev), [ev])
+  }
+  return out
 }
 const precisionOf = (ev: TimelineEvent) => ev.precision ?? (/^\d{4}-\d{2}-\d{2}/.test(ev.date) ? 'day' : /^\d{4}-\d{2}$/.test(ev.date) ? 'month' : /^\d{4}$/.test(ev.date) ? 'year' : 'day')
 
@@ -41,6 +53,8 @@ export default function TimelineView() {
   const dt = useDebounced(text, 150).trim().toLowerCase()
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [detail, setDetail] = useState<Detail>('all')
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const [pickOpen, setPickOpen] = useState(false)
   const [rebuildOpen, setRebuildOpen] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
@@ -100,27 +114,33 @@ export default function TimelineView() {
     return [...new Set(ys)].sort()
   }, [events])
 
+  const keyCount = useMemo(() => filtered.filter((e) => e.key).length, [filtered])
+
+  // Years, then months, then events. With Key events chosen, a month's other events are folded
+  // into one line that opens them in place, and a year without a key event is one such line.
   const items = useMemo(() => {
     const out: Item[] = []
-    let y = '__none', m = -1
-    const counts = new Map<string, number>()
-    for (const ev of filtered) counts.set(yearOf(ev.date), (counts.get(yearOf(ev.date)) ?? 0) + 1)
-    for (const ev of filtered) {
-      const ey = yearOf(ev.date)
-      if (ey !== y) {
-        y = ey
-        m = -1
-        out.push({ k: 'year', year: ey || 'Undated', count: counts.get(ey) ?? 0 })
+    const byYear = groupBy(filtered, (ev) => yearOf(ev.date))
+    const fold = (id: string, evs: TimelineEvent[], none: boolean) => {
+      out.push({ k: 'fold', id, count: evs.length, open: opened.has(id), none })
+      return opened.has(id)
+    }
+    for (const [y, evs] of byYear) {
+      out.push({ k: 'year', year: y || 'Undated', count: evs.length })
+      if (detail === 'key' && !evs.some((e) => e.key) && !fold(y, evs, true)) continue
+      const folding = detail === 'key' && evs.some((e) => e.key)
+      for (const [m, month] of groupBy(evs, (ev) => monthOf(ev.date))) {
+        if (m > 0) out.push({ k: 'month', label: MONTHS[m - 1] })
+        const rest = folding ? month.filter((e) => !e.key) : []
+        const id = `${y}-${m}`
+        // Opened, a month reads in date order again, with the line that closes it at the end.
+        const shown = opened.has(id) || !folding ? month : month.filter((e) => e.key)
+        for (const ev of shown) out.push({ k: 'event', ev })
+        if (rest.length) fold(id, rest, shown.length === 0)
       }
-      const em = monthOf(ev.date)
-      if (em !== m) {
-        m = em
-        if (em > 0) out.push({ k: 'month', label: MONTHS[em - 1] })
-      }
-      out.push({ k: 'event', ev })
     }
     return out
-  }, [filtered])
+  }, [filtered, detail, opened])
 
   const yearIndex = useMemo(() => {
     const m = new Map<string, number>()
@@ -131,7 +151,7 @@ export default function TimelineView() {
   const virt = useVirtualizer({
     count: items.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (items[i].k === 'year' ? 76 : items[i].k === 'month' ? 40 : 96),
+    estimateSize: (i) => (items[i].k === 'year' ? 76 : items[i].k === 'month' || items[i].k === 'fold' ? 40 : 96),
     overscan: 8
   })
 
@@ -152,7 +172,7 @@ export default function TimelineView() {
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
-  }, [entity, type, dt, from, to])
+  }, [entity, type, dt, from, to, detail])
 
   const jump = (year: string) => {
     let y = Number(year)
@@ -167,6 +187,8 @@ export default function TimelineView() {
 
   const maxN = Math.max(1, ...years.map((y) => y.n))
   const filtering = !!(entity || type || dt || from || to)
+  const toggle = (id: string) => setOpened((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
+  const pickDetail = (d: Detail) => { setDetail(d); setOpened(new Set()) }
   const clear = () => { setEntity(null); setType(''); setText(''); setFrom(''); setTo(''); if (route.view === 'timeline' && route.entity) navigate({ view: 'timeline' }, { replace: true }) }
 
   return (
@@ -176,7 +198,7 @@ export default function TimelineView() {
           <div style={{ flex: 1 }}>
             <h1 className="page-title">Timeline</h1>
             <div className="page-sub">
-              {q.isLoading ? 'Loading…' : filtered.length === events.length ? `${plural(events.length, 'dated event')} across the investigation` : `${fmtNum(filtered.length)} of ${plural(events.length, 'event')}`}
+              {q.isLoading ? 'Loading…' : detail === 'key' ? `${plural(keyCount, 'key event')} of ${fmtNum(filtered.length)}` : filtered.length === events.length ? `${plural(events.length, 'dated event')} across the investigation` : `${fmtNum(filtered.length)} of ${plural(events.length, 'event')}`}
             </div>
           </div>
           <Dropdown align="right" trigger={(open) => <Button variant="ghost" icon={MoreHorizontal} tip="More" onClick={open} />} items={[{ label: 'Rebuild timeline…', icon: RefreshCw, onClick: () => setRebuildOpen(true) }]} />
@@ -206,6 +228,14 @@ export default function TimelineView() {
             <option value="">To</option>
             {allYears.map((y) => <option key={y}>{y}</option>)}
           </select>
+          <Segmented<Detail>
+            value={detail}
+            onChange={pickDetail}
+            options={[
+              { value: 'all', label: 'Everything' },
+              { value: 'key', label: 'Key events', tip: 'Events that connect two of the main names, match your watchlist, or rest on a fact you verified' }
+            ]}
+          />
           {filtering && <Button variant="ghost" size="sm" onClick={clear}>Clear filters</Button>}
         </div>
 
@@ -250,6 +280,11 @@ export default function TimelineView() {
                       <div className="tl-year">{it.year}<small>{plural(it.count, 'event')}</small></div>
                     ) : it.k === 'month' ? (
                       <div className="tl-month">{it.label}</div>
+                    ) : it.k === 'fold' ? (
+                      <button className="tl-fold" aria-expanded={it.open} onClick={() => toggle(it.id)}>
+                        {it.open ? <ChevronDown /> : <ChevronRight />}
+                        {it.open ? `Hide ${plural(it.count, 'other event')}` : it.none ? (it.count === 1 ? '1 event, not a key one' : `${fmtNum(it.count)} events, none of them key`) : `${plural(it.count, 'more event')}`}
+                      </button>
                     ) : (
                       <EventRow ev={it.ev} />
                     )}
