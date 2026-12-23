@@ -126,7 +126,7 @@ DocumentRow = {
   page_count|null, record_skill|null, ingested_at|null,
   near_duplicate_of|null,            // display text of the matched document; null once called different documents in Review (D328)
   background: bool,                  // kept as background: Review sets aside what rests on such documents alone (D488)
-  duplicate_verdict: "copies"|null,  // the reporter confirmed the match in Review (D328)
+  duplicate_verdict: "copies"|null,  copy_of|null,  // the reporter confirmed the match in Review (D328)
   media_kind: "audio"|"video"|null, duration_seconds|null,   // recordings (D273)
   note: "documents/<slug>"|null,     // registry document_note
   original: "morgue/…/file.pdf"|null,// registry morgue_path, vault-relative
