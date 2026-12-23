@@ -4021,3 +4021,11 @@ Tradeoff: one or a few more calls a run, and a model now decides what the report
 No migration: grouping reads what is stored, and `mixed` can only come from a model reading a record's facts again, which the next summary does. Rewriting every summary for it would cost more than it finds.
 
 Tradeoff: a near copy that matters (the same form sent to a different person) is one click further away in Documents, and a wrong `mixed` answer is one more item to dismiss. The prompt is unmeasured (standing follow-ups).
+
+### D494 — One side's claim is written as that side's claim, in the fact itself
+
+*2026-12-23.* In a live investigation about half the facts taken from statements of claim, and most of those from affidavits, carried no sign of who was asserting them, so a disputed allegation read like an established fact everywhere the fact appears on its own: an entity's page, the timeline, a summary, the briefing. The extraction prompt now asks for the claimant inside the fact's sentence, and the court-documents skill asks for what is alleged, the answer to it, what the court found, the outcome and the stage of the case. Summaries keep the attribution. The label is in the text rather than a new field because the text is what travels: every view, export, citation and later prompt shows it with no further change, and a field a view forgot to show would hide exactly the warning it holds. `basis` keeps its meaning (stated or reasoned), which is a different question from whether a claim is contested.
+
+No migration: rewording stored facts needs a model to read every document again and would change their ids, losing the reporter's marks. Processing a document again does it for that document.
+
+Tradeoff: attributed facts are longer, and a bland procedural fact may pick up a needless "alleges". Nothing checks the wording in code.
