@@ -219,11 +219,13 @@ Models, efforts, concurrency and classification come from Settings or the run's 
   (`machine_lock.ahold`, inside the run's own semaphore), so two runs together send no more than
   one would. A run waiting for a slot emits a `waiting` event (`reason: "subscription"`) once.
   Metered keys share nothing: admission control reads the provider's account-wide headers.
-- **Admission control (D185).** A document is held before dispatch when recent tokens/min, plus
-  every in-flight document's reservation (`_run.admission_reserved`), plus its own estimate would
-  exceed the budget (`extract_token_budget`, else the provider's reported limit, else ungated).
-  Reservations are set before the check because every document is dispatched in the same
-  event-loop tick. A waiting document is force-admitted after a cap. Not engaged on
+- **Admission control (D185, D449).** A document that has one of the run's slots is held before its
+  first call when recent tokens/min, plus every admitted document's reservation
+  (`_run.admission_reserved`), plus its own estimate would exceed the budget (`extract_token_budget`,
+  else the provider's reported limit, else ungated). The budget is read at every check, since the
+  limit is known only once a call has come back. A document counts as its next call (at most one
+  section), and reserves as it is admitted, never while it waits. A waiting document is
+  force-admitted after a cap. Not engaged on
   `claude-agent-sdk`, which reports no limit.
 - **Rate limits (D448).** On the OpenAI-compatible route a 429 that says it clears within
   `_RATE_LIMIT_MAX_WAIT_S` is waited out inside the call, `_RATE_LIMIT_RETRIES` times (the Anthropic

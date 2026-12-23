@@ -3788,6 +3788,14 @@ The OpenAI-compatible route also raised on the first 429 even when the response 
 
 Tradeoff: a run stopped by a rate limit can take a few more minutes to end while a long answer finishes. Header and body formats are from the providers' documentation, not from a live 429.
 
+### D449 — The token budget is read as the run goes, and only admitted documents reserve it
+
+*2026-12-23.* Revises D185. On `auto` the budget is the limit the provider reports with each answer, but it was read once, before the first call, when no answer had come back. So it was always unset, and a run never held a document back unless `extract_token_budget` was set by hand, though the docs and the setting's help said it did. `_admit` now reads it at every check, and a document is checked when it gets one of the run's slots rather than when it is queued, so only the first few start ungated.
+
+Two faults that the unset budget had hidden are fixed with it. Every queued document reserved its tokens before it was admitted, so on a long queue the waiting documents counted one another and all sat out the five-minute cap; a document now reserves only as it is admitted. And a long document reserved its whole length, which could hold everything else until it finished, though it is sent a section at a time; it now counts as one section. No migration: nothing stored changes.
+
+Tradeoff: on an account with a low tokens-per-minute limit a run may now start documents more slowly than before, in place of hitting the limit and stopping. Several sections of one document side by side (D429) count as one, so a rate limit can still be met; D448 handles that. Measured with stubbed calls only.
+
 ### D450 — A set-aside file is reported once, by the reading that set it aside
 
 *2026-12-23.* The pause before sending listed everything in `incoming/failed/` and `incoming/skipped/`, which nothing empties on its own, so one duplicate was announced again on every later run. The `chew` operation now returns the files it set aside and the pause names only those. The folders are still listed on the Documents screen, where **Remove** now also covers `incoming/skipped/`, through the system trash as D363 does for unreadable files. Watchdog does not delete a duplicate by itself: the folder also holds files with no readable text, which the reporter may want to check. A different file set aside under a name already there gets a number instead of replacing it, and a duplicate's sidecar goes with it rather than staying in `incoming/`, where the next file of that name would have taken its details.

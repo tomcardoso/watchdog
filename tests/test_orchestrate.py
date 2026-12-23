@@ -3001,14 +3001,14 @@ def test_admit_noop_when_budget_none():
     # polled — budget=None must return immediately. wait_for with a tight timeout, well under
     # that production fallback, turns a deleted early-return into a fast red failure instead of
     # a slow-but-still-green pass.
-    asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 1000, None, asyncio.Event()), timeout=1.0))
+    asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 1000, lambda: None, asyncio.Event()), timeout=1.0))
 
 
 def test_admit_noop_when_estimate_alone_exceeds_margin():
     # 1000 >= 1000 * 0.85 — nothing to wait for; the reactive RateLimitError is the backstop.
     orchestrate._run.usage = []
     try:
-        asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 1000, 1000, asyncio.Event()), timeout=1.0))
+        asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 1000, lambda: 1000, asyncio.Event()), timeout=1.0))
     finally:
         orchestrate._run.usage = None
 
@@ -3016,7 +3016,7 @@ def test_admit_noop_when_estimate_alone_exceeds_margin():
 def test_admit_returns_immediately_when_already_under_budget():
     orchestrate._run.usage = []
     try:
-        asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 10, 1000, asyncio.Event()), timeout=1.0))
+        asyncio.run(asyncio.wait_for(orchestrate._admit("sha1", 10, lambda: 1000, asyncio.Event()), timeout=1.0))
     finally:
         orchestrate._run.usage = None
 
@@ -3035,7 +3035,7 @@ def test_admit_counts_other_documents_reservations_not_just_own(monkeypatch):
         # estimate (4000) = 9000 > 8500 — must not pass immediately; only the max-wait force-admit
         # lets it through, proving the other document's reservation was actually consulted.
         start = time.monotonic()
-        asyncio.run(orchestrate._admit("this-doc", 4000, 10000, asyncio.Event()))
+        asyncio.run(orchestrate._admit("this-doc", 4000, lambda: 10000, asyncio.Event()))
         assert time.monotonic() - start >= 0.05
     finally:
         orchestrate._run.usage = None
@@ -3053,7 +3053,7 @@ def test_admit_polls_until_the_rate_drops_below_budget(monkeypatch):
     monkeypatch.setattr(orchestrate, "_recent_token_rate", fake_rate)
     orchestrate._run.usage = []
     try:
-        asyncio.run(orchestrate._admit("sha1", 10, 1000, asyncio.Event()))
+        asyncio.run(orchestrate._admit("sha1", 10, lambda: 1000, asyncio.Event()))
     finally:
         orchestrate._run.usage = None
     assert calls["n"] >= 3
@@ -3068,7 +3068,7 @@ def test_admit_force_admits_past_the_max_wait(monkeypatch, capsys):
     monkeypatch.setattr(orchestrate, "_recent_token_rate", lambda records, **k: 999_999)
     orchestrate._run.usage = []
     try:
-        asyncio.run(orchestrate._admit("sha1", 10, 1000, asyncio.Event()))
+        asyncio.run(orchestrate._admit("sha1", 10, lambda: 1000, asyncio.Event()))
     finally:
         orchestrate._run.usage = None
     assert "Proceeding past the token budget" in capsys.readouterr().out
@@ -3081,7 +3081,7 @@ def test_admit_returns_promptly_when_cancelled(monkeypatch):
     orchestrate._run.usage = []
 
     async def _run():
-        task = asyncio.ensure_future(orchestrate._admit("sha1", 10, 1000, cancelled))
+        task = asyncio.ensure_future(orchestrate._admit("sha1", 10, lambda: 1000, cancelled))
         await asyncio.sleep(0.02)
         cancelled.set()
         await asyncio.wait_for(task, timeout=1.0)
@@ -3125,7 +3125,7 @@ def test_admission_budget_from_config_reaches_admit(tmp_path, monkeypatch):
     admit_calls = []
 
     async def spy_admit(sha, est_tokens, budget, cancelled):
-        admit_calls.append((sha, budget))
+        admit_calls.append((sha, budget()))
     monkeypatch.setattr(orchestrate, "_admit", spy_admit)
 
     asyncio.run(orchestrate.run(vault, concurrency=1, extract_token_budget=12345))
@@ -3140,7 +3140,7 @@ def test_admission_budget_none_by_default(tmp_path, monkeypatch):
     admit_calls = []
 
     async def spy_admit(sha, est_tokens, budget, cancelled):
-        admit_calls.append((sha, budget))
+        admit_calls.append((sha, budget()))
     monkeypatch.setattr(orchestrate, "_admit", spy_admit)
 
     asyncio.run(orchestrate.run(vault, concurrency=1))
@@ -6025,3 +6025,64 @@ def test_a_halted_run_stops_a_document_at_its_next_checkpoint(monkeypatch):
     monkeypatch.setattr(orchestrate._run, "halted", True)
     with pytest.raises(orchestrate.RunHalted):
         orchestrate._check_spend()
+
+
+# ── the token budget is read as the run goes (D449) ──────────────────────────────────────────
+
+def _budgeted_run(tmp_path, monkeypatch, docs, *, limit, concurrency, tokens=100, **kwargs):
+    """Run `docs` ({sha: est tokens}) with calls that report `limit`; returns the most documents
+    under way at once after the first answer, and the summary."""
+    monkeypatch.setattr(orchestrate, "_ADMISSION_POLL_INTERVAL_S", 0.005)
+    vault = make_vault(tmp_path)
+    for sha, est in docs.items():
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf", text="x" * est * 4)
+    now, peak, answered = set(), [0], [False]
+
+    async def fake_extract(vault, sha, *a, **k):
+        now.add(sha)
+        if answered[0]:
+            peak[0] = max(peak[0], len(now))
+        await asyncio.sleep(0.03)
+        now.discard(sha)
+        answered[0] = True
+        orchestrate._run.usage.append({
+            "input_tokens": tokens, "output_tokens": 0, "cache_read_tokens": 0,
+            "cache_write_tokens": 0, "cost_usd": 0.0, "task": "extract", "model": "m",
+            "end_ts": time.time(), "rate_limit": {"limit_tokens": limit}})
+        return {"sha256": sha, "filename": f"{sha}.pdf", "status": "ok"}
+    monkeypatch.setattr(orchestrate, "_extract_document", fake_extract)
+    started = time.monotonic()
+    out = asyncio.run(orchestrate.run(vault, extract_backend="claude-api", concurrency=concurrency,
+                                      skip_finalize=True, **kwargs))
+    return peak[0], out, time.monotonic() - started
+
+
+def test_a_run_holds_documents_back_once_the_provider_reports_its_limit(tmp_path, monkeypatch, capsys):
+    docs = {f"d{i}": 4000 for i in range(6)}
+    peak, out, _ = _budgeted_run(tmp_path, monkeypatch, docs, limit=10_000, concurrency=3)
+    assert "Holding new documents" in capsys.readouterr().out
+    # 8,500 usable: two documents of 4,000 fit, a third does not.
+    assert peak == 2 and out["extracted"] == 6
+
+
+def test_waiting_documents_do_not_hold_one_another_back(tmp_path, monkeypatch):
+    """With every queued document reserving on arrival, a queue larger than the budget waited out
+    the whole force-admit cap."""
+    docs = {f"d{i}": 4000 for i in range(8)}
+    _, out, took = _budgeted_run(tmp_path, monkeypatch, docs, limit=10_000, concurrency=4,
+                                 extract_token_budget=10_000)
+    assert out["extracted"] == 8 and took < 10
+
+
+def test_a_long_document_reserves_one_section_not_its_whole_length(tmp_path, monkeypatch):
+    monkeypatch.setattr(orchestrate.section, "sizing",
+                        lambda *a, **k: {"threshold": 2000, "budget": 1000, "overlap": 0, "line": None})
+    seen = {}
+    real = orchestrate._admit
+
+    async def spy(sha, est, budget, cancelled):
+        seen[sha] = est
+        await real(sha, est, budget, cancelled)
+    monkeypatch.setattr(orchestrate, "_admit", spy)
+    _budgeted_run(tmp_path, monkeypatch, {"long": 50_000, "short": 1500}, limit=10_000, concurrency=2)
+    assert seen == {"long": 1000, "short": 1500}
