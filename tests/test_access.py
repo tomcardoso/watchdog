@@ -171,3 +171,30 @@ def test_is_granted_and_write_allowed_in_process(home, monkeypatch, tmp_path):
     monkeypatch.setenv("WATCHDOG_ENFORCE_ACCESS", "1")
     with pytest.raises(access.AccessDenied):
         access.check(home / "elsewhere" / "x")
+
+
+def test_obsidian_vault_list_is_writable_but_not_its_folder(home):
+    """Creating an investigation adds it to Obsidian's vault list, under the home folder but outside
+    any granted folder; folder access refused that write without a word (D483). Only the list
+    itself is allowed: Obsidian keeps its own data beside it."""
+    (home / ".config" / "obsidian").mkdir(parents=True)
+    code = """
+        import json
+        import watchdog
+        from pathlib import Path
+        from watchdog import obsidian
+        cfg = obsidian.config_path()
+        assert str(cfg).startswith(str(Path.home())), cfg
+        obsidian.register(Path.home() / "granted" / "story")
+        print("listed", [v["path"] for v in json.loads(cfg.read_text())["vaults"].values()])
+        try:
+            (cfg.parent / "other.json").write_text("x")
+            print("sibling ok")
+        except PermissionError:
+            print("sibling denied")
+    """
+    env = {"XDG_CONFIG_HOME": ""}
+    r = run(home, code, extra_env=env)
+    assert r.returncode == 0, r.stderr
+    assert f"listed ['{home / 'granted' / 'story'}']" in r.stdout
+    assert "sibling denied" in r.stdout

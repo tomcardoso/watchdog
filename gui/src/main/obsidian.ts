@@ -7,7 +7,8 @@
 // cannot read means no warning, never a refusal to open.
 
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 /** Obsidian's vault list. `appData` is Electron's `app.getPath('appData')`, which is the folder
@@ -108,4 +109,34 @@ export async function obsidianNeedsRestart(vault: string, appData: string, env: 
   const addedAt = vaultAddedAt(text, vault)
   if (addedAt === null) return false
   return needsRestart(addedAt, await obsidianStartedAt(env))
+}
+
+/** `configText` with `vault` added to Obsidian's list, or null when it is already listed or the
+ * text is not a list Watchdog understands (it is then left alone). */
+export function withVault(configText: string, vault: string, id: string, now: number, platform: NodeJS.Platform = process.platform): string | null {
+  if (vaultAddedAt(configText, vault, platform) !== null) return null
+  try {
+    const data = JSON.parse(configText)
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+    if (data.vaults === undefined) data.vaults = {}
+    if (!data.vaults || typeof data.vaults !== 'object' || Array.isArray(data.vaults)) return null
+    data.vaults[id] = { path: vault, ts: now }
+    return JSON.stringify(data)
+  } catch {
+    return null
+  }
+}
+
+/** Add `vault` to Obsidian's list if it is missing (D483). The engine adds each investigation when
+ * it is made, but folder access (D268) refused that write without a word until D483, so
+ * investigations made in the app were never listed; this lists them the first time they are opened.
+ * Only an existing list is changed: with none, Obsidian has never run here. Best-effort. */
+export async function ensureListed(vault: string, appData: string): Promise<void> {
+  const file = obsidianConfigPath(appData)
+  try {
+    const next = withVault(await readFile(file, 'utf8'), vault, randomBytes(8).toString('hex'), Date.now())
+    if (next !== null) await writeFile(file, next, 'utf8')
+  } catch {
+    // No list, or it cannot be read or written: open as before.
+  }
 }
