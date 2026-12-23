@@ -17,7 +17,7 @@ Everything here is derived from the registry and the app's own files, with no mo
   A removed entity (D326) never appears, as an item's own entity or as the reason for another.
 
   Start here is what the app shows until Review's items have been judged (`pipeline/worth.py`,
-  D487). From then on **Worth your time** takes its place (`worth_your_time`).
+  D490). From then on **Worth your time** takes its place (`worth_your_time`).
 
 * **Judgement and tidy-up** (`groups`): contradictions, leads (inferred relationships), alerts and
   disputed facts need the reporter's judgement; possible duplicate documents, possible same
@@ -258,7 +258,7 @@ def start_here(vault: Path, items: list[dict] | None = None, limit: int = SLICE)
                 subjects=subjects, hidden=removed, limit=limit)
 
 
-# ── Worth your time (D487) ─────────────────────────────────────────────────────────────────────
+# ── Worth your time (D490) ─────────────────────────────────────────────────────────────────────
 
 def worth_your_time(vault: Path, items: list[dict] | None = None, requests: list[dict] | None = None) -> dict:
     """The open items on the reporter's list, and whether anything has been judged yet:
@@ -314,11 +314,29 @@ def worth_your_time(vault: Path, items: list[dict] | None = None, requests: list
 
 
 def set_aside(vault: Path) -> dict[str, dict]:
-    """Items kept out of the queues with the reason (D487): rid → ``{"place", "held": [sha, ...]}``."""
+    """Items kept out of the queues with the reason (D490): rid → ``{"place", "held": [sha, ...]}``."""
     from watchdog.pipeline import worth
     return {rid: {"place": v["place"], "held": list(v.get("held") or [])}
             for rid, v in worth.load(Path(vault))["items"].items()
             if isinstance(v, dict) and v.get("place") in worth.SET_ASIDE}
+
+
+# ── The Timeline's key events ──────────────────────────────────────────────────────────────────
+
+def key_event(text: str, ids: list[str], *, names: dict[str, list[str]], terms: list[dict],
+              main: set[str], verified: bool = False, background: bool = False) -> str | None:
+    """Pure: why a timeline event belongs in the Timeline's Key events (#845, D489), or None.
+
+    `verified` when the reporter marked its fact verified; `watchlist` when its words or the name
+    of an entity in it match a watchlist term; `main` when it ties together two of the
+    investigation's `main` entities, which an event from a `background` document can't do."""
+    if verified:
+        return "verified"
+    if any(t["regex"].search(text) for t in terms) or _watch_term({}, ids, names, terms):
+        return "watchlist"
+    if not background and len(main.intersection(ids)) >= 2:
+        return "main"
+    return None
 
 
 # ── Judgement and tidy-up ──────────────────────────────────────────────────────────────────────
@@ -327,7 +345,7 @@ def groups(counts: dict) -> dict:
     """Pure: the Overview's two totals from its counts (the `overview.summary` keys plus
     `disputed`). Judgement: contradictions, leads, watchlist alerts, disputed facts. Tidy-up:
     possible duplicate documents, possible same entities, open document requests (D328), gaps in
-    the record (D399) and what was set aside (D487)."""
+    the record (D399) and what was set aside (D490)."""
     n = lambda k: int(counts.get(k) or 0)   # noqa: E731
     return {"judgement": n("contradictions") + n("leads") + n("alerts") + n("disputed"),
             "tidy_up": n("near_duplicates") + n("possible_same") + n("requests") + n("gaps") + n("set_aside")}

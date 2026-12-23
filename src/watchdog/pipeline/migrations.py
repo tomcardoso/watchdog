@@ -676,7 +676,7 @@ async def _housekeeping_apply(ctx: Context) -> dict:
     return out
 
 
-# 5. Review sorted (D487) ─────────────────────────────────────────────────────────────────
+# 5. Review sorted (D490) ─────────────────────────────────────────────────────────────────
 
 def _worth_estimate(ctx: Context) -> dict:
     from watchdog.pipeline import housekeeping, orchestrate, worth

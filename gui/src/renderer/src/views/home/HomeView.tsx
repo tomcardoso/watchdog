@@ -83,7 +83,7 @@ export default function HomeView() {
 
   const empty = !!s && s.totals.documents === 0 && !s.has_work
   // Two groups (D327): what needs the reporter's judgement, shown, and tidy-up, folded to one line.
-  // Once Review has been sorted (D487), Worth your time holds the first and this lists what else is
+  // Once Review has been sorted (D490), Worth your time holds the first and this lists what else is
   // open, with document requests among it and what was set aside under Housekeeping.
   const sorted = !!s?.worth?.judged
   const listed = (k: string) => (sorted ? s!.worth.items.filter((i) => i.kind === k).length : 0)
@@ -434,7 +434,7 @@ function WaitButton({ w }: { w: WaitRow }) {
   )
 }
 
-/** The first few items on the reporter's list (D487), with the way to the rest. */
+/** The first few items on the reporter's list (D490), with the way to the rest. */
 function WorthYourTime({ s, shown = 5 }: { s: Summary; shown?: number }) {
   const { items } = s.worth
   const fresh = items.filter((i) => i.new).length

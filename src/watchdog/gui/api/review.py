@@ -54,7 +54,7 @@ def items(vault: str, kinds: list[str] | None = None, since: str | None = None,
     time Review was last opened, as `review.opened` returned it), each item a batch added after
     then carries `new: true`. Items resting only on background documents (D488) are left out and
     counted in the answer's `set_aside`, requests included, unless `include_background`. An item
-    the sorting pass set aside (D487) carries why as its own `set_aside` and is not in its kind's
+    the sorting pass set aside (D490) carries why as its own `set_aside` and is not in its kind's
     count; `worth` is the reporter's list."""
     from watchdog import triage
     from watchdog.pipeline import background, requests
@@ -89,7 +89,7 @@ def items(vault: str, kinds: list[str] | None = None, since: str | None = None,
 @method("review.place")
 def place(vault: str, rids: list[str], where: str) -> dict:
     """Put items on Worth your time ("worth"), or take them off it or back from what was set aside
-    ("other") (D487). The reporter's placing stands: no later run changes it."""
+    ("other") (D490). The reporter's placing stands: no later run changes it."""
     from watchdog.pipeline import history, worth
 
     v = require_vault(vault)

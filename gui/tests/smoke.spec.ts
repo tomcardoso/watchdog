@@ -148,6 +148,15 @@ test('every screen renders against the demo investigation', async () => {
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'timeline' }))
     const notePath = join(root, 'vault', 'entities', 'public-body', 'city-of-port-calder.md')
     await expect.poll(() => readFileSync(notePath, 'utf8'), { timeout: 10_000 }).toContain('Called the clerk about **Pier 9**.')
+    // Key events (D489): the other events fold into a line per month that opens in place.
+    await page.getByRole('button', { name: 'Key events', exact: true }).click()
+    await expect(page.locator('.page-sub')).toHaveText(/^\d+ key events of \d+$/)
+    if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'timeline-key.png') })
+    const fold = page.locator('.tl-fold').first()
+    await fold.click()
+    await expect(page.locator('.tl-fold[aria-expanded="true"]').first()).toContainText('Hide')
+    await page.getByRole('button', { name: 'Everything', exact: true }).click()
+    await expect(page.locator('.tl-fold')).toHaveCount(0)
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'entity', id: 'city-of-port-calder' }))
     await expect(page.locator('.notes-view strong')).toHaveText('Pier 9', { timeout: 10_000 })
 
@@ -445,7 +454,7 @@ test('every screen renders against the demo investigation', async () => {
       return out
     })
     expect(offscreen, 'Review tabs out of view at 1000 px').toEqual([])
-    // Three groups (D487): the short list first, the queues behind it.
+    // Three groups (D490): the short list first, the queues behind it.
     expect(await page.getByRole('tab').count()).toBe(3)
     await expect(page.getByRole('tab', { name: /Worth your time/ })).toHaveAttribute('aria-selected', 'true')
     const cards = page.locator('.rv-card[data-rid]')

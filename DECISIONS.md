@@ -3976,16 +3976,28 @@ Tradeoff: entity lists and minor findings no longer appear in a briefing; they a
 
 Tradeoff: a minor detail that only the shorter wording carried is lost with it, and a repeat reworded past what shared words can show is still kept twice. No migration: the section answers are not stored, so documents already extracted keep what they have until they are extracted again.
 
-### D487 — A model sorts Review: a short list worth the reporter's time, and noise set aside with the reason
+### D487 — The second read's notes about its own checking are dropped in code; its prompt and threshold stay
 
-*2026-12-23.* Review held every contradiction, inferred link and document request alike, so a live investigation had hundreds and its reporter read none. A last post-processing pass now judges each open item once (`pipeline/worth.py`) and puts it on **Worth your time**, sets it aside (opposing parties' versions, a likely slip, a document already held, a repeat) or leaves it in its queue. The test for the list is whether settling the item could change what the reporter believes or does next. There is no fixed cap, because a cap either hides something or pads the list; the prompt raises the bar as it grows, and a second call chooses when a run proposes too many. An item leaves only when it is handled, the reporter moves it, or its document arrives, so newer items never push it off. The reporter's own placing is final. Setting aside is not resolving: every such item is listed with its reason and can be put back, since the model will sometimes be wrong. Watchlist alerts are not judged, because the reporter chose the terms. Leads are now called inferred links, and duplicates, merges and gaps are housekeeping. **Start here** (D327) stays only until an investigation has been sorted.
+*2026-12-23.* The second read sometimes returned a remark about its own check as a fact ("extracted facts already cover this, so no addition"), and it reached the reporter's records. `verify._sanitize` now drops a candidate that uses those phrases. A rewritten prompt meant to stop such notes, repeats and trivia was tried on the same extractions as the current one, three runs: it cut neither repeats nor trivia, so it was not adopted. `_CONTAINMENT_SUPPRESS` stays at 0.6 (#670): 0.5 would drop four more poor additions in three runs, and useful facts are lost by 0.4.
 
-Migration `2026-12-review-worth` sorts what an investigation already holds, with its cost shown first.
-
-Tradeoff: one or a few more calls a run, and a model now decides what the reporter sees first, so a real conflict taken for two sides of a dispute sits one click deeper. The prompts and thresholds are unmeasured (standing follow-ups).
+Tradeoff: the phrase list is closed, so a note worded another way still gets through (one of five did). No migration: notes already stored are few, and a reporter can remove one.
 
 ### D488 — A reporter can keep documents as background, and Review sets aside what rests on them alone
 
 *2026-12-23.* A large investigation holds documents kept just in case, and each added its leads, contradictions, requests and gaps to Review beside the ones the story rests on (#844). Ranking them by a guess at relevance could bury the wrong item, so the reporter says which documents are background, several at a time. An item is set aside only when every document it rests on is background; one other document keeps it. Watchlist alerts always stay, since the reporter named the term, and an item whose documents can't all be told stays too. Review says how many items were set aside and shows them on request. As with a removed entity (D326), it is a view over the records: facts, Search and every model input are unchanged.
 
 Tradeoff: the reporter has to mark the documents; nothing is set aside until they do. Taking the mark off brings items back, and the next batch counts them as new (D327). A briefing can still mention a background document. No migration: a missing list means no document is background.
+
+### D489 — The Timeline can be cut to key events by rule, and Everything stays the default
+
+*2026-12-23.* A timeline of every dated fact gets crowded (#845). A Key events view keeps an event when the reporter verified its fact, when it matches the watchlist, or when it ties two of the investigation's main entities together (the most connected and the main subjects, the sets Start here ranks by, D327). The rest are folded into one line per month that opens in place, so nothing is hidden without a count. The rules are plain enough for a reporter to check, which a model's score for each event would not be, and they cost nothing. A background document's event (D488) needs one of the first two reasons.
+
+Tradeoff: an important event about one lesser-known person is folded until the reporter verifies it or watches the name. The rule was set on the sample investigation, where it keeps 39 of 56 events; how much it cuts in a large one is unmeasured. No migration: nothing is stored.
+
+### D490 — A model sorts Review: a short list worth the reporter's time, and noise set aside with the reason
+
+*2026-12-23.* Review held every contradiction, inferred link and document request alike, so a live investigation had hundreds and its reporter read none. A last post-processing pass now judges each open item once (`pipeline/worth.py`) and puts it on **Worth your time**, sets it aside (opposing parties' versions, a likely slip, a document already held, a repeat) or leaves it in its queue. The test for the list is whether settling the item could change what the reporter believes or does next. There is no fixed cap, because a cap either hides something or pads the list; the prompt raises the bar as it grows, and a second call chooses when a run proposes too many. An item leaves only when it is handled, the reporter moves it, or its document arrives, so newer items never push it off. The reporter's own placing is final. Setting aside is not resolving: every such item is listed with its reason and can be put back, since the model will sometimes be wrong. Watchlist alerts are not judged, because the reporter chose the terms. Leads are now called inferred links, and duplicates, merges and gaps are housekeeping. **Start here** (D327) stays only until an investigation has been sorted.
+
+Migration `2026-12-review-worth` sorts what an investigation already holds, with its cost shown first.
+
+Tradeoff: one or a few more calls a run, and a model now decides what the reporter sees first, so a real conflict taken for two sides of a dispute sits one click deeper. The prompts and thresholds are unmeasured (standing follow-ups).

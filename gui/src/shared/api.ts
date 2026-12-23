@@ -168,9 +168,9 @@ export interface Summary {
   judgement: number
   /** Tidy-up: possible duplicate documents, possible same entities, document requests and gaps in the record (D327, D328, D399). */
   tidy_up: number
-  /** What was set aside: what each side says, likely typos, repeats, documents already held (D487). */
+  /** What was set aside: what each side says, likely typos, repeats, documents already held (D490). */
   set_aside: number
-  /** The reporter's list (D487). Until Review has been sorted (`judged`), Start here is shown instead. */
+  /** The reporter's list (D490). Until Review has been sorted (`judged`), Start here is shown instead. */
   worth: WorthList
   /** The short ranked slice to start with (D327). */
   start_here: StartHereItem[]
@@ -187,11 +187,11 @@ export interface Summary {
  * `documents` it was found in, and every hit's id in `rids`. */
 export interface StartHereItem { rid: string; rids: string[]; kind: ReviewKind; title: string; note: string | null; reason: string; term?: string | null; documents?: string[] }
 
-/** Worth your time (D487): the open items that could change what the reporter believes or does next.
+/** Worth your time (D490): the open items that could change what the reporter believes or does next.
  * `title` and `reason` are the model's, or the item's own title when the reporter added it. */
 export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests'; title: string; reason: string; note: string | null; name: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
 export interface WorthList { judged: boolean; items: WorthItem[] }
-/** Why an item was set aside under Housekeeping (D487). */
+/** Why an item was set aside under Housekeeping (D490). */
 export type SetAside = 'sides' | 'slip' | 'repeat' | 'have'
 
 // The verification ledger (D271): a reporter's own check of a fact.
@@ -296,6 +296,8 @@ export interface TimelineEvent {
   page: number | null
   note: string | null
   disputed: boolean                    // the reporter disputes the fact behind it (D285)
+  /** `vault.timeline` only: why it is one of the Timeline's key events, or null (D489). */
+  key?: 'verified' | 'watchlist' | 'main' | null
 }
 
 /** One document's wording of a relationship, with where each document states it (D291). */
@@ -507,7 +509,7 @@ export interface DocumentRequest {
   /** How many documents cite it, and the key of its likely source's group (D328). */
   cite_count: number
   source_key: string
-  /** Set aside because the investigation seems to hold it, and as which documents (D487). */
+  /** Set aside because the investigation seems to hold it, and as which documents (D490). */
   set_aside: SetAside | null
   held: { sha: string; title: string }[]
 }

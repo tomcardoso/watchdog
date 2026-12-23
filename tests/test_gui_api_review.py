@@ -22,7 +22,7 @@ def test_items_match_the_terminal_review(rich_vault):
     r = call("review.items", vault=V(rich_vault))
     # Without `since`, nothing is new (D327); otherwise the items are the library's.
     assert [i.pop("new") for i in r["items"]] == [False] * len(r["items"])
-    assert [i.pop("set_aside") for i in r["items"]] == [None] * len(r["items"])      # nothing sorted yet (D487)
+    assert [i.pop("set_aside") for i in r["items"]] == [None] * len(r["items"])      # nothing sorted yet (D490)
     assert r["items"] == open_items(rich_vault)
     assert r["counts"] == {"contradictions": 1, "leads": 1, "alerts": 1, "duplicates": 1, "merges": 0,
                            "gaps": 1}

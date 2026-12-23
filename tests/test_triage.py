@@ -483,3 +483,29 @@ def test_an_old_sidecar_does_not_make_every_gap_look_newly_added(tmp_path):
 
     # Review opened between the two briefings: only what the second batch added counts as new.
     assert triage.new_since(vault, "2026-10-01T10:00:00+00:00")["added"]["gaps"] == 0
+
+
+# ── The Timeline's key events (D489) ───────────────────────────────────────────────────────────
+
+def test_key_event_rules():
+    names = {"a": ["Ida Marsh"], "b": ["Fen Co"], "c": ["Clerk Roy"]}
+
+    def key(text="A thing happened.", ids=("a", "c"), terms=(), **kw):
+        return triage.key_event(text, list(ids), names=names, terms=list(terms), main={"a", "b"}, **kw)
+
+    assert key() is None                                          # one main entity is not enough
+    assert key(ids=("a", "b")) == "main"
+    assert key(ids=("a", "a")) is None                            # the same one twice is one
+    assert key(ids=("a", "b"), background=True) is None
+    assert key(verified=True, background=True) == "verified"
+    assert key(terms=[_term("clerk roy")], background=True) == "watchlist"       # an entity's name
+    assert key("The Pier lease ended.", terms=[_term("pier")]) == "watchlist"    # the event's words
+
+
+def test_the_timeline_says_which_events_are_key(rich_vault):
+    events = call("vault.timeline", vault=str(rich_vault))["events"]
+    assert {e["key"] for e in events} <= {None, "verified", "watchlist", "main"}
+    plain = next(e for e in events if e["key"] is None)
+    (rich_vault / "watchlist.md").write_text(plain["text"] + "\n", encoding="utf-8")
+    again = call("vault.timeline", vault=str(rich_vault))["events"]
+    assert next(e for e in again if e["text"] == plain["text"])["key"] == "watchlist"

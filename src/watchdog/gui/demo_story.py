@@ -405,7 +405,7 @@ SOURCE_GROUPS = [("procurement and real property", "City Procurement and Real Pr
 RELATIONSHIP_GROUPS = [("counsel for", "lawyer for")]
 
 
-# Which of Review's items are worth the reporter's time (D487): phrases that name one item, its
+# Which of Review's items are worth the reporter's time (D490): phrases that name one item, its
 # place, and for the list its title and reason. Every other item is `other`.
 REVIEW_PLACES: list[tuple] = [
     (("conflict about", "how the pier 9 contract was procured"), "worth",

@@ -99,7 +99,7 @@ Summary = {               // overview.summary(), made JSON-safe
   briefing: {path, name, date, title|null}|null,   // title: its headline, null before D485
   headline|null,         // the latest briefing's status line, Markdown with fact links, from its sidecar (D285)
   contradictions, leads, gaps, near_duplicates, possible_same, alerts, requests, // waiting on you, not counting set_aside
-  set_aside,             // contradictions and requests set aside with a reason (D487)
+  set_aside,             // contradictions and requests set aside with a reason (D490)
   incoming, awaiting_dig, awaiting_bark, pending_finalize: bool,
   failed, research_urls, context_unseeded: bool,               // in progress
   has_work: bool,                                              // overview.has_work()
@@ -109,7 +109,7 @@ Summary = {               // overview.summary(), made JSON-safe
   recent_documents: DocumentRow[],   // newest 8 by ingested_at
   top_entities: EntityRow[],         // 8 with the most documents, none removed (D326)
   judgement, tidy_up,    // contradictions + leads + alerts + disputed facts; near_duplicates + possible_same + requests + gaps + set_aside (D327, D328, D399)
-  worth: WorthList,      // Worth your time (D487); start_here is shown until judged
+  worth: WorthList,      // Worth your time (D490); start_here is shown until judged
   start_here: StartHereItem[],       // triage.rank: up to 7 judgement items, best first, none of a removed entity
   batch: {briefing, at, added: {[kind]: n}}|null,      // what the latest briefing's batch added to Review
   since_review: {since, added: {[kind]: n}}|null,      // open items batches added since Review was last opened
@@ -159,7 +159,7 @@ EntityRow = {
 | `vault.entity` | `{vault, id}` | `EntityDetail` (below) |
 | `vault.graph` | `{vault}` | `{nodes: [{id, name, type, doc_count}], edges: [{source, target, role, labels: string[], docs: string[], directed: bool, relationships: [{from, to, label, group|null, docs, basis, date_ranges, target_inferred, target_texts, wordings: [{text, sources: [{sha, page}]}]}]}], documents: {sha: {title, note|null}}}` — one edge per pair of profiled entities, whatever the direction or wording (D291): `labels` lists every distinct relationship (canonical label, best documented first), `role` joins them, `docs` are the documents stating any of them, `directed` is true when every relationship runs source → target, each relationship carries the documents' own wordings with their pages. Read from the registry and the stored extractions through `relationships.View`. An entity removed from the investigation (D326) is not a node, and no edge touches it |
 | `vault.relationshipSplit` | `{vault, group}` | `{group, status: "split", by, at}` — shows a grouping's wordings apart again (`relationships.split`, D291): recorded in `registry/relationships.json` and the vault's history, the two entities' notes refreshed; later runs never regroup those wordings. Errors `not_found` (no such active grouping), `bad_params`, `log_too_new` |
-| `vault.timeline` | `{vault}` | `{events: TimelineEvent[]}` sorted by date |
+| `vault.timeline` | `{vault}` | `{events: TimelineEvent[]}` sorted by date; `key` says why an event is a key one (D489) |
 | `vault.note` | `{vault, path}` | `{path, exists, frontmatter: object, body: string, title\|null, kind: "entity"\|"document"\|"briefing"\|"query"\|"wiki"\|"other"}` |
 | `vault.saveNotes` | `{vault, path, text, bases?}` | `{ok: true}` (existing `entities/…`/`documents/…` notes and saved pages in `queries/…`/`wiki/…` only, else `forbidden`; an empty `text` keeps the placeholder comment) — replaces only the body of the file's `## Notes` section (journalist annotations; neither the pipeline nor the skills write there). An entity or document note save takes the registry lock the commit pass holds, waiting up to 3 s, then fails with `busy` (the app retries). With `bases` (the section as loaded, and as last saved by the app), a section another program changed since is refused with code `changed`, its text in `data.current` (D454). Recorded as a version of the file's history (D286, D288) |
 | `vault.resolveLink` | `{vault, target}` | `{path\|null, kind: "document"\|"entity"\|"briefing"\|"query"\|"wiki"\|"note"\|"original"\|"fulltext"\|"missing", sha\|null, page\|null}` — what a wikilink target points at (bare names resolve like Obsidian: entity id/name/alias, document slug/title/filename, top-level note) (`documents/x`, `entities/person/y`, `morgue/…/f.pdf#page=3`) |
@@ -496,8 +496,8 @@ afterwards. Merging it is the existing `merge-entities` job (I10), which closes 
 
 | Method | Params | Result |
 |---|---|---|
-| `review.items` | `{vault, kinds?: string[], since?, include_background?}` | `{items: ReviewItem[], counts: {[kind]: n}, set_aside: n, start_here: StartHereItem[], worth: WorthList}` (`set_aside`: items and requests resting only on background documents, D488) — `review.open_items`, plus the ranked Start here slice (`triage.rank`, D327); with `since`, an item a batch added after that time carries `new: true`; an item's own `set_aside` is `"sides"`, `"slip"`, `"repeat"` or null, and an item set aside is not in `counts` (D487) |
-| `review.place` | `{vault, rids, where: "worth"\|"other"}` | `{placed: string[]}` — puts contradictions, inferred links or requests on Worth your time, or takes them off it or back from set aside (D487); recorded in history; no later run changes it |
+| `review.items` | `{vault, kinds?: string[], since?, include_background?}` | `{items: ReviewItem[], counts: {[kind]: n}, set_aside: n, start_here: StartHereItem[], worth: WorthList}` (`set_aside`: items and requests resting only on background documents, D488) — `review.open_items`, plus the ranked Start here slice (`triage.rank`, D327); with `since`, an item a batch added after that time carries `new: true`; an item's own `set_aside` is `"sides"`, `"slip"`, `"repeat"` or null, and an item set aside is not in `counts` (D490) |
+| `review.place` | `{vault, rids, where: "worth"\|"other"}` | `{placed: string[]}` — puts contradictions, inferred links or requests on Worth your time, or takes them off it or back from set aside (D490); recorded in history; no later run changes it |
 | `review.opened` | `{vault}` | `{opened_at, previous}` — records that Review was opened now in `.watchdog/review-seen.json` (D327); `previous` is the time to pass as `since` |
 | `review.resolve` | `{vault, rids, label?}` | `{resolved: string[]}` — `resolutions.resolve(label=…)`, "review" by default; a possible duplicate takes "copies" or "different" (D328); report files are not edited (D294) |
 | `review.unresolve` | `{vault, rids}` | `{unresolved: string[]}` |

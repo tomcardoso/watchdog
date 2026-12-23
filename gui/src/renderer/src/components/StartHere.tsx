@@ -1,7 +1,7 @@
 // Start here (D327): the short ranked slice of Review items to look at first, each with the one
 // line on why it is there. The ranking is done by the engine (`triage.rank`); this only shows it.
 // A watchlist term is one item, with the documents it was found in (D328). Once a run has sorted
-// Review, Worth your time (D487) takes its place: `WorthList`.
+// Review, Worth your time (D490) takes its place: `WorthList`.
 
 import { ArrowRight, Bell, FileQuestion, Lightbulb, Swords } from 'lucide-react'
 import type { ReviewKind, StartHereItem, WorthItem } from '@shared/api'
@@ -76,7 +76,7 @@ export function StartHereList({ items, onPick, compact }: { items: StartHereItem
 const WORTH_ICON: Record<WorthItem['kind'], typeof Swords> = { contradictions: Swords, leads: Lightbulb, requests: FileQuestion }
 export const WORTH_LABEL: Record<WorthItem['kind'], string> = { contradictions: 'Contradiction', leads: 'Inferred link', requests: 'Document request' }
 
-/** Worth your time (D487): each item's headline and why it matters. */
+/** Worth your time (D490): each item's headline and why it matters. */
 export function WorthList({ items, onPick }: { items: WorthItem[]; onPick: (item: WorthItem) => void }) {
   return (
     <ol className="sh-list">

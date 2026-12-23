@@ -410,13 +410,13 @@ def _review_prompt(name: str, brief: str | None, listed: str, items_text: str) -
 
 
 def build_review_worth_prompt(brief: str | None, listed: str, items_text: str) -> str:
-    # Which of Review's items deserve the reporter's time (D487): the numbered items
+    # Which of Review's items deserve the reporter's time (D490): the numbered items
     # `worth.chore` lays out. Code checks every answer (`worth.validate`).
     return _review_prompt("review_worth", brief, listed, items_text)
 
 
 def build_review_shortlist_prompt(brief: str | None, listed: str, items_text: str) -> str:
-    # The second call, when the first proposed more than a short list holds (D487).
+    # The second call, when the first proposed more than a short list holds (D490).
     return _review_prompt("review_shortlist", brief, listed, items_text)
 
 

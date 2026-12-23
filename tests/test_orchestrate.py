@@ -476,7 +476,7 @@ def test_a_briefing_lists_its_documents_with_their_summaries_and_counts_what_is_
     text = (vault / rel).read_text(encoding="utf-8")
     assert "title: 1 document added\n" in text and "new_entities: 2\n" in text
     assert "## Odd: heading\n\nSee [ [documents/forged] ]." in text       # no forged links
-    assert "places where documents disagree" not in text      # Review sorts them afterwards (D487)
+    assert "places where documents disagree" not in text      # Review sorts them afterwards (D490)
     assert "- 1 possible duplicate of an earlier document: reg.pdf\n" in text
     assert ("> [!summary]- [[documents/reg|Register]] · Register · 2022-10-14\n>\n"
             "> A payment register.\n>\n> It names [ [entities/x] ] nine times.\n") in text
