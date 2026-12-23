@@ -827,6 +827,43 @@ def test_read_page_says_how_each_page_was_read(tools, vault):
     assert "view_page" in out["reading_note"]
 
 
+def test_collapsed_tables_are_long_pages_of_table_rows():
+    from watchdog.session_lookup import collapsed_tables
+    prose = "A sentence of ordinary text on the page. " * 40
+    row = "| Payroll Pension | 7 8 | (4,763) (4,322) |" + " " * 40
+    pages = [{"page": n, "text": prose} for n in range(1, 6)]
+    table = {"page": 6, "text": "\n".join([row] * 20)}                 # an ordinary table
+    collapsed = {"page": 7, "text": "\n".join([row] * 80)}
+    long_prose = {"page": 8, "text": prose * 4}
+    assert collapsed_tables([*pages, table, collapsed, long_prose]) == {7}
+    assert collapsed_tables([table, collapsed]) == set()               # nothing to compare with
+    assert collapsed_tables([]) == set()
+
+
+def test_read_page_points_to_pages_whose_text_lost_something(tools, vault):
+    sha, rec = _doc(vault)
+    prose, row = "Ordinary text on the page. " * 40, "| Payroll Pension | 7 8 | (31,310) |"
+    fulltext.add_document(vault, rec["filename"], sha, [
+        {"page": 1, "markdown": prose}, {"page": 2, "markdown": "\n".join([row] * 120)},
+        {"page": 3, "markdown": prose}, {"page": 4, "markdown": prose}])
+    path = vault / ".watchdog" / "extracted" / f"{sha}.json"
+    ext = json.loads(path.read_text())
+    ext["document"]["ocr_unsure_pages"] = [3]
+    path.write_text(json.dumps(ext))
+    out = json.loads(tools.read_page(rec["filename"], 1, 4))
+    assert [("ran together" in p.get("view", ""), "unsure" in p.get("view", "")) for p in out["pages"]] == [
+        (False, False), (True, False), (False, True), (False, False)]
+    assert "view_page" in out["view_note"]
+    # A Word file has no page image to look at.
+    reg = vault / ".watchdog" / "registry" / "documents.json"
+    docs = json.loads(reg.read_text())
+    docs[sha]["morgue_path"] = "morgue/report.docx"
+    docs[sha]["page_count"] = 4
+    reg.write_text(json.dumps(docs))
+    out = json.loads(tools.read_page(rec["filename"], 1, 2))
+    assert not any("view" in p for p in out["pages"]) and "view_note" not in out
+
+
 def test_a_page_that_cannot_be_drawn_is_one_sentence(tmp_path):
     from watchdog import page_image
     bad = tmp_path / "broken.pdf"
