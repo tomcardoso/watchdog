@@ -2874,8 +2874,8 @@ def test_openai_backend_gives_up_after_bounded_5xx_retries(monkeypatch):
     assert len(posts) == mc._TRANSIENT_RETRIES + 1
 
 
-def test_openai_backend_never_retries_429(monkeypatch):
-    # 429 is a session-wide condition, not a transient blip: one post, straight to the typed
+def test_openai_backend_does_not_retry_a_429_with_no_time_given(monkeypatch):
+    # A 429 that gives no time to try again (D448): one post, straight to the typed
     # RateLimitError so the orchestrator stops the batch cleanly.
     posts = _fake_httpx_sequence(monkeypatch, [429])
     delays = _no_sleep(monkeypatch)
@@ -3443,3 +3443,81 @@ def test_a_claude_answer_has_its_optional_nulls_dropped(monkeypatch):
     out = asyncio.run(mc._complete_with_pagination(backend, "claude-api", "p", "claude-haiku-5-5",
                                                    _FACTS, "sk-x", 8000, None))
     assert json.loads(out["text"]) == {"subject": None, "facts": [{"fact": "f"}]}
+
+
+# ── a short rate limit is waited out in the call (D448) ──────────────────────────────────────
+
+def _fake_429s(monkeypatch, n, headers=None, body=""):
+    """`n` 429s with these headers and body, then an answer. Returns the recorded posts."""
+    import httpx
+    posts = []
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+
+        async def post(self, url, headers=None, json=None):
+            posts.append(url)
+            if len(posts) <= n:
+                return httpx.Response(429, headers=hdrs, text=body)
+            return httpx.Response(200, json={"choices": [{"message": {"content": '{"name": "Acme"}'}}],
+                                             "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
+    hdrs = headers or {}
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    return posts
+
+
+def _openai_call():
+    return asyncio.run(mc._openai_complete_async("p", "gpt-6-luna", SCHEMA, "sk", 8000,
+                                                 base_url="https://api.openai.com/v1"))
+
+
+@pytest.mark.parametrize("headers, body, waits", [
+    ({"retry-after": "7"}, "", 7),
+    ({"retry-after-ms": "1500", "retry-after": "9"}, "", 1.5),
+    ({"x-ratelimit-reset-tokens": "850ms"}, "", 0.85),
+    ({"x-ratelimit-reset-tokens": "1m0s"}, "", 60),
+    ({}, '[{"error": {"details": [{"retryDelay": "34.5s"}]}}]', 34.5),
+])
+def test_a_429_that_clears_soon_is_waited_out(monkeypatch, headers, body, waits):
+    posts = _fake_429s(monkeypatch, 1, headers, body)
+    delays = _no_sleep(monkeypatch)
+    assert "Acme" in _openai_call()["text"]
+    assert len(posts) == 2
+    assert delays == [pytest.approx(waits + mc._RATE_LIMIT_PAD_S)]
+
+
+def test_a_429_that_clears_later_stops_at_once_with_its_reset_time(monkeypatch):
+    posts = _fake_429s(monkeypatch, 9, {"x-ratelimit-reset-tokens": "6m0s"})
+    delays = _no_sleep(monkeypatch)
+    before = mc.time.time()
+    with pytest.raises(mc.RateLimitError) as e:
+        _openai_call()
+    assert len(posts) == 1 and delays == []
+    assert before + 360 <= e.value.resets_at <= mc.time.time() + 361
+
+
+def test_a_429_that_keeps_coming_back_is_given_up(monkeypatch):
+    posts = _fake_429s(monkeypatch, 99, {"retry-after": "1"})
+    _no_sleep(monkeypatch)
+    with pytest.raises(mc.RateLimitError):
+        _openai_call()
+    assert len(posts) == mc._RATE_LIMIT_RETRIES + 1
+
+
+def test_a_quota_429_is_not_waited_out(monkeypatch):
+    posts = _fake_429s(monkeypatch, 9, {"retry-after": "1"},
+                       '{"error": {"code": "insufficient_quota", "message": "You exceeded your current quota"}}')
+    delays = _no_sleep(monkeypatch)
+    with pytest.raises(mc.ProviderAuthError):
+        _openai_call()
+    assert len(posts) == 1 and delays == []
+
+
+@pytest.mark.parametrize("text, seconds", [
+    ("20", 20), ("1s", 1), ("6m0s", 360), ("1h2m3s", 3723), ("120ms", 0.12), ("", None), (None, None),
+    ("Wed, 23 Dec 2026 04:00:00 GMT", None), ("nan", None), ("inf", None), ("-3", None), ("1.2.3s", None),
+])
+def test_duration_formats(text, seconds):
+    assert mc._duration_s(text) == (None if seconds is None else pytest.approx(seconds))

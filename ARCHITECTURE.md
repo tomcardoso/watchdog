@@ -224,6 +224,12 @@ Models, efforts, concurrency and classification come from Settings or the run's 
   Reservations are set before the check because every document is dispatched in the same
   event-loop tick. A waiting document is force-admitted after a cap. Not engaged on
   `claude-agent-sdk`, which reports no limit.
+- **Rate limits (D448).** On the OpenAI-compatible route a 429 that says it clears within
+  `_RATE_LIMIT_MAX_WAIT_S` is waited out inside the call, `_RATE_LIMIT_RETRIES` times (the Anthropic
+  SDK does the same for `claude-api`); otherwise it is a `RateLimitError` carrying `resets_at`. That,
+  or an outage, stops the run without cancelling documents under way: each finishes the calls already
+  sent and stops at its next checkpoint (`RunHalted`). Stop, and a refused key or account, still
+  cancel them.
 - **Auth failures (D242).** A provider auth or billing error stops the run with exit code 1
   instead of quarantining every document.
 - **Spending limit (D324).** `orchestrate._spending_stop` compares the investigation's limit

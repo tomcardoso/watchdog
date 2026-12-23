@@ -4,6 +4,7 @@ the REAL preflight/postflight/write_vault with the model mocked."""
 import asyncio
 import hashlib
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -5813,3 +5814,63 @@ def test_later_checkpoints_are_not_trusted_without_the_first(tmp_path, monkeypat
     orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][1],
                                           _checkpoint_section_out(2), 0.05)
     assert orchestrate._load_section_checkpoints(vault, "abc123", plan["sections"]) == []
+
+
+# ── a rate limit lets documents under way finish (D448) ──────────────────────────────────────
+
+def _limited_run(vault, monkeypatch, exc, *, concurrency=2, on_limit=None):
+    """aaa meets `exc` while bbb is under way; ccc waits for a slot. Returns (events, summary)."""
+    for sha in ("aaa", "bbb", "ccc"):
+        _queue_doc(vault, sha=sha, filename=f"{sha}.pdf")
+    events = []
+
+    async def fake_extract(vault, sha, *a, **k):
+        events.append(f"start {sha}")
+        try:
+            if sha == "aaa":
+                await asyncio.sleep(0.01)
+                if on_limit:
+                    asyncio.get_running_loop().call_later(0.02, on_limit)
+                raise exc
+            await asyncio.sleep(0.1)
+        except asyncio.CancelledError:
+            events.append(f"cancelled {sha}")
+            raise
+        events.append(f"end {sha}")
+        return {"sha256": sha, "filename": f"{sha}.pdf", "status": "ok"}
+    monkeypatch.setattr(orchestrate, "_extract_document", fake_extract)
+    out = asyncio.run(orchestrate.run(vault, extract_backend="claude-api", concurrency=concurrency,
+                                      skip_finalize=True))
+    return events, out
+
+
+@pytest.mark.parametrize("exc", [model_client.RateLimitError("slow down"),
+                                 model_client.ProviderUnavailableError("overloaded")])
+def test_a_rate_limit_lets_a_document_under_way_finish_and_starts_no_other(tmp_path, monkeypatch, exc):
+    events, out = _limited_run(make_vault(tmp_path), monkeypatch, exc)
+    assert events == ["start aaa", "start bbb", "end bbb"]
+    assert out["rate_limited"] is True and out["extracted"] == 1
+    assert {r["sha256"]: r["status"] for r in out["results"]} == {
+        "aaa": "cancelled", "bbb": "ok", "ccc": "cancelled"}
+
+
+def test_a_refused_account_still_cancels_a_document_under_way(tmp_path, monkeypatch):
+    events, out = _limited_run(make_vault(tmp_path), monkeypatch, model_client.ProviderAuthError("no credit"))
+    assert "cancelled bbb" in events and "end bbb" not in events
+    assert out["auth_error"]
+
+
+def test_stop_cancels_documents_finishing_after_a_rate_limit(tmp_path, monkeypatch):
+    import os
+    import signal
+    if sys.platform == "win32":
+        pytest.skip("no asyncio signal handlers on Windows")
+    events, out = _limited_run(make_vault(tmp_path), monkeypatch, model_client.RateLimitError("slow down"),
+                               on_limit=lambda: os.kill(os.getpid(), signal.SIGINT))
+    assert "cancelled bbb" in events and out["cancelled"] is True
+
+
+def test_a_halted_run_stops_a_document_at_its_next_checkpoint(monkeypatch):
+    monkeypatch.setattr(orchestrate._run, "halted", True)
+    with pytest.raises(orchestrate.RunHalted):
+        orchestrate._check_spend()
