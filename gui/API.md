@@ -337,7 +337,7 @@ unknown operation or key, a missing required one or a value of the wrong type is
 | Operation | In vault | Params | Result | Engine |
 |---|---|---|---|---|
 | `add` | yes | `RunOptions & {paths?, retry?, skip_warning?}` | run summary (`extracted`, `failed`, `results`, `post_ingest`…). With `reextract`, extracts only those documents again from their kept text, then finishes the batch (D367) | add |
-| `chew` | yes | `{paths?, chew_workers?, chunk_workers?}` | `{queued}` — pre-processing only; never continues into processing | add |
+| `chew` | yes | `{paths?, chew_workers?, chunk_workers?}` | `{queued, set_aside: [{name, reason, failed}]}`, `set_aside` being the files this reading set aside (D450) — pre-processing only; never continues into processing | add |
 | `dig` | yes | extractor options, `{limit?, force?, skip_warning?}` | run summary | add |
 | `bark` | yes | finalizer options, `{skip_briefing?}` | post-processing summary | add |
 | `requeue` | yes | — | `{requeued}` | add |
