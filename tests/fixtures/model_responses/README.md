@@ -37,7 +37,7 @@ run against `corpus-v1`.
   `stop_reason` in `{length, max_tokens, MAX_TOKENS}`).
 - **malformed_json** — a response that failed `_extract_json` after fence/brace-matching recovery.
 - **schema_drift** — a response whose parsed JSON had a key `_prune_unknown` had to remove.
-- **continuation** — one round of a prefill-continuation pair (`claude-api`/`deepseek` only) —
+- **continuation** — one round of a prefill-continuation pair (`deepseek` only) —
   the prefix that was resent plus the continuation text that came back.
 
 ## Inventory
