@@ -255,3 +255,23 @@ def test_the_kept_name_brings_its_own_kind():
 def test_sections_disagreeing_on_one_name_keep_stand_in(kinds):
     merged = merge_extractions(_sections_with_kinds(("Harbour Board", kinds[0]), ("Harbour Board", kinds[1])))
     assert merged["entities"][0]["name_kind"] == "stand-in"
+
+
+def test_same_words_on_different_dates_stay_separate_facts():
+    """A payment repeated on three dates is three facts (D470); one repeated by a section overlap,
+    or printed two ways, is one."""
+    def sec(*rows):
+        return {"document": {"key_facts": [
+            {"fact": "Acme paid $9,900 to Dockside.", "date": d, "page": p} for d, p in rows]},
+            "entities": []}
+    merged = merge_extractions([sec(("2021-03-01", 3), ("March 8, 2021", 4)),
+                                sec(("2021-03-08", 4), ("2021-03-15", 41), (None, 41))])
+    assert [f["date"] for f in merged["document"]["key_facts"]] == [
+        "2021-03-01", "March 8, 2021", "2021-03-15"]
+
+
+def test_an_undated_copy_takes_the_date_of_a_later_one():
+    merged = merge_extractions([
+        {"document": {"key_facts": [{"fact": "It closed.", "page": 1}]}, "entities": []},
+        {"document": {"key_facts": [{"fact": "It closed.", "date": "2021", "page": 1}]}, "entities": []}])
+    assert [f.get("date") for f in merged["document"]["key_facts"]] == ["2021"]

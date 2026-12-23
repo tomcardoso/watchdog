@@ -273,8 +273,10 @@ concurrently under `extract_concurrency`. Run state lives in one `_RunState` obj
    the document has no identifiable subject); reads each fact's printed date (`pipeline/dates.py`, D329:
    `dateparser`, all its languages, absolute dates only, a printed year required, only the
    precision the wording gives; a numeric day/month pair with two real readings keeps its year and
-   both readings; anything else keeps its wording in `date_text` and is marked `date_pending` for
-   finalize's date pass, D330); points a fact tag that is a near miss of a defined id at it, and
+   both readings, and so does a two-digit year that could be either century, D471; anything else
+   keeps its wording in `date_text` and is marked `date_pending` for finalize's date pass, D330) and
+   the document's own date by the same rules but with no pass, an unsettled one staying as printed
+   (`date_of_document`, D472); points a fact tag that is a near miss of a defined id at it, and
    on a one-page text (a `.txt`, `.csv` or `.md`) cites page 1 for every fact (#757); resolves each
    `quote_locator` to the full sentence on the
    cited page, correcting `page` when the locator resolves uniquely elsewhere (D75, D177); checks

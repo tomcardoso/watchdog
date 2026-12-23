@@ -3765,3 +3765,21 @@ Tradeoff: HTTP 500, 504, a read timeout and a connection dropped partway through
 *2026-12-23.* The pause before sending listed everything in `incoming/failed/` and `incoming/skipped/`, which nothing empties on its own, so one duplicate was announced again on every later run. The `chew` operation now returns the files it set aside and the pause names only those. The folders are still listed on the Documents screen, where **Remove** now also covers `incoming/skipped/`, through the system trash as D363 does for unreadable files. Watchdog does not delete a duplicate by itself: the folder also holds files with no readable text, which the reporter may want to check. A different file set aside under a name already there gets a number instead of replacing it, and a duplicate's sidecar goes with it rather than staying in `incoming/`, where the next file of that name would have taken its details.
 
 Tradeoff: Remove clears the whole folder, duplicates and files with no text together. A reading that is stopped names nothing it set aside; the Documents screen does. No migration: files already set aside stay listed there and are no longer announced.
+
+### D470 — The same words on two dates are two facts
+
+*2026-12-23.* When a long document's sections were joined, facts were folded by their wording alone, so a payment described in the same words on three dates kept one date and lost two. The fold now compares the wording and the date, the date as code reads it ("March 1, 2021" and "2021-03-01" are one). A copy with no date still folds onto a dated one, since overlapping sections print the same fact with and without it.
+
+Tradeoff: a model that dates one event differently in two overlapping sections now leaves two facts where it left one; the timeline's own deduplication and the reporter can see both. Facts already dropped are in no stored record, so there is nothing to migrate: only reprocessing the document brings them back.
+
+### D471 — A date with two readings is never settled by a default
+
+*2026-12-23.* Four more wordings were read as a date they do not state. A two-digit year took `dateparser`'s century, so a birth date printed "3-Mar-65" became 2065: a two-digit year that would land in the future is now `date_pending: "century"` with both readings, and the date pass may answer only one of them. "The 1990s" became 1990 and "c. 1990" lost its "circa"; both now go to the pass, which may answer within the decade. An answer to a date printed with a two-digit year must end in those digits. A date in ISO shape that is not on the calendar (2021-02-30) went into the timeline as it was; the fact now keeps the wording and no date, with a warning.
+
+Tradeoff: more dates go to the pass, a small cost. A two-digit year that is not in the future is still read as this century ("3-Mar-21"), which is wrong for an old record; sending every one to the model was judged worse. No migration: a stored date does not say it came from a two-digit year unless its `date_text` does, and re-reading those could undo an answer the reporter has seen.
+
+### D472 — The document's own date is read like a fact's
+
+*2026-12-23.* `date_of_document` was stored exactly as the model gave it, so "March 3, 2021" sorted under M, matched no date filter in a session's look-ups and gave the date pass no year to work from. It now goes through `dates.py` with the facts' rules, using the document's own day and month order for an ambiguous one, with the printed wording kept in `date_of_document_text`. It gets no model pass: one that code cannot settle stays as printed, and the app shows it as printed rather than letting the browser guess. Everything that sorts, filters or compares by it reads it through `dates.placed`.
+
+Tradeoff: an ambiguous date with nothing to settle it is placed at its year only. No migration: documents already stored keep the printed wording, and `placed` reads that the same way wherever it is used.

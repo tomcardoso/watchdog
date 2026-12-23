@@ -37,21 +37,28 @@ def _merge_into(acc: list, incoming: list, key_fn) -> None:
 
 def _dedup_key_facts(facts: list) -> list:
     """Dedup by full fact text (not a prefix — a truncated key can conflate two distinct facts
-    that merely share a long opening clause); union entity tags and keep a date if any
-    duplicate carries one."""
+    that merely share a long opening clause) and date: the same words on two dates are two
+    occurrences, such as a payment repeated every week (D470). Dates are compared as read, so
+    "March 1, 2021" and "2021-03-01" are one. A copy with no date folds onto a dated one (the
+    first, when there are several); union entity tags and keep a date if any duplicate carries
+    one."""
+    from watchdog.pipeline.dates import comparable
+
     out: list = []
-    by_key: dict[str, dict] = {}
+    by_text: dict[str, list[dict]] = {}
     for f in facts:
         k = (f.get("fact") or "").lower()
         if not k:
             continue
-        if k not in by_key:
+        date = comparable(f.get("date"))
+        same = by_text.setdefault(k, [])
+        kept = next((c for c in same if not date or comparable(c.get("date")) in ("", date)), None)
+        if kept is None:
             kept = dict(f)
             kept["entities"] = list(f.get("entities") or [])
-            by_key[k] = kept
+            same.append(kept)
             out.append(kept)
         else:
-            kept = by_key[k]
             for eid in f.get("entities") or []:
                 if eid not in kept["entities"]:
                     kept["entities"].append(eid)

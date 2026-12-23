@@ -15,8 +15,19 @@ export function fmtDate(s: string | null | undefined): string {
     if (!d) return date.toLocaleDateString('en-CA', { year: 'numeric', month: 'long' })
     return dateFmt.format(date)
   }
-  const t = Date.parse(s)
+  // Only a full timestamp is parsed. A date kept as printed ("03/04/2019") is shown as printed:
+  // Date.parse would read it month first (D472).
+  const t = /^\d{4}-\d{2}-\d{2}[T ]\d/.test(s.trim()) ? Date.parse(s) : NaN
   return Number.isNaN(t) ? s : dateFmt.format(new Date(t))
+}
+
+/** A document date as a sort key: ISO as it is, one kept as printed by the only year it names,
+ *  null when it names none or several. */
+export function docDateKey(s: string | null | undefined): string | null {
+  const t = (s ?? '').trim()
+  if (/^\d{4}(-\d{2}){0,2}$/.test(t)) return t
+  const years = new Set(t.match(/(?<!\d)(?:1\d|20|21)\d{2}(?!\d)/g) ?? [])
+  return years.size === 1 ? [...years][0]! : null
 }
 
 export function fmtDateTime(s: string | null | undefined): string {
