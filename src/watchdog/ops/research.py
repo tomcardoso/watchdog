@@ -43,8 +43,8 @@ def research_fetch(rep, vault: Path, *, file: str | None = None) -> dict:
     results = research.deposit_many(vault, entries, wayback=wayback,
                                     on_progress=lambda i, n, url: _progress(rep, i, n, url))
     if source_file is None:
-        failed_urls = {r.url for r in results if not r.path}
-        research.retain_pending(vault, [e for e in entries if e["url"] in failed_urls])
+        # Only what was downloaded comes off: a session may have queued more during the download.
+        research.remove_queued(vault, [r.url for r in results if r.path])
         research.record_attempts(vault, results)
     n = _report(rep, results, wayback=wayback, failures_kept=source_file is None)
     return {"downloaded": n, "failed": len(results) - n}

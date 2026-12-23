@@ -361,24 +361,58 @@ def test_serialize_worklist_round_trips(tmp_path):
     assert research.parse_worklist(research.serialize_worklist(entries)) == entries
 
 
-def test_retain_pending_keeps_only_given_rows(tmp_path):
-    vault = tmp_path / "v"
-    q = research.queue_path(vault)
-    q.parent.mkdir(parents=True)
-    q.write_text("https://a.com\tA\nhttps://b.com\tB\n", encoding="utf-8")
-    entries = research.parse_worklist(q.read_text())
-    research.retain_pending(vault, [entries[1]])  # keep only the second row
-    remaining = research.parse_worklist(q.read_text())
-    assert [e["url"] for e in remaining] == ["https://b.com"]
+def _src(url, **kw):
+    return {"url": url, "title": "T", "source_type": "news", "relevance": "why", **kw}
 
 
-def test_retain_pending_empty_deletes_worklist(tmp_path):
+def test_queue_sources_adds_to_the_list_and_never_replaces_it(tmp_path):
     vault = tmp_path / "v"
-    q = research.queue_path(vault)
-    q.parent.mkdir(parents=True)
-    q.write_text("https://a.com\n", encoding="utf-8")
-    research.retain_pending(vault, [])
-    assert not q.exists()
+    research.queue_sources(vault, [_src("https://a.com"), _src("https://b.com")])
+    out = research.queue_sources(vault, [_src("https://b.com"), _src("https://c.com"), _src("https://c.com")])
+    assert out["added"] == ["https://c.com"] and out["waiting"] == 3
+    assert out["already_queued"] == ["https://b.com", "https://c.com"]
+    rows = research.parse_worklist(research.read_queue_text(vault))
+    assert [r["url"] for r in rows] == ["https://a.com", "https://b.com", "https://c.com"]
+
+
+def test_queue_sources_keeps_each_source_on_one_row(tmp_path):
+    vault = tmp_path / "v"
+    research.queue_sources(vault, [_src("https://a.com", title="One\tTwo\nhttps://evil.example", relevance=" x\ty ")])
+    assert research.parse_worklist(research.read_queue_text(vault)) == [
+        {"url": "https://a.com", "title": "One Two https://evil.example", "source_type": "news", "relevance": "x y"}]
+
+
+@pytest.mark.parametrize("url", ["", "a.com/page", "file:///etc/passwd", "https://", "https://a.com/x y", "http://[bad"])
+def test_queue_sources_refuses_what_is_not_a_web_address(tmp_path, url):
+    vault = tmp_path / "v"
+    out = research.queue_sources(vault, [_src(url)])
+    assert len(out["refused"]) == 1 and not out["added"] and not research.queue_path(vault).exists()
+
+
+def test_queue_sources_skips_captured_ones_unless_asked_again(tmp_path):
+    vault = tmp_path / "v"
+    reg = vault / ".watchdog" / "registry"
+    reg.mkdir(parents=True)
+    (reg / "documents.json").write_text(json.dumps({"s": {"source": "https://a.com"}}))
+    assert research.queue_sources(vault, [_src("https://a.com")])["already_captured"] == ["https://a.com"]
+    assert research.queue_sources(vault, [_src("https://a.com")], again=True)["added"] == ["https://a.com"]
+
+
+def test_two_sessions_queuing_at_once_lose_nothing(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    vault = tmp_path / "v"
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda n: research.queue_sources(vault, [_src(f"https://{n}.example")]), range(40)))
+    assert len(research.parse_worklist(research.read_queue_text(vault))) == 40
+
+
+def test_remove_queued_leaves_the_rest_and_deletes_an_empty_list(tmp_path):
+    vault = tmp_path / "v"
+    research.queue_sources(vault, [_src("https://a.com"), _src("https://b.com")])
+    assert research.remove_queued(vault, ["https://a.com", "https://zzz.com"]) == 1
+    assert [e["url"] for e in research.parse_worklist(research.read_queue_text(vault))] == ["https://b.com"]
+    assert research.remove_queued(vault, ["https://b.com"]) == 1
+    assert not research.queue_path(vault).exists()
 
 
 def test_failed_downloads_are_recorded_counted_apart_and_dismissable(tmp_path):
