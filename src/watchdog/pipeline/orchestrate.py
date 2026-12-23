@@ -95,6 +95,9 @@ class _RunState:
     # one of this computer's shared slots too. None outside a run: those sections then run
     # one at a time.
     section_slot: "object | None" = None
+    # Set when a rate limit or an outage stops the run: a document under way finishes the call it
+    # is on and stops at its next checkpoint (`_check_spend`, D448).
+    halted: bool = False
 
 
 _run = _RunState()
@@ -104,6 +107,12 @@ _run = _RunState()
 class SpendingLimitReached(Exception):
     """The investigation's recorded spend has reached its spending limit (D324). Raised at a
     checkpoint before a model call, never mid-call; the run stops the way a rate limit stops it."""
+
+
+class RunHalted(SpendingLimitReached):
+    """A rate limit or an outage stopped the run while this document was under way (D448). Raised
+    at the spending limit's checkpoints and handled the same way: the queue file and the finished
+    sections' checkpoints stay, and nothing new is sent."""
 
 
 def _spending_stop() -> str | None:
@@ -150,7 +159,10 @@ def _key_limit_stop() -> str | None:
 
 
 def _check_spend() -> None:
-    """Raise `SpendingLimitReached` at a checkpoint when `_spending_stop` says so."""
+    """Raise `SpendingLimitReached` at a checkpoint when `_spending_stop` says so, or `RunHalted`
+    when the run is already stopping."""
+    if _run.halted:
+        raise RunHalted("the run is stopping")
     msg = _spending_stop()
     if msg:
         raise SpendingLimitReached(msg)
@@ -607,6 +619,7 @@ def _begin_usage_run(vault: Path, *, benchmark_arm_id: str | None = None,
     _run.usage = []
     _run.admission_reserved.clear()
     _run.section_slot = None
+    _run.halted = False
     _run.vault = Path(vault)
     _run.spend_baseline = None
     _run.estimate = estimate
@@ -3968,14 +3981,18 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         cancelled = asyncio.Event()
         stop_reason: dict = {}      # {"rate_limit": "<notice>"} when a limit stopped the batch
         tasks: list = []
+        under_way: set = set()      # tasks past every wait, with a document being extracted
 
         def _request_stop(rate_limit: str | None = None, resets_at: int | None = None,
                           unavailable: bool = False,
                           auth_error: str | None = None, spending_limit: str | None = None) -> None:
             """Stop the batch once: flag it, record why, cancel in-flight work. Idempotent.
 
-            A spending-limit stop (D324) cancels nothing: a call already under way is paid for
-            either way, so each in-flight document stops at its own next checkpoint instead."""
+            A spending-limit stop (D324) cancels nothing, and a rate limit or an outage (D448)
+            only the documents not yet under way: a call already sent is paid for either way, so
+            each in-flight document stops at its own next checkpoint instead. A refused key or
+            account still cancels everything, since a call left running could be billed in a way
+            the reporter did not choose (D406)."""
             if cancelled.is_set():
                 return
             cancelled.set()
@@ -3988,13 +4005,16 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             if spending_limit:
                 stop_reason["spending_limit"] = spending_limit
                 return
+            _run.halted = bool(rate_limit)
             for t in tasks:
-                t.cancel()
+                if not (_run.halted and t in under_way):
+                    t.cancel()
 
         def _spending_stopped(sha: str, msg: str, started: bool = False) -> dict:
             if started:   # its row showed it under way; it is back in the queue
                 progress.emit("doc", sha=sha, filename=_queued_filename(vault, sha) or "",
-                              state="queued", detail="spending limit")
+                              state="queued",
+                              detail="the run is stopping" if _run.halted else "spending limit")
             if not cancelled.is_set():
                 print()
                 _say(msg)
@@ -4032,6 +4052,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                 async with sem, _call_slot():
                     if cancelled.is_set():
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
+                    under_way.add(asyncio.current_task())
                     # Before the document is sent (D324): recorded spend against the limit.
                     msg = _spending_stop()
                     if msg:
@@ -4080,6 +4101,13 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                                 _say("Stopping; finished documents are saved. Add documents again "
                                      f"once it {'is back' if down else 'resets'} to continue.")
                             _request_stop(rate_limit=str(e), resets_at=e.resets_at, unavailable=down)
+                            others = sum(1 for t in under_way if not t.done()) - 1
+                            if others > 0:
+                                _say(f"{others} other document{'s' if others != 1 else ''} already "
+                                     f"under way will finish what was sent first.")
+                        else:     # the same limit, met by a call that was already under way
+                            progress.emit("doc", sha=sha, filename=_queued_filename(vault, sha) or "",
+                                          state="queued", detail="the run is stopping")
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
                     except model_client.ProviderAuthError as e:
                         # A bad key or an empty balance fails every document the same way —
@@ -4098,6 +4126,8 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
                     except Exception as e:               # one bad doc must not sink the batch
                         return _fail(vault, sha, "", f"unexpected error: {e}")
+            except asyncio.CancelledError:       # stopped while waiting for a call slot
+                return {"sha256": sha, "filename": "", "status": "cancelled"}
             finally:
                 _run.admission_reserved.pop(sha, None)
 
@@ -4108,9 +4138,9 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
 
         def _on_interrupt() -> None:
             if cancelled.is_set():
-                # A spending-limit stop lets in-flight documents run to their next checkpoint;
-                # Stop still cancels them.
-                if stop_reason.get("spending_limit") and not stop_reason.get("interrupted"):
+                # A spending limit, a rate limit or an outage lets in-flight documents run to
+                # their next checkpoint; Stop still cancels them.
+                if (stop_reason.get("spending_limit") or _run.halted) and not stop_reason.get("interrupted"):
                     stop_reason["interrupted"] = True
                     for t in tasks:
                         t.cancel()
@@ -4157,6 +4187,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         results = batch_out["results"] + [t.result() for t in tasks
                                           if t.done() and not t.cancelled()]
         cancelled_flag = cancelled.is_set()
+        _run.halted = False      # every document has stopped
         rate_limit_msg = stop_reason.get("rate_limit")
         rate_limit_resets_at = stop_reason.get("resets_at")
         provider_unavailable = bool(stop_reason.get("unavailable"))

@@ -31,6 +31,7 @@ import asyncio
 import contextvars
 import hashlib
 import json
+import math
 import re
 import time
 import weakref
@@ -1044,6 +1045,55 @@ _ANTHROPIC_RATE_LIMIT_HEADERS = {"limit_tokens": "anthropic-ratelimit-tokens-lim
                                  "reset_tokens": "anthropic-ratelimit-tokens-reset"}
 
 
+# A 429 whose response says when to try again is waited out inside the call when that is soon
+# (D448): at most this long at a time, this many times. Longer, or with no time given, it is a
+# RateLimitError at once, and the run stops.
+_RATE_LIMIT_RETRIES = 3
+_RATE_LIMIT_MAX_WAIT_S = 60.0
+_RATE_LIMIT_PAD_S = 0.5
+_DURATION_RE = re.compile(r"(?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?(?:([\d.]+)ms)?")
+_RETRY_DELAY_RE = re.compile(r'"retryDelay"\s*:\s*"([\d.]+)s"')
+
+
+def _duration_s(text: str | None) -> float | None:
+    """Seconds in OpenAI's reset format (`1s`, `6m0s`, `850ms`) or a bare number; None otherwise."""
+    text = (text or "").strip()
+    try:
+        value = float(text)
+        return value if math.isfinite(value) and value >= 0 else None
+    except ValueError:
+        pass
+    m = _DURATION_RE.fullmatch(text)
+    if not text or not m:
+        return None
+    try:
+        h, mins, s, ms = (float(g or 0) for g in m.groups())
+    except ValueError:      # "1.2.3s"
+        return None
+    return h * 3600 + mins * 60 + s + ms / 1000
+
+
+def _retry_after_s(headers, body: str = "") -> float | None:
+    """How many seconds a 429 says to wait, or None when it doesn't say: `retry-after-ms`, then
+    `retry-after`, then Gemini's `retryDelay` in the error body, then OpenAI's time until the
+    token window resets, the only one it always sends."""
+    ms = _duration_s(headers.get("retry-after-ms"))
+    if ms is not None:
+        return ms / 1000
+    after = _duration_s(headers.get("retry-after"))
+    if after is not None:
+        return after
+    m = _RETRY_DELAY_RE.search(body or "")
+    if m:
+        return _duration_s(m.group(1))
+    return _duration_s(headers.get("x-ratelimit-reset-tokens"))
+
+
+def _resets_at(wait_s: float | None) -> int | None:
+    """The Unix time `wait_s` from now, as a run waiting out a limit reads it (`resets_at`)."""
+    return None if wait_s is None else math.ceil(time.time() + wait_s)
+
+
 def _rate_limit_headers(headers, mapping: dict) -> dict | None:
     """Pull `mapping`'s header names out of a response's `headers` (case-insensitive on a real
     httpx.Headers), normalising `limit_tokens`/`remaining_tokens` to int. None (not an empty
@@ -1153,10 +1203,11 @@ def _anthropic_failure(anthropic_mod, e: Exception) -> Exception | None:
     if status == 402 or kind == "billing_error" or _looks_like_billing(str(e)):
         return ProviderAuthError(f"Anthropic account can't pay for this call: {e}")
     if status == 429 or kind == "rate_limit_error":
-        resp = getattr(e, "response", None)
+        # The SDK has already waited out a short `retry-after`, twice.
+        headers = getattr(getattr(e, "response", None), "headers", None) or {}
         return RateLimitError(str(e) or "Claude API rate limit reached",
-                              rate_limit=_rate_limit_headers(getattr(resp, "headers", None) or {},
-                                                             _ANTHROPIC_RATE_LIMIT_HEADERS))
+                              resets_at=_resets_at(_retry_after_s(headers)),
+                              rate_limit=_rate_limit_headers(headers, _ANTHROPIC_RATE_LIMIT_HEADERS))
     if isinstance(e, (anthropic_mod.AuthenticationError, anthropic_mod.PermissionDeniedError)):
         return ProviderAuthError(f"Anthropic rejected the API key: {e}")
     if status in _UNAVAILABLE_STATUSES or kind == "overloaded_error":
@@ -1529,9 +1580,11 @@ async def _openai_complete_async(prompt: str | list[dict], model_id: str, schema
     ssl_context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     async with httpx.AsyncClient(timeout=600, verify=ssl_context) as client:
         # Bounded retry on 5xx and on transport failures (a dropped connection, a connect timeout — not a read timeout) —
-        # parity with the Anthropic SDK's built-in transient retry (#354). 429 is excluded: it
-        # raises RateLimitError below on the first response.
-        for attempt in range(_TRANSIENT_RETRIES + 1):
+        # parity with the Anthropic SDK's built-in transient retry (#354). A 429 is counted
+        # apart: it is waited out only when the provider says it will clear soon (D448), and
+        # otherwise raises RateLimitError below on the first response.
+        attempt = limited = 0
+        while True:
             try:
                 resp = await client.post(url, headers=headers, json=body)
             except httpx.ReadTimeout:
@@ -1543,11 +1596,20 @@ async def _openai_complete_async(prompt: str | list[dict], model_id: str, schema
                     if _never_connected(e):
                         raise ProviderUnavailableError(f"could not reach {base_url}: {e}") from e
                     raise
-                await asyncio.sleep(_TRANSIENT_BACKOFF_S * (attempt + 1))
+                attempt += 1
+                await asyncio.sleep(_TRANSIENT_BACKOFF_S * attempt)
+                continue
+            if resp.status_code == 429 and not _looks_like_billing(resp.text or ""):
+                wait_s = _retry_after_s(resp.headers, resp.text)
+                if wait_s is None or wait_s > _RATE_LIMIT_MAX_WAIT_S or limited == _RATE_LIMIT_RETRIES:
+                    break
+                limited += 1
+                await asyncio.sleep(wait_s + _RATE_LIMIT_PAD_S)
                 continue
             if resp.status_code < 500 or attempt == _TRANSIENT_RETRIES:
                 break
-            await asyncio.sleep(_TRANSIENT_BACKOFF_S * (attempt + 1))
+            attempt += 1
+            await asyncio.sleep(_TRANSIENT_BACKOFF_S * attempt)
     # `x-ratelimit-*-tokens` (#563) — captured on every response regardless of backend, not just
     # the real OpenAI endpoint: unlike `prompt_cache_key` (D181), sending these header *names*
     # isn't provider-specific, and `_rate_limit_headers` already returns None when a backend
@@ -1564,7 +1626,8 @@ async def _openai_complete_async(prompt: str | list[dict], model_id: str, schema
             raise ProviderAuthError(f"{base_url} account can't pay for this call "
                                     f"(HTTP {resp.status_code}): {detail}")
         if resp.status_code == 429:
-            raise RateLimitError(f"{base_url} rate limit reached", rate_limit=rate_limit)
+            raise RateLimitError(f"{base_url} rate limit reached", rate_limit=rate_limit,
+                                 resets_at=_resets_at(_retry_after_s(resp.headers, resp.text)))
         if resp.status_code in _UNAVAILABLE_STATUSES:
             raise ProviderUnavailableError(f"{base_url} is overloaded or unavailable "
                                            f"(HTTP {resp.status_code}): {detail}")

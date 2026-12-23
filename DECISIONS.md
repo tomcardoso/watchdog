@@ -3780,6 +3780,14 @@ A state older than 29 days, the time Anthropic keeps results, that cannot be col
 
 Tradeoff: if the key a batch was submitted with is gone for good, its documents wait up to 29 days. Releasing them sooner would risk paying twice on what may be a temporary failure. The verification pass is not run on documents collected this way, as it never was for a batch.
 
+### D448 — A rate limit lets calls under way finish, and a short one is waited out in the call
+
+*2026-12-23.* One 429 cancelled every extraction in flight. The provider bills those calls whether or not the answer is read, so with five documents at once a limit could throw away four paid answers, and the next run sent them again. A rate limit or an outage (D444) now starts nothing new, as a spending limit does (D324), and leaves calls already sent to finish; a sectioned document stops at its next checkpoint, with its finished sections kept. **Stop** still cancels them. So does a refused key or account: one of its causes is a subscription call moving to paid extra usage the reporter has not allowed (D406), where a call left running could cost more.
+
+The OpenAI-compatible route also raised on the first 429 even when the response said to try again in a second. It now waits, at most 60 seconds at a time and three times, when the provider gives a time (`retry-after-ms`, `retry-after`, Gemini's `retryDelay`, OpenAI's `x-ratelimit-reset-tokens`). With no time given, or a longer one, it stops the run as before, and a longer one is kept as `resets_at` so **Wait out rate limits** sleeps for the right time. No migration: nothing stored changes.
+
+Tradeoff: a run stopped by a rate limit can take a few more minutes to end while a long answer finishes. Header and body formats are from the providers' documentation, not from a live 429.
+
 ### D450 — A set-aside file is reported once, by the reading that set it aside
 
 *2026-12-23.* The pause before sending listed everything in `incoming/failed/` and `incoming/skipped/`, which nothing empties on its own, so one duplicate was announced again on every later run. The `chew` operation now returns the files it set aside and the pause names only those. The folders are still listed on the Documents screen, where **Remove** now also covers `incoming/skipped/`, through the system trash as D363 does for unreadable files. Watchdog does not delete a duplicate by itself: the folder also holds files with no readable text, which the reporter may want to check. A different file set aside under a name already there gets a number instead of replacing it, and a duplicate's sidecar goes with it rather than staying in `incoming/`, where the next file of that name would have taken its details.
