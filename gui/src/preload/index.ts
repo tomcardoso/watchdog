@@ -16,21 +16,13 @@ ipcRenderer.on('event', (_e, event: string, data: unknown) => {
   })
 })
 
-class BridgeError extends Error {
-  code: string
-  data: unknown
-  constructor(message: string, code: string, data: unknown) {
-    super(message)
-    this.code = code
-    this.data = data
-  }
-}
-
 const bridge: WatchdogBridge = {
   async rpc(method, params) {
     const r = await ipcRenderer.invoke('rpc', method, params ?? {})
     if (r.ok) return r.result
-    throw new BridgeError(r.error.message, r.error.code, r.error.data)
+    // A plain object: contextBridge keeps only the message of an Error, and the screens read the
+    // code and data too. `call` (lib/rpc.ts) makes it an Error again.
+    return Promise.reject({ message: r.error.message, code: r.error.code, data: r.error.data })
   },
   on(event, cb) {
     let set = listeners.get(event)

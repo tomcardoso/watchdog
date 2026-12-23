@@ -211,6 +211,14 @@ While documents are being added, Watchdog keeps a small lock file in the investi
 
 Entity and document notes are rewritten from Watchdog's own records, so nothing is lost. Choose **Activity → Maintenance → Rebuild notes**. It rewrites every entity and document note, including the entity summaries, and calls no AI model. Your own **Notes** sections are kept as they are. A note you deleted comes back without its Notes section: open the note's **History**, select a version from before it was deleted, and choose **Restore my notes**. A page of your own (`context.md`, a briefing, a page Claude saved) can be put back the same way with **Restore this version**. See [History and your notes](using-watchdog.md#history-and-your-notes).
 
+## A record file is damaged
+
+Watchdog keeps what it has read, and what you decided, in a few record files inside the investigation. A failing disk or a sync service can leave one of them cut off or empty. When that happens, Watchdog says **One of this investigation's record files is damaged**, names the file, and saves nothing over it. Adding documents and most other changes wait until it is repaired.
+
+Open **Settings → Check vaults** and choose **Repair** beside the investigation. Watchdog puts back the last good version from the investigation's [history](using-watchdog.md#history-and-your-notes), then rebuilds the notes and the timeline. A change made after that version was recorded is lost, so look over your most recent marks and merges. The damaged file is kept in the investigation's hidden `.watchdog/damaged` folder.
+
+If the history holds no good version, for example because you cleared it, Watchdog leaves the file as it is and says so. Restore the investigation's folder from a backup.
+
 ## A dated fact is missing from the timeline, or shows only its year
 
 The fact is still on its document and its entities; only its place on the timeline is missing. Watchdog places a date only when it can read it with confidence: the year must be printed, and a date written in figures that could be read two ways (03/04/2021) is placed at its year until a model settles which reading the document means. If that step could not run (a rate limit, the [spending limit](#a-run-stopped-at-the-spending-limit)) or found no confident answer, the date stays as it was. In an investigation started before October 2026, a date the old reader could not read was erased; [bringing the investigation up to date](using-watchdog.md#bringing-an-investigation-up-to-date) reads back the ones the fact's words still state. [How it works](how-it-works.md#dates) explains the rules.
@@ -239,7 +247,7 @@ The refresh rewrites the shortcut commands, Watchdog's part of Claude's instruct
 
 ## An investigation moved or is missing
 
-If you reorganized your files and Watchdog can no longer find an investigation, the **Investigations** list marks it and says what is wrong. Open its **⋯** menu and choose **Move to another folder…**, then pick the folder that now holds it, which points Watchdog at the new location. If the investigation's folder exists but Watchdog does not list it at all, choose **Add existing folder…** on the Investigations screen. **Settings → Check vaults** runs a health check on every investigation and lists any whose folder is missing or broken.
+If you reorganized your files and Watchdog can no longer find an investigation, the **Investigations** list marks it and says what is wrong. Open its **⋯** menu and choose **Move to another folder…**, then pick the folder that now holds it, which points Watchdog at the new location. If the investigation's folder exists but Watchdog does not list it at all, choose **Add existing folder…** on the Investigations screen. **Settings → Check vaults** runs a health check on every investigation and lists any whose folder is missing or broken, or whose [records are damaged](#a-record-file-is-damaged).
 
 When you point Watchdog at a different folder, it asks permission to work there; see [Folder access](using-watchdog.md#folder-access).
 

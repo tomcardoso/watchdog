@@ -149,6 +149,19 @@ test('every screen renders against the demo investigation', async () => {
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'entity', id: 'city-of-port-calder' }))
     await expect(page.locator('.notes-view strong')).toHaveText('Pier 9', { timeout: 10_000 })
 
+    // Notes changed by another program while the reporter types (D454): nothing is written over it,
+    // and Keep both saves the two together.
+    await page.getByRole('button', { name: 'Edit notes' }).click()
+    await expect(page.getByRole('textbox', { name: 'Your notes' })).toHaveValue('Called the clerk about **Pier 9**.')
+    writeFileSync(notePath, readFileSync(notePath, 'utf8').replace('about **Pier 9**.', 'about **Pier 9** again.'))
+    await page.getByRole('textbox', { name: 'Your notes' }).fill('Called the clerk about **Pier 9**. No answer.')
+    await expect(page.locator('.notes-conflict')).toContainText('again.', { timeout: 10_000 })
+    expect(readFileSync(notePath, 'utf8')).not.toContain('No answer.')
+    await page.getByRole('button', { name: 'Keep both' }).click()
+    await expect.poll(() => readFileSync(notePath, 'utf8'), { timeout: 10_000 }).toContain('No answer.')
+    expect(readFileSync(notePath, 'utf8')).toContain('about **Pier 9** again.')
+    await page.keyboard.press('Escape')
+
     // Removing a version (D288): an older version goes after a confirmation, and the list marks
     // where it was.
     await page.getByRole('button', { name: 'History', exact: true }).click()
