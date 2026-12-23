@@ -417,7 +417,14 @@ def _str_or_none(v: Any) -> str | None:
     return v if isinstance(v, str) else str(v)
 
 
-def document_row(vault: Path, sha: str, rec: dict, verdicts: dict[str, str] | None = None) -> dict:
+def background_shas(vault: Path) -> frozenset[str]:
+    """The documents the reporter keeps as background (D488)."""
+    from watchdog.pipeline import background
+    return background.shas(vault)
+
+
+def document_row(vault: Path, sha: str, rec: dict, verdicts: dict[str, str] | None = None,
+                 background: frozenset[str] | None = None) -> dict:
     """The app's `DocumentRow` for one `documents.json` record. `verdicts` is
     `review.duplicate_verdicts` (read here when not given): a possible duplicate the reporter
     called different documents is no longer flagged, one they called copies says so (D328)."""
@@ -440,6 +447,7 @@ def document_row(vault: Path, sha: str, rec: dict, verdicts: dict[str, str] | No
         "ingested_at": _str_or_none(rec.get("ingested_at")),
         "near_duplicate_of": None if verdict == "different" else _str_or_none(wikilink_text(rec.get("near_duplicate_of"))),
         "duplicate_verdict": verdict if verdict == "copies" else None,
+        "background": sha in (background_shas(vault) if background is None else background),
         "note": doc_note_stem(rec),
         "original": original,
         "fulltext": fulltext,
@@ -527,7 +535,8 @@ def sorted_document_rows(vault: Path, docs: dict | None = None, limit: int | Non
         items = items[:limit]
     from watchdog.review import duplicate_verdicts
     verdicts = duplicate_verdicts(vault)
-    return [document_row(vault, sha, rec, verdicts) for sha, rec in items]
+    background = background_shas(vault)
+    return [document_row(vault, sha, rec, verdicts, background) for sha, rec in items]
 
 
 def unresolved_contradictions(ent: dict, resolved: frozenset[str]) -> list[str]:

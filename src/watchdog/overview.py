@@ -74,7 +74,7 @@ def summary(vault: Path) -> dict:
         "near_duplicates": count_open_duplicates(vault),
         "possible_same": count_open_same_entities(vault, resolved),
         "alerts": _open_alerts(vault, resolved),
-        "requests": len(_requests.open_requests(vault)),
+        "requests": len(_requests.review_requests(vault)),
         "incoming": count_incoming(vault),
         "awaiting_dig": count_awaiting_processing(vault),
         "awaiting_bark": count_awaiting_post(vault),

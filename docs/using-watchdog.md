@@ -102,6 +102,14 @@ Open a document to read it: the original on the left, with page navigation and z
 
 A recording opens in a player with its transcript below; the passage being spoken is highlighted as it plays. Some formats (`.avi` and some `.mkv` files) cannot be played inside Watchdog; **Open original** plays them in another app.
 
+### Background documents
+
+Some documents are worth having just in case, but are not what the story rests on. To stop them filling [Review](#review), keep them as background: choose **Select** on the Documents screen, click the documents (or **Select all shown**, after filtering), then **Keep as background**. An open document has the same button.
+
+Review, its counts on the Overview and `requests.md` then leave out anything that rests only on background documents: a contradiction between two of them, a lead only they support, a request only they make, a possible duplicate, two records named nowhere else, and their facts under **Worth checking**. An item that also involves another document stays, and so does every [watchlist](#watchlist) alert. The line at the top of Review says how many items were set aside, and **Show them** lists them again.
+
+Nothing else changes. A background document is read, searched, cited and summarized like any other, and its facts still reach briefings and Ask Claude. **Background only** filters the list to these documents, and **Not background** takes the mark off.
+
 ### Few facts and Retry extraction
 
 Now and then a model stops part-way through its answer and keeps only one or two facts, even when the rest of the answer looks normal. Watchdog checks for this in two ways. It compares the number of facts with the length of the document's text: about one for every 1,000 words or fewer, where one per 250 is typical, is flagged. And it notices an answer that stopped in the middle, which shows as a placeholder where a fact's quotation should be; this catches short documents too. Either way the document is still added, but it is marked **Few facts** in the list and its page shows a warning with **Retry extraction**. The [processing log](#activity-and-maintenance) records it too.

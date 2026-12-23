@@ -80,6 +80,8 @@ export interface DocumentRow {
   near_duplicate_of: string | null
   /** "copies" once the reporter confirmed the match in Review (D328), else null. */
   duplicate_verdict?: 'copies' | null
+  /** The reporter keeps it as background: Review sets aside what rests on such documents alone (D488). */
+  background?: boolean
   note: string | null
   original: string | null
   fulltext: string | null
@@ -192,6 +194,8 @@ export type PassageMethod = 'quote' | 'matched' | 'unlocated'
 export interface LedgerFact {
   id: string; fact: string; page: number | null; basis: 'stated' | 'inferred' | string; figures_unverified: string[]
   sha: string; filename: string; title: string
+  /** From a document kept as background (D488): never offered under Worth checking. */
+  background?: boolean
   passage_method: PassageMethod | null; passage_page: number | null; mark: FactMark | null
 }
 export interface OrphanMark extends FactMark { id: string; fact: string; page: number | null; sha256: string | null; filename: string | null }
@@ -787,6 +791,7 @@ export interface OpParams {
   'merge-entity-group': { keep: string; merge: string[] }
   'undo-merge': { id: string }
   'set-details': { values: DetailValues; sha?: string; path?: string }
+  'mark-background': { shas: string[]; background: boolean }
   'hide-entities': { ids: string[] }
   'unhide-entities': { ids: string[] }
   'add-contradiction': { entity: string; label: string; a: string; a_doc: string; a_page?: number; b: string; b_doc: string; b_page?: number }
@@ -1144,7 +1149,7 @@ export interface Methods {
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
   'vault.currentState': [{ vault: string }, { text: string }]
   'vault.writeFile': [{ vault: string; path: string; text: string; base?: string }, { ok: boolean }]
-  'vault.requests': [{ vault: string }, { open: DocumentRequest[]; groups: RequestGroup[]; resolved_count: number }]
+  'vault.requests': [{ vault: string; include_background?: boolean }, { open: DocumentRequest[]; groups: RequestGroup[]; resolved_count: number }]
   'vault.contextFiles': [{ vault: string }, { name: string; size: number; modified: string }[]]
   'vault.addContextFiles': [{ vault: string; paths: string[] }, { added: string[]; skipped: string[] }]
 
@@ -1186,7 +1191,7 @@ export interface Methods {
   'search.everywhere': [{ query: string; top?: number }, EverywhereResult]
   'search.status': [{ vault: string }, { total: number; documents: number; notes: number }]
 
-  'review.items': [{ vault: string; kinds?: ReviewKind[]; since?: string | null }, { items: ReviewItem[]; counts: Record<ReviewKind, number>; start_here: StartHereItem[] }]
+  'review.items': [{ vault: string; kinds?: ReviewKind[]; since?: string | null; include_background?: boolean }, { items: ReviewItem[]; counts: Record<ReviewKind, number>; set_aside: number; start_here: StartHereItem[] }]
   'review.opened': [{ vault: string }, { opened_at: string; previous: string | null }]
   'review.resolve': [{ vault: string; rids: string[]; label?: 'review' | 'copies' | 'different' }, { resolved: string[] }]
   'review.unresolve': [{ vault: string; rids: string[] }, { unresolved: string[] }]
