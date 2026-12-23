@@ -1,5 +1,5 @@
 // Renders a vault note's markdown the way Obsidian would, minus Obsidian: `[[wikilinks]]` become
-// in-app navigation, `> [!contradiction]` callouts get their own styling, and raw HTML (the
+// in-app navigation, `> [!contradiction]` callouts get their own styling (`> [!summary]- Title` folds), and raw HTML (the
 // pipeline's `<!-- … -->` markers) is dropped, never rendered. A link to a fact's line
 // (`[[documents/<slug>#^f-…|p. 4]]`, D283) is checked against the stored facts and shown as a
 // fact citation: a link with the fact on hover, labelled when disputed, "source not found" when
@@ -49,10 +49,15 @@ function remarkCallouts() {
         const para = node.children?.[0]
         const first = para?.children?.[0]
         if (para?.type === 'paragraph' && first?.type === 'text' && first.value) {
-          const m = /^\[!([a-z-]+)\][+-]?[ \t]*/i.exec(first.value)
+          const m = /^\[!([a-z-]+)\]([+-]?)[ \t]*/i.exec(first.value)
           if (m) {
             first.value = first.value.slice(m[0].length)
             node.data = { ...(node.data ?? {}), hProperties: { className: ['md-callout', `md-callout-${m[1].toLowerCase()}`], 'data-callout': m[1].toLowerCase() } }
+            // `> [!kind]- Title` starts closed, as in Obsidian: the title is what opens it.
+            if (m[2] === '-' && node.children!.length > 1) {
+              node.data.hName = 'details'
+              para.data = { ...(para.data ?? {}), hName: 'summary' }
+            }
           }
         }
       }

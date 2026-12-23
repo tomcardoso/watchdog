@@ -96,8 +96,10 @@ def test_timeline_briefings_and_review_queues(demo_vault):
     assert timeline.count("announced on May 2, 2022") == 1
     briefings = sorted((vault / "briefings").glob("20*.md"))
     assert len(briefings) == 2
-    assert "Near-duplicate alerts" in briefings[-1].read_text(encoding="utf-8") or \
-        "Near-duplicate alerts" in briefings[0].read_text(encoding="utf-8")
+    text = "\n".join(b.read_text(encoding="utf-8") for b in briefings)
+    assert "1 possible duplicate of an earlier document" in text
+    # Every document added is listed with its stored summary, folded (D485).
+    assert text.count("> [!summary]- [[documents/") == 14 and "No summary was written" not in text
     assert list((vault / "briefings").glob("alerts-*.md")) and list((vault / "briefings").glob("leads-*.md"))
     documents = _registry(vault, "documents.json")
     assert sum(1 for d in documents.values() if d.get("near_duplicate_of")) == 1
@@ -315,7 +317,7 @@ def test_a_disputed_fact_is_shown_labelled_on_every_surface(demo_vault, tmp_path
     rows = path.read_text(encoding="utf-8").splitlines()
     assert len(rows) == n + 1 and sum(1 for r in rows if ",Disputed," in r) == 1
     s = call("vault.summary", vault=str(vault))
-    assert s["verification"]["disputed"] == 1 and s["headline"].startswith("Fourteen documents")
+    assert s["verification"]["disputed"] == 1 and s["headline"].startswith("Meridian was on both sides")
 
 
 def test_demo_scans_carry_saved_text_positions(demo_vault):

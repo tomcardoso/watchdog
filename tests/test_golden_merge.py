@@ -111,9 +111,8 @@ def _mock_reconcile_merge(monkeypatch):
                           "contradictions": []},
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "Early days.",
-                         "what_was_ingested": ["alpha.pdf — Filing", "beta.pdf — Filing"],
-                         "new_entities": [_KEEP_NAME]},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {})
         return model_client.ModelResult(parsed=parsed, text="", model="m",
                                         backend="claude-agent-sdk", auth_mode="subscription",

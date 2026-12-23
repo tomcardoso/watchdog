@@ -53,8 +53,8 @@ def test_demo_primer_covers_the_whole_investigation(demo):
     # The last briefings, newest first. The demo writes both within seconds, so the second is
     # either a later minute or the same minute with a "-2" suffix, depending on the clock.
     first, second = [ln for ln in text.splitlines() if ln.startswith("- [[briefings/")]
-    assert "Fourteen documents now document" in first
-    assert "The first four documents show" in second
+    assert "Meridian was on both sides" in first
+    assert "The City paid far more for 14 Dockside Road" in second
     assert not (vault / "hot.md").exists()
 
 

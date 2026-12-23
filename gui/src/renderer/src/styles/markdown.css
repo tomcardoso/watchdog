@@ -246,3 +246,21 @@
   color: var(--text-3);
   margin-bottom: 10px;
 }
+
+/* A folded callout (`> [!summary]- Title`): one line that opens on its text. */
+.md details.md-callout {
+  border-bottom: 1px solid var(--border);
+  padding: 9px 0;
+}
+.md details.md-callout > summary {
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--text-2);
+}
+.md details.md-callout > :not(summary) {
+  margin-left: 16px;
+}
+.md details.md-callout[open] > summary {
+  margin-bottom: 8px;
+}

@@ -922,6 +922,54 @@ def _briefing_cited_facts(vault: Path, results: list) -> tuple[list, dict]:
     return rows, {ref: fid for fid, ref in refs.items()}
 
 
+def _briefing_rows(vault: Path, results: list) -> list:
+    """The batch's result rows as the briefing reads them (D485): each document's title, type, date,
+    stored summary, entities and key facts, without the run's own bookkeeping. The title and summary
+    come from the stored extraction, so a batch finished in a later run has them too."""
+    from watchdog.pipeline import entity_facts
+    index = entity_facts.FactIndex(vault)
+    rows = []
+    for r in results:
+        rec = index.documents.get(r.get("sha256")) or {}
+        row = {"title": rec.get("title") or r.get("filename"), "filename": r.get("filename"),
+               "document_type": r.get("document_type"), "date": r.get("date")}
+        if summary := ((index.document(r["sha256"]) or {}) if r.get("sha256") else {}).get("summary"):
+            row["summary"] = summary
+        row |= {k: r[k] for k in ("new_entities", "updated_entities") if r.get(k)}
+        row["key_facts"] = r.get("key_facts") or []
+        rows.append(row)
+    return rows
+
+
+# Most titles of documents already in the investigation the briefing is shown.
+_EARLIER_DOCUMENTS_MAX = 150
+
+
+def _earlier_documents(vault: Path, batch: set, budget: int) -> list[str]:
+    """Titles of the documents that were here before this batch, so the briefing never suggests
+    getting one the reporter has (D485): those sharing the most entities with the batch first, at
+    most `_EARLIER_DOCUMENTS_MAX` and `budget` characters."""
+    from watchdog.pipeline import entity_facts
+    index = entity_facts.FactIndex(vault)
+    shared: dict[str, int] = {}
+    for entity in index.entities.values():
+        shas = set(entity.get("appears_in") or [])
+        if shas & batch:
+            for sha in shas - batch:
+                shared[sha] = shared.get(sha, 0) + 1
+    earlier = sorted((sha for sha in index.documents if sha not in batch),
+                     key=lambda sha: -shared.get(sha, 0))
+    titles = []
+    for sha in earlier[:_EARLIER_DOCUMENTS_MAX]:
+        rec = index.documents[sha]
+        title = rec.get("title") or rec.get("filename")
+        if title:
+            kind = rec.get("document_type")
+            titles.append(f"{title} ({kind})" if kind else title)
+    kept = (chunking.pack(titles, budget) or [[]])[0]
+    return kept if chunking.json_size(kept) <= budget else []
+
+
 def _compact_result(sha: str, filename: str, extraction: dict, near_dup: dict, cost: float | None,
                     written: dict, est_input_tokens: int | None = None) -> dict:
     """The compact per-document result persisted as `result_<sha>.json` and fed to the briefing.
@@ -2213,10 +2261,9 @@ def _lines(items: list) -> str:
 
 
 def _load_entity_names(vault: Path) -> dict:
-    """id -> display name from the registry manifest. Used to resolve briefing entity
-    references back to display names deterministically (#342) — the model isn't reliable
-    across all backends about avoiding the internal kebab-case id in prose. Tolerates a
-    missing or unparseable manifest (returns {}, so callers just pass items through)."""
+    """id -> display name from the registry manifest, so the briefing's input names entities by
+    name and never by id (#342). Tolerates a missing or unparseable manifest (returns {}, so
+    callers just pass ids through)."""
     manifest_file = vault / ".watchdog" / "registry" / "manifest.json"
     if not manifest_file.exists():
         return {}
@@ -2225,13 +2272,6 @@ def _load_entity_names(vault: Path) -> dict:
     except Exception:
         return {}
     return {eid: entry.get("name", eid) for eid, entry in manifest.items() if isinstance(entry, dict)}
-
-
-def _resolve_names(items: list, names: dict) -> list:
-    """Replace any item that, stripped of whitespace, exactly matches a known entity id with
-    its display name. Everything else — prose sentences, unmatched ids — passes through
-    unchanged. Exact-item match only; no substring rewriting inside prose (#342)."""
-    return [names[x.strip()] if isinstance(x, str) and x.strip() in names else x for x in items]
 
 
 def _with_entity_names(results: list, names: dict) -> list:
@@ -2331,7 +2371,7 @@ _PER_DOCUMENT_FLUSH_MAX = 50
 _SYNTHESIS_MAX_ENTITIES = 25
 
 # Key facts kept per document at each briefing condensation step (#696); None keeps them all.
-_BRIEFING_FACT_LEVELS = (None, 5, 1, 0)
+_BRIEFING_FACT_LEVELS = (None, 5, 3, 2, 1, 0)
 
 
 def _fit_briefing_alerts(neardup_alerts: list, contradiction_flags: list, budget: int
@@ -2360,7 +2400,7 @@ def _fit_briefing_inputs(results: list, scratchpads: list, budget: int
 
     The briefing is one narrative over the whole batch, so unlike reconciliation or synthesis it
     cannot be split into independent calls. Instead its input degrades in steps, stopping at the
-    first that fits: every document's key facts, then the first five per document, then one, then
+    first that fits: every document's key facts, then the first five per document, three, two, one, then
     none; past that, the per-document rows are replaced by a tally by document type and date range
     plus as many rows as still fit. Scratchpads take whatever room the results leave, whole and in
     order. Nothing here is lost from the vault — every fact is still in its document and entity
@@ -2391,7 +2431,7 @@ def _fit_briefing_inputs(results: list, scratchpads: list, budget: int
             t = r.get("document_type") or "unknown"
             by_type[t] = by_type.get(t, 0) + 1
         dates = sorted(d for d in (r.get("date") for r in results) if d)
-        rows = [{"filename": r.get("filename"), "document_type": r.get("document_type"),
+        rows = [{"title": r.get("title") or r.get("filename"), "document_type": r.get("document_type"),
                  "date": r.get("date")} for r in results]
         sample = chunking.pack(rows, int(budget * 0.5))[0] if rows else []
         fitted = [{"batch_summary": {"documents": len(results), "by_document_type": by_type,
@@ -2412,31 +2452,79 @@ def _fit_briefing_inputs(results: list, scratchpads: list, budget: int
     return fitted, pads, {"level": level, "documents": len(results)}
 
 
+# Most documents a briefing lists with their summaries; the Documents screen has the rest.
+_BRIEFING_DOCUMENTS_MAX = 100
+
+
+def _briefing_documents(index, results: list) -> str:
+    """The briefing's last section (D485): each document as a folded callout, its title linked to
+    its note, opening on the summary already stored for it. Written by code, so a briefing's own
+    account never has to list what came in."""
+    from watchdog.pipeline.write_vault import _defang, _defang_links
+    items = []
+    for r in results[:_BRIEFING_DOCUMENTS_MAX]:
+        sha = r.get("sha256")
+        rec = index.documents.get(sha) or {}
+        title = _defang(rec.get("title") or r.get("filename") or "Untitled document").replace("|", "-")
+        note = rec.get("document_note")
+        head = f"[[{note}|{title}]]" if note else title
+        head += "".join(f" · {_defang(str(x))}" for x in (r.get("document_type"), r.get("date")) if x)
+        summary = _defang_links(((index.document(sha) or {}) if sha else {}).get("summary") or "").strip()
+        lines = [f"[!summary]- {head}", "", *(summary or "No summary was written.").splitlines()]
+        items.append("\n".join(f"> {line}".rstrip() for line in lines))
+    if len(results) > len(items):
+        items.append(f"And {len(results) - len(items)} more, under Documents.")
+    return "## Documents added\n\n" + "\n\n".join(items) + "\n" if items else ""
+
+
+def _briefing_review_lines(neardup_alerts: list, contradiction_flags: list,
+                           n_new_requests: int) -> list[str]:
+    """One line per kind of thing this batch left to look at, counted by code (D485)."""
+    def names(items: list) -> str:
+        seen = list(dict.fromkeys(str(x) for x in items if x))
+        return ", ".join(seen[:3]) + (f" and {len(seen) - 3} more" if len(seen) > 3 else "")
+
+    lines = []
+    if n := len(contradiction_flags):
+        about = names([c.get("entity") for c in contradiction_flags])
+        lines.append(f"{n} place{'s' if n != 1 else ''} where documents disagree"
+                     + (f", about {about}" if about else ""))
+    if n := len(neardup_alerts):
+        lines.append(f"{n} possible duplicate{'s' if n != 1 else ''} of an earlier document: "
+                     + names([a.get("filename") for a in neardup_alerts]))
+    if n_new_requests:
+        lines.append(f"{n_new_requests} document{'s' if n_new_requests != 1 else ''} mentioned that "
+                     "you could ask for: see [[requests|requests.md]]")
+    return lines
+
+
 def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
                     contradiction_flags: list, n_new_requests: int = 0,
                     fact_refs: dict | None = None) -> str:
-    # The prompt is given display names (`_with_entity_names`); this catches an id the model
-    # picked up from a scratchpad and returned as a whole list item (#342).
+    """Write the briefing's page, its sidecar and the run's `log.md` entry from the model's answer
+    `b` (`schemas.BRIEFING`). The model writes the headline, the account, what the documents leave
+    out and at most three next steps; the lines about Review and the documents' summaries are
+    added here."""
     from watchdog.pipeline import citations, entity_facts
-    names = _load_entity_names(vault)
+    from watchdog.pipeline.write_vault import _defang, _defang_links, _frontmatter
     # Citations (D283): each `[f:3a9c]` the model wrote becomes a link to the fact's line in its
     # document note, through the map of the short refs the prompt showed. One the map does not
     # hold, or whose fact is gone, is left out and counted; uncited sentences stay as written.
     index = entity_facts.FactIndex(vault)
     cite_stats = citations.new_stats()
 
-    def cited(items: list) -> list:
-        return [citations.render_short(x, fact_refs or {}, index.fact, cite_stats)[0]
-                if isinstance(x, str) else x for x in items]
+    def cited(text) -> str:
+        return citations.render_short(_defang_links(text), fact_refs or {}, index.fact,
+                                      cite_stats)[0].strip() \
+            if isinstance(text, str) else ""
 
-    what_was_ingested = cited(_resolve_names(b.get("what_was_ingested", []), names))
-    new_entities = _resolve_names(b.get("new_entities", []), names)
-    connections = cited(_resolve_names(b.get("connections", []), names))
-    leads = cited(_resolve_names(b.get("leads", []), names))
-    anomalies = cited(_resolve_names(b.get("anomalies", []), names))
-    emerging_patterns = cited(_resolve_names(b.get("emerging_patterns", []), names))
-    open_questions = cited(_resolve_names(b.get("open_questions", []), names))
-    status = cited([b.get("investigation_status", "")])[0]
+    def items(key: str) -> list[str]:
+        return [x for x in map(cited, b.get(key) or []) if x]
+
+    # The headline names the briefing in lists and in the page's heading, so it is plain text.
+    headline = _defang(citations.SHORT_RUN_RE.sub("", b.get("headline") or "")).lstrip("# ").rstrip(". ")
+    if not headline:
+        headline = f"{len(results)} document{'s' if len(results) != 1 else ''} added"
 
     now = datetime.datetime.now()
     slug = now.strftime("%Y-%m-%d-%H-%M")
@@ -2445,33 +2533,28 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
         # Two finalizes inside one minute: keep the earlier briefing rather than overwrite it.
         n += 1
         slug = f"{base}-{n}"
-    n_new = len(new_entities)
+    n_new = len({e for r in results for e in r.get("new_entities") or []})
 
-    body = (
-        f"---\ndate: {now.isoformat(timespec='seconds')}\nfiles_ingested: {len(results)}\n"
-        f"new_entities: {n_new}\n---\n\n# Briefing — {slug}\n\n"
-        f"## What was added\n\n{_lines(what_was_ingested)}\n\n"
-        f"## New entities\n\n{_lines(new_entities)}\n\n"
-        f"## Connections to existing entities\n\n{_lines(connections)}\n\n"
-        f"## Leads and follow-up ideas\n\n{_lines(leads)}\n\n"
-        f"## Anomalies worth a closer look\n\n"
-        f"{_lines(anomalies) if anomalies else 'Nothing flagged.'}\n"
-    )
-    # The patterns, open questions and one-line status the model wrote for this batch (D285).
-    if emerging_patterns:
-        body += f"\n## Emerging patterns\n\n{_lines(emerging_patterns)}\n"
-    if open_questions:
-        body += f"\n## Open questions\n\n{_lines(open_questions)}\n"
-    if status.strip():
-        body += f"\n## Where things stand\n\n{status.strip()}\n"
-    if neardup_alerts:
-        body += "\n## Near-duplicate alerts\n\n" + "\n".join(
-            f"- {a['filename']}: {a['similarity']:.0%} similar to an existing document"
-            for a in neardup_alerts) + "\n"
-    if n_new_requests:
-        body += (f"\n## Document requests\n\n"
-                 f"- {n_new_requests} new document request"
-                 f"{'s' if n_new_requests != 1 else ''} — see [[requests|requests.md]]\n")
+    parts = []
+    for part in b.get("account") or []:
+        text = cited(part.get("text"))
+        heading = _defang(citations.SHORT_RUN_RE.sub("", part.get("heading") or "")).strip("# ")
+        if text:
+            parts.append(f"## {heading}\n\n{text}\n" if heading else f"{text}\n")
+    if not_shown := items("not_shown"):
+        parts.append(f"## What the documents don't say\n\n{_lines(not_shown)}\n")
+    if next_steps := items("next_steps")[:3]:
+        parts.append("## What to do next\n\n"
+                     + "\n".join(f"{i}. {x}" for i, x in enumerate(next_steps, 1)) + "\n")
+    # Its length as a reader counts it, without the citations.
+    words = len(re.sub(r" \(\[\[[^)]*\]\]\)", "", " ".join([headline, *parts])).split())
+    if review := _briefing_review_lines(neardup_alerts, contradiction_flags, n_new_requests):
+        parts.append(f"## Also in Review\n\n{_lines(review)}\n")
+    if documents := _briefing_documents(index, results):
+        parts.append(documents)
+    body = _frontmatter({"title": headline, "date": now.isoformat(timespec="seconds"),
+                         "files_ingested": len(results), "new_entities": n_new}) \
+        + f"\n# {headline}\n\n" + "\n".join(parts)
     (vault / "briefings").mkdir(exist_ok=True)
     (vault / "briefings" / f"{slug}.md").write_text(body, encoding="utf-8")
     # The short-ref map and what the citations resolved to, kept with the briefing (D283).
@@ -2479,14 +2562,15 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
     (vault / ".watchdog" / "briefings").mkdir(parents=True, exist_ok=True)
     _write_json_atomic(vault / ".watchdog" / "briefings" / f"{slug}.json",
                        {"version": 1, "briefing": f"briefings/{slug}.md",
-                        "status": status.strip(),
+                        # What the Overview and a session's primer show for this briefing.
+                        "status": headline, "words": words,
                         "fact_refs": dict(sorted((fact_refs or {}).items())),
                         "citations": cite_stats})
-    _fts_add_note_safe(vault, f"briefings/{slug}", "briefing", f"Briefing {slug}", body)
+    _fts_add_note_safe(vault, f"briefings/{slug}", "briefing", headline, body)
 
     entry = (f"\n## {now.strftime('%Y-%m-%d %H:%M')} — Ingest\n\n"
              f"- **Files:** {len(results)} processed\n- **New entities:** {n_new}\n"
-             f"- **Briefing:** [[briefings/{slug}|{slug}]]\n")
+             f"- **Briefing:** [[briefings/{slug}|{headline.replace('|', '-')}]]\n")
     if contradiction_flags:
         entry += f"- **Contradictions flagged:** {len(contradiction_flags)}\n"
     if _run.usage:   # (F5, #222) — _post_ingest's own calls (synthesis/timeline-dedup/briefing)
@@ -3079,8 +3163,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
         # conflict at all. This used to be scraped off the per-document extraction results, so
         # the count could only ever include conflicts the extractor happened to be positioned to
         # notice.
-        # `sources` names the two documents (title, else filename), which the briefing prompt
-        # asks it to cite under anomalies.
+        # `sources` names the two documents (title, else filename).
         contradiction_flags = [{"entity": c["entity_name"], "label": c["label"],
                                 "sources": c.get("sources", [])}
                                for c in out["contradictions"]]
@@ -3095,7 +3178,12 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
         budget = chunking.prompt_budget_chars(briefing_model, briefing_backend, vault)
         brief_dups, brief_flags, budget = _fit_briefing_alerts(neardup_alerts, contradiction_flags,
                                                                budget)
+        earlier = _earlier_documents(vault, ok_shas, budget // 8)
+        budget -= chunking.json_size(earlier)
         cited, fact_refs = _briefing_cited_facts(vault, ok)
+        # The summaries and titles go with every condensation step but the last (#696).
+        cited = [{**row, "key_facts": c.get("key_facts") or []}
+                 for row, c in zip(_briefing_rows(vault, ok), cited)]
         brief_results, brief_pads, condensed = _fit_briefing_inputs(cited, scratchpads, budget)
         if condensed:
             _say(f"   large batch — briefing input condensed ({condensed['level']})")
@@ -3106,7 +3194,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
                     brief=brief, results=_with_entity_names(brief_results, _load_entity_names(vault)),
                     scratchpads=brief_pads,
                     neardup_alerts=brief_dups, contradiction_flags=brief_flags,
-                    condensed=condensed),
+                    earlier_documents=earlier, documents=len(ok), condensed=condensed),
                 effort=post_effort, vault=vault)
             out["briefing"] = _write_briefing(vault, r.parsed, ok, neardup_alerts, contradiction_flags,
                                               n_new_requests, fact_refs=fact_refs)

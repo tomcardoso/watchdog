@@ -50,7 +50,8 @@ function ContextBanner() {
 
 /** A briefing's first screenful: whole paragraphs up to roughly `max` characters. */
 function excerpt(body: string, max = 1500): string {
-  const clean = body.replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*# .*\n+/, '').trim()
+  // The documents' own summaries, at the end, are for the briefing itself.
+  const clean = body.split('\n## Documents added\n')[0].replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*# .*\n+/, '').trim()
   if (clean.length <= max) return clean
   const paras = clean.split(/\n{2,}/)
   let out = ''
@@ -127,7 +128,8 @@ export default function HomeView() {
                 {!empty && (
                   <>
                     <StartHere s={s} />
-                    {s.headline && (
+                    {/* An older briefing's status line; a newer one's headline is its title below (D485). */}
+                    {s.headline && !s.briefing?.title && (
                       <blockquote className="home-pull">
                         <span className="eyebrow">Where things stand</span>
                         <Markdown text={s.headline} compact className="home-pull-text" />
@@ -137,7 +139,7 @@ export default function HomeView() {
                       <div className="home-briefing-head">
                         <div className="grow">
                           <div className="eyebrow">Latest briefing</div>
-                          <div className="home-briefing-title">{s.briefing ? note?.title ?? s.briefing.name : 'No briefing yet'}</div>
+                          <div className="home-briefing-title">{s.briefing ? s.briefing.title ?? note?.title ?? s.briefing.name : 'No briefing yet'}</div>
                           {s.briefing?.date && <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>{fmtDate(s.briefing.date)}</div>}
                         </div>
                         {s.briefing && (

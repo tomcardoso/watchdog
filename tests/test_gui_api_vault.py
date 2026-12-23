@@ -45,7 +45,7 @@ def test_summary_of_rich_vault(rich_vault, wdg_home):
     s = call("vault.summary", vault=V(rich_vault))
     assert s["name"] == "Rich Case" and s["path"] == V(rich_vault)
     assert s["briefing"] == {"path": "briefings/2026-03-03-08-00.md", "name": "2026-03-03-08-00",
-                             "date": "2026-03-03T08:00:00"}
+                             "date": "2026-03-03T08:00:00", "title": None}
     assert s["headline"] == "Three reports in; one date conflict."
     assert (s["contradictions"], s["leads"], s["gaps"], s["near_duplicates"], s["alerts"]) == (1, 1, 1, 1, 1)
     assert (s["incoming"], s["awaiting_dig"], s["awaiting_bark"], s["failed"]) == (2, 1, 1, 1)
@@ -603,13 +603,15 @@ def test_research_memo_named_by_title_then_mission(rich_vault):
     assert titles["leads-2026-03-03"] == "Investigative leads — 2026-03-03"
 
 
-def test_briefing_named_by_what_its_run_added(rich_vault):
+def test_briefing_named_by_its_headline_or_what_its_run_added(rich_vault):
     brief = rich_vault / "briefings"
+    (brief / "2026-04-04-09-00.md").write_text("---\ntitle: The court dismissed the claim\nfiles_ingested: 2\n---\n\n# The court dismissed the claim\n")
     (brief / "2026-04-01-09-00.md").write_text("---\nfiles_ingested: 4\nnew_entities: 8\n---\n\n# Briefing — 2026-04-01-09-00\n")
     (brief / "2026-04-02-09-00.md").write_text("---\nfiles_ingested: 1\nnew_entities: 0\n---\n\n# Briefing — 2026-04-02-09-00\n")
     (brief / "2026-04-03-09-00.md").write_text("---\nfiles_ingested: 2\nnew_entities: 1\n---\n\n# Briefing — 2026-04-03-09-00\n")
     titles = {b["name"]: b["title"] for b in call("vault.briefings", vault=V(rich_vault))}
     assert titles["2026-04-01-09-00"] == "4 documents added · 8 new entities"
+    assert titles["2026-04-04-09-00"] == "The court dismissed the claim"
     assert titles["2026-04-02-09-00"] == "1 document added"
     assert titles["2026-04-03-09-00"] == "2 documents added · 1 new entity"
     # A briefing without the counts keeps its heading.
@@ -726,7 +728,7 @@ def test_real_pipeline_vault(tmp_path, monkeypatch):
     v = V(vault)
     s = call("vault.summary", vault=v)
     assert s["totals"]["documents"] == 2 and s["totals"]["entities"] == 1
-    assert s["briefing"]["path"].startswith("briefings/") and s["headline"] == "Early days."
+    assert s["briefing"]["path"].startswith("briefings/") and s["headline"] == s["briefing"]["title"] == "Early days"
     docs = call("vault.documents", vault=v)
     assert {d["filename"] for d in docs} == {"alpha.pdf", "beta.pdf"}
     alpha = next(d for d in docs if d["filename"] == "alpha.pdf")

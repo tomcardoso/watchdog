@@ -330,24 +330,32 @@ def build_reconcile_prompt(bundle: dict) -> str:
     )
 
 
+def _briefing_length(documents: int) -> int:
+    """Most words a briefing should run to: 200 for one document, 50 more for each further one,
+    350 at most (D485)."""
+    return min(350, 150 + 50 * max(1, documents))
+
+
 def build_briefing_prompt(*, brief: str | None, results: list, scratchpads: list,
                           neardup_alerts: list, contradiction_flags: list,
+                          earlier_documents: list | None = None, documents: int | None = None,
                           condensed: dict | None = None) -> str:
     # `condensed` (#696) is set when the batch was too large to show in full
-    # (`orchestrate._fit_briefing_inputs`); the note tells the model its view is partial and that
-    # the list fields must summarize rather than enumerate, or the response would outgrow the
-    # output cap the same way the input outgrew the window.
-    note = ""
+    # (`orchestrate._fit_briefing_inputs`); the note tells the model its view is partial.
+    # `documents` is the batch's real size, which a condensed RESULTS no longer shows.
+    count = documents if documents is not None else len(results)
+    note = (f"LENGTH: at most {_briefing_length(count)} words in all, headline to next steps. "
+            f"Shorter is better when there is less to say.\n\n")
     if condensed:
-        note = (f"NOTE: this batch is large ({condensed['documents']} documents), so RESULTS below "
-                f"is condensed ({condensed['level']}). Every document is in the vault; you are "
-                f"seeing a partial view. Summarize what_was_ingested by document type and period "
-                f"rather than one line per file, and keep every list to the most significant items."
-                f"\n\n")
+        note += (f"NOTE: this batch is large ({condensed['documents']} documents), so RESULTS below "
+                 f"is condensed ({condensed['level']}). Every document is in the vault; you are "
+                 f"seeing a partial view, so describe the rest by type and period, and do not say "
+                 f"that something is missing from the batch.\n\n")
     return (
         f"{_text('briefing')}\n\n{note}"
         f"INVESTIGATION BRIEF:\n{brief or '(none)'}\n\n"
         f"RESULTS:\n{json.dumps(results, ensure_ascii=False)}\n\n"
+        f"EARLIER DOCUMENTS:\n{json.dumps(earlier_documents or [], ensure_ascii=False)}\n\n"
         f"NEAR-DUP ALERTS:\n{json.dumps(neardup_alerts, ensure_ascii=False)}\n\n"
         f"CONTRADICTION FLAGS:\n{json.dumps(contradiction_flags, ensure_ascii=False)}\n\n"
         f"SCRATCHPADS:\n" + "\n\n---\n\n".join(scratchpads)

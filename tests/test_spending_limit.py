@@ -40,7 +40,8 @@ def _fake_model(monkeypatch, costs, *, auth_mode="api-key", seen=None, parsed=No
             "classify": {"skill": "general-records.md"},
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "Early days.", "what_was_ingested": ["x"]},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, _extraction())
         return model_client.ModelResult(
             parsed=answer, text="", model="m",

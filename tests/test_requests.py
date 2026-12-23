@@ -259,14 +259,13 @@ def test_briefing_points_at_new_requests(tmp_path):
     from watchdog.pipeline import orchestrate
 
     vault = _vault(tmp_path)
-    briefing = {"investigation_status": "Early.", "what_was_ingested": ["order.pdf — a court order"]}
+    briefing = {"headline": "Early", "account": [], "not_shown": [], "next_steps": []}
     results = [{"sha256": SHA, "filename": "order.pdf"}]
 
     relpath = orchestrate._write_briefing(vault, briefing, results, [], [], 2)
 
     body = (vault / relpath).read_text(encoding="utf-8")
-    assert "## Document requests" in body
-    assert "- 2 new document requests — see [[requests|requests.md]]" in body
+    assert "- 2 documents mentioned that you could ask for: see [[requests|requests.md]]" in body
 
 
 def test_briefing_says_nothing_when_the_run_produced_no_requests(tmp_path):
@@ -274,6 +273,6 @@ def test_briefing_says_nothing_when_the_run_produced_no_requests(tmp_path):
 
     vault = _vault(tmp_path)
     relpath = orchestrate._write_briefing(
-        vault, {"investigation_status": "Early.", "what_was_ingested": []}, [], [], [], 0)
+        vault, {"headline": "Early", "account": [], "not_shown": [], "next_steps": []}, [], [], [], 0)
 
-    assert "Document requests" not in (vault / relpath).read_text(encoding="utf-8")
+    assert "ask for" not in (vault / relpath).read_text(encoding="utf-8")

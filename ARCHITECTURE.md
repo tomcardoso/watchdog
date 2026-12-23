@@ -651,15 +651,17 @@ registry, keyed for idempotent replay (D67).
   both ends match, and a range never enters the precision pass. `timeline.rebuild_timeline` is the
   single renderer of `timeline.md`, which shows a range as "Apr–Jun 2024" and a model-settled date
   with its printed wording.
-- **Briefing.** One call over compact per-document results (key facts, entity names, near-dup
-  alerts, contradiction flags) and the scratchpads, condensed in steps when the batch is large
+- **Briefing.** One call over per-document rows (`_briefing_rows`: title, type, date, stored summary,
+  entity names, key facts), the titles already in the vault (`_earlier_documents`), near-dup alerts,
+  contradiction flags and the scratchpads, condensed in steps when the batch is large
   (D238). The key facts are read from the stored extractions as citable lines
   (`_briefing_cited_facts`: a short ref unique across the batch, date, page, warnings and the
   reporter's mark, Disputed labelled, D283). `_write_briefing` renders the model's `[f:…]`
-  citations as links (§8.6) and writes `briefings/<ts>.md` (a counter suffix on collision; its
-  emerging patterns, open questions and one-line status included), a `log.md` entry and
-  `.watchdog/briefings/<ts>.json` (the ref map, citation counts and the status line the Overview
-  shows as its headline). The run's `skip_briefing` option skips the call and those files (D134).
+  citations as links (§8.6) and writes `briefings/<ts>.md` (a counter suffix on collision): the
+  model's headline, account, what the documents don't say and up to three next steps, then, from
+  code, a line per kind of Review item and each document folded on its summary (D485). It also writes
+  a `log.md` entry and
+  `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
 - **Leads, watchlist alerts and document requests.** Model-free sweeps write dated briefing files;
   `resolutions.json` holds acknowledgments so handled items don't resurface (D68).
@@ -804,7 +806,7 @@ queries/ wiki/               session-written findings and threads
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
-  briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), status line (D285) and the open Review ids with those its batch added (D327)
+  briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), its headline as `status` (D285, D485), word count and the open Review ids with those its batch added (D327)
   research/                  research worklist (§14)
   backups/<ts>-<op>/         pre-mutation snapshots (merge-entities, undo-merge, a fresh run's wipe of leftovers)
   damaged/<ts>/              record files that could not be read, kept when repair-records replaced them (D452)
@@ -1167,7 +1169,7 @@ same content to the user's own model server; every other backend sends it to tha
 | timeline-precision | per month mixing precisions | that month's events | other months |
 | request-dedup | when a run adds a request (≤200 per call) | open request type, wording, likely source | everything else |
 | request-sources | when an open request's likely source was never compared (≤150 per call) | each source's name as Review groups it, up to three wordings, its number of requests | the requests' text; everything else |
-| briefing | once per run | brief, compact per-document results with citable fact lines, alerts, contradiction flags, scratchpads | raw text; full notes |
+| briefing | once per run | brief, per-document rows (summary, citable fact lines), earlier documents' titles, alerts, contradiction flags, scratchpads | raw text; full notes |
 
 ---
 

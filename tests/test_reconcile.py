@@ -623,7 +623,8 @@ def _mock_reconcile_confirm(monkeypatch, merges):
             "reconcile": {"merges": _as_sides(prompt, merges), "contradictions": []},
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {})
         return model_client.ModelResult(parsed=parsed, text="", model="m",
                                         backend="claude-agent-sdk", auth_mode="subscription",
