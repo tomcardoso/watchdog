@@ -16,7 +16,7 @@ backend and appear to Claude as `mcp__watchdog__<name>`:
 - `research_queue`    add sources to the web-research download list (/watchdog-research)
 - `read_background`   one background file's text, converted as a document is (/watchdog-context)
 - `timeline`          rebuild `timeline.md` from the stored events
-- `write_entity`      store a refreshed summary and timeline for one entity (/watchdog-entity)
+- `write_entity`      store a refreshed summary of one entity (/watchdog-entity)
 - `watchlist_add`     add terms to `watchlist.md` (/watchdog-context)
 - `contradiction_add` record a contradiction the reporter confirmed (/watchdog-surface)
 - `wayback_archive`   ask the Wayback Machine to save a public page; returns only the archive link
@@ -477,19 +477,28 @@ class SessionTools:
             dates, events = rebuild_timeline(vault, quiet=True)
         return f"timeline.md rebuilt: {events} events on {dates} dates."
 
-    def write_entity(self, entity_id: str, summary: str, timeline_events: list) -> str:
-        """Store a session's refreshed summary for one entity and replace its timeline events."""
+    def write_entity(self, entity_id: str, summary: str) -> str:
+        """Store a session's refreshed summary of one entity. Its timeline and facts stay as
+        processing recorded them (D461). Returns what became of the summary's citations."""
         from watchdog.pipeline import write_entity
         vault = self._require_writable()
         note = self._entity_note(entity_id)
-        scope = [".watchdog/registry/entities.json", "timeline.md"] + ([note] if note else [])
+        scope = [".watchdog/registry/entities.json"] + ([note] if note else [])
         try:
             with self._recording("write_entity", scope):
-                r = write_entity.apply(vault, {"entity_id": entity_id, "summary": summary,
-                                               "timeline_events": timeline_events or []})
+                r = write_entity.apply(vault, entity_id, summary)
         except ValueError as e:
             raise ToolError(str(e)) from None
-        return f"Refreshed: {r['name']} ({r['entity_id']}) — {r['timeline_events']} timeline events."
+        cites = r["citations"]
+        fix = None
+        if cites["not_found"]:
+            fix = ("The citations under `not_found` name no recorded fact and are left out of the note. "
+                   "Copy each `cite` again from the `facts` tool and store the summary again.")
+        elif not cites["found"]:
+            fix = ("The summary cites no recorded fact. Cite each name, date, figure and event with the "
+                   "fact's `cite` link from the `facts` tool, and store the summary again.")
+        return _json({"refreshed": r["name"], "entity_id": r["entity_id"], "citations": cites,
+                      **({"fix": fix} if fix else {})})
 
     def watchlist_add(self, terms: list[str]) -> str:
         """Append terms to `watchlist.md`, skipping any already on it. Returns what was added."""
@@ -870,18 +879,14 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
         "Rebuild timeline.md from the stored events (when it is missing or out of date).",
         {"type": "object", "properties": {}, "additionalProperties": False}),
     "write_entity": (
-        "Store a refreshed summary for one entity and replace its timeline events (the /watchdog-entity "
-        "refresh). The rest of its note is rebuilt from data; the reporter's Notes are never touched.",
+        "Store a refreshed summary of one entity, replacing the old one (the /watchdog-entity refresh). "
+        "Its timeline, facts and relationships stay as recorded; the reporter's Notes are never touched. "
+        "Returns JSON with any citations to fix.",
         {"type": "object", "properties": {
             "entity_id": _STR,
-            "summary": {**_STR, "description": "The new summary, replacing the old one."},
-            "timeline_events": {"type": "array", "items": {"type": "object", "properties": {
-                "date": {**_STR, "description": "YYYY-MM-DD, YYYY-MM or YYYY."},
-                "event": _STR, "source_sha256": _STR,
-                "page": {"type": ["integer", "null"]},
-                "basis": {"type": "string", "enum": ["stated", "inferred"]},
-            }, "required": ["event"]}},
-        }, "required": ["entity_id", "summary", "timeline_events"], "additionalProperties": False}),
+            "summary": {**_STR, "description": "The new summary, replacing the old one, with each statement "
+                                               "cited by the fact's `cite` link from `facts`."},
+        }, "required": ["entity_id", "summary"], "additionalProperties": False}),
     "watchlist_add": (
         "Add terms to watchlist.md, skipping any already on it. Returns JSON with the terms added.",
         {"type": "object", "properties": {
