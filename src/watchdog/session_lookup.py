@@ -437,3 +437,42 @@ def page_reading(vault: Path, sha: str, rec: dict) -> dict[int, str]:
         if isinstance(p, int):
             out[p] = "unreadable text"
     return out
+
+
+# A page nearly all table rows and far longer than its document's usual page is a table whose
+# columns ran together: the padding that makes it long is what the lost structure left behind. On the
+# benchmark corpus (209 pages) such pages are 13 and 15 times the median, and the longest sound
+# table page is 2.2 times (#183).
+_TABLE_LINES = 0.5
+_TABLE_LENGTH = 2.5
+
+
+def collapsed_tables(pages: list[dict]) -> set[int]:
+    """Pure: the pages (`page_text` rows, a whole document) whose table lost its columns."""
+    import statistics
+    lengths = [len(p["text"]) for p in pages if (p["text"] or "").strip()]
+    if len(lengths) < 3:
+        return set()         # too few pages for a usual length
+    usual = statistics.median(lengths)
+    out = set()
+    for p in pages:
+        lines = [ln.lstrip() for ln in (p["text"] or "").split("\n") if ln.strip()]
+        rows = sum(ln.startswith("|") for ln in lines)
+        if lines and rows > _TABLE_LINES * len(lines) and len(p["text"]) > _TABLE_LENGTH * usual:
+            out.add(p["page"])
+    return out
+
+
+def pages_to_view(vault: Path, sha: str, rec: dict, last: int) -> dict[int, str]:
+    """The document's pages whose text lost something its image still shows, each with why (D491):
+    unreadable text (D392), a table whose columns ran together, or a scan the OCR engine was unsure
+    of (D474)."""
+    ext = _read_json_or(vault / ".watchdog" / "extracted" / f"{sha}.json", {})
+    unsure = (ext.get("document") or {}).get("ocr_unsure_pages") if isinstance(ext, dict) else None
+    out = {p: "the OCR engine was unsure of much of this page" for p in unsure or [] if isinstance(p, int)}
+    for p in collapsed_tables(page_text(vault, sha, 1, last)):
+        out[p] = "the table's columns and rows ran together, so a figure may sit beside the wrong label"
+    for p, how in page_reading(vault, sha, rec).items():
+        if how == "unreadable text":
+            out[p] = "the stored text is codes or symbols, not words"
+    return out

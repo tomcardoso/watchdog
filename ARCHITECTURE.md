@@ -958,7 +958,8 @@ permission card, never Claude Code's own judge. What it needs from Watchdog is a
 in-process MCP server `watchdog` (`watchdog/session_tools.py`): `search` (filters by document, type
 and date; an `exact` lane run only for short or quoted wording; a result trimmed to fit one reply,
 D414), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
-in a subprocess, D416) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
+in a subprocess, D416; `read_page` points to it with `view` on a page whose text lost something,
+`session_lookup.pages_to_view`, D491) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
 excerpt is checked against the page's stored text and drawn by the app from the original, D415),
 which say what a reply leaves out and where to go on: `next_start` for more matching facts or the
 rest of a page too long for one reply, `facts_more` for facts not listed (D462),
