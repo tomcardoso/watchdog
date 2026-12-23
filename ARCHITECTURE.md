@@ -665,7 +665,9 @@ registry, keyed for idempotent replay (D67).
   a `log.md` entry and
   `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
-- **Leads, watchlist alerts and document requests.** Model-free sweeps write dated briefing files;
+- **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
+  `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
+  Model-free sweeps write dated briefing files;
   `resolutions.json` holds acknowledgments so handled items don't resurface (D68).
   The app's Review (`watchdog/review.py`) lists the open ones, plus near-duplicate documents
   (`documents.json` `near_duplicate_of`, stamped at extraction from chew's MinHash match), and

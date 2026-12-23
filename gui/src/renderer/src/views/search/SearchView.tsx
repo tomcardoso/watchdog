@@ -21,7 +21,7 @@ import type { BatchResult, EverywhereResult, SearchExact, SearchPassage, SearchN
 import { Badge, Button, Callout, Empty, ErrorNote, Segmented, Skeleton, Switch, cx } from '@renderer/components/ui'
 import { useOpenWikilink } from '@renderer/components/Markdown'
 import { call, errorMessage, useRpc } from '@renderer/lib/rpc'
-import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
+import { navigate, Route, toast, useApp, useVault } from '@renderer/lib/store'
 import { startJob } from '@renderer/lib/jobs'
 import { plural } from '@renderer/lib/format'
 import './search.css'
@@ -683,8 +683,8 @@ function EverywhereResults({ submitted, query, terms, recent, clearRecent, run }
   const openLink = useOpenWikilink()
   return (
     <>
-      <Callout tone="info" title="Names and exact wording only">
-        Across investigations Watchdog checks entity names and every literal occurrence in the documents. Ranking by meaning does not run here: it would mean embedding your query against every investigation&apos;s index, which is slow and returns scores that cannot be compared between investigations.
+      <Callout tone="info" title="Names first, then meaning if you ask">
+        Watchdog checks entity names in every investigation, including similar ones such as T. Roy for Thomas Roy, and every literal occurrence in the documents. A similar name is a lead to check, not a match. Searching by meaning takes longer, so it runs only when you choose it.
       </Callout>
       <div style={{ height: 16 }} />
       {!submitted ? (
@@ -694,20 +694,74 @@ function EverywhereResults({ submitted, query, terms, recent, clearRecent, run }
       ) : query.error ? (
         <ErrorNote error={query.error} retry={() => void query.refetch()} />
       ) : query.data ? (
-        <EverywhereList data={query.data} terms={terms} openLink={openLink} query={submitted} />
+        <>
+          <EverywhereList data={query.data} terms={terms} openLink={openLink} query={submitted} />
+          <MeaningEverywhere key={submitted} query={submitted} />
+        </>
       ) : null}
     </>
   )
 }
 
-async function openInvestigation(slug: string, query: string) {
+// Passages by meaning in each investigation (D490), run on request.
+function MeaningEverywhere({ query }: { query: string }) {
+  const [on, setOn] = useState(false)
+  const q = useRpc('search.everywhereMeaning', on ? { query } : null, { staleTime: 60_000 })
+  const found = q.data?.vaults.filter((v) => v.passages.length) ?? []
+  return (
+    <section className="srch-lane" style={{ marginTop: 24 }}>
+      <div className="srch-lane-head">
+        <div className="row">
+          <h2 className="srch-lane-title">By meaning</h2>
+          <span className="spacer" />
+          {!on && <Button size="sm" icon={Search} onClick={() => setOn(true)}>Search by meaning</Button>}
+        </div>
+        <div className="faint srch-lane-sub">The three closest passages in each investigation. There are always some, even when nothing is relevant, so read them before you rely on one.</div>
+      </div>
+      {!on ? null : q.isLoading ? (
+        <ResultsSkeleton />
+      ) : q.error ? (
+        <ErrorNote error={q.error} retry={() => void q.refetch()} />
+      ) : q.data?.pending ? (
+        <div className="faint">Watchdog is still installing its search models. Try again when that finishes.</div>
+      ) : (
+        <>
+          {!found.length && <div className="faint">No investigation has passages to search yet.</div>}
+          {found.map((v) => (
+            <div key={v.slug} className="col" style={{ marginBottom: 14 }}>
+              <strong>{v.name}</strong>
+              {v.passages.map((r, i) => (
+                <button key={i} className="srch-hit" disabled={!r.sha} onClick={() => void openInvestigation(v.slug, { view: 'document', sha: r.sha!, page: r.page ?? undefined })}>
+                  <div className="srch-hit-top">
+                    <FileText className="srch-hit-icon" />
+                    <span className="srch-hit-title truncate">{r.filename}</span>
+                    <span className="spacer" />
+                    {r.page ? <span className="srch-page">p. {r.page}</span> : null}
+                  </div>
+                  <p className="srch-snippet">{windowed(r.text, [], 240)}</p>
+                </button>
+              ))}
+            </div>
+          ))}
+          {!!q.data?.skipped.length && <div className="faint">Not searched: {q.data.skipped.map((s) => `${s.slug} (${s.reason})`).join(', ')}.</div>}
+        </>
+      )}
+    </section>
+  )
+}
+
+async function openInvestigation(slug: string, to: Route) {
   try {
     const p = await call('projects.get', { slug })
     useApp.getState().setProject(p)
-    navigate({ view: 'search', query })
+    navigate(to)
   } catch (e) {
     toast({ kind: 'error', title: 'Could not open that investigation', body: errorMessage(e) })
   }
+}
+
+function SimilarBadge({ spelling, name }: { spelling: string; name: string | null }) {
+  return <Badge tone="warning" tip="Only the name is similar. It may be someone or something else.">{spelling === name ? 'Similar name' : `Similar name: ${spelling}`}</Badge>
 }
 
 function EverywhereList({ data, terms, query }: { data: EverywhereResult; terms: string[]; openLink: (t: string) => Promise<void>; query: string }) {
@@ -726,7 +780,7 @@ function EverywhereList({ data, terms, query }: { data: EverywhereResult; terms:
                 <h2 className="srch-lane-title">{v.name}</h2>
                 <span className="faint mono">{v.slug}</span>
                 <span className="spacer" />
-                <Button size="sm" iconRight={ArrowUpRight} onClick={() => void openInvestigation(v.slug, query)}>
+                <Button size="sm" iconRight={ArrowUpRight} onClick={() => void openInvestigation(v.slug, { view: 'search', query })}>
                   Open and search
                 </Button>
               </div>
@@ -740,6 +794,7 @@ function EverywhereList({ data, terms, query }: { data: EverywhereResult; terms:
                   <Badge>Entity</Badge>
                   <span className="srch-hit-title">{e.name}</span>
                   <span className="faint">{e.type}</span>
+                  {e.similar && <SimilarBadge spelling={e.similar} name={e.name} />}
                 </div>
               </div>
             ))}
@@ -821,7 +876,7 @@ function BatchMode() {
   return (
     <div className="srch-batch">
       <Callout tone="info" title="For a leaked roster, donor list or sanctions list">
-        Each name is checked against entity names and aliases and every literal occurrence in the documents. A name with no hits has genuinely not been found. A name marked <b>not checked</b> could not be searched, which is different from finding nothing.
+        Each name is checked against entity names and aliases and every literal occurrence in the documents. A name marked <b>similar name</b> met only a name like it, such as T. Roy for Thomas Roy, so check whether it is the same one. A name with no hits has not been found. A name marked <b>not checked</b> could not be searched, which is different from finding nothing.
       </Callout>
       <div className="srch-batch-grid">
         <div className="col">
@@ -893,6 +948,7 @@ function BatchMode() {
                 {shown.map((t) => {
                   const isOpen = open[t.term]
                   const n = t.hits.length
+                  const onlySimilar = n > 0 && t.hits.every((h) => h.similar)
                   return (
                     <div key={t.term} className={cx('srch-term', !t.checked && 'unchecked')}>
                       <button className="srch-term-row" onClick={() => n && setOpen({ ...open, [t.term]: !isOpen })} disabled={!n}>
@@ -901,7 +957,7 @@ function BatchMode() {
                         {!t.checked ? (
                           <Badge tone="warning">Not checked</Badge>
                         ) : n ? (
-                          <Badge tone="accent">{plural(n, 'hit')}</Badge>
+                          <Badge tone={onlySimilar ? 'warning' : 'accent'}>{onlySimilar ? plural(n, 'similar name') : plural(n, 'hit')}</Badge>
                         ) : (
                           <span className="faint">No hits</span>
                         )}
@@ -914,6 +970,7 @@ function BatchMode() {
                                 {h.vault_name && <Badge>{h.vault_name}</Badge>}
                                 <span className="faint srch-kind">{KIND_LABEL[h.kind] ?? h.kind}</span>
                                 <span className="srch-hit-title truncate">{h.title ?? h.note ?? 'Untitled'}</span>
+                                {h.similar && <SimilarBadge spelling={h.similar} name={h.title} />}
                                 <span className="spacer" />
                                 {h.page ? <span className="srch-page">p. {h.page}</span> : null}
                               </div>

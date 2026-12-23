@@ -213,6 +213,12 @@ def _name_tokens(name: str) -> list[str]:
     return [t for t in normalize_entity_name(name).split() if t not in _STOPWORDS]
 
 
+def core_words(name: str) -> list[str]:
+    """A non-person name's words without stopwords or its legal ending, for a search that offers
+    similar names (D490). Never used to join records: "Acme Ltd." and "Acme Inc." can differ."""
+    return [t for t in _name_tokens(name) if t not in _LEGAL]
+
+
 def is_distinctive(name: str) -> bool:
     """Whether a non-person name is specific enough to identify one thing: two words that are not
     generic ("Northgate Civil Works", "Port Calder City Council"), one such word with a legal-form
