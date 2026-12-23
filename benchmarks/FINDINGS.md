@@ -892,6 +892,14 @@ Every page of corpus-v1 read by Apple Vision (with and without its language corr
 
 **Follow-up (D382).** RapidOCR's dropped lines came from its line-direction classifier turning upright lines upside down one at a time. With one orientation per page it loses 1.34% of words on clean pages and 1.36% on scans, 2 passages truly lost (Vision's figure), every scanned identifier still exact.
 
+### Sonnet 5.6 at `high` finds more ordinary facts than Haiku 5.5 at ten times the cost; the second read's threshold and two prompt changes make no clear difference (2026-12-23, #361, #670)
+
+Three runs per setting, compared only with each other; judged items scored blind by Claude Opus 5.6. Full tables in `2026-12-23-sonnet-5.6-second-read-sections-results.md`.
+
+**What the runs showed.** Facts recall: Sonnet 5.6 `high` 77–80%, Haiku 5.5 `high` 71–74%, Sonnet 5.6 `medium` 70–74%. `must_not_miss` overlaps on all three. Haiku stays the default. The second read added 53 facts, 22 of them useful; its duplicate check at 0.6 dropped one proposal, and no threshold that keeps every useful fact drops more than a few. "Leave empty" for "omit", and `basis` declared last in a fact, both landed inside the unchanged runs' range (numeric items only). Joining the same fact read by two sections removed real repeats and shipped as D486.
+
+**What it does not show.** Wrong facts were not counted, one model judged once with no person checking, and the section result comes from sections forced small. GPT-6.1 Terra and Gemini Helium were not run.
+
 ## Corrections logged along the way
 
 - The original `bench-ex-sonnet-high`/`bench-ex-sonnet-med` vaults (run 2026-07-15, before #403's

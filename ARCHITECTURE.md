@@ -333,7 +333,8 @@ did not re-extract is taken back out. Nothing is retried automatically.
 
 **Large documents (D89, D196, D202, D370, D429).** A document over `section_token_threshold` is split into
 overlapping page-range sections, packed greedily by per-page token estimates, and merged
-(`merge.merge_extractions`). The first section is extracted alone; every later one then runs at
+(`merge.merge_extractions`), a fact that two sections read on their shared page and worded
+differently kept once (`merge._fold_overlap_repeats`, D486). The first section is extracted alone; every later one then runs at
 once with a carry-forward block of the first section's entity map and observations (D429), the
 document's own call slot plus as many of the run's slots as are free (`_run.section_slot`: the
 run's semaphore and, on a subscription, the shared slots), workers waiting for a slot dropped once
