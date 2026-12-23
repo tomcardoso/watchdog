@@ -4013,3 +4013,9 @@ Tradeoff: signatures, stamps and handwriting are not detected, so the reporter h
 Migration `2026-12-review-worth` sorts what an investigation already holds, with its cost shown first.
 
 Tradeoff: one or a few more calls a run, and a model now decides what the reporter sees first, so a real conflict taken for two sides of a dispute sits one click deeper. The prompts and thresholds are unmeasured (standing follow-ups).
+
+### D493 — The time a document may take to read grows with its pages
+
+*2026-12-23.* Reading any document in was stopped after 10 minutes, whatever its length, and no setting changed that. A 398-page report with a good text layer reached the limit on a four-core computer and was set aside as failed. A PDF now has 20 seconds a page when that is more than 10 minutes, as a recording already has four times its length (D273). The limit is there to stop a hung process, and each slice of a long PDF keeps its own.
+
+Tradeoff: a hung reading of a very long file takes longer to be given up on. The 20 seconds is judgement, not fitted. No migration: a file that timed out can be tried again.
