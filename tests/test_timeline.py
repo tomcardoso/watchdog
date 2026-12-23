@@ -435,6 +435,30 @@ def test_apply_matches_ignores_bad_and_repeat_indices(tmp_path):
     assert day[0]["entity_ids"] == ["acme"]   # unioned exactly once
 
 
+def _range(date, end, event, **kw):
+    return {**_ev(date, event, **kw), "date_end": end}
+
+
+def test_apply_matches_keeps_ranges_and_other_days(tmp_path):
+    """Ranges are never compared, so a match must not delete them (D443)."""
+    vault = _vault(tmp_path)
+    td = vault / ".watchdog" / "timeline"
+    _seed_canonical(vault, "2020-03", [_ev("2020-03", "Acme filed", entity_ids=["acme"]),
+                                       _range("2020-03", "2020-05", "Spring audit")])
+    _seed_canonical(vault, "2020-03-15", [_range("2020-03-15", "2020-03-18", "Hearing"),
+                                          _ev("2020-03-15", "Acme filed on the 15th", entity_ids=["alice"])])
+    _seed_canonical(vault, "2020-03-20", [_ev("2020-03-20", "Vote"),
+                                          _range("2020-03-20", "2020-03-25", "Inspection")])
+    untouched = (td / "2020-03-20.ndjson").read_bytes()
+    group = month_precision_groups(vault)[0]
+    assert apply_precision_matches(vault, group, [{"coarse": 0, "precise": 0}]) == 1
+    assert [r["event"] for r in _read_ndjson(td / "2020-03.ndjson")] == ["Spring audit"]
+    day = _read_ndjson(td / "2020-03-15.ndjson")
+    assert [r["event"] for r in day] == ["Hearing", "Acme filed on the 15th"]
+    assert day[1]["entity_ids"] == ["alice", "acme"]
+    assert (td / "2020-03-20.ndjson").read_bytes() == untouched
+
+
 def test_apply_matches_no_matches_is_noop(tmp_path):
     vault = _vault(tmp_path)
     _seed_canonical(vault, "2020-03", [_ev("2020-03", "Acme filed")])
