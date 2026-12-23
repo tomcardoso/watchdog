@@ -3760,16 +3760,17 @@ Tradeoff: the migration treats a range as lost only when no timeline record has 
 
 Tradeoff: HTTP 500, 504, a read timeout and a connection dropped partway through three tries stay the document's own failure, since one request can cause them and must not hold up the queue; an outage that shows only as those still quarantines documents. Retrying a broken-off answer can pay twice for the part already written. The caps are recognized by Anthropic's documented wording, so a change of wording would bring the old behaviour back for them.
 
-### D446 — A document's sidecar goes to every section of a long document
-
-*2026-12-23.* The sidecar (source, date obtained and the reporter's notes, D121) was in the whole-document extraction prompt but in none of the section prompts, so notes on a document long enough to be split reached only the closing summary call. The docs promise the notes to the extraction model whatever the length. Every section's prompt now carries it, in the same words and place as the whole-document prompt, and the size reserved for each section counts it.
-
-Tradeoff: the notes are paid for once per section, and a very long note leaves slightly less room for the document in each. An extraction-prompt change, unmeasured, but only for sectioned documents that have a sidecar. No migration: a document already extracted without its notes needs processing again to use them.
 ### D445 — A long document's saved sections are reused only with the settings that made them
 
 *2026-12-23.* A section's checkpoint (D157) was trusted on its boundaries alone. After a failed or stopped run, a retry on another model, effort, record skill or brief replayed the earlier sections, and the finished document was stamped with the retry's model and skill, so its provenance was wrong. Each checkpoint now keeps what the extraction depended on (`orchestrate._section_basis`: model, effort, whether it was verified, and hashes of the skill, brief and sidecar), and a mismatch extracts the section again.
 
 Tradeoff: editing the brief or the document's details between a stop and a retry now pays for the finished sections again. Checkpoints written by an earlier version carry no settings and are not reused, so one interrupted document may be read again once after updating. No migration: a committed document records only the retry's settings, so past mismatches cannot be told apart.
+
+### D446 — A document's sidecar goes to every section of a long document
+
+*2026-12-23.* The sidecar (source, date obtained and the reporter's notes, D121) was in the whole-document extraction prompt but in none of the section prompts, so notes on a document long enough to be split reached only the closing summary call. The docs promise the notes to the extraction model whatever the length. Every section's prompt now carries it, in the same words and place as the whole-document prompt, and the size reserved for each section counts it.
+
+Tradeoff: the notes are paid for once per section, and a very long note leaves slightly less room for the document in each. An extraction-prompt change, unmeasured, but only for sectioned documents that have a sidecar. No migration: a document already extracted without its notes needs processing again to use them.
 
 ### D450 — A set-aside file is reported once, by the reading that set it aside
 
