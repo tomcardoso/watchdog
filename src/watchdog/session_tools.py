@@ -540,7 +540,7 @@ class SessionTools:
         recorded, and the page's citations checked (D415). Returns the link to give the reporter."""
         import re
         from watchdog.gui.vaultio import split_frontmatter
-        from watchdog.pipeline import page_notes
+        from watchdog.pipeline import citations, page_notes
         vault = self._require_writable()
         from watchdog.vault import session_may_write
         rel = str(page or "").strip().replace("\\", "/").lstrip("/")
@@ -568,6 +568,7 @@ class SessionTools:
         with self._recording("save_page", [rel]), page_notes.lock(vault):
             old = file.read_text(encoding="utf-8") if file.is_file() else None
             kept = page_notes.section(old) if old is not None else None
+            text, moved, stray = page_notes.rescue(text, kept)
             if kept is not None:
                 text = page_notes.with_section(text, kept)
             elif page_notes.section(text) is None:
@@ -576,10 +577,21 @@ class SessionTools:
             page_notes._write_atomic(file, text if text.endswith("\n") else text + "\n")
         check = json.loads(self.check_citations([rel]))
         problems = (check.get("pages_with_problems") or [{}])[0] if check.get("pages_with_problems") else None
+        if citations.states_figures_without_a_source(text) and fm.get("type") != "Request draft":
+            problems = {**(problems or {"path": rel}), "no_citations": (
+                "The page states figures or dates and cites nothing. Link each to the fact it rests on "
+                "(the `cite` link from `facts` or `search`), or to its document and page.")}
+        notes = {}
+        if moved:
+            notes["moved_above_notes"] = {"sections": moved, "why": "Notes is the reporter's section and "
+                                          "always the last one; put your sections before it."}
+        if stray and kept is not None:
+            notes["left_out"] = {"text": stray[:500], "why": "This was written in the reporter's Notes section, "
+                                 "which only they change. If it belongs on the page, put it in a section above."}
         return _json({"saved": rel, "created": old is None, "title": title.strip(),
                       "link": f"[[{rel[:-3]}|{title.strip()}]]",
                       "citations": {k: check.get(k) for k in ("citations", "found", "not_found", "disputed")},
-                      **({"fix": problems} if problems else {}),
+                      **({"fix": problems} if problems else {}), **notes,
                       "tell_the_reporter": "Give the reporter the `link` (it opens the page in Reports)."
                       + (" First fix the citations listed under `fix` and save again." if problems else "")})
 
@@ -946,7 +958,7 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
     "save_page": (
         "Save a saved answer (queries/<slug>.md, also records-request drafts) or a thread page "
         "(wiki/<slug>.md). Give the whole page: front matter with a `title`, then the body. The "
-        "reporter's ## Notes section is kept as it is, whatever you send. Returns JSON with the `link` "
+        "reporter's ## Notes section is always last and is kept as it is, whatever you send. Returns JSON with the `link` "
         "to give the reporter and any citation problems to fix. Use it instead of Write for these pages.",
         {"type": "object", "properties": {
             "page": {**_STR, "description": "queries/<slug>.md or wiki/<slug>.md."},
