@@ -269,6 +269,11 @@ def edit_outside_vault(vault: Path, tool: str, tool_input: dict) -> str | None:
     root = Path(os.path.realpath(vault))
     if access.enforced() and not access.is_granted(root):
         return "Watchdog hasn't been allowed to work in this investigation's folder."
+    # A new memo or report never replaces one: Write swaps a file whole, unread and without a word,
+    # so a second report on the same day erased the first (D460). Edit still changes one in place.
+    if tool == "Write" and rel.startswith("briefings/") and (root / rel).exists():
+        return (f"{rel} already exists and Write would replace it. Save a new report under another "
+                "name, or change this one with Edit.")
     return None
 
 
@@ -481,6 +486,7 @@ _WATCHDOG_TOOL_TITLES = {
     "check_citations": "Check citations",
     "fetch_data": "Fetch data from the web",
     "research_seen": "List sources already captured",
+    "research_queue": "Queue sources to download",
     "read_background": "Read a background file",
     "wayback_archive": "Save a page to the Wayback Machine",
 }

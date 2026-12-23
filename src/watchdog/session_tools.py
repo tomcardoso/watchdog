@@ -12,7 +12,8 @@ backend and appear to Claude as `mcp__watchdog__<name>`:
 - `save_page`         save a saved answer or thread page, keeping the reporter's Notes
 - `leads`             the deterministic lead sweep over the entity graph
 - `check_citations`   check the fact citations on saved pages
-- `research_seen`     the source addresses the investigation already has
+- `research_seen`     the source addresses the investigation already has or is waiting to download
+- `research_queue`    add sources to the web-research download list (/watchdog-research)
 - `read_background`   one background file's text, converted as a document is (/watchdog-context)
 - `timeline`          rebuild `timeline.md` from the stored events
 - `write_entity`      store a refreshed summary and timeline for one entity (/watchdog-entity)
@@ -54,8 +55,9 @@ SEARCH_EXCERPT_CHARS = 700
 VIEW_LONG_EDGE = 1568
 VIEW_TIMEOUT = 90
 # Writes only the session's own pages, which Write and Edit change there without asking too
-# (`vault.SESSION_PERMISSIONS`), so it runs without a permission card (D415).
-PAGE_TOOLS = ("save_page",)
+# (`vault.SESSION_PERMISSIONS`), so it runs without a permission card (D415). `research_queue`
+# only adds to a list the reporter downloads from, or takes back what this session added (D460).
+PAGE_TOOLS = ("save_page", "research_queue")
 WRITE_TOOLS = ("timeline", "write_entity", "watchlist_add", "contradiction_add")
 # Change nothing in the investigation but act on the web for the reporter, so they ask (D345,
 # D434).
@@ -90,6 +92,7 @@ class SessionTools:
         self.vault = Path(os.path.realpath(vault))
         self._background: dict[tuple, tuple[list[dict], set[int]]] = {}
         self._fetched: dict[str, dict] = {}
+        self._queued: set[str] = set()
 
     # ── guards ─────────────────────────────────────────────────────────────────────────────
     def _require_vault(self) -> Path:
@@ -382,11 +385,38 @@ class SessionTools:
         return self._background[key]
 
     def research_seen(self) -> str:
-        """The source addresses this investigation already has (added or waiting in `incoming/`),
-        one per line, so web research doesn't queue them again."""
+        """The source addresses this investigation already has (added or waiting in `incoming/`)
+        and those queued but not downloaded, one per line, so web research doesn't repeat them."""
         from watchdog.pipeline import research
-        urls = sorted(research.seen_urls(self._require_vault()))
-        return "\n".join(urls) if urls else "No sources captured yet."
+        vault = self._require_vault()
+        captured = sorted(research.seen_urls(vault))
+        waiting = [e["url"] for e in research.parse_worklist(research.read_queue_text(vault) or "")]
+        lines = captured or ["No sources captured yet."]
+        if waiting:
+            lines = [*lines, "", "Queued, not downloaded yet:", *waiting]
+        return "\n".join(lines)
+
+    def research_queue(self, sources: list | None = None, remove: list | None = None,
+                       again: bool = False) -> str:
+        """Add sources to the download list, or take back ones this session added (D460). The list
+        is shared by every research session, so a session never rewrites it."""
+        from watchdog.pipeline import research
+        vault = self._require_writable()
+        sources, remove = sources or [], [str(u).strip() for u in remove or []]
+        if not sources and not remove:
+            raise ToolError("Give at least one source to queue, or an address to take back.")
+        if not all(isinstance(s, dict) for s in sources):
+            raise ToolError("Each source needs a `url`, `title`, `source_type` and `relevance`.")
+        others = [u for u in remove if u not in self._queued]
+        if others:
+            raise ToolError(f"Only sources queued in this conversation can be taken back; {others[0]} "
+                            "wasn't. Nothing was changed.")
+        removed = research.remove_queued(vault, remove) if remove else 0
+        self._queued -= set(remove)
+        out = research.queue_sources(vault, sources, again=bool(again))
+        self._queued |= set(out["added"])
+        return _json({**out, **({"removed": removed} if remove else {}),
+                      "queued_in_this_conversation": len(self._queued)})
 
     # ── writes ─────────────────────────────────────────────────────────────────────────────
     def save_page(self, page: str, content: str) -> str:
@@ -805,8 +835,27 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
                                      "Omit to check queries/, wiki/ and briefings/."},
         }, "additionalProperties": False}),
     "research_seen": (
-        "The web addresses this investigation has already captured, one per line. Don't queue these again.",
+        "The web addresses this investigation has already captured, one per line, then those queued but "
+        "not downloaded yet. Don't queue these again.",
         {"type": "object", "properties": {}, "additionalProperties": False}),
+    "research_queue": (
+        "Add sources to the web-research download list. Sources already on the list stay there, "
+        "including other conversations'. Returns JSON: which were added, already queued, already "
+        "captured by the investigation, or refused, and how many wait in all. Nothing is downloaded; "
+        "the reporter does that from Web research.",
+        {"type": "object", "properties": {
+            "sources": {"type": "array", "items": {"type": "object", "properties": {
+                "url": {**_STR, "description": "The full http:// or https:// address."},
+                "title": _STR,
+                "source_type": {**_STR, "description": "official-registry, court-record, government, news, "
+                                                       "trade-press, blog, forum or social."},
+                "relevance": {**_STR, "description": "One sentence: why this source matters to the mission."},
+            }, "required": ["url", "title", "source_type", "relevance"], "additionalProperties": False}},
+            "remove": {"type": "array", "items": _STR,
+                       "description": "Addresses queued earlier in this conversation to take back."},
+            "again": {"type": "boolean", "description": "Queue sources even if already captured: only when "
+                                                        "the reporter asked to check them for updates."},
+        }, "additionalProperties": False}),
     "read_background": (
         "Read one background file in context/ as text: a PDF (scanned or not), Word, PowerPoint, Excel "
         "or web page, converted on this computer the way a document is. Returns JSON with each page's "
