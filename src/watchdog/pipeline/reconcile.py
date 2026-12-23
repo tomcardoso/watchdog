@@ -24,7 +24,7 @@ from watchdog.pipeline import contradiction, identity, merge_entities, merge_log
 from watchdog.pipeline.chunking import json_size, pack
 from watchdog.pipeline.entity_norm import normalize_entity_name, unhyphenated
 from watchdog.pipeline.entity_type import canonical_type
-from watchdog.pipeline.json_io import _read_json, _read_json_or
+from watchdog.pipeline.json_io import _read_json, _read_json_or, write_text_atomic
 from watchdog.pipeline.timeline import remap_entity_ids
 from watchdog.pipeline.write_vault import _doc_slug, _merge_entity, _new_entity
 
@@ -1239,8 +1239,7 @@ def _rewrite_staged_ids(vault: Path, shas: list[str], merge_id: str, keep_id: st
             # per merge. Remapped before the artifact is rewritten, so a crash in between
             # leaves `merge_id` in the artifact and a re-run remaps again.
             remap_entity_ids(vault, {merge_id: keep_id}, sha=sha)
-            artifact_path.write_text(
-                json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8")
+            write_text_atomic(artifact_path, json.dumps(artifact, ensure_ascii=False, indent=2))
     return merge_name
 
 
@@ -1270,7 +1269,7 @@ def _stage_on_owner(vault: Path, shas: list[str], ids: set[str], entry: dict) ->
         return
     path, artifact = target
     stage_identity_log(artifact, entry)
-    path.write_text(json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_text_atomic(path, json.dumps(artifact, ensure_ascii=False, indent=2))
 
 
 def _carried_in_batch(vault: Path, shas: list[str], merge_id: str) -> list[dict]:

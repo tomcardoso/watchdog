@@ -4881,7 +4881,7 @@ def test_commit_pass_survives_one_artifact_failing_to_commit(tmp_path, monkeypat
 
 def test_commit_pass_writes_morgue_markdown_from_surviving_queue_file(tmp_path, monkeypatch):
     """§5 of the #403 phase 1 spec: the queue file is not deleted at extraction time —
-    write_vault._write_morgue_markdown reads its page markdown at commit time to write the
+    write_vault._page_markdown reads its page markdown at commit time to write the
     morgue .md sibling, and is best-effort-silent if the file is already gone. Deleted only once
     committed."""
     vault = make_vault(tmp_path)

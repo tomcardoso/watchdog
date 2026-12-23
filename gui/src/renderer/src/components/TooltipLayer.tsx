@@ -67,12 +67,17 @@ export function TooltipLayer() {
       window.clearTimeout(timer.current)
       setTip(null)
     }
+    // Only a scroll that moves the element: a panel beside it may scroll by itself (the document
+    // viewer, as its pages load), and the pointer is still on the element.
+    const scrolled = (e: Event) => {
+      if (active.current && e.target instanceof Node && e.target.contains(active.current)) hide()
+    }
     document.addEventListener('pointerover', over)
     document.addEventListener('focusin', focus)
     document.addEventListener('focusout', hide)
     document.addEventListener('pointerdown', hide, true)
     document.addEventListener('keydown', hide, true)
-    window.addEventListener('scroll', hide, true)
+    window.addEventListener('scroll', scrolled, true)
     window.addEventListener('blur', hide)
     return () => {
       window.clearTimeout(timer.current)
@@ -81,7 +86,7 @@ export function TooltipLayer() {
       document.removeEventListener('focusout', hide)
       document.removeEventListener('pointerdown', hide, true)
       document.removeEventListener('keydown', hide, true)
-      window.removeEventListener('scroll', hide, true)
+      window.removeEventListener('scroll', scrolled, true)
       window.removeEventListener('blur', hide)
     }
   }, [])

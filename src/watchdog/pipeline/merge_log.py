@@ -153,8 +153,14 @@ def carried_items(artifact: dict, sha: str, ids: set[str]) -> dict | None:
 
 
 def _upsert_merge(merges: list[dict], entry: dict) -> None:
-    for existing in merges:
+    for i, existing in enumerate(merges):
         if existing.get("id") == entry["id"]:
+            undone = existing.get("undone")
+            if isinstance(undone, dict) and (entry.get("last_at") or "") >= (undone.get("at") or ""):
+                # Merged again after an undo: the new merge is the one in effect. Left marked
+                # undone, the log would not lead the merged record's facts to the survivor (D451).
+                merges[i] = {k: v for k, v in entry.items() if k != "kind"}
+                return
             undo = existing.setdefault("undo", {})
             have = {c.get("sha") for c in undo.get("changes") or []}
             for change in (entry.get("undo") or {}).get("changes") or []:

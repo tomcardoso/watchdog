@@ -168,7 +168,9 @@ def rename(rep, *, slug: str, name: str) -> dict:
     listed = projects.load()
     if new_slug in listed and new_slug != slug:
         sys.exit(f"Error: an investigation named “{new_name}” already exists.")
-    new_vault = vault.parent / new_slug
+    # The folder is renamed with the slug. A new name with the same slug (capitals, punctuation)
+    # leaves the folder alone, whatever it is called.
+    new_vault = vault.parent / new_slug if slug != new_slug else vault
     if slug != new_slug:
         if new_vault.exists():
             sys.exit(f"Error: {new_vault} already exists.")
@@ -208,8 +210,19 @@ def move(rep, *, slug: str, path: str) -> dict:
     dst = Path(path).expanduser().resolve()
     if src == dst:
         sys.exit("Error: the investigation is already in that folder.")
+    listed_there = next((i.get("name") or s for s, i in projects.load().items()
+                         if s != slug and i.get("path")
+                         and Path(i["path"]).expanduser().resolve() == dst), None)
+    if listed_there or (src.exists() and is_vault(dst)):
+        sys.exit(f"Error: {dst} is {'the folder of ' + listed_there if listed_there else 'another investigation'}. "
+                 "Choose the folder the investigation should go in.")
     if dst.is_dir() and not (dst / ".watchdog").exists():
         dst = dst / src.name
+    if src.exists():
+        if dst.exists():
+            sys.exit(f"Error: {dst} already exists. Move or rename it first, or choose another folder.")
+        if dst.is_relative_to(src.resolve()):
+            sys.exit("Error: an investigation can't be moved into its own folder.")
     moved = False
     src_resolved = src.resolve()      # before the move, so a symlinked path still resolves
     if src.exists():

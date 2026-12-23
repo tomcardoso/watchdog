@@ -18,7 +18,11 @@ export interface RpcFailure extends Error {
 }
 
 export function call<M extends MethodName>(method: M, params?: Params<M>): Promise<Result<M>> {
-  return window.watchdog.rpc(method, params)
+  return window.watchdog.rpc(method, params).catch((e: unknown) => {
+    if (e instanceof Error || !e || typeof e !== 'object') throw e
+    const { message, code, data } = e as RpcFailure
+    throw Object.assign(new Error(message), { code, data })
+  })
 }
 
 export function useRpc<M extends MethodName>(

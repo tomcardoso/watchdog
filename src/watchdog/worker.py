@@ -57,12 +57,13 @@ def main() -> int:
     rep = ops.Reporter()
     try:
         from watchdog.auth import KeyChoiceError
+        from watchdog.pipeline.json_io import RecordsDamaged
         try:
             result = ops.run(name, req.get("params") or {}, rep)
         except ops.OpError as e:
             rep.warn(str(e))
             return 64
-        except KeyChoiceError as e:
+        except (KeyChoiceError, RecordsDamaged) as e:
             rep.warn(str(e))
             return 1
     except KeyboardInterrupt:

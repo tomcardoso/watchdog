@@ -25,7 +25,7 @@ import yaml
 
 from watchdog.gui.rpc import RpcError
 from watchdog.pipeline.json_io import _read_json_or
-from watchdog.vault_paths import is_vault
+from watchdog.vault_paths import full_text_path, is_vault
 
 # ── small text helpers ───────────────────────────────────────────────────────────
 
@@ -392,7 +392,7 @@ def document_paths(vault: Path, rec: dict) -> tuple[str | None, str | None]:
     if not isinstance(morgue, str) or not morgue.strip():
         return None, None
     original = morgue.replace("\\", "/")
-    sibling = str(Path(original).with_suffix(".md")).replace("\\", "/")
+    sibling = full_text_path(rec)
     fulltext = sibling if sibling != original and _vault_file(vault, sibling) else None
     return original, fulltext
 

@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-from watchdog.pipeline.json_io import _read_json
+from watchdog.pipeline.json_io import _read_json, write_text_atomic
 from watchdog import config as user_config
 
 _VALID_BASIS = {"stated", "inferred"}
@@ -636,9 +636,8 @@ def run(vault: Path, extraction_path: Path, warn=None) -> dict:
     # actually produced.
     extracted_dir = vault / ".watchdog" / "extracted"
     extracted_dir.mkdir(parents=True, exist_ok=True)
-    (extracted_dir / f"{sha256}.json").write_text(
-        json.dumps(extraction, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    write_text_atomic(extracted_dir / f"{sha256}.json",
+                      json.dumps(extraction, ensure_ascii=False, indent=2))
 
     # Stage raw timeline NDJSON files (replaces the pre-D18 subagent's manual per-date writes).
     # Stays here rather than moving to the commit pass: `.watchdog/timeline/` is not the vault

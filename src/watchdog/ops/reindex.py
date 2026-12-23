@@ -12,13 +12,14 @@ from pathlib import Path
 
 from watchdog.ops import op, require_vault
 from watchdog.pipeline.json_io import _read_json_or
+from watchdog.vault_paths import full_text_path
 
 _PAGE_MARKER = re.compile(r"<!-- PAGE (\d+) -->\n\n")
 
 
 def _pages_from_morgue_text(text: str) -> list[dict]:
     """Reconstruct `[{"page": N, "markdown": ...}]` from a morgue `<stem>.md` file's
-    `<!-- PAGE N -->` markers — the exact join format `_write_morgue_markdown` writes."""
+    `<!-- PAGE N -->` markers — the exact join format `write_vault._page_markdown` writes."""
     matches = list(_PAGE_MARKER.finditer(text))
     pages = []
     for i, m in enumerate(matches):
@@ -118,7 +119,7 @@ def reindex(rep, vault: Path) -> dict:
     for sha, doc in documents_reg.items():
         filename = doc.get("filename") or sha
         morgue_path = doc.get("morgue_path")
-        morgue_md = vault / Path(morgue_path).with_suffix(".md") if morgue_path else None
+        morgue_md = vault / full_text_path(doc) if morgue_path else None
         if not morgue_md or not morgue_md.exists():
             rep.log(f"Skipped {filename}: its converted text is not on disk.")
             n_skipped += 1

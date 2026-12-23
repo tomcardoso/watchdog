@@ -39,6 +39,28 @@ def rebuild_notes(rep, vault: Path) -> dict:
     return {"entities": out["entities"], "documents": out["documents"]}
 
 
+@op("repair-records")
+def repair_records(rep, vault: Path) -> dict:
+    """Put each damaged record file's last good version back from the investigation's history,
+    keeping the damaged file (D452), and rebuild the notes from the records."""
+    from watchdog import projects
+    from watchdog.pipeline import entity_notes, repair, timeline
+    require_vault(vault)
+    projects.check_locks(vault)
+    out = repair.repair(vault)
+    for r in out["restored"]:
+        rep.log(f"Put back {r['file']} as it was recorded on {(r['from'] or '')[:10]}.")
+    for name in out["set_aside"]:
+        rep.log(f"Set {name} aside; the next run makes it again.")
+    for name in out["unrepaired"]:
+        rep.warn(f"{name} has no good version in this investigation's history, so it was left as it "
+                 "is. Restore it from a backup of the investigation's folder.")
+    if out["restored"] and not out["unrepaired"]:
+        entity_notes.rebuild(vault, index_search=False)
+        timeline.rebuild_timeline(vault, quiet=True)
+    return out
+
+
 @op("lead-sweep")
 def lead_sweep(rep, vault: Path) -> dict:
     """The deterministic lead sweep over the whole investigation; Review shows what it finds."""

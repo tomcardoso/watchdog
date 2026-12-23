@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react'
 import { Badge, Button, Callout, Dropdown, Empty, ErrorNote, Field, MenuItem, Modal, Skeleton, Switch } from '@renderer/components/ui'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { runAction } from '@renderer/lib/jobs'
+import { RepairRecords } from '@renderer/components/RepairRecords'
 import { closeChatsIn, refreshAfterRelocate, renameProject } from '@renderer/lib/investigation'
 import { fmtBytes, fmtRelative, fmtNum, basename, plural } from '@renderer/lib/format'
 import { toast, useApp } from '@renderer/lib/store'
@@ -572,6 +573,7 @@ function DoctorDialog({ onClose }: { onClose: () => void }) {
                 <div className="mono faint truncate" title={i.path}>{i.path}</div>
                 <div style={{ marginTop: 6 }}>{i.problem}</div>
                 {i.suggestion && <div className="muted" style={{ marginTop: 2 }}>{i.suggestion}</div>}
+                <RepairRecords issue={i} />
               </div>
             </div>
           ))}

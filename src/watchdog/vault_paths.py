@@ -74,6 +74,20 @@ def unreadable_reasons(vault: Path) -> Path:
     return Path(vault) / ".watchdog" / "unreadable.json"
 
 
+def full_text_path(rec: dict | None) -> str | None:
+    """Where a document's converted text is, vault-relative, from its `documents.json` record:
+    `text_path`, or for a record from before that field (D451) the `.md` beside its original. For
+    an original that is itself a `.md`, that older place is the original."""
+    rec = rec if isinstance(rec, dict) else {}
+    text = rec.get("text_path")
+    if isinstance(text, str) and text:
+        return text.replace("\\", "/")
+    morgue = rec.get("morgue_path")
+    if not isinstance(morgue, str) or not morgue.strip():
+        return None
+    return Path(morgue.replace("\\", "/")).with_suffix(".md").as_posix()
+
+
 def is_set_aside(rel_parts) -> bool:
     """True if a path (given as its parts relative to `incoming/`) lies in the failed or skipped
     folder. Only the top level counts: a user's own subfolder called `failed` is still read."""

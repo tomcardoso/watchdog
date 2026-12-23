@@ -24,7 +24,7 @@ import re
 import sys
 from pathlib import Path
 
-from watchdog.pipeline import citations, entity_facts
+from watchdog.pipeline import citations, entity_facts, own_text
 from watchdog.pipeline.json_io import _read_json_or
 
 # 3 (D283): document notes carry a block id on each fact line, so a citation can link to it, and
@@ -183,6 +183,8 @@ def _cited(text: str, synthesis: dict, known: set[str] | None, facts: dict[str, 
 STALE_NOTICES = {
     "merge": ("This summary was written before another record was merged into this one; it will "
               "be rewritten the next time documents are added."),
+    "retry": ("This summary was written before a document about this record was extracted again; "
+              "it will be rewritten the next time documents are added."),
     "undo": ("This summary was written before a merge was undone; it will be rewritten the next "
              "time documents are added."),
 }
@@ -304,7 +306,8 @@ def write_entities(vault: Path, ids, entities: dict, documents: dict, *,
     entry's stored summary. Returns (note_path, name, content)
     for the search indexes, which the caller updates once its registries are persisted. `notes`
     maps an id to a Notes section to use instead of the one on disk (a merge carrying the merged
-    record's notes over)."""
+    record's notes over). Text the reporter typed elsewhere in the note moves into Notes
+    (`own_text`, D453)."""
     from watchdog.pipeline import resolutions
     from watchdog.pipeline.write_vault import _assert_in_vault
     from watchdog.pipeline import relationships as rel
@@ -313,6 +316,7 @@ def write_entities(vault: Path, ids, entities: dict, documents: dict, *,
     resolver = citations.Resolver(vault, index)
     view = rel.View(vault, index=index)
     resolved = resolved if resolved is not None else resolutions.resolved_ids(vault)
+    keeper = own_text.Keeper(vault)
     out = []
     for eid in sorted(set(ids)):
         entry = entities.get(eid)
@@ -322,18 +326,20 @@ def write_entities(vault: Path, ids, entities: dict, documents: dict, *,
         old = path.read_text(encoding="utf-8") if path.exists() else None
         callouts = list(entry.get("contradictions") or [])
         body = "\n\n".join(resolutions.filter_callouts(callouts, resolved))
-        own_notes = (notes or {}).get(eid) or notes_section(old)
         stats = citations.new_stats()
-        content = render(entry, index.facts_for(eid), documents, body, own_notes,
+        content = render(entry, index.facts_for(eid), documents, body, _NOTES_DEFAULT,
                          resolver=resolver, stats=stats, relationships=view.for_entity(eid))
+        # The journalist's own text goes over from the note on disk, wherever they typed it (D453).
+        content = keeper.finish(f"{entry['note_path']}.md", old, content,
+                                ours=lambda fm, eid=eid: fm.get("id") == eid,
+                                notes=(notes or {}).get(eid))
         synthesis = entry.get("synthesis")
         if isinstance(synthesis, dict) and synthesis.get("citations") != stats:
             # What the rendered summary could link (D283): citations whose fact is gone or whose
             # short ref was never in the map are dropped from the text and counted here.
             synthesis["citations"] = stats
         if content != old:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
+            own_text.write(vault, path, content)
         out.append((entry["note_path"], entry["name"], content))
     return out
 
@@ -363,6 +369,7 @@ def _write_document_notes(vault: Path, shas, entities: dict, documents: dict) ->
     from watchdog.pipeline import verification
     from watchdog.pipeline.write_vault import _assert_in_vault, _build_document_note
     marks = verification.marks(vault)
+    keeper = own_text.Keeper(vault)
     out = []
     for sha in sorted(shas):
         rec = documents.get(sha)
@@ -377,11 +384,12 @@ def _write_document_notes(vault: Path, shas, entities: dict, documents: dict) ->
         ents = [entities[e] for e in rec.get("entities_extracted") or [] if e in entities]
         path = _assert_in_vault(vault / f"{rec['document_note']}.md", vault, "document note_path")
         old = path.read_text(encoding="utf-8") if path.exists() else None
-        content = _build_document_note(doc, ents, rec.get("morgue_path"), rec=rec, old=old, sha=sha,
-                                       marks=marks)
+        content = keeper.finish(f"{rec['document_note']}.md", old,
+                                _build_document_note(doc, ents, rec.get("morgue_path"), rec=rec,
+                                                     sha=sha, marks=marks),
+                                ours=lambda fm: fm.get("type") == "Document")
         if content != old:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
+            own_text.write(vault, path, content)
         out.append((rec["document_note"], rec.get("title") or rec.get("filename") or sha[:12], content))
     return out
 

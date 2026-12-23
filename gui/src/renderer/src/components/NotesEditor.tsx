@@ -8,7 +8,7 @@ import { AlertTriangle, Check, NotebookPen, Pencil, RotateCw } from 'lucide-reac
 import { useEffect, useRef, useState } from 'react'
 import { Markdown } from './Markdown'
 import { Button } from './ui'
-import { discard, draftKey, edit, flush, mount, useDrafts } from '@renderer/lib/notesSaver'
+import { discard, draftKey, edit, flush, mount, settle, useDrafts, type Choice } from '@renderer/lib/notesSaver'
 import './notes.css'
 
 /** Split a note body at its `## Notes` section (the journalist's own). */
@@ -51,7 +51,7 @@ export function NotesEditor({
   const draft = useDrafts((s) => s.drafts[key])
   const savedAt = useDrafts((s) => s.savedAt[key])
   // Back on a note whose save failed or never started: open it for editing, with the words kept.
-  const [editing, setEditing] = useState(draft?.status === 'error' || draft?.status === 'dirty')
+  const [editing, setEditing] = useState(draft?.status === 'error' || draft?.status === 'conflict' || draft?.status === 'dirty')
   const [text, setText] = useState(draft?.text ?? saved)
   const area = useRef<HTMLTextAreaElement>(null)
 
@@ -70,11 +70,16 @@ export function NotesEditor({
     const pending = useDrafts.getState().drafts[key]
     if (!pending && v.trim() === saved.trim()) return
     if (pending?.status === 'dirty' && v.trim() === saved.trim()) discard(vault, path)
-    else edit(vault, path, v, label)
+    else edit(vault, path, v, label, saved)
   }
   const done = () => {
     void flush(key)
     setEditing(false)
+  }
+
+  const choose = (c: Choice) => {
+    const now = settle(vault, path, c)
+    if (now !== null) setText(now)
   }
 
   const status = draft?.status
@@ -120,6 +125,20 @@ export function NotesEditor({
           <Pencil aria-hidden />
           <span>{placeholder} Click to write.</span>
         </button>
+      )}
+      {status === 'conflict' && (
+        <div className="notes-conflict" role="alert">
+          <AlertTriangle aria-hidden />
+          <div className="grow">
+            <p>These notes were changed in another program, such as Obsidian, while you were writing here. Nothing has been overwritten. The other version:</p>
+            <pre>{draft?.theirs?.trim() || '(empty)'}</pre>
+            <div className="row gap-8">
+              <Button size="sm" variant="primary" onClick={() => choose('both')}>Keep both</Button>
+              <Button size="sm" onClick={() => choose('mine')}>Keep only mine</Button>
+              <Button size="sm" onClick={() => choose('theirs')}>Keep only the other</Button>
+            </div>
+          </div>
+        </div>
       )}
       <div className={'notes-foot' + (status === 'error' ? ' error' : '')} aria-live="polite">
         {status === 'dirty' && <span>Not saved yet. Saves when you pause.</span>}

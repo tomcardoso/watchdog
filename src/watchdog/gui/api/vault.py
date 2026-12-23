@@ -672,8 +672,28 @@ def notes_write_lock(vault: Path, rel: str):
         time.sleep(0.2)
 
 
+def _notes_text(section: str | None) -> str:
+    """A Notes section as the app's editor shows it: placeholder comments removed, trimmed."""
+    return re.sub(r"<!--.*?-->", "", section or "", flags=re.DOTALL).strip()
+
+
+def _refuse_changed(current: str, bases: list | None, text: str, what: str) -> None:
+    """Refuse a save over words the editor never showed (D454). `bases` are the texts it started
+    from or saved itself; `current` is what is on disk now. Compared without regard to spacing.
+    None (no bases given) checks nothing."""
+    def flat(s) -> str:
+        return " ".join(s.split()) if isinstance(s, str) else ""
+    if bases is None or flat(current) in {flat(b) for b in bases} | {flat(text)}:
+        return
+    raise RpcError(f"{what} changed outside this editor while you were writing.", code="changed",
+                   data={"current": current})
+
+
 @method("vault.saveNotes")
-def save_notes(vault: str, path: str, text: str) -> dict:
+def save_notes(vault: str, path: str, text: str, bases: list | None = None) -> dict:
+    """Save a note's Notes section. With `bases` (the section as the editor loaded it, and as it
+    last saved it), a save over a section changed since by another program is refused with code
+    `changed` and the section as it is now in `data.current` (D454)."""
     v = require_vault(vault)
     if not isinstance(text, str):
         raise RpcError("The notes must be text.", code="bad_params")
@@ -689,9 +709,11 @@ def save_notes(vault: str, path: str, text: str) -> dict:
         # A saved page: compare-and-swap against a session's concurrent write, under the lock
         # the vault's edit hooks take (D296).
         with history.recording(v, {"kind": "notes"}, [rel]):
+            def merged(old: str) -> str:
+                _refuse_changed(_notes_text(page_notes.section(old)), bases, text, "These notes")
+                return replace_notes_body(old, text, _NOTES_PLACEHOLDER[top])
             try:
-                page_notes.app_save(v, rel, file,
-                                    lambda old: replace_notes_body(old, text, _NOTES_PLACEHOLDER[top]))
+                page_notes.app_save(v, rel, file, merged)
             except FileNotFoundError:
                 raise RpcError("That note doesn't exist.", code="not_found") from None
             except RuntimeError:
@@ -700,6 +722,7 @@ def save_notes(vault: str, path: str, text: str) -> dict:
         return {"ok": True}
     with notes_write_lock(v, rel), history.recording(v, {"kind": "notes"}, [rel]):
         old = vaultio.read_text(file)
+        _refuse_changed(_notes_text(page_notes.section(old)), bases, text, "These notes")
         new = replace_notes_body(old, text, _NOTES_PLACEHOLDER[top])
         if new != old:
             vaultio.write_text_atomic(file, new)
@@ -716,10 +739,13 @@ def _doc_by_note(docs: dict, stem: str) -> tuple[str, dict] | None:
 
 
 def _doc_by_morgue(docs: dict, rel: str) -> str | None:
+    for sha, rec in docs.items():
+        if isinstance(rec, dict) and rel in (rec.get("morgue_path"), rec.get("text_path")):
+            return sha
     base = Path(rel).with_suffix("")
     for sha, rec in docs.items():
         morgue = rec.get("morgue_path") if isinstance(rec, dict) else None
-        if isinstance(morgue, str) and (morgue == rel or Path(morgue).with_suffix("") == base):
+        if isinstance(morgue, str) and Path(morgue).with_suffix("") == base:
             return sha
     return None
 
@@ -1093,7 +1119,9 @@ def current_state(vault: str) -> dict:
 
 
 @method("vault.writeFile")
-def write_file(vault: str, path: str, text: str) -> dict:
+def write_file(vault: str, path: str, text: str, base: str | None = None) -> dict:
+    """Write a file the reporter owns. With `base` (the text the editor loaded), a file changed
+    since is not written over: refused with code `changed` and its text in `data.current` (D454)."""
     v = require_vault(vault)
     rel = _normalise_rel(path)
     if rel not in _WRITABLE_FILES:
@@ -1102,7 +1130,10 @@ def write_file(vault: str, path: str, text: str) -> dict:
         raise RpcError("The file contents must be text.", code="bad_params")
     from watchdog.pipeline import history
     with history.recording(v, {"kind": "edit", "file": rel}, [rel]):
-        vaultio.write_text_atomic(resolve_in_vault(v, rel), text)
+        target = resolve_in_vault(v, rel)
+        _refuse_changed(vaultio.read_text(target) if target.is_file() else "",
+                        None if base is None else [base], text, rel)
+        vaultio.write_text_atomic(target, text)
     return {"ok": True}
 
 

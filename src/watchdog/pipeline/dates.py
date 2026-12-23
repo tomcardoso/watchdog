@@ -40,6 +40,7 @@ from datetime import date as _date, datetime
 from pathlib import Path
 
 from watchdog.pipeline import housekeeping
+from watchdog.pipeline.json_io import write_text_atomic
 
 ISO_SHAPE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
 
@@ -558,7 +559,7 @@ def apply(vault: Path, items: list[dict], result: "housekeeping.ChoreResult", *,
             refresh_timeline_events(art)
             if restage:
                 timeline.restage_document(vault, art)
-            path.write_text(json.dumps(art, ensure_ascii=False, indent=2), encoding="utf-8")
+            write_text_atomic(path, json.dumps(art, ensure_ascii=False, indent=2))
             touched.append(sha)
     return {"resolved": resolved, "undated": undated, "documents": touched}
 

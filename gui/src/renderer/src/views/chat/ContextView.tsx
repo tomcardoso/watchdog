@@ -7,7 +7,7 @@ import { FilePlus2, FileText, FolderOpen, MessageCircle, Pencil, Save, Target, X
 import { useState } from 'react'
 import { Button, Callout } from '@renderer/components/ui'
 import { Markdown } from '@renderer/components/Markdown'
-import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
+import { call, errorMessage, invalidate, useRpc, type RpcFailure } from '@renderer/lib/rpc'
 import { fmtBytes, plural } from '@renderer/lib/format'
 import { toast, useApp } from '@renderer/lib/store'
 import { NoteActions, stripFrontmatter } from '../briefings/NoteView'
@@ -19,25 +19,31 @@ function Brief({ api }: { api: WorkspaceApi }) {
   const file = useRpc('vault.readFile', { vault, path: 'context.md' }, { staleTime: 5_000 })
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+  const [base, setBase] = useState('') // the brief as the editor loaded it
+  const [theirs, setTheirs] = useState<string | null>(null) // the brief as something else left it meanwhile
   const [saving, setSaving] = useState(false)
   const text = file.data?.text ?? ''
   const body = stripFrontmatter(text).trim()
 
-  const save = async () => {
+  const save = async (over = base) => {
     setSaving(true)
     try {
-      await call('vault.writeFile', { vault, path: 'context.md', text: draft })
+      await call('vault.writeFile', { vault, path: 'context.md', text: draft, base: over })
+      setTheirs(null)
       invalidate('vault.readFile', 'vault.summary')
       setEditing(false)
       toast({ kind: 'success', title: 'Context saved', body: 'The next run and briefing will use it.' })
     } catch (e) {
-      toast({ kind: 'error', title: 'Could not save', body: errorMessage(e) })
+      if ((e as RpcFailure).code === 'changed') setTheirs(((e as RpcFailure).data as { current?: string } | null)?.current ?? '')
+      else toast({ kind: 'error', title: 'Could not save', body: errorMessage(e) })
     } finally {
       setSaving(false)
     }
   }
   const edit = () => {
     setDraft(text)
+    setBase(text)
+    setTheirs(null)
     setEditing(true)
   }
 
@@ -57,6 +63,16 @@ function Brief({ api }: { api: WorkspaceApi }) {
       {editing ? (
         <>
           <textarea className="textarea bf-editor" value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck autoFocus />
+          {theirs !== null && (
+            <Callout tone="warning" title="The brief changed while you were editing" style={{ marginTop: 12 }}>
+              Claude or another program saved a different version. Nothing has been overwritten. The other version:
+              <pre style={{ whiteSpace: 'pre-wrap', font: 'inherit', maxHeight: 200, overflow: 'auto', margin: '8px 0' }}>{stripFrontmatter(theirs).trim() || '(empty)'}</pre>
+              <div className="row" style={{ gap: 8 }}>
+                <Button size="sm" loading={saving} onClick={() => void save(theirs)}>Save mine over it</Button>
+                <Button size="sm" onClick={() => { setDraft(theirs); setBase(theirs); setTheirs(null) }}>Edit the other version</Button>
+              </div>
+            </Callout>
+          )}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
             <Button icon={X} variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
             <Button icon={Save} variant="primary" loading={saving} onClick={() => void save()}>Save</Button>

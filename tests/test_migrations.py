@@ -136,7 +136,10 @@ def fake(monkeypatch, wdg_home):  # noqa: F811
     return f
 
 
-_SETTLED = {"2026-12-timeline-ranges", "2026-12-matching-rules"}
+# Nothing is missing from the fixture's timeline (D443), its originals are where the records say
+# (D451), and no name in it is matched differently by the newer rules (D478), so these steps settle
+# themselves.
+_SETTLED = {"2026-12-timeline-ranges", "2026-12-misplaced-originals", "2026-12-matching-rules"}
 
 
 def _run(vault):
@@ -170,8 +173,6 @@ def test_an_old_investigation_without_documents_is_stamped_at_its_first_commit(t
 def test_an_old_investigation_has_every_step_pending_and_a_banner(tmp_path):
     vault = old_vault(tmp_path)
     st = migrations.status(vault)
-    # Nothing is missing from this timeline (D443), and no name here is matched differently by the
-    # newer rules (D478), so those steps settle themselves.
     assert [s["id"] for s in st["pending"]] == [m.id for m in migrations.MIGRATIONS
                                                 if m.id not in _SETTLED]
     assert st["banner"] is True
@@ -315,12 +316,12 @@ def test_a_spending_stop_leaves_the_later_steps_pending_and_resumes(tmp_path, fa
     monkeypatch.setattr(orchestrate, "_spending_stop", stop)
     out = _run(vault)
     # The free steps ran; the first model step stopped before it started.
-    assert out["applied"] == 4 and out["spending_limit"]   # the four free steps
+    assert out["applied"] == 5 and out["spending_limit"]   # the five free steps
     assert [m.id for m in migrations.pending(vault)][0] == "2026-10-erased-dates"
     assert history.versions(vault, limit=1)["versions"][0]["cause"].get("incomplete") is True
     assert "spending limit" in migrations.summary(out)
     out = _run(vault)
-    assert out["applied"] == len(migrations.MIGRATIONS) - 4 and migrations.pending(vault) == []
+    assert out["applied"] == len(migrations.MIGRATIONS) - 5 and migrations.pending(vault) == []
 
 
 def test_a_failed_call_keeps_the_step_pending(tmp_path, fake, monkeypatch):
@@ -332,7 +333,7 @@ def test_a_failed_call_keeps_the_step_pending(tmp_path, fake, monkeypatch):
         return await fake(**kw)
     monkeypatch.setattr(model_client, "acomplete_json", failing)
     out = _run(vault)
-    assert out["applied"] == 4                         # the four free steps
+    assert out["applied"] == 5                         # the five free steps
     a = _art(vault, "sha-a")["document"]["key_facts"]
     assert a[0]["date_recovery"] == "code"            # code's dates are kept
     assert "date_recovery" not in a[1]                # the model's is asked again next time

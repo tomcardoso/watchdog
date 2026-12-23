@@ -28,7 +28,7 @@ from watchdog.pipeline import (
     abort, batch_extract, chunking, harvest, leads, merge, placeholders, preflight, postflight, prompts,
     reconcile, requests, schemas, section, sidecar, synthesis_bundle, timeline, verify, watchlist,
 )
-from watchdog.pipeline.json_io import _read_json, _read_json_or
+from watchdog.pipeline.json_io import _read_json, _read_json_or, write_text_atomic
 from watchdog.pipeline.write_vault import _doc_slug
 from watchdog import config as user_config
 from watchdog.vault_paths import processing_log
@@ -1646,7 +1646,7 @@ async def _extract_document(vault: Path, sha: str, brief: str | None,
     elif pf.get("already_staged"):
         # Extracted in a prior run but not yet committed (#403 phase 1) — no reason to spend a
         # classify/extract call again. The queue file must survive: the eventual commit pass
-        # still needs it (write_vault._write_morgue_markdown, the corpus index). Its
+        # still needs it (write_vault._page_markdown, the corpus index). Its
         # result_<sha>.json is still on disk from that prior run, so it still feeds finalize.
         _say(f"–  {pf.get('filename')}  already extracted — pending commit")
         return {"sha256": sha, "filename": pf.get("filename"), "status": "skipped"}
@@ -3007,8 +3007,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
             # next ingest retries this collision cleanly. Writing the canonical+raw union back
             # here would bake in duplicate rows that compound on every later run (#250).
             return
-        canonical.write_text(
-            "\n".join(json.dumps(e, ensure_ascii=False) for e in kept) + "\n", encoding="utf-8")
+        write_text_atomic(canonical, "\n".join(json.dumps(e, ensure_ascii=False) for e in kept) + "\n")
         # The raws are now merged into the canonical — consume them so they aren't re-collided.
         for rp in raw_paths:
             rp.unlink(missing_ok=True)
@@ -3320,9 +3319,7 @@ def _batch_exact_fold(vault: Path, shas: list[str]) -> None:
                 pseudo_reg[eid] = _new_entity(entity, sha)
             name_index.add(eid, pseudo_reg[eid])
 
-        artifact_path.write_text(
-            json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        write_text_atomic(artifact_path, json.dumps(artifact, ensure_ascii=False, indent=2))
     evidence.staged = {}
 
 

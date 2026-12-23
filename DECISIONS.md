@@ -3802,6 +3802,34 @@ Tradeoff: on an account with a low tokens-per-minute limit a run may now start d
 
 Tradeoff: Remove clears the whole folder, duplicates and files with no text together. A reading that is stopped names nothing it set aside; the Documents screen does. No migration: files already set aside stay listed there and are no longer announced.
 
+### D451 — A document's original and its text never share a path, and a retry or a merge loses nothing
+
+*2026-12-23.* A Markdown original was replaced in `morgue/` by its own extracted text, since both were `<name>.md`; so was the text of `order.pdf` by that of `order.docx` in one folder. The text now goes to `<name>-text.md` when the plain name is taken, and `documents.json` records it as `text_path`. A document processed again keeps the place its original was filed in: a retry that chose another subject used to record a path the file was not at. The new extraction also replaces what the first gave the registry, timeline and requests instead of adding to it. What another document also states is put back, and an entity nothing supports any longer goes unless the reporter wrote in its note.
+
+In a merge, the merged record's notes are carried to the end of the note, not to the first heading inside them. The merge log is written before the registry, as a commit does it, because the log is what leads the merged record's facts to the survivor. Merging a pair again after an undo replaces the undone entry; left marked undone, it kept those facts off the survivor.
+
+The free migration `2026-12-misplaced-originals` finds originals recorded at a wrong path by name and SHA-256.
+
+Tradeoff: an original stays under its first subject's folder even when a retry names a better one. Earlier damage is only partly repaired: a Markdown original already replaced, notes already dropped by a merge, and leftovers of earlier retries are not brought back or removed.
+
+### D452 — Files are replaced whole, and a damaged record file is never written over
+
+*2026-12-23.* Readers of the registry treat a file they can't parse as empty, so a screen still opens. The next write then saved that emptiness over the file: a cut-off `entities.json` became an investigation with only the latest batch in it. `json_io.write_records`, the one writer of record files, now raises `RecordsDamaged` instead, and an operation that calls a model or reads documents checks before it starts. Settings → Check vaults reports the file, and `repair-records` puts back its last good version from history, keeping the damaged copy in `.watchdog/damaged/`. Every note, timeline file and extraction is written through `write_text_atomic`: a temporary file, confirmed on disk when nothing could rebuild it, then a rename.
+
+Tradeoff: one damaged file stops the whole investigation from changing until it is repaired, where before it carried on with the loss hidden. A repair returns to the last recorded version, so a change made after it is lost. No migration: no stored format changes.
+
+### D453 — Text typed outside a note's Notes section is moved into it
+
+*2026-12-23.* Entity and document notes are rendered whole (D280), so anything a reporter typed above `## Notes` in Obsidian, or under a heading they had renamed, was erased by the next rewrite. Each note now carries `note_check` in its frontmatter, a hash of the part Watchdog wrote. When it no longer matches, the added or changed lines are found against the last version in history and moved to the end of Notes, under a dated line saying so (`pipeline/own_text.py`). Without that version, the lines the new note lacks are kept, which can include old lines of Watchdog's own. A page the reporter made at a path a new entity takes is kept the same way.
+
+Tradeoff: changes to the frontmatter are not carried (Obsidian rewrites it by itself), and a line the reporter deleted comes back. No migration: a note without `note_check` is compared with its history until its next rewrite adds one.
+
+### D454 — The app refuses to save over a change it has not shown, and a move never lands on another investigation
+
+*2026-12-23.* The app saved the text in its editor over whatever the file held by then, so words typed in Obsidian, or a brief Claude had just updated, were replaced without a word. `vault.saveNotes` and `vault.writeFile` now take the text the editor started from and answer `changed`, with the current text, when the file holds something else; the reporter keeps both, theirs or the other. The preload now rejects a failed call with a plain object, because `contextBridge` strips everything but the message from an `Error`: no screen had ever received a failure's `code`, so a save made while a run held the notes failed instead of waiting. Moving an investigation refuses a folder that already holds another one, any existing target and its own subfolder. Renaming to a name with the same slug (a change of capitals) leaves the folder alone.
+
+Tradeoff: the reporter has to choose, since the two texts are not merged automatically. No migration: nothing stored changes.
+
 ### D460 — Research sessions add to the download list through a tool; a new memo never replaces one
 
 *2026-12-23.* A web research session kept its sources by rewriting `.watchdog/research/queue.tsv` whole with Write. The file is shared by every session and is not in version history, so a second session that started its own list erased the first one's undownloaded sources without a word, and a download rewrote it from what it had read minutes earlier, dropping anything queued meanwhile. Sessions now use `research_queue`, which adds rows under a lock, skips what is queued or captured, and takes back only what the same conversation added; the download and the reporter's Remove take off only their own rows. `.watchdog/research/` is no longer a path a session may write, and `research_seen` lists queued addresses too. The research memo and the connections report were named by date alone, so a second one that day erased the first: memo names now carry the subject, and the edit guard refuses a Write over any existing `briefings/` page (Edit still changes one). No migration: the file's format is unchanged.

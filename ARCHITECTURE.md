@@ -426,6 +426,12 @@ notes") rewrites every entity and document note from the registries and stored e
 model call; rebuilding the demo after deleting every note gives identical files. Timeline events live in the registry and
 `timeline.md`; the note's chronological Facts list replaces its old Timeline section.
 
+**Text typed outside Notes (D453).** Every writer of an entity or document note passes the note on
+disk through `own_text.Keeper.finish`. The frontmatter's `note_check` is a hash of the generated
+part; when it no longer matches, the lines that differ from the last recorded version are moved to
+the end of `## Notes`, under a dated line. A page the reporter made at the note's path is kept whole
+the same way.
+
 ---
 
 ## 8. Entity synthesis
@@ -726,7 +732,8 @@ re-extracted, and no step does more to a document than the same step would on a 
 - **The first migrations.** (1) Free fixes: post-flight's near-miss tag resolution and one-page
   citations (quotes, figure checks and passages found again for the moved facts); the silent id
   tidy changed only warnings, so stored ids are counted, never rewritten. (2) Date ranges missing
-  from the timeline (D443), staged again from the committed facts. (3) Erased dates: a fact
+  from the timeline (D443), staged again from the committed facts, then broken links to originals
+  (D451): a `morgue_path` with no file there is found again by name and SHA-256. (3) Erased dates: a fact
   whose `date` is `""` with no `date_text` (the pre-D329 parser's erasure) has its date read from
   its own text by code when the text names one year and exactly one full date in a window around it
   reads with `dates.read` and no qualifier word bounds it (`dates.find_in_text`); the rest with a
@@ -774,7 +781,7 @@ incoming/                    drop zone for chew; incoming/failed/ and incoming/s
 context/                     background material for the context interview (D266)
 entities/<type>/<id>.md      entity notes; <type> is the closed vocabulary (D105)
 documents/<slug>.md          document notes (slug gains -<sha6> when another document owns it, D241); each fact line ends in its ^f- block id, the target of every fact citation (D283)
-morgue/<entity>/<type>/…     originals + a <name>.md full-text sibling (D26); same -<sha6> rule
+morgue/<entity>/<type>/…     originals + a <name>.md full-text sibling (D26), <name>-text.md when that name is taken (D451; `text_path` in documents.json, read through `vault_paths.full_text_path`); same -<sha6> rule
 morgue/_no-subject/<type>/…  originals whose extraction named no primary subject (D393); never an entity id
 timeline.md                  rendered global timeline
 briefings/                   briefings, leads, alerts, research memos
@@ -799,6 +806,7 @@ queries/ wiki/               session-written findings and threads
   briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), status line (D285) and the open Review ids with those its batch added (D327)
   research/                  research worklist (§14)
   backups/<ts>-<op>/         pre-mutation snapshots (merge-entities, undo-merge, a fresh run's wipe of leftovers)
+  damaged/<ts>/              record files that could not be read, kept when repair-records replaced them (D452)
   history/                   version history of generated and app-edited files (D286): objects/ (zlib blobs by SHA-256), log.jsonl, index.json, size.json (D288), .lock
   page-notes.json            the reporter's last app-saved Notes per saved page, with the time (D296)
   review-seen.json           when the reporter last opened Review (D327); the app's own state, read by no model input
@@ -822,6 +830,21 @@ queries/ wiki/               session-written findings and threads
     usage/sessions/usage-<started>-<id>.json  one Ask Claude or Web research session's turns, task `ask`/`research` (D296); never read by the cost estimates
     .processing-lock .write-lock .verification-lock .notes-lock
 ```
+
+**Writing and damaged records (D452).** `json_io.write_text_atomic` writes notes, timeline files
+and extractions: a temporary file beside the target, fsynced unless the file can be rebuilt, then
+renamed over it. `write_records` writes the registry and refuses (`RecordsDamaged`) when a file in
+`RECORD_FILES` is there but isn't a JSON object. An operation declared with `secrets` or `engine`
+checks them all before it starts. The doctor lists a damaged file (`kind: damaged_records`), and the
+`repair-records` operation (`pipeline/repair.py`) restores its last readable version from history,
+then rebuilds the notes and timeline. A file with no good version is left alone, except
+`request_sources.json`, which the next run makes again.
+
+**Processing a document again (D451).** `write_vault.run` first takes out what the document's
+earlier commit recorded (`_retract_document`, `requests.retract`, `timeline.replace_document`), then
+writes the new extraction. A relationship or event another document also states is restored under
+that document, and an entity with nothing left is removed unless its note holds the reporter's
+text. The original is never moved a second time.
 
 **Passages and the verification ledger (D270, D271).** Each fact in `.watchdog/extracted/<sha>.json`
 carries `passage`, `passage_page`, `passage_method` and `passage_score`, and the document records
@@ -984,7 +1007,9 @@ line names; a file's newest entry is never removed. App-only (I10).
 
 **Merging entities (D54).** The `merge-entities` operation (`keep`, `merge`) unions the losing entity onto
 the survivor, remaps every registry and timeline reference, writes a redirect stub, and snapshots
-what it changes. The merged id's facts reach the survivor through the merge log (§7). It keeps one
+what it changes. The merged id's facts reach the survivor through the merge log (§7), so the log is
+written before the registry, put back if the registry can't be written, and the stub, which replaces
+the merged note, comes last (D451). It keeps one
 `synthesis`, marked `stale: merge`, and suggests `/watchdog-entity` when both had one. Review's **Merge ticked** runs
 `merge-entity-pairs`, which calls the same merge once per pair, keeps going past a failed pair and
 reports each outcome; a pair whose record an earlier pair merged away is followed to its survivor
@@ -1479,3 +1504,8 @@ noted as such.
   extraction on a Claude subscription: `concurrency` documents at a time across every run),
   which a process that ends releases however it ends. *History: D420, D421.* Guarded by
   `tests/test_machine_lock.py`.
+- **I23 — Nothing of the reporter's is lost to a write.** A file in an investigation is replaced
+  whole or not at all. A record file that can't be read is never written over. An original is moved
+  once and never replaced. Text the reporter typed anywhere in a generated note below its
+  frontmatter survives a rewrite, and the app never saves over a change it has not shown them.
+  *History: D241, D451, D452, D453, D454.* Guarded by `tests/test_file_safety.py`.

@@ -157,10 +157,19 @@ def log(slug: str, lines: int | None = None) -> dict:
 @method("projects.doctor")
 def doctor() -> dict:
     """Listed investigations whose folder is gone or whose registry summary is damaged."""
-    from watchdog.projects import doctor_findings
+    from watchdog.projects import damaged_findings, doctor_findings
 
     missing, corrupt = doctor_findings(vaultio.registered_projects())
     issues = []
+    for slug, info, files in damaged_findings(vaultio.registered_projects()):
+        issues.append({
+            "kind": "damaged_records", "slug": slug, "name": info["name"], "path": info["path"],
+            "problem": (f"{'A record file' if len(files) == 1 else 'Some record files'} can't be "
+                        f"read: {', '.join(files)}"),
+            "suggestion": ("Repair puts back the last good version from the investigation's "
+                           "history and keeps the damaged file. Changes made since that version "
+                           "are not in it."),
+        })
     for slug, info, problem in missing:
         issues.append({
             "kind": "missing", "slug": slug, "name": info["name"], "path": info["path"],

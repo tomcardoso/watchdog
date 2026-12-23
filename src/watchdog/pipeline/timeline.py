@@ -15,7 +15,7 @@ import json
 import sys
 from pathlib import Path
 
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
 
 def _timeline_dir(vault: Path) -> Path:
@@ -37,7 +37,9 @@ def _group_files(timeline_dir: Path) -> dict[str, dict]:
 
 
 def _read_ndjson_lines(path: Path) -> list[str]:
-    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    # Not `splitlines`: a fact's text may hold U+2028, which JSON leaves as it is and `splitlines`
+    # breaks a record at, so the event would be dropped from the timeline.
+    return [line for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def _stage_dedup_key(date: str, event: str, end: str = "") -> str:
@@ -89,7 +91,7 @@ def remap_entity_ids(vault: Path, mapping: dict[str, str], sha: str | None = Non
                 changed += 1
             out_lines.append(json.dumps(rec, ensure_ascii=False))
         if touched:
-            f.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+            write_text_atomic(f, "\n".join(out_lines) + "\n", durable=False)
     return changed
 
 
@@ -148,7 +150,7 @@ def stage_timeline_events(vault: Path, extraction: dict) -> int:
     for date, bucket in by_date.items():
         path = td / f"{date}_{short}.ndjson"
         lines = [json.dumps(rec, ensure_ascii=False) for rec in bucket.values()]
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        write_text_atomic(path, "\n".join(lines) + "\n", durable=False)
 
     return len(by_date)
 
@@ -170,10 +172,93 @@ def restage_document(vault: Path, extraction: dict) -> int:
                 if not (isinstance(rec, dict) and rec.get("source_sha256") == sha):
                     keep.append(line)
             if keep:
-                f.write_text("\n".join(keep) + "\n", encoding="utf-8")
+                write_text_atomic(f, "\n".join(keep) + "\n", durable=False)
             else:
                 f.unlink(missing_ok=True)
     return stage_timeline_events(vault, extraction)
+
+
+def replace_document(vault: Path, extraction: dict, others: list[str], index) -> dict:
+    """Make the timeline say what a document's new extraction says (Retry extraction, D451). Its new
+    events are already staged in raw files; what is left is the deduplicated files' records of the
+    earlier attempt. One the new extraction repeats stays, and its raw copy goes, so it is not
+    compared with itself; any other is removed. `index` is an `entity_facts.FactIndex`. A removed record may have stood for the same event
+    in another document, so events of `others` (committed shas) dated that day, or that month, that
+    no file holds are staged again, for the next post-processing to deduplicate. Safe to repeat.
+    Returns ``{"removed", "restaged"}``."""
+    doc = extraction.get("document") or {}
+    sha = doc.get("sha256") or ""
+    td = _timeline_dir(vault)
+    out = {"removed": 0, "restaged": 0}
+    if not sha or not td.exists():
+        return out
+
+    def records(f: Path):
+        for line in _read_ndjson_lines(f):
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                rec = None
+            yield line, rec if isinstance(rec, dict) else None
+
+    def key(rec: dict) -> tuple:
+        return event_key(rec.get("date"), rec.get("event"), event_end(rec))
+
+    said = {event_key(f.get("date"), f.get("fact"), event_end(f))
+            for f in doc.get("key_facts") or [] if isinstance(f, dict) and f.get("date")}
+    kept: set[tuple] = set()
+    dates: set[str] = set()
+    for f in sorted(p for p in td.glob("*.ndjson") if "_" not in p.stem):
+        lines, touched = [], False
+        for line, rec in records(f):
+            if rec is None or rec.get("source_sha256") != sha:
+                lines.append(line)
+            elif key(rec) in said:
+                kept.add(key(rec))
+                lines.append(line)
+            else:
+                touched = True
+                out["removed"] += 1
+                dates.add(rec.get("date") or "")
+        if touched:
+            _rewrite(f, lines)
+    if kept:
+        for f in sorted(td.glob(f"*_{sha[:7]}.ndjson")):
+            rows = list(records(f))
+            lines = [line for line, rec in rows
+                     if rec is None or rec.get("source_sha256") != sha or key(rec) not in kept]
+            if len(lines) != len(rows):
+                _rewrite(f, lines)
+    dates |= {d[:7] for d in dates}
+    dates.discard("")
+    if not dates:
+        return out
+    held = {(rec.get("source_sha256"), *key(rec)) for f in td.glob("*.ndjson")
+            for _line, rec in records(f) if rec is not None}
+    changes: dict[str, list[tuple]] = {}
+    for other in others:
+        for f in (index.document(other) or {}).get("facts") or []:
+            text = (f.get("fact") or "").strip()
+            if not text or f.get("date") not in dates:
+                continue
+            if (other, *event_key(f["date"], text, event_end(f))) in held:
+                continue
+            tags = [r for t in f.get("entities") or [] if isinstance(t, str)
+                    for r in [index.resolve(other, t)] if r]
+            changes.setdefault(other, []).append((None, {
+                "date": f["date"], "event": text, "page": f.get("page"),
+                "entity_ids": list(dict.fromkeys(tags)), "basis": f.get("basis") or "stated",
+                **{k: f[k] for k in ("date_end", "date_text", "date_basis") if f.get(k)}}))
+    out["restaged"] = sync_document_events(vault, changes)["added"]
+    return out
+
+
+def _rewrite(f: Path, lines: list[str]) -> None:
+    """A timeline file with these lines, or no file when none is left."""
+    if lines:
+        write_text_atomic(f, "\n".join(lines) + "\n", durable=False)
+    else:
+        f.unlink(missing_ok=True)
 
 
 def event_key(date: str, event: str, end: str = "") -> tuple[str, str, str]:
@@ -231,7 +316,7 @@ def sync_document_events(vault: Path, changes: dict[str, list[tuple]]) -> dict:
                     out["removed"] += 1
             if touched:
                 if lines:
-                    f.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                    write_text_atomic(f, "\n".join(lines) + "\n", durable=False)
                 else:
                     f.unlink(missing_ok=True)
     for sha, pairs in changes.items():
@@ -253,7 +338,7 @@ def sync_document_events(vault: Path, changes: dict[str, list[tuple]]) -> dict:
                 have.add((r.get("source_sha256"), *event_key(r.get("date"), r.get("event"), event_end(r))))
             if k not in have:
                 existing.append(json.dumps({**new, "source_sha256": sha}, ensure_ascii=False))
-                raw.write_text("\n".join(existing) + "\n", encoding="utf-8")
+                write_text_atomic(raw, "\n".join(existing) + "\n", durable=False)
                 out["added"] += 1
             placed.add(k)
     return out
@@ -289,7 +374,7 @@ def collisions(vault: Path) -> list[dict]:
         if g["canonical"] is None:
             first, others = raw_files[0], raw_files[1:]
             canonical = td / f"{date}.ndjson"
-            canonical.write_text("\n".join(_read_ndjson_lines(first)) + "\n", encoding="utf-8")
+            write_text_atomic(canonical, "\n".join(_read_ndjson_lines(first)) + "\n", durable=False)
             # Consume the promoted raw so a later ingest doesn't re-litigate this date as a
             # phantom collision (canonical vs. its own already-promoted raw).
             first.unlink()
@@ -418,7 +503,7 @@ def apply_precision_matches(vault: Path, group: dict, matches: list[dict]) -> in
                 continue
         kept.append(line)
     if kept:
-        coarse_path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        write_text_atomic(coarse_path, "\n".join(kept) + "\n", durable=False)
     else:
         coarse_path.unlink(missing_ok=True)
 
@@ -433,7 +518,7 @@ def apply_precision_matches(vault: Path, group: dict, matches: list[dict]) -> in
                 j += 1
             lines.append(line)
         if touched:
-            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            write_text_atomic(path, "\n".join(lines) + "\n", durable=False)
     return len(folded)
 
 
@@ -447,7 +532,7 @@ _TIMELINE_HEADER = (
 
 
 def _write_timeline_md(vault: Path, content: str) -> None:
-    (vault / "timeline.md").write_text(content, encoding="utf-8")
+    write_text_atomic(vault / "timeline.md", content, durable=False)
     try:
         from watchdog.pipeline.fulltext import add_note as fts_add_note
         fts_add_note(vault, "timeline", "timeline", "Timeline", content)

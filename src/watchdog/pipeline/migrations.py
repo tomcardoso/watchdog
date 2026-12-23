@@ -263,8 +263,9 @@ def _plural(n: int, word: str, many: str | None = None) -> str:
 def _page_texts(vault: Path, record: dict | None) -> dict[int, str]:
     """A committed document's page text, read back from its converted text in the morgue."""
     from watchdog.ops.reindex import _pages_from_morgue_text
-    morgue = (record or {}).get("morgue_path")
-    md = Path(vault) / Path(morgue).with_suffix(".md") if morgue else None
+    from watchdog.vault_paths import full_text_path
+    rel = full_text_path(record)
+    md = Path(vault) / rel if rel else None
     if not md or not md.exists():
         return {}
     try:
@@ -732,6 +733,46 @@ async def _long_prompt_apply(ctx: Context) -> dict:
     return {"complete": True, "summary": summary, **t}
 
 
+# Originals recorded where they are not ───────────────────────────────────────────────────────
+
+def _misplaced(ctx: Context) -> dict[str, str]:
+    """sha -> where its original really is, for each document whose recorded place holds no file
+    (Retry extraction recorded a new place without moving it, before D451)."""
+    from watchdog.pipeline.write_vault import find_original
+    docs = _read_json_or(ctx.vault / ".watchdog" / "registry" / "documents.json", {})
+    out = {}
+    for sha, rec in docs.items():
+        rel = rec.get("morgue_path") if isinstance(rec, dict) else None
+        if rel and rec.get("filename") and not (ctx.vault / rel).is_file():
+            found = find_original(ctx.vault, rec["filename"], sha)
+            if found:
+                out[sha] = found
+    return out
+
+
+def _misplaced_estimate(ctx: Context) -> dict:
+    n = len(_misplaced(ctx))
+    return {"items": n, "calls": 0, "est_tokens": 0,
+            "detail": f"{_plural(n, 'document')} whose link to its original is broken"}
+
+
+async def _misplaced_apply(ctx: Context) -> dict:
+    from watchdog.pipeline.write_vault import _registry_lock, _write_json_atomic
+    reg = ctx.vault / ".watchdog" / "registry"
+    found = _misplaced(ctx)
+    if found:
+        with _registry_lock(reg):
+            docs = _read_json_or(reg / "documents.json", {})
+            for sha, rel in found.items():
+                if sha in docs:
+                    docs[sha]["morgue_path"] = rel
+                    docs[sha].pop("text_path", None)     # its text is beside it, under the old rule
+            _write_json_atomic(reg / "documents.json", docs)
+    n = len(found)
+    return {"complete": True, "documents": n,
+            "summary": f"Links to the original repaired for {_plural(n, 'document')}."}
+
+
 MIGRATIONS: list[Migration] = [
     Migration("2026-10-long-prompt-cost", "Cost of past long prompts",
               "In earlier versions a model call whose prompt was over the model's long-prompt line "
@@ -750,6 +791,11 @@ MIGRATIONS: list[Migration] = [
               "month-only event to an exact day in the same month. Puts those events back from the "
               "saved facts. No AI model is used.",
               False, None, _ranges_estimate, _ranges_apply),
+    Migration("2026-12-misplaced-originals", "Broken links to original files",
+              "In earlier versions, extracting a document again could record a new place for its "
+              "original without moving the file. Finds each such original by its contents and points "
+              "its pages at it. No AI model is used.",
+              False, None, _misplaced_estimate, _misplaced_apply),
     Migration("2026-12-entity-timelines", "Events missing from an entity's timeline",
               "Refreshing an entity in Ask Claude used to replace its timeline with the events Claude "
               "listed. Puts back the recorded events that were dropped, from the saved facts. What "

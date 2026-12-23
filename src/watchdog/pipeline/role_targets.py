@@ -31,7 +31,7 @@ import json
 from pathlib import Path
 
 from watchdog.pipeline import housekeeping
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
 # Entities of the document a call lists for one target, and registry entities found by name.
 DOC_ENTITIES_MAX = 60
@@ -123,8 +123,8 @@ class Batch:
                                                    "aliases": list(e.get("aliases") or [])})
 
     def save(self, sha: str) -> None:
-        (self.dir / f"{sha}.json").write_text(
-            json.dumps(self.artifacts[sha], ensure_ascii=False, indent=2), encoding="utf-8")
+        write_text_atomic(self.dir / f"{sha}.json",
+                          json.dumps(self.artifacts[sha], ensure_ascii=False, indent=2))
 
     def dangling(self) -> list[dict]:
         """Every role of the batch whose target no entity has: ``{"sha", "entity", "role",

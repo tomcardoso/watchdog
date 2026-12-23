@@ -29,10 +29,9 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
 from pathlib import Path
 
-from watchdog.pipeline.json_io import _read_json
+from watchdog.pipeline.json_io import _read_json, write_records
 
 SCHEMA_VERSION = 1
 FILE = "hidden.json"
@@ -66,9 +65,7 @@ def hidden_ids(vault: Path) -> frozenset[str]:
 def save(vault: Path, data: dict) -> None:
     p = path(vault)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, p)
+    write_records(p, data)
 
 
 def _now() -> str:

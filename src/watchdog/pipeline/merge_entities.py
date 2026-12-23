@@ -11,14 +11,13 @@ caller supplies.
 """
 
 import json
+from copy import deepcopy
 from pathlib import Path
 
 from watchdog.pipeline.backup import snapshot as _snapshot
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 from watchdog.pipeline.write_vault import (
     _write_json_atomic,
-    _extract_notes_section,
-    _extract_section,
     _now_iso,
     _timeline_dedup_key,
     _today,
@@ -242,10 +241,14 @@ def _run_unlocked(vault_path: Path, keep_id: str, merge_id: str, log_entry: dict
 
     # The merged record's note is about to become a redirect stub; its journalist notes are the
     # one thing nothing else recovers, so read them first. Everything else is data (D280).
-    notes_section = _extract_notes_section(keep_note_file)
+    # The section runs to the end of the note, headings inside it included (D451).
+    from watchdog.pipeline import entity_notes, merge_log, own_text
+    keep_text = keep_note_file.read_text(encoding="utf-8") if keep_note_file.exists() else None
+    notes_section = entity_notes.notes_section(keep_text)
     merge_note_text = merge_note_file.read_text(encoding="utf-8") if merge_note_file.exists() else ""
-    merge_notes_body = _extract_section(merge_note_text, "Notes") if merge_note_text else ""
-    from watchdog.pipeline import entity_notes, merge_log
+    merge_notes, moved = own_text.Keeper(vault_path).carried(
+        f"{merge_note_path}.md", merge_note_text, ours=lambda fm: fm.get("id") == merge_id)
+    merge_notes_body = own_text.with_moved(merge_notes, moved).partition("\n")[2].strip()
     keep_synth, merge_synth = entities_reg[keep_id].get("synthesis"), entities_reg[merge_id].get("synthesis")
 
     # The merge log (D279): a reporter's merge is logged here; a merge the pipeline decided arrives
@@ -318,10 +321,22 @@ def _run_unlocked(vault_path: Path, keep_id: str, merge_id: str, log_entry: dict
         f"*Merged into [[{keep_note_path}|{keep['name']}]] on {_today()} — "
         f"see that note for the full record.*\n"
     )
+    # The merge log before the registry, as a commit writes them (D451): the log is what leads the
+    # merged id in older extractions to the survivor, so a merge stopped between the two leaves two
+    # whole records, which can be merged again, never one with facts it can't reach. The merged
+    # record's note, with the only copy of its notes, is replaced last.
+    log_before = merge_log.load(vault_path)
+    log_data = deepcopy(log_before)
+    merge_log.record(vault_path, [log_entry], data=log_data, render_note=False)
+    try:
+        _write_json_atomic(entities_path, entities_reg)
+    except BaseException:
+        if not merge_log.too_new(log_before):
+            merge_log.save(vault_path, log_before)
+        raise
     merge_note_file.parent.mkdir(parents=True, exist_ok=True)
-    merge_note_file.write_text(stub_content, encoding="utf-8")
+    write_text_atomic(merge_note_file, stub_content)
 
-    _write_json_atomic(entities_path, entities_reg)
     _update_manifest(vault_path, entities_reg)
     stats["timeline_records_remapped"] = _remap_timeline_ndjson(vault_path, keep_id, merge_id)
     rebuild_timeline(vault_path, quiet=True)
@@ -331,9 +346,7 @@ def _run_unlocked(vault_path: Path, keep_id: str, merge_id: str, log_entry: dict
         if registry_path.exists() else {}
     )
     existing_registry.update({"last_updated": _now_iso(), "entity_count": len(entities_reg)})
-    registry_path.write_text(
-        json.dumps(existing_registry, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    _write_json_atomic(registry_path, existing_registry)
 
     # Acknowledgments follow the merge (#266 / D54): a lead resolved under the merged-away id
     # is rewritten onto the survivor. Contradiction/alert resolutions are keyed on content, not
@@ -344,13 +357,14 @@ def _run_unlocked(vault_path: Path, keep_id: str, merge_id: str, log_entry: dict
     # was hidden itself. The merged record's listing goes with the undo record, so undoing the
     # merge lists the split record again.
     hidden_rec = hidden.on_merge(vault_path, keep_id, merge_id)
-    if hidden_rec is not None:
-        log_entry["undo"]["hidden"] = hidden_rec
     stats["survivor_hidden"] = keep_id in hidden.hidden_ids(vault_path)
 
-    log_data = merge_log.load(vault_path)
-    merge_log.mark_candidate_merged(log_data, keep_id, merge_id)
-    merge_log.record(vault_path, [log_entry], data=log_data)
+    if not merge_log.too_new(log_data):
+        merge_log.mark_candidate_merged(log_data, keep_id, merge_id)
+        logged = next((m for m in log_data["merges"] if m.get("id") == log_entry["id"]), None)
+        if hidden_rec is not None and logged is not None:
+            logged.setdefault("undo", {})["hidden"] = hidden_rec
+        merge_log.save(vault_path, log_data)
 
     all_notes = {p_: (n_, c_) for p_, n_, c_ in written}
     all_notes[merge_note_path] = (merge_name, stub_content)

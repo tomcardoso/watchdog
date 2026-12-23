@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from watchdog import config
+from watchdog.pipeline.json_io import write_text_atomic
 from watchdog.vault_paths import is_vault, preprocessing_lock, processing_lock
 
 # The schema a new investigation's registry is stamped with.
@@ -35,7 +36,7 @@ def load() -> dict:
 
 def save(projects: dict) -> None:
     config.home().mkdir(parents=True, exist_ok=True)
-    path().write_text(json.dumps(projects, indent=2) + "\n", encoding="utf-8")
+    write_text_atomic(path(), json.dumps(projects, indent=2) + "\n")
 
 
 def default_projects_dir() -> str:
@@ -118,6 +119,19 @@ def check_locks(vault: Path) -> None:
             continue
         elsewhere = " on another computer" if holder["where"] == "elsewhere" else ""
         sys.exit(f"Error: {stage} is in progress{elsewhere}. Try again when it has finished.")
+
+
+def damaged_findings(all_projects: dict) -> list[tuple[str, dict, list[str]]]:
+    """`(slug, info, file names)` for each investigation with record files that can't be read
+    (D452), in name order."""
+    from watchdog.pipeline.json_io import damaged_records
+    out = []
+    for slug, info in sorted(all_projects.items(), key=lambda x: x[1]["name"]):
+        if check_health(info) is None:
+            bad = [p.name for p in damaged_records(Path(info["path"]))]
+            if bad:
+                out.append((slug, info, bad))
+    return out
 
 
 def doctor_findings(all_projects: dict) -> tuple[list, list]:
