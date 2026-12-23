@@ -84,8 +84,11 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   the workers start), recordings transcribe one at a time, and the per-file timeout scales with
   length. The subprocess reports progress on stderr, forwarded by `preprocess_one`.
 - **Page-scoped OCR (D189, D192).** Every PDF page is scored by three signals (character ratio,
-  word shape, font CMap; two must agree). Pages without a usable text layer are force-OCR'd; the
-  rest keep theirs. Pages are grouped by verdict into at most two classes, split at `chunk_size`
+  word shape, font CMap; two must agree). Letters that are words in no language (a shifted or
+  shuffled font) are decisive alone, and on a page that is mostly a picture so are words with
+  digits for letters, a poor embedded OCR (D476). A scan with only a stamp typed over it counts as
+  having no text layer (D475). Pages without a usable text layer are force-OCR'd; the
+  rest keep theirs. An image file is read by the same configured engine (D477). Pages are grouped by verdict into at most two classes, split at `chunk_size`
   (default 40), converted in parallel subprocesses and spliced back by page number.
   A forced-OCR conversion renders its pages at the OCR's own scale rather than Docling's 72 DPI
   default, which OCR would otherwise read enlarged and blurred (D352), and that scale is the
@@ -137,6 +140,13 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   saved, carried through sliced conversion and renumbered like the pages, then written by
   `preprocess_batch` to `.watchdog/text-positions/<sha>.json` and never queued. Line granularity
   (RapidOCR and Apple Vision both report lines). No second OCR pass; the original is untouched.
+- **Plain text (D473, `pipeline/text_encoding.py`).** `.txt`, `.csv`, `.md` and any unknown file
+  that is text are decoded by byte-order mark, UTF-16's zero bytes, strict UTF-8, then cp1252 or
+  Mac Roman by which puts accents inside words (`metadata.text_encoding`). `.rtf`, `.eml` and
+  `.msg` go to Docling, and a failure there is reported, never replaced by the file's raw codes.
+- **Pages that gave nothing (D474).** `metadata.pages_without_text` lists a file's pages with no
+  text, and `ocr_unsure_pages` those whose OCR'd lines average under 0.5 confidence. Both are
+  carried onto the stored extraction for the document's details; `page_count` is the file's own.
 - **What read the text (D372).** The queue descriptor's `metadata` names the OCR engine a
   conversion actually used (`ocr_engine`, read from the OCR model Docling built, so `auto` is
   resolved; `none` for a file's own text; joined with `+` when slices differed), the setting as

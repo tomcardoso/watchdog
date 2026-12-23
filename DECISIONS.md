@@ -3783,3 +3783,33 @@ Tradeoff: more dates go to the pass, a small cost. A two-digit year that is not 
 *2026-12-23.* `date_of_document` was stored exactly as the model gave it, so "March 3, 2021" sorted under M, matched no date filter in a session's look-ups and gave the date pass no year to work from. It now goes through `dates.py` with the facts' rules, using the document's own day and month order for an ambiguous one, with the printed wording kept in `date_of_document_text`. It gets no model pass: one that code cannot settle stays as printed, and the app shows it as printed rather than letting the browser guess. Everything that sorts, filters or compares by it reads it through `dates.placed`.
 
 Tradeoff: an ambiguous date with nothing to settle it is placed at its year only. No migration: documents already stored keep the printed wording, and `placed` reads that the same way wherever it is used.
+
+### D473 — A text file is read in the encoding it was saved in, and codes are never read as text
+
+*2026-12-23.* Every `.txt` and `.csv` was read as UTF-8 with replacement characters, so a CSV saved by Excel lost each accent ("J�r�me") and one saved as Unicode text became noise. `pipeline/text_encoding.py` now decides: a byte-order mark, UTF-16 by its zero bytes, strict UTF-8, then cp1252 or Mac Roman, whichever puts accented letters inside words and punctuation outside them. A file in neither goes to `charset_normalizer`'s guess, which comes with Docling. An `.htm` page was read as raw HTML, and `.rtf` and email files as their own markup, because an unknown suffix is read as text; Docling now converts them, and one it cannot convert is refused with what to do rather than read as codes.
+
+Tradeoff: cp1252 and Mac Roman can only be told apart by how the result reads, so a file with one or two accents can be read wrong. An email's attachments are not read, and the docs say to add them separately. No migration: the text is only read again by adding the original again.
+
+### D474 — Pages that gave no text are counted and named
+
+*2026-12-23.* A page Docling found nothing on was dropped without a word, and a short PDF's page count was that of its last page with text, so a missed page left no trace. The page count is now the file's own, and the pages with no text are recorded and shown on the document's Details tab and in the reading log, as are scanned pages whose OCR'd lines average under 0.5 confidence (Docling's own "poor" grade). They are kept with the extraction, not in the registry, since nothing decides by them.
+
+Tradeoff: they are a line of detail, not a warning, because most are blank pages. A trailing blank page now counts toward the skipped-pages check's length. No migration: documents already read did not record them.
+
+### D475 — A scan with a stamp typed over it is read by OCR
+
+*2026-12-23.* A page with any text layer kept it, so a scan carrying an e-filing stamp or a running header was not forced to full-page OCR and was recorded as not scanned: no text positions, no second reading in its language, and a false warning that the file was made after the date on it. A page whose images cover at least 70% of it and whose text layer has 40 words or fewer is now read like any other scan. The images' areas are added up, since some scanners store strips.
+
+Tradeoff: a full-page photograph with a caption, such as a report's cover, looks the same and is read by OCR too. In the benchmark corpus that is one page of the 204 checked, a back cover with an address. Both numbers are judgement.
+
+### D476 — Two kinds of bad text layer that look like words
+
+*2026-12-23.* The garble signals (D189) read shapes, so two bad layers passed. A font whose codes are shifted gives words in no language ("Wkh frpsdqb"): the language detector has a class for that, and on a page made mostly of whole words its verdict is decisive alone, an exception to two signals agreeing because no real page reads that way. Lists of codes are not judged. A scan's own embedded OCR can be poor ("c0ntractor", "0f"): when a page is mostly a picture and at least 3% of its words, and four, have a digit where a letter belongs, it is read again.
+
+Tradeoff: a poor OCR layer that confuses letters only ("tbe", "aud") still passes. No page of the benchmark corpus is flagged by either check. Thresholds are judgement, on invented text.
+
+### D477 — An image file is read by the configured OCR engine
+
+*2026-12-23.* A photograph or a scanned image was read by Docling's own automatic choice of engine, which ignored the OCR engine setting and D382's fix for upside-down lines; only a second reading in another language used the setting. Images now use the same engine and options as a scanned PDF page, and an engine that is set but not installed stops the file with its message, as it does a PDF.
+
+Tradeoff: someone who set Tesseract for PDFs will see images read by it too. Images already read are not read again.

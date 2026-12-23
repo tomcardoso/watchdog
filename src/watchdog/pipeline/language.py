@@ -88,7 +88,14 @@ def page_language(text: str) -> str | None:
     if len(words) < MIN_WORDS:
         return None
     code, confidence = _identifier().classify(" ".join(words))
-    return code if confidence >= MIN_CONFIDENCE else None
+    return code if confidence >= MIN_CONFIDENCE and code != "zxx" else None
+
+
+def is_no_language(words: list[str]) -> bool:
+    """True when the detector is confident these words are in no language at all (its `zxx`
+    class): a page whose letters are font codes, not text (D476)."""
+    code, confidence = _identifier().classify(" ".join(words))
+    return code == "zxx" and confidence >= MIN_CONFIDENCE
 
 
 def normalize(value) -> str | None:

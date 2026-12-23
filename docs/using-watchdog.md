@@ -49,13 +49,15 @@ Quitting Watchdog stops every run in every investigation, so if anything is runn
 
 | Format | Extensions | Notes |
 |--------|-----------|-------|
-| PDF | `.pdf` | Text-based, scanned, or a mix; OCR applied page by page wherever the text layer is missing or garbled |
+| PDF | `.pdf` | Text-based, scanned, or a mix; OCR applied page by page wherever the text layer is missing or garbled, or is only a stamp typed over a scan |
 | Word | `.docx` | Tables and formatting preserved |
 | Excel | `.xlsx` | |
 | PowerPoint | `.pptx` | |
 | Image | `.jpg`, `.jpeg`, `.png`, `.tiff`, `.tif`, `.bmp`, `.webp` | OCR applied automatically |
 | Web page | `.html`, `.htm` | |
-| Plain text | `.txt`, `.csv`, `.md` | |
+| Plain text | `.txt`, `.csv`, `.md` | Accents are read correctly whether the file was saved on Windows, on a Mac or as Unicode |
+| Rich text | `.rtf` | |
+| Email | `.eml`, `.msg` | The message only: add its attachments as separate files |
 | Audio | `.mp3`, `.m4a`, `.wav`, `.aac`, `.ogg`, `.oga`, `.opus`, `.flac` | Transcribed on your computer |
 | Video | `.mp4`, `.m4v`, `.mov`, `.webm`, `.mkv`, `.avi` | The sound track is transcribed; a video with no sound cannot be added |
 

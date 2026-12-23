@@ -139,13 +139,45 @@ def test_run_isolated_stdout_preserves_exit_code_on_error(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out) == {"error": "boom"}
 
 
-def test_process_direct_text_strict_raises_on_invalid_utf8(tmp_path):
-    """The unknown-suffix dispatch branch passes encoding_errors='strict' so
-    binary/undecodable content raises instead of silently becoming mojibake."""
+def test_a_binary_file_of_unknown_type_goes_to_docling_not_read_as_text(tmp_path, monkeypatch):
     f = tmp_path / "mystery.bin"
-    f.write_bytes(b"\x8c\xff\x00\x01")
-    with pytest.raises(UnicodeDecodeError):
-        process_direct_text(f, encoding_errors="strict")
+    f.write_bytes(b"\x8c\xff\x00\x01" * 50)
+    monkeypatch.setattr(preprocess, "_enable_docling_timings", lambda: None)
+    monkeypatch.setattr(preprocess, "process_with_docling", lambda p, **k: {"error": "not a document"})
+    assert preprocess.convert_file(f) == {"error": "not a document"}
+
+
+_FRENCH = "Nom,Montant\nJérôme Côté,«12 500 $»\nL’été à Montréal – œuvre,300\n"
+
+
+@pytest.mark.parametrize("encoding, recorded", [
+    ("utf-8", None), ("utf-8-sig", None), ("cp1252", "cp1252"), ("mac_roman", "mac_roman"),
+    ("utf-16", "utf-16"), ("utf-16-le", "utf-16-le"), ("utf-16-be", "utf-16-be"),
+])
+def test_a_text_file_is_read_in_the_encoding_it_was_saved_in(tmp_path, encoding, recorded):
+    """Excel's CSVs are cp1252 on Windows, Mac Roman on a Mac and UTF-16 as Unicode text (D473)."""
+    f = tmp_path / "list.csv"
+    f.write_bytes(_FRENCH.replace("\n", "\r\n").encode(encoding))
+    result = process_direct_text(f)
+    assert result["pages"][0]["markdown"] == _FRENCH
+    assert result["metadata"].get("text_encoding") == recorded
+
+
+def test_a_mostly_utf8_file_with_a_broken_byte_stays_utf8(tmp_path):
+    f = tmp_path / "cut.txt"
+    f.write_bytes(("élève à Montréal " * 5).encode("utf-8") + b"\xc3")
+    result = process_direct_text(f)
+    assert result["pages"][0]["markdown"].startswith("élève à Montréal")
+    assert "text_encoding" not in result["metadata"]
+
+
+def test_rich_text_and_email_are_converted_or_refused_never_read_as_codes(tmp_path, monkeypatch):
+    monkeypatch.setattr(preprocess, "process_with_docling", lambda p, **k: {"error": "format not allowed"})
+    for name in ("letter.rtf", "mail.eml", "mail.msg"):
+        f = tmp_path / name
+        f.write_text("{\\rtf1 The company paid $500.}")
+        assert "save it as a PDF" in preprocess.convert_file(f)["error"]
+    assert ".htm" in preprocess.DOCLING_SUFFIXES
 
 
 # ── _markdown_pages ───────────────────────────────────────────────────────────
@@ -1199,7 +1231,9 @@ _CORPUS_EXPECTED = {
     # the pre-#605 sample this document was the false positive that forced OCR
     # over all 36 pages and flattened its reconciliation table.
     "Annual-Financial-Report-19-20.pdf": (36, [0], []),
-    "Annual-Financial-Report-20-21.pdf": (70, [], []),
+    # The back cover is a full-page photograph with an address typed over it: read by OCR, like a
+    # stamped scan, which it can't be told from (D475).
+    "Annual-Financial-Report-20-21.pdf": (70, [69], []),
     # Pages 25-31 are a scanned court order bound into a born-digital report —
     # the mixed document this issue exists for.
     "Laurentian First Report of the Monitor.pdf": (34, [24, 25, 26, 27, 28, 29, 30], []),
@@ -1879,3 +1913,81 @@ def test_an_unrelated_failure_on_the_gpu_is_not_retried_on_the_cpu(mac_with_gpu,
     assert "Invalid code point" in result["error"]
     assert built == ["mps"]
     assert preprocess.docling_device() == "mps"
+
+
+# ── D474–D477: pages without text, stamped scans, coded text, poor OCR layers, images ─────────
+
+_PROSE = "The company paid the contractor on March 14 for work at the harbour and the council approved it. " * 4
+
+
+def _shifted(text, by=3):
+    return "".join(chr((ord(c) - 97 + by) % 26 + 97) if c.islower() and c.isascii() else c for c in text)
+
+
+def test_letters_in_no_language_are_garbled_on_their_own():
+    PS = preprocess.PageSample
+    coded = PS(_shifted(_PROSE), False)
+    assert not any(preprocess.page_garble_signals(coded).values())
+    assert preprocess.is_page_garbled(coded)
+    # Real text in any language, and lists of codes or names, are not.
+    for fine in (_PROSE,
+                 "La société a payé l'entrepreneur le 14 mars pour des travaux au port de la ville. " * 4,
+                 "Robert Delacroix Diane Whitcombe Amara Okafor Pierre Tremblay Wei Zhang Olga Novak " * 5,
+                 " ".join(f"QXZ{n}-KJ" for n in range(100)),
+                 "ᐃᓄᒃᑎᑐᑦ ᓄᓇᕗᒻᒥ ᑲᓇᑕᒥ ᐅᖃᐅᓯᖅ ᐊᑐᖅᑕᐅᕙᒃᑐᖅ " * 8):
+        assert not preprocess.is_page_garbled(PS(fine, False)), fine[:40]
+
+
+def test_a_poor_ocr_layer_is_only_judged_on_a_scan():
+    PS = preprocess.PageSample
+    poor = "Tbe c0ntractor 0n tbe barb0ur appr0ved tbe w0rk 0f Juue and tbe c0uncil " * 5
+    assert preprocess.is_poor_ocr(PS(poor, False, image_share=1.0))
+    assert not preprocess.is_poor_ocr(PS(poor, False))
+    codes = "The 1st 2x4 beam, A4 paper, COVID19 rules, Q3 results and a 10km run on the 21st. " * 10
+    assert not preprocess.is_poor_ocr(PS(codes, False, image_share=1.0))
+
+
+def _stamped_scan_pdf(path, words):
+    """A one-page scan with `words` typed over it, as a court or an e-filing system does."""
+    import pypdf
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+    writer = pypdf.PdfWriter(clone_from=str(_scan_pdf(path.with_suffix(".scan.pdf"), 100)))
+    page = writer.pages[0]
+    page["/Resources"][NameObject("/Font")] = DictionaryObject({NameObject("/F1"): DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+        NameObject("/Encoding"): NameObject("/WinAnsiEncoding")})})
+    stream = DecodedStreamObject()
+    stream.set_data(b"q " + page.get_contents().get_data() + b" Q BT /F1 9 Tf 40 700 Td (" + words.encode() + b") Tj ET")
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    writer.write(str(path))
+    return path
+
+
+def test_a_scan_with_a_typed_stamp_is_read_by_ocr(tmp_path):
+    stamped = _stamped_scan_pdf(tmp_path / "stamped.pdf", "Court File No. CV-21-00001 Filed 01-Feb-2021")
+    assert preprocess.pdf_page_samples(stamped)[0].image_share == pytest.approx(1.0, abs=0.01)
+    assert preprocess.pdf_ocr_plan(stamped, 1) == ([0], [])
+    # A searchable scan's layer holds the whole page, and is kept.
+    searchable = _stamped_scan_pdf(tmp_path / "searchable.pdf", _PROSE)
+    assert preprocess.pdf_ocr_plan(searchable, 1) == ([], [])
+
+
+def test_pages_without_text_are_named_and_counted(tmp_path):
+    f = tmp_path / "a.pdf"
+    f.write_bytes(b"x")
+    pages = [{"page": 1, "markdown": "Text"}, {"page": 3, "markdown": "More"}]
+    out = preprocess._docling_result(f, pages, 4, ocr_used=True, garbled=False, ocr_unsure=[3])
+    assert out["page_count"] == 4
+    assert out["metadata"]["pages_without_text"] == [2, 4]
+    assert out["metadata"]["ocr_unsure_pages"] == [3]
+    # A page a second reading found text on is no longer listed.
+    preprocess._merge_reading(out, {"pages": [{"page": 2, "markdown": "Found"}]})
+    assert out["metadata"]["pages_without_text"] == [4]
+
+
+def test_ocr_unsure_pages_come_from_doclings_page_scores():
+    from types import SimpleNamespace as NS
+    conv = NS(confidence=NS(pages={1: NS(ocr_score=0.93), 2: NS(ocr_score=0.31), 3: NS(ocr_score=float("nan"))}))
+    assert preprocess._ocr_unsure_pages(conv) == [2]
+    assert preprocess._ocr_unsure_pages(NS()) == []
