@@ -89,10 +89,14 @@ This skill is loaded by Watchdog when the document type is an immigration tribun
 ## Relationships to extract from immigration records
 
 1. **Person → Country**: Country of origin, country of habitual residence, country of proposed removal
-2. **Person → Decision-maker**: Who decided the case and which division or court
-3. **Person → Legal representative**: Counsel or consultant who appeared (note: if unrepresented, flag it)
-4. **Person → Family members**: Accompanying claimants, family members in the destination country or abroad who affect the claim
-5. **Decision → Prior decision**: Any prior decision in the same case (for appeals and judicial reviews)
+2. **Person → Family members**: Accompanying claimants, family members in the destination country or abroad who affect the claim
+3. **Decision-maker → Proceeding**: Who decided the case, and in which division or court
+4. **Legal representative → Person**: Counsel or consultant who appeared
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- That the person was unrepresented, where the decision says so
+- Any earlier decision in the same case (for appeals and judicial reviews)
 
 ---
 

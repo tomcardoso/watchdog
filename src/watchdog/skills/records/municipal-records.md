@@ -90,10 +90,15 @@ This skill is loaded by Watchdog when the document type is a council agenda or m
 ## Relationships to extract from municipal records
 
 1. **Person → Property**: Owner, applicant, agent (often a planning consultant or lawyer)
-2. **Councillor → Vote**: Voted for/against/absent/conflict declared, on which item
-3. **Company → Application**: Developer applying for approval
-4. **Councillor → Conflict**: Declared conflict (direct or indirect) and the specific item
-5. **Person → Complaint**: Integrity commissioner or ethics complaint (complainant and subject)
+2. **Company → Property**: Developer or applicant for the site
+3. **Councillor → Organization**: Member of the council, board or committee
+4. **Person → Proceeding**: Complainant or subject of an ethics or integrity complaint
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each planning, zoning or licensing application: the applicant, file number, request and outcome
+- How each councillor voted on each recorded item: for, against, absent or conflict declared
+- Each declared conflict, direct or indirect, and the item it concerns
 
 ---
 

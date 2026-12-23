@@ -50,7 +50,7 @@ This skill is loaded by Watchdog when the document type is a grievance arbitrati
 ### Grievance arbitration
 
 - **Discipline or discharge grievances** — arbitration of discipline or termination cases may involve detailed findings about workplace misconduct. The arbitrator's factual findings are credibility-tested accounts of what occurred.
-- **Serial grievances by the same employee against the same employer** — a pattern of grievances filed by the same individual may indicate a targeted workplace conflict or a systemic management problem.
+- **Earlier grievances by the same employee** — where the award mentions other grievances between the same employee and employer, record their number, dates, subjects and outcomes; log a lead to obtain them.
 - **Discipline grievances involving safety** — a worker disciplined for refusing unsafe work (a protected right under occupational health and safety legislation in most jurisdictions) is a significant matter.
 - **Settlement that reinstates a worker dismissed for cause** — a settlement where a worker dismissed for serious misconduct is reinstated may indicate the employer's case was weak or the process was flawed.
 - **Arbitration of human rights-related issues** — a grievance involving discrimination, harassment, or accommodation often contains detailed accounts of the workplace's environment. The human rights dimension is worth flagging even when the grievance is framed as a contract dispute.
@@ -98,10 +98,14 @@ This skill is loaded by Watchdog when the document type is a grievance arbitrati
 ## Relationships to extract from labour records
 
 1. **Union → Employer**: Bargaining relationship (certified unit, collective agreement dates)
-2. **Union → Grievor**: Who filed the grievance (may be the union on behalf of a member, or the union itself)
-3. **Arbitrator → Award**: Who decided the case and the outcome
-4. **Employer → Remedy**: What the employer was ordered to do (reinstatement, back pay, cease and desist)
-5. **Labour board → Union/Employer**: Certification, decertification, or ULP decision
+2. **Union → Person**: Grievor it represents
+3. **Union / Employer / Person → Proceeding**: Union, Employer, Grievor, Counsel
+4. **Arbitrator → Proceeding**: Decided by
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- The outcome, and what the employer was ordered to do (reinstatement, back pay, cease and desist)
+- Each certification, decertification or unfair labour practice decision
 
 ---
 
@@ -110,7 +114,7 @@ This skill is loaded by Watchdog when the document type is a grievance arbitrati
 1. **The factual findings in a discharge arbitration** — an arbitration award on a dismissal for cause contains detailed, credibility-tested findings about what happened. These findings may be public and might contain significant information about workplace misconduct.
 2. **The remedy as a signal** — an arbitrator who reinstates a worker with full back pay versus one who reinstates with a reduced remedy versus one who upholds the dismissal are sending very different signals about the employer's conduct.
 3. **Employment tribunal / EI appeal decisions** — in many jurisdictions, decisions on employment insurance or unemployment benefit claims contain detailed accounts of how claimants were treated by employers at termination, including whether departures were voluntary or involuntary.
-4. **Pattern of discipline at the same workplace** — a series of grievances all from the same workplace, involving similar discipline issues, may reveal a systemic management problem or retaliatory environment.
+4. **Pattern of discipline at the same workplace** — a series of grievances all from the same workplace, involving similar discipline issues, may reveal a systemic management problem or retaliatory environment. So may a series filed by one employee, which can point to a targeted conflict.
 5. **The duty of fair representation complaint** — a DFR complaint against a union may reveal that the union failed to properly represent a member, often in a discharge arbitration. These are decided by the labour board and are public.
 6. **Pay equity hearings** — pay equity is a proactive obligation in several jurisdictions. Pay equity complaints and orders reveal systemic wage discrimination and can involve large retroactive liabilities.
 

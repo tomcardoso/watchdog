@@ -94,11 +94,15 @@ This skill is loaded by Watchdog when the document type is a Hansard transcript,
 
 ## Relationships to extract from legislative transcripts
 
-1. **Person → Statement**: Who said what, in which chamber or committee, on what date (with Hansard or official record citation)
-2. **Person → Vote**: How each member voted on each recorded division
-3. **Person → Witness/Committee**: A witness who appeared before a committee (with organization and date)
-4. **Statement → Document**: A statement in question time or committee that references a specific document or fact
-5. **Bill → Stage**: Each reading, committee referral, amendment, and final vote
+1. **Person → Committee**: Member, chair or witness (with the date)
+2. **Person → Organization**: The organization a witness or speaker represents, or the party a member belongs to
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Who said what, in which chamber or committee, on what date (with the official record's citation)
+- How each named member voted on each recorded division
+- Any document a statement refers to
+- Each bill's stage: reading, committee referral, amendment and final vote
 
 ---
 

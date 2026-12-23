@@ -95,9 +95,13 @@ This skill is loaded by Watchdog when the document type is a motor vehicle regis
 
 1. **Person/entity → Vehicle**: Ownership, registration, and transfer history
 2. **Vehicle → Lienholder**: Who has a security interest and when
-3. **Vehicle → Prior owners**: Chain of title with dates and prices where available
-4. **Vessel → Flag state**: Jurisdiction of registration
-5. **Corporate owner → Beneficial owner**: Where the registered owner is a company, who ultimately controls it
+3. **Vessel → Flag state**: Jurisdiction of registration
+4. **Corporate owner → Beneficial owner**: Where the registered owner is a company, who ultimately controls it
+5. **Person / Organization → Vehicle**: Prior owner
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each transfer, with its date and price where shown
 
 ---
 
