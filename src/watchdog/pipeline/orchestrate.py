@@ -2371,7 +2371,7 @@ _PER_DOCUMENT_FLUSH_MAX = 50
 _SYNTHESIS_MAX_ENTITIES = 25
 
 # Key facts kept per document at each briefing condensation step (#696); None keeps them all.
-_BRIEFING_FACT_LEVELS = (None, 5, 1, 0)
+_BRIEFING_FACT_LEVELS = (None, 5, 3, 2, 1, 0)
 
 
 def _fit_briefing_alerts(neardup_alerts: list, contradiction_flags: list, budget: int
@@ -2400,7 +2400,7 @@ def _fit_briefing_inputs(results: list, scratchpads: list, budget: int
 
     The briefing is one narrative over the whole batch, so unlike reconciliation or synthesis it
     cannot be split into independent calls. Instead its input degrades in steps, stopping at the
-    first that fits: every document's key facts, then the first five per document, then one, then
+    first that fits: every document's key facts, then the first five per document, three, two, one, then
     none; past that, the per-document rows are replaced by a tally by document type and date range
     plus as many rows as still fit. Scratchpads take whatever room the results leave, whole and in
     order. Nothing here is lost from the vault — every fact is still in its document and entity
@@ -2546,7 +2546,8 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
     if next_steps := items("next_steps")[:3]:
         parts.append("## What to do next\n\n"
                      + "\n".join(f"{i}. {x}" for i, x in enumerate(next_steps, 1)) + "\n")
-    words = len(" ".join([headline, *parts]).split())
+    # Its length as a reader counts it, without the citations.
+    words = len(re.sub(r" \(\[\[[^)]*\]\]\)", "", " ".join([headline, *parts])).split())
     if review := _briefing_review_lines(neardup_alerts, contradiction_flags, n_new_requests):
         parts.append(f"## Also in Review\n\n{_lines(review)}\n")
     if documents := _briefing_documents(index, results):

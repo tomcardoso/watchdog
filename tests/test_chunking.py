@@ -447,4 +447,4 @@ def test_briefing_length_follows_the_size_of_the_batch():
         p = prompts.build_briefing_prompt(brief=None, results=[], scratchpads=[], neardup_alerts=[],
                                           contradiction_flags=[], documents=n)
         return int(p.split("LENGTH: at most ")[1].split()[0])
-    assert [limit(n) for n in (1, 2, 5, 63)] == [200, 250, 400, 400]
+    assert [limit(n) for n in (1, 2, 5, 63)] == [200, 250, 350, 350]

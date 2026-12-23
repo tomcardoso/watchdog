@@ -332,8 +332,8 @@ def build_reconcile_prompt(bundle: dict) -> str:
 
 def _briefing_length(documents: int) -> int:
     """Most words a briefing should run to: 200 for one document, 50 more for each further one,
-    400 at most (D484)."""
-    return min(400, 150 + 50 * max(1, documents))
+    350 at most (D484)."""
+    return min(350, 150 + 50 * max(1, documents))
 
 
 def build_briefing_prompt(*, brief: str | None, results: list, scratchpads: list,
