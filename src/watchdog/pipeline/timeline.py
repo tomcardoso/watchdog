@@ -308,8 +308,44 @@ def collisions(vault: Path) -> list[dict]:
     return result
 
 
+def missing_ranges(vault: Path, candidates: list[tuple[str, dict]]) -> dict[str, list[dict]]:
+    """Of the ``(sha, record)`` date ranges in committed documents' facts, those the timeline has
+    lost, by sha (D443). A range counts as lost only when no record with the same two ends is left
+    in any timeline file: one that was deduplicated into another document's leaves that behind."""
+    td = _timeline_dir(vault)
+    present: set[tuple[str, str]] = set()
+    if td.exists():
+        for f in td.glob("*.ndjson"):
+            for line in _read_ndjson_lines(f):
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(rec, dict) and event_end(rec):
+                    present.add(((rec.get("date") or "").strip(), event_end(rec)))
+    out: dict[str, list[dict]] = {}
+    for sha, rec in candidates:
+        if event_end(rec) and (rec["date"], event_end(rec)) not in present:
+            out.setdefault(sha, []).append(rec)
+    return out
+
+
 def _valid_index(i, n: int) -> bool:
     return isinstance(i, int) and not isinstance(i, bool) and 0 <= i < n
+
+
+def _precision_lines(path: Path) -> list[tuple[str, dict | None]]:
+    """A canonical file's lines, each with its record when cross-precision reconciliation compares
+    it, else None: a range is neither a coarse restatement of one day nor a day of one (D330), and
+    a malformed line is left alone."""
+    out: list[tuple[str, dict | None]] = []
+    for line in _read_ndjson_lines(path):
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            rec = None
+        out.append((line, rec if isinstance(rec, dict) and not event_end(rec) else None))
+    return out
 
 
 def month_precision_groups(vault: Path) -> list[dict]:
@@ -332,15 +368,7 @@ def month_precision_groups(vault: Path) -> list[dict]:
             bucket, month = "precise", date[:7]
         else:
             continue            # YYYY or unparseable — no month-level reconciliation
-        recs = []
-        for line in _read_ndjson_lines(cf):
-            try:
-                rec = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            # A range is neither a coarse restatement of one day nor a day of one (D330).
-            if isinstance(rec, dict) and not event_end(rec):
-                recs.append(rec)
+        recs = [rec for _line, rec in _precision_lines(cf) if rec is not None]
         by_month.setdefault(month, {"coarse": [], "precise": []})[bucket].extend(recs)
     return [
         {"month": m, "coarse": g["coarse"], "precise": g["precise"]}
@@ -354,13 +382,15 @@ def apply_precision_matches(vault: Path, group: dict, matches: list[dict]) -> in
 
     Each ``{"coarse": i, "precise": j}`` unions ``coarse[i]``'s ``entity_ids`` onto ``precise[j]``
     and drops ``coarse[i]``. Rewrites the affected canonical NDJSON — the month file with its
-    survivors (deleted when it empties), each touched day file with the grown attribution. Ignores
+    survivors (deleted when it empties), each touched day file with the grown attribution. Lines the
+    comparison left out (date ranges, D443) are written back as they stood. Ignores
     out-of-range or repeat coarse indices (each coarse event folds at most once). A precise event is
     never dropped and two precise events never collapse into each other — the pass can only ever
     remove a coarse restatement. Returns the number of coarse events folded."""
     coarse, precise = group["coarse"], group["precise"]
     nc, npr = len(coarse), len(precise)
     folded: set[int] = set()
+    grown: set[int] = set()
     for m in matches:
         if not isinstance(m, dict):
             continue
@@ -373,25 +403,37 @@ def apply_precision_matches(vault: Path, group: dict, matches: list[dict]) -> in
                 eids.append(eid)
         precise[pj]["entity_ids"] = eids
         folded.add(ci)
+        grown.add(pj)
 
     if not folded:
         return 0
 
     td = _timeline_dir(vault)
     coarse_path = td / f"{group['month']}.ndjson"
-    survivors = [c for i, c in enumerate(coarse) if i not in folded]
-    if survivors:
-        coarse_path.write_text(
-            "\n".join(json.dumps(c, ensure_ascii=False) for c in survivors) + "\n", encoding="utf-8")
+    kept, i = [], 0
+    for line, rec in _precision_lines(coarse_path):
+        if rec is not None:
+            i += 1
+            if i - 1 in folded:
+                continue
+        kept.append(line)
+    if kept:
+        coarse_path.write_text("\n".join(kept) + "\n", encoding="utf-8")
     else:
         coarse_path.unlink(missing_ok=True)
 
-    by_day: dict[str, list[dict]] = {}
-    for p in precise:
-        by_day.setdefault(p.get("date", ""), []).append(p)
-    for day, recs in by_day.items():
-        (td / f"{day}.ndjson").write_text(
-            "\n".join(json.dumps(r, ensure_ascii=False) for r in recs) + "\n", encoding="utf-8")
+    # The day files in the order `month_precision_groups` read them, so `j` is the same index.
+    j = 0
+    for path in sorted(f for f in td.glob(f"{group['month']}-*.ndjson") if "_" not in f.stem):
+        lines, touched = [], False
+        for line, rec in _precision_lines(path):
+            if rec is not None:
+                if j in grown:
+                    line, touched = json.dumps(precise[j], ensure_ascii=False), True
+                j += 1
+            lines.append(line)
+        if touched:
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return len(folded)
 
 
