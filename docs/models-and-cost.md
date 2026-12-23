@@ -36,7 +36,7 @@ Each step has its own model, chosen in the **Models** table at the top of **Sett
 
 The main alternatives for extraction:
 
-- **Claude Sonnet 5.5** (`sonnet`). Several times faster per page than Haiku at `high`, at about five times the cost, and it found less in testing. The choice when speed matters more than recall.
+- **Claude Sonnet 5.6** (`sonnet`). The version before it, Sonnet 5.5, was several times faster per page than Haiku at `high`, at about five times the cost, and found less in testing. Sonnet 5.6 costs the same per token and has not been tested yet. The choice when speed matters more than recall.
 - **OpenAI's GPT-6 Luna** (`openai:gpt-6-luna`) at `medium` effort. About a fifth of Haiku's cost per page, and it found less than Haiku at `high`. It needs an OpenAI key.
 
 The finishing steps run only a few times per batch, however many documents you add, so raising their model costs far less than raising the extractor's. If the briefing reads thin, or duplicate entities or contradictions keep slipping through, the finishing step's housekeeping or writing row raises just that kind of work.
@@ -52,22 +52,23 @@ The finishing steps run only a few times per batch, however many documents you a
 
 Any step except Ask Claude and Web research can run on another provider, with that provider's own key. Watchdog favours none of them.
 
-When you add your first key for a provider, any step still on its default that has no way to run (for example, a fresh install with no Claude sign-in or Anthropic key) switches to that provider's recommended model: GPT-6 Luna for OpenAI, Gemini 3.8 Flash for Google Gemini, DeepSeek Flash for DeepSeek, Claude Haiku 5.5 for Anthropic. A step you chose yourself is never changed, and the app says when it moved one. A model field takes a Claude tier (`haiku` or `sonnet`, reached through your Claude billing mode) or a `provider:model` value. The picker lists each provider's current models, grouped by provider with their prices; you can also type a value and press Enter.
+When you add your first key for a provider, any step still on its default that has no way to run (for example, a fresh install with no Claude sign-in or Anthropic key) switches to that provider's recommended model: GPT-6 Luna for OpenAI, Gemini Helium for Google Gemini, DeepSeek Flash for DeepSeek, Claude Haiku 5.5 for Anthropic. A step you chose yourself is never changed, and the app says when it moved one. A model field takes a Claude tier (`haiku` or `sonnet`, reached through your Claude billing mode) or a `provider:model` value. The picker lists each provider's current models, grouped by provider with their prices; you can also type a value and press Enter.
 
 | Value | Runs on |
 |---|---|
 | `haiku` | Claude Haiku 5.5, the default for every step. US$0.10 in and US$0.50 out per million tokens for requests up to 100,000 tokens, five times that for a longer one ([long prompts](#long-prompts)). |
-| `sonnet` | Claude Sonnet 5.5: US$2 in and US$10 out per million tokens. |
-| `haiku-5.5` / `sonnet-5.5` | The same models pinned by name, in case the bare tier ever moves. |
-| `openai:gpt-6-luna` | GPT-6 Luna, OpenAI's high-volume model: US$0.10 in, US$0.50 out. `openai:gpt-5.6-luna` is the previous generation. |
-| `gemini:gemini-3.8-flash` | Gemini 3.8 Flash: US$0.75 in and US$3.75 out until 31 December 2026, then double ([Google's prices](https://ai.google.dev/gemini-api/docs/pricing)). `gemini:gemini-3.5-flash-lite` is Google's cheapest tier. |
+| `sonnet` | Claude Sonnet 5.6: US$2 in and US$10 out per million tokens. |
+| `haiku-5.5` / `sonnet-5.6` | The same models by version. |
+| `openai:gpt-6-luna` | GPT-6 Luna, OpenAI's high-volume model: US$0.10 in, US$0.50 out. |
+| `openai:gpt-6.1-terra` | GPT-6.1 Terra, OpenAI's mid-range model: US$1 in, US$5 out. |
+| `gemini:gemini-helium` | Gemini Helium: US$1.50 in and US$7.50 out ([Google's prices](https://ai.google.dev/gemini-api/docs/pricing)). `gemini:gemini-3.5-flash-lite` is Google's cheapest current model, at US$0.30 in and US$2.50 out. |
 | `deepseek:deepseek-flash` | DeepSeek V4.1 Flash. `deepseek:deepseek-v4-pro` is DeepSeek V4 Pro. Append `-thinking` to either for thinking mode. Rates double during DeepSeek's peak hours (below). |
 | `openrouter:<vendor>/<model>` | [OpenRouter](https://openrouter.ai): one key that routes to many hosted models, named as [OpenRouter lists them](https://openrouter.ai/models). |
 | `local:<model>` | A model on your own computer or network; see [Local and self-hosted models](#local-and-self-hosted-models). |
 
-Each provider's flagship models are left out: they are built for harder work than any step here, and cost up to five times as much as Sonnet. Other providers' models have been measured only on Watchdog's small test set, so the defaults stay on Claude and nothing goes elsewhere unless you choose it.
+Watchdog lists only models at about the level of Claude's Haiku and Sonnet. Each provider's larger models are left out: they are built for harder work than any step here, and most cost more than Sonnet. When a provider replaces a model with a newer one at the same level, an update to Watchdog moves to it, and a setting that named the old model changes to the new one. Other providers' models have been measured only on Watchdog's small test set, so the defaults stay on Claude and nothing goes elsewhere unless you choose it.
 
-Effort levels vary by model. Every current Claude and OpenAI model takes all five, from `low` to `max`. Gemini takes `low`, `medium` and `high`. DeepSeek takes `low`, `high` and `max`, and only in thinking mode. If you ask a model for a level it doesn't support, the run stops with an error instead of quietly using another level.
+Effort levels vary by model. Every current Claude and OpenAI model takes all five, from `low` to `max`. Gemini takes `low`, `medium` and `high`, and Gemini Helium also `xhigh`. DeepSeek takes `low`, `high` and `max`, and only in thinking mode. If you ask a model for a level it doesn't support, the run stops with an error instead of quietly using another level.
 
 **DeepSeek charges by the clock.** Every rate doubles during its [peak hours](https://api-docs.deepseek.com/quick_start/pricing), 01:00 to 04:00 and 06:00 to 10:00 UTC (21:00 to 00:00 and 02:00 to 06:00 Eastern), Monday to Friday. A daytime run in North America is off-peak; an overnight weekday batch may not be. Watchdog prices each call at the rate in force when it is made.
 
@@ -115,7 +116,7 @@ On a Claude subscription, **Activity → Usage** shows what the work would have 
 <a id="long-prompts"></a>
 ### Long prompts cost more on some models
 
-A token is a piece of a word, about four characters of English; it is how providers count and bill text. A few models charge by how long each request's prompt is. On Claude Haiku 5.5, a request whose prompt is over 100,000 tokens is billed entirely at US$0.50 in and US$2.50 out per million, five times the usual rate. On GPT-6 Luna and GPT-5.6 Luna the line is 272,000 tokens, above which input costs twice as much and output one and a half times as much. The prompt counts everything sent, including the part the provider had stored from an earlier request. Gemini, DeepSeek and Claude Sonnet 5.5 cost the same at any length.
+A token is a piece of a word, about four characters of English; it is how providers count and bill text. A few models charge by how long each request's prompt is. On Claude Haiku 5.5, a request whose prompt is over 100,000 tokens is billed entirely at US$0.50 in and US$2.50 out per million, five times the usual rate. On GPT-6 Luna and GPT-6.1 Terra the line is 272,000 tokens, above which input costs twice as much and output one and a half times as much. The prompt counts everything sent, including the part the provider had stored from an earlier request. Gemini, DeepSeek and Claude Sonnet 5.6 cost the same at any length.
 
 On these models Watchdog splits a long document into sections so that every request stays under the line, counting the whole prompt: the document text, the instructions, the record skill, your brief and the list of names and figures sent with it. The one exception is a single page so long that it is over the line on its own, since a page is never cut in two; the processing log notes it. If a request goes over anyway, because the count is an estimate, the processing log notes that too. Such a call is recorded in **Activity → Usage** at the higher rate, as the provider bills it. **Estimate cost** prices it the same way and says how many documents it expects to go over; **Compare all models** notes each model's calls over its own line. Calls recorded by earlier versions were priced at the lower rate; [Bring this investigation up to date](using-watchdog.md#bringing-an-investigation-up-to-date) corrects them.
 
@@ -169,6 +170,8 @@ The latest run, in October 2026, briefed every model with the same short investi
 | Claude Haiku 5.5, medium | 39% | 39% | $0.0003 | 0.5 s |
 
 \* At Google's promotional price, which ends on 31 December 2026.
+
+The test has not been repeated on the models Watchdog added in December 2026: Claude Sonnet 5.6 (which replaced Sonnet 5.5), Gemini Helium (which replaced Gemini 3.8 Flash) and GPT-6.1 Terra.
 
 None of these needs to reach 100% for Watchdog to be useful: its job is to surface facts for you to check, not to hand over a finished read. Every setting ran once, and single runs of one setting have differed by up to three times, so read a gap as a lead, not a result; a repeat with three runs each is planned. DeepSeek, local models and the finishing steps have not been measured in this run. The full results and method are in the repository's [`benchmarks/`](https://github.com/tomcardoso/watchdog/tree/main/benchmarks) folder.
 

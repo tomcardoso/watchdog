@@ -161,7 +161,7 @@ def test_submit_builds_one_request_per_doc_and_persists_state(tmp_path, monkeypa
     assert batch_id == "batch_abc"
     reqs = fake.create_calls[0]
     assert [r["custom_id"] for r in reqs] == ["sha1", "sha2"]
-    assert reqs[0]["params"]["model"] == "claude-sonnet-5-5"   # tier resolved to a real id
+    assert reqs[0]["params"]["model"] == "claude-sonnet-5-6"   # tier resolved to a real id
     assert reqs[0]["params"]["messages"][0]["content"] == [{"type": "text", "text": "p1"}]
     assert "output_config" in reqs[0]["params"]
 
@@ -171,7 +171,7 @@ def test_submit_builds_one_request_per_doc_and_persists_state(tmp_path, monkeypa
     # One batch may mix skills (D144) — the mapping is persisted per sha, since collection
     # runs in a later process that has no other way to rebuild each document's prompt.
     assert state["skills"] == {"sha1": "annual-report", "sha2": "bankruptcy"}
-    assert state["model"] == "claude-sonnet-5-5"
+    assert state["model"] == "claude-sonnet-5-6"
     # Same reasoning as `skills` above, for the whole-prompt token estimate (#617): the prompt is
     # gone by collection time, so the estimate the tokenizer calibration needs is stashed here.
     assert state["est_prompt_tokens"] == be.est_prompt_tokens(docs)
@@ -261,7 +261,7 @@ def test_collect_maps_succeeded_results_by_sha(monkeypatch):
     fake = FakeBatches(results=results)
     monkeypatch.setattr(be, "_client", lambda api_key: FakeClient(fake))
 
-    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-5"))
+    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-6"))
     assert set(out) == {"sha1", "sha2"}
     assert out["sha1"]["ok"] is True
     assert out["sha1"]["parsed"]["morgue_entity_id"] == "acme-corp"
@@ -273,7 +273,7 @@ def test_collect_prices_at_half_the_standard_rate(monkeypatch):
     results = [_succeeded("sha1", VALID_EXTRACTION, input_tokens=1_000_000, output_tokens=0)]
     fake = FakeBatches(results=results)
     monkeypatch.setattr(be, "_client", lambda api_key: FakeClient(fake))
-    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-5"))
+    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-6"))
     assert out["sha1"]["cost_usd"] == pytest.approx(1.0)   # $2/MTok input, batch halves it
 
 
@@ -281,7 +281,7 @@ def test_collect_prices_at_half_the_standard_rate(monkeypatch):
 def test_collect_reports_non_succeeded_results(monkeypatch, rtype):
     fake = FakeBatches(results=[_not_succeeded("sha1", rtype)])
     monkeypatch.setattr(be, "_client", lambda api_key: FakeClient(fake))
-    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-5"))
+    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-6"))
     assert out["sha1"]["ok"] is False
     assert rtype in out["sha1"]["error"]
 
@@ -293,7 +293,7 @@ def test_collect_surfaces_the_real_reason_for_an_errored_result(monkeypatch):
     signal a live call's ModelError would have kept."""
     fake = FakeBatches(results=[_errored("sha1", "invalid_request_error", "prompt too long")])
     monkeypatch.setattr(be, "_client", lambda api_key: FakeClient(fake))
-    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-5"))
+    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-6"))
     assert out["sha1"]["ok"] is False
     assert "invalid_request_error" in out["sha1"]["error"]
     assert "prompt too long" in out["sha1"]["error"]
@@ -303,7 +303,7 @@ def test_collect_includes_stop_reason_in_usage(monkeypatch):
     results = [_succeeded("sha1", VALID_EXTRACTION, stop_reason="max_tokens")]
     fake = FakeBatches(results=results)
     monkeypatch.setattr(be, "_client", lambda api_key: FakeClient(fake))
-    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-5"))
+    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-6"))
     assert out["sha1"]["usage"]["stop_reason"] == "max_tokens"
 
 
@@ -324,7 +324,7 @@ def test_collect_surfaces_anthropic_reasoning_tokens(monkeypatch):
     results = [_Obj(custom_id="sha1", result=_Obj(type="succeeded", message=message))]
     fake = FakeBatches(results=results)
     monkeypatch.setattr(be, "_client", lambda api_key: FakeClient(fake))
-    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-5"))
+    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-6"))
     assert out["sha1"]["usage"]["completion_tokens_details"]["reasoning_tokens"] == 1200
 
 
@@ -337,7 +337,7 @@ def test_collect_flags_unparseable_text_without_crashing(monkeypatch):
                                   cache_creation_input_tokens=0, cache_read_input_tokens=0)))),
     ])
     monkeypatch.setattr(be, "_client", lambda api_key: FakeClient(fake))
-    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-5"))
+    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-6"))
     assert out["sha1"]["ok"] is False
     assert out["sha1"]["parsed"] is None
 
@@ -347,7 +347,7 @@ def test_collect_flags_schema_invalid_json_without_crashing(monkeypatch):
     del bad["morgue_entity_id"]   # required by EXTRACTION
     fake = FakeBatches(results=[_succeeded("sha1", bad)])
     monkeypatch.setattr(be, "_client", lambda api_key: FakeClient(fake))
-    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-5"))
+    out = asyncio.run(be.collect("batch_abc", "sk-x", "claude-sonnet-5-6"))
     assert out["sha1"]["ok"] is False
     assert out["sha1"]["parsed"] is not None   # kept for the caller's repair-retry context
     assert out["sha1"]["error"]
@@ -381,7 +381,7 @@ def test_submit_dispatches_to_openai_for_openai_batch_backend(tmp_path, monkeypa
     monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: fake)
 
     docs = [{"sha": "sha1", "prompt": [{"type": "text", "text": "p"}]}]
-    batch_id = asyncio.run(be.submit(vault, docs, model="gpt-5.6-luna", effort=None,
+    batch_id = asyncio.run(be.submit(vault, docs, model="gpt-6.1-terra", effort=None,
                                      skills={"sha1": "s"}, api_key="sk-oai", backend="openai-batch"))
     assert batch_id == "batch_oai_dispatch"
     assert be.read_state(vault)["backend"] == "openai-batch"
@@ -444,7 +444,7 @@ def test_openai_submit_uploads_jsonl_and_creates_batch(tmp_path, monkeypatch):
 
     docs = [{"sha": "sha1", "prompt": [{"type": "text", "text": "p1"}]},
            {"sha": "sha2", "prompt": [{"type": "text", "text": "p2"}]}]
-    batch_id = asyncio.run(be.submit(vault, docs, model="gpt-5.6-luna", effort=None,
+    batch_id = asyncio.run(be.submit(vault, docs, model="gpt-6.1-terra", effort=None,
                                      skills={"sha1": "annual-report", "sha2": "bankruptcy"},
                                      api_key="sk-oai", backend="openai-batch"))
     assert batch_id == "batch_oai_1"
@@ -457,8 +457,8 @@ def test_openai_submit_uploads_jsonl_and_creates_batch(tmp_path, monkeypatch):
     assert [line["custom_id"] for line in lines] == ["sha1", "sha2"]
     assert lines[0]["method"] == "POST"
     assert lines[0]["url"] == "/v1/chat/completions"
-    # gpt-5.6-luna is a catalogued reasoning model — max_completion_tokens, not max_tokens.
-    assert lines[0]["body"]["model"] == "gpt-5.6-luna"
+    # gpt-6.1-terra is a catalogued reasoning model — max_completion_tokens, not max_tokens.
+    assert lines[0]["body"]["model"] == "gpt-6.1-terra"
     assert "max_completion_tokens" in lines[0]["body"]
     assert "max_tokens" not in lines[0]["body"]
 
@@ -469,7 +469,7 @@ def test_openai_submit_uploads_jsonl_and_creates_batch(tmp_path, monkeypatch):
     state = be.read_state(vault)
     assert state["batch_id"] == "batch_oai_1"
     assert state["backend"] == "openai-batch"
-    assert state["model"] == "gpt-5.6-luna"
+    assert state["model"] == "gpt-6.1-terra"
     assert state["shas"] == ["sha1", "sha2"]
     assert state["skills"] == {"sha1": "annual-report", "sha2": "bankruptcy"}
     assert set(state["est_prompt_tokens"]) == {"sha1", "sha2"}   # #617, as on the Anthropic path
@@ -481,7 +481,7 @@ def test_openai_submit_passes_resolved_effort(tmp_path, monkeypatch):
     fake = _FakeOpenAIHttp(batch_response={"id": "batch_oai_2"})
     monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: fake)
     docs = [{"sha": "sha1", "prompt": [{"type": "text", "text": "p"}]}]
-    asyncio.run(be.submit(vault, docs, model="gpt-5.6-luna", effort="high", skills={"sha1": "s"},
+    asyncio.run(be.submit(vault, docs, model="gpt-6.1-terra", effort="high", skills={"sha1": "s"},
                           api_key="sk-oai", backend="openai-batch"))
     upload = fake.calls[0]
     line = json.loads(upload["files"]["file"][1].decode("utf-8").splitlines()[0])
@@ -508,7 +508,7 @@ def test_openai_request_body_includes_prompt_cache_key_when_prompt_has_a_breakpo
     prompt = [{"type": "text", "text": "instructions"},
               {"type": "text", "text": "skill", "cache_control": {"type": "ephemeral"}},
               {"type": "text", "text": "document"}]
-    body = be._openai_request_body("gpt-5.6-luna", prompt, 9000, None, response_format)
+    body = be._openai_request_body("gpt-6.1-terra", prompt, 9000, None, response_format)
     assert body["prompt_cache_key"] == model_client._prompt_cache_key(prompt)
 
 
@@ -534,7 +534,7 @@ def test_openai_submit_two_docs_sharing_a_skill_get_the_same_prompt_cache_key(tm
     prompt2 = prompts.build_extract_prompt(pages_text="a different, longer document",
                                            sidecar="unrelated notes", **kwargs)
     docs = [{"sha": "sha1", "prompt": prompt1}, {"sha": "sha2", "prompt": prompt2}]
-    asyncio.run(be.submit(vault, docs, model="gpt-5.6-luna", effort=None,
+    asyncio.run(be.submit(vault, docs, model="gpt-6.1-terra", effort=None,
                           skills={"sha1": "annual-report", "sha2": "annual-report"},
                           api_key="sk-oai", backend="openai-batch"))
 
@@ -600,7 +600,7 @@ def test_openai_collect_maps_succeeded_result_by_sha(monkeypatch):
         file_contents={"file-out-1": output_line + "\n"})
     monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: fake)
 
-    out = asyncio.run(be.collect("batch_oai_1", "sk-oai", "gpt-5.6-luna", backend="openai-batch"))
+    out = asyncio.run(be.collect("batch_oai_1", "sk-oai", "gpt-6.1-terra", backend="openai-batch"))
     assert out["sha1"]["ok"] is True
     assert out["sha1"]["parsed"]["morgue_entity_id"] == "acme-corp"
     assert out["sha1"]["usage"]["stop_reason"] == "stop"
@@ -639,7 +639,7 @@ def test_openai_collect_surfaces_error_file_reason(monkeypatch):
         file_contents={"file-err-1": error_line})
     monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: fake)
 
-    out = asyncio.run(be.collect("batch_oai_1", "sk-oai", "gpt-5.6-luna", backend="openai-batch"))
+    out = asyncio.run(be.collect("batch_oai_1", "sk-oai", "gpt-6.1-terra", backend="openai-batch"))
     assert out["sha2"]["ok"] is False
     assert out["sha2"]["parsed"] is None
     assert "prompt too long" in out["sha2"]["error"]
@@ -660,7 +660,7 @@ def test_openai_collect_flags_unparseable_text_without_crashing(monkeypatch):
         file_contents={"file-out-1": output_line})
     monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: fake)
 
-    out = asyncio.run(be.collect("batch_oai_1", "sk-oai", "gpt-5.6-luna", backend="openai-batch"))
+    out = asyncio.run(be.collect("batch_oai_1", "sk-oai", "gpt-6.1-terra", backend="openai-batch"))
     assert out["sha1"]["ok"] is False
     assert out["sha1"]["parsed"] is None
 

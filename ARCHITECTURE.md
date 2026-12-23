@@ -207,6 +207,12 @@ Models, efforts, concurrency and classification come from Settings or the run's 
   stay queued and the next `dig` resumes. With `wait` (`RunOptions.wait`) the run sleeps until the
   reported reset and loops, refreshing the lock. The stop message reports the run's observed tokens/min and the provider's
   last reported remaining/limit.
+- **Provider outages (D444).** `ProviderUnavailableError` (no connection, HTTP 502, 503 or 529, an
+  overload reported partway through a streamed answer) is a `RateLimitError`, so it stops the
+  batch and keeps documents queued the same way. With `wait` the run tries again after 1, 2, 5, 10,
+  then every 15 minutes, and stops after eight tries in a row with no document finished. A failure
+  one request can cause (HTTP 500, a read timeout) stays that document's own. Anthropic's spending
+  caps are billing errors, which stop the run and are not waited out.
 - **Shared subscription slots (D421).** When extraction runs on a Claude subscription (the Agent
   SDK on the claude.ai login, `orchestrate._shared_subscription_slots`), each document also takes
   one of `concurrency` slots shared by every investigation's run on this computer
@@ -1038,11 +1044,11 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   JSON mode plus the schema in the prompt (D98). `local`/`openrouter` take a configured base URL;
   `local` takes an optional `local_context_window` (D139). A failed call retries on the same model
   and effort (I4). Auth and billing failures raise `ProviderAuthError` (D242).
-- **Catalogue (D142, D217, D249, D250, D310).** `model_catalog.yaml` single-sources ids, pricing
+- **Catalogue (D142, D217, D249, D250, D310, D442).** `model_catalog.yaml` single-sources ids, pricing
   (including time-of-day, optionally weekday-only, `price_periods`), context windows, output caps,
-  tokenizer ratios and capability flags. It holds each provider's current frontier models: a
-  superseded or retired model is removed, with no alias (D300, D310), unless something still needs
-  it. A price that changes on a calendar date is changed by hand on the day.
+  tokenizer ratios and capability flags. It holds each provider's newest models at about
+  the level of Claude's Haiku and Sonnet, nothing larger: a superseded or retired model is removed,
+  and a saved setting naming it reads as its replacement (`defaults.REPLACED_MODELS`, D442). A price that changes on a calendar date is changed by hand on the day.
 - **Cost (D217, D366).** Providers return token counts, not prices, so `model_client` prices every
   call: `_api_cost`/`_batch_cost` (Claude) and `_openai_cost`/`_openai_batch_cost` (every other
   provider) measure the prompt by the provider's own definition and take the rate card

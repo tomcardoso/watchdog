@@ -167,6 +167,14 @@ Two things help when a rate limit stops a run:
 
 Without it, the run stops cleanly on a rate limit. Nothing is lost: every document already processed is saved, so adding documents again picks up only what is still queued.
 
+## The AI provider is unavailable
+
+Sometimes the problem is not your documents: the internet connection drops, or the provider is overloaded or down. Watchdog stops the run, says so, and keeps every unfinished document queued, so adding documents again carries on from there.
+
+With **Wait out rate limits** switched on in **Options**, the run tries again by itself: after a minute at first, then at longer gaps up to 15 minutes. If the provider is still unavailable after eight tries in a row, a little over an hour, the run stops with the rest still queued.
+
+A spending cap set in the [Claude Console](https://platform.claude.com/), or the monthly cap on your Claude API account, also stops the run and keeps documents queued. Watchdog does not wait those out: raise the cap or wait for the date Anthropic gives, then add documents again.
+
 ## A run stopped at the spending limit
 
 The investigation has reached the spending limit set on its Overview. Nothing is lost: finished documents are kept and the rest stay queued. Raise the limit or choose **Reset the count** on the **Spending limit** card, then add documents again. See [A spending limit for one investigation](models-and-cost.md#spending-limit).

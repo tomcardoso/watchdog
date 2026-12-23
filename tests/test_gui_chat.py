@@ -325,7 +325,7 @@ def test_missing_cli_and_not_signed_in_are_clear_errors(env, monkeypatch):
 
 # ── usage (D296) ─────────────────────────────────────────────────────────────────────────────
 
-def _usage_result(cost, tokens_in, tokens_out, session_id="sdk-9", model="claude-sonnet-5-5"):
+def _usage_result(cost, tokens_in, tokens_out, session_id="sdk-9", model="claude-sonnet-5-6"):
     """A result as the bundled Claude Code sends it: cost and per-model tokens are running totals
     for the session, not this turn's."""
     return ResultMessage(subtype="success", duration_ms=2500, duration_api_ms=2000, is_error=False,
@@ -370,7 +370,7 @@ def test_each_turn_is_recorded_once_in_the_vaults_usage_and_telemetry(env, monke
     assert [c["input_tokens"] for c in calls] == [1000, 1500] and [c["output_tokens"] for c in calls] == [200, 250]
     assert {c["session"] for c in calls} == {sid}
     assert all(c["key_label"] == "Work" and c["auth_mode"] == "api-key" for c in calls)
-    assert all(c["model"] == "claude-sonnet-5-5" and c["backend"] == "claude-agent-sdk" for c in calls)
+    assert all(c["model"] == "claude-sonnet-5-6" and c["backend"] == "claude-agent-sdk" for c in calls)
     assert data["totals"]["cost_usd"] == pytest.approx(0.25)
     assert data["session"] == {"id": sid, "mode": "ask", "task": "ask", "title": "who paid?"}
 
@@ -568,7 +568,7 @@ def test_a_total_that_starts_again_counts_whole(env, monkeypatch):
     again, _ = session_usage.turn(prev, _usage_result(0.05, 400, 40))
     assert first["cost_usd"] == pytest.approx(0.30)
     assert again["cost_usd"] == pytest.approx(0.05)
-    assert again["models"]["claude-sonnet-5-5"]["input_tokens"] == 400
+    assert again["models"]["claude-sonnet-5-6"]["input_tokens"] == 400
 
 
 # ── what a session is given (D299) ────────────────────────────────────────────────────────
@@ -858,11 +858,11 @@ def test_a_conversation_always_names_its_model(env):
     vault, events = env
     api.start(str(vault), "ask", prompt="who?")
     _wait_state(events)
-    assert FakeClient.instances[0].options.model == "claude-sonnet-5-5"
+    assert FakeClient.instances[0].options.model == "claude-sonnet-5-6"
     with pytest.raises(rpc.RpcError, match="sonnet, haiku"):
         api.start(str(vault), "ask", model="opus", prompt="who?")
     s = chat.Session(vault, "ask", "opus", "t")   # a conversation saved before D313
-    assert chat.build_options(s, None).model == "claude-sonnet-5-5"
+    assert chat.build_options(s, None).model == "claude-sonnet-5-6"
     s.model = "haiku"
     assert chat.build_options(s, None).model == "claude-haiku-5-5"
 

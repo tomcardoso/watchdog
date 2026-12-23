@@ -97,7 +97,7 @@ def planted(wdg_home, rich_vault):
          "effort": NEW_FIELD, "auth_mode": "api-key", "filename": FILE_A, "detail": FACT,
          "key_label": KEY_LABEL, "end_ts": 100.0, "failed": True, "stop_reason": "max_tokens",
          "pruned": [NEW_FIELD], "zz_new_field": NEW_FIELD},
-        {"task": REL, "model": "claude-sonnet-5-5", "backend": "claude-api", "input_tokens": 10,
+        {"task": REL, "model": "claude-sonnet-5-6", "backend": "claude-api", "input_tokens": 10,
          "output_tokens": 5, "cache_read_tokens": 0, "cache_write_tokens": 0, "cost_usd": 0.01,
          "attempts": 1, "latency_s": 1.0, "effort": "high", "end_ts": 120.0}]})
     # Extractions: facts, quotes and a figure, one of them a quote that was not found.

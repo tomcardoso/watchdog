@@ -57,7 +57,7 @@ class FakeModel:
         self.prompts.append(prompt)
         ents = json.loads(_data(prompt).split(":\n", 1)[1])
         return model_client.ModelResult(parsed={"merges": [], "contradictions": self.answer(ents)},
-                                        text="", model="claude-sonnet-5-5", backend="claude-api",
+                                        text="", model="claude-sonnet-5-6", backend="claude-api",
                                         auth_mode="api-key", cost_usd=0.002,
                                         usage={"input_tokens": 1000, "output_tokens": 20})
 
