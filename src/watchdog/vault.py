@@ -16,13 +16,13 @@ from watchdog.vault_paths import incoming_dir, is_set_aside
 
 TEMPLATES_DIR = Path(__file__).parent / "templates" / "vault"
 
-# What a session may write with Claude Code's file tools: its own pages and the web-research
-# worklist (#196), and nothing else in the vault. Everything else there belongs to the pipeline or to
+# What a session may write with Claude Code's file tools: its own pages and nothing else in the
+# vault (the web-research worklist only through `research_queue`, D460). Everything else belongs to the pipeline or to
 # Claude Code's own setup (`.claude/`, `.mcp.json`), which a session that could write it could use to
 # run commands at the next session's start (D304). The app's edit hook (`gui/chat.py`) enforces this
 # list in code; the `Edit(...)` rules below only spare the reporter a prompt for these paths.
 # A folder ends in "/"; anything else is one file.
-SESSION_WRITABLE = ("queries/", "wiki/", "briefings/", "context.md", ".watchdog/research/")
+SESSION_WRITABLE = ("queries/", "wiki/", "briefings/", "context.md")
 
 
 def session_may_write(rel: str) -> bool:
@@ -35,7 +35,8 @@ def _edit_rule(entry: str) -> str:
     return f"Edit({entry}**)" if entry.endswith("/") else f"Edit({entry})"
 
 
-# What a session runs without a prompt: Watchdog's read-only tools and edits to the paths above.
+# What a session runs without a prompt: Watchdog's read-only tools, saving its own pages, queuing
+# sources to download, and edits to the paths above.
 # The tools that write (timeline, write_entity, watchlist_add, contradiction_add) ask the reporter
 # every time (D304). WebSearch / WebFetch are deliberately NOT here: they make outbound requests, so
 # the watchdog-research skill's own `allowed-tools` pre-approves them only while it is active
@@ -44,7 +45,7 @@ def _edit_rule(entry: str) -> str:
 SESSION_PERMISSIONS = [
     *(f"mcp__watchdog__{name}" for name in ("search", "facts", "read_page", "view_page", "show_excerpt", "leads",
                                                  "check_citations", "research_seen", "read_background",
-                                                 "save_page")),
+                                                 "save_page", "research_queue")),
     *(_edit_rule(w) for w in SESSION_WRITABLE),
 ]
 
