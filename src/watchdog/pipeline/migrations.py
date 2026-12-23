@@ -358,6 +358,47 @@ async def _free_fixes_apply(ctx: Context) -> dict:
     return {"complete": True, "summary": summary + ".", **{k: v for k, v in t.items() if k != "sync"}}
 
 
+# Date ranges lost from the timeline (D443) ─────────────────────────────────────────────────
+
+def _ranges_missing(ctx: Context) -> dict[str, list[dict]]:
+    from watchdog.pipeline import entity_facts, timeline
+    reg = ctx.vault / ".watchdog" / "registry"
+    index = entity_facts.FactIndex(ctx.vault, _read_json_or(reg / "entities.json", {}),
+                                   _read_json_or(reg / "documents.json", {}))
+    found: list[tuple[str, dict]] = []
+    for sha in committed_shas(ctx.vault):
+        art = _read_json_or(ctx.vault / ".watchdog" / "extracted" / f"{sha}.json", {})
+        for f in (art.get("document") or {}).get("key_facts") or []:
+            if not isinstance(f, dict):
+                continue
+            date, end = (f.get("date") or "").strip(), (f.get("date_end") or "").strip()
+            text = (f.get("fact") or "").strip()
+            if not (date and end and text):
+                continue
+            tags = [index.resolve(sha, t) for t in f.get("entities") or [] if isinstance(t, str) and t]
+            found.append((sha, {
+                "date": date, "event": text, "page": f.get("page"),
+                "entity_ids": list(dict.fromkeys(t for t in tags if t)),
+                "basis": f.get("basis") or "stated", "date_end": end,
+                **{k: f[k] for k in ("date_text", "date_basis") if f.get(k)}}))
+    return timeline.missing_ranges(ctx.vault, found)
+
+
+def _ranges_estimate(ctx: Context) -> dict:
+    n = sum(len(v) for v in _ranges_missing(ctx).values())
+    return {"items": n, "calls": 0, "est_tokens": 0,
+            "detail": f"{_plural(n, 'date-range event')} to put back on the timeline"}
+
+
+async def _ranges_apply(ctx: Context) -> dict:
+    from watchdog.pipeline import timeline
+    lost = _ranges_missing(ctx)
+    added = timeline.sync_document_events(
+        ctx.vault, {sha: [(None, rec) for rec in recs] for sha, recs in lost.items()})["added"]
+    return {"complete": True, "ranges": added,
+            "summary": f"Put {_plural(added, 'date-range event')} back on the timeline."}
+
+
 # 2. Erased dates ─────────────────────────────────────────────────────────────────────────
 
 def _erased(f) -> bool:
@@ -624,6 +665,11 @@ MIGRATIONS: list[Migration] = [
               "the citations of one-page texts to page 1, with their quotes and passages found again. "
               "No AI model is used.",
               False, None, _free_fixes_estimate, _free_fixes_apply),
+    Migration("2026-12-timeline-ranges", "Date ranges missing from the timeline",
+              "Earlier versions could drop an event that covers a range of dates when they matched a "
+              "month-only event to an exact day in the same month. Puts those events back from the "
+              "saved facts. No AI model is used.",
+              False, None, _ranges_estimate, _ranges_apply),
     Migration("2026-10-erased-dates", "Dates lost by the old date reader",
               "Before October 2026 a date the date reader could not read was erased. Code reads it "
               "back from the fact's own text when the text states exactly one full date; the AI "
