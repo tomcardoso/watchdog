@@ -165,9 +165,10 @@ def fact_pair(callout: str) -> frozenset[str] | None:
     return frozenset(facts) if len(set(facts)) == 2 else None
 
 
-def candidates(vault: Path) -> list[dict]:
+def candidates(vault: Path, include_background: bool = False) -> list[dict]:
     """Every open contradiction, inferred link and document request, as the chore sees it:
-    ``{"rid", "kind", "lines", "key", "held", "pair", "note", "entity", "name"}``."""
+    ``{"rid", "kind", "lines", "key", "held", "pair", "note", "entity", "name"}``.
+    One that rests only on background documents (D488) is not in Review, so it is not judged."""
     from watchdog.pipeline import leads, requests
     vault = Path(vault)
     docs = _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {})
@@ -184,7 +185,7 @@ def candidates(vault: Path) -> list[dict]:
                                             d.get("date_of_document")) if x)
         return f"{value} — in: {about}"
 
-    found = leads.scan(vault)
+    found = leads.scan(vault, include_background)
     out = []
     for c in found["contradictions"]:
         for callout in c["callouts"]:
@@ -204,7 +205,7 @@ def candidates(vault: Path) -> list[dict]:
                     "pair": None, "entity": i["id"], "name": i["name"], "note": i["note_path"] or None,
                     "lines": lines})
     held = Held(docs)
-    for r in requests.open_requests(vault):
+    for r in (requests.open_requests if include_background else requests.review_requests)(vault):
         out.append(_request_item(r, held))
     return out
 
@@ -368,7 +369,8 @@ def record(vault: Path, found: list[dict], judged: dict[str, dict], *, model: st
             elif it["pair"] and first[it["pair"]] != it["rid"]:
                 put(it, {"place": REPEAT, "title": "", "why": "", "held": []}, "code")
         # A handled item can be brought back, so its place is kept; one that is gone is not.
-        known = {it["rid"] for it in found} | set(resolutions.resolved_ids(vault)) \
+        # So is that of one resting on documents now kept as background (D488).
+        known = {it["rid"] for it in candidates(vault, include_background=True)} | set(resolutions.resolved_ids(vault)) \
             | set(requests.load(vault).get("requests") or {})
         data["items"] = {rid: v for rid, v in state.items() if rid in known}
         _save(vault, data)

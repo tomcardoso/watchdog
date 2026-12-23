@@ -1152,9 +1152,10 @@ def write_file(vault: str, path: str, text: str, base: str | None = None) -> dic
 # ── requests and context ─────────────────────────────────────────────────────────
 
 @method("vault.requests")
-def requests_(vault: str) -> dict:
+def requests_(vault: str, include_background: bool = False) -> dict:
     """The open document requests, most-cited first, each with its source group's key, and the
-    groups (`requests.worklist`, D328), which leave out the ones set aside (D487)."""
+    groups (`requests.worklist`, D328), which leave out the ones set aside (D487). Without those
+    only background documents make (D488), unless `include_background`."""
     from watchdog import triage
     from watchdog.pipeline import request_sources
     from watchdog.pipeline import requests as _requests
@@ -1162,7 +1163,7 @@ def requests_(vault: str) -> dict:
 
     v = require_vault(vault)
     aside, docs = triage.set_aside(v), vaultio.load_documents(v)
-    open_now = _requests.open_requests(v)
+    open_now = (_requests.open_requests if include_background else _requests.review_requests)(v)
     mapped = request_sources.mapping(request_sources.load(v))
     rows, _ = _requests.worklist(open_now, mapped)
     _, groups = _requests.worklist([r for r in open_now if r["rid"] not in aside], mapped)

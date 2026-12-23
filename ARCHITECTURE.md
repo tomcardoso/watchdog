@@ -713,7 +713,8 @@ registry, keyed for idempotent replay (D67).
   rebuildable, under its own lock. Nothing is resolved or deleted by it. `triage.worth_your_time`
   orders the list by the Start here signals, and `triage.set_aside` keeps those items out of the
   counts and queues. Until something has been judged, the app shows **Start here** instead.
-  Watchlist alerts are never judged. The items a run adds are named in its briefing.
+  Items resting only on background documents (D488) are neither judged nor listed, and keep their
+  place for when the mark is taken off. Watchlist alerts are never judged. The items a run adds are named in its briefing.
 - A session's `contradiction_add` tool promotes a candidate contradiction found by
   `/watchdog-surface`, once the journalist confirms it, through the same deterministic writer (D82).
 
@@ -845,6 +846,7 @@ queries/ wiki/               session-written findings and threads
     request_sources.json     groups of request sources named in several ways, split marks and keys already compared (D334); Review's grouping reads it
     review_worth.json        where each open Review item belongs: Worth your time, set aside and why, or its queue (D487)
     hidden.json              entities the reporter removed from the investigation, with who, when, name and type (D326); a view overlay
+    background.json          documents the reporter keeps as background, with who and when (D488); a view overlay read by Review
     notes-stale.json         entities (and `doc:<sha>` document notes, D285) whose notes a mark could not refresh, rendered by the next commit flush (D280)
     processing.log           per-document START/OK/WARN/FAILED lines
     usage/usage-<ts>.json    per-call token/cost/latency records (D50, D86, D132)
@@ -1081,6 +1083,16 @@ re-points and restores third records' roles, retags timeline NDJSON from the fac
 "Not the same", and renders the notes. Contradictions, the journalist's Notes and the AI summary
 stay with the survivor. `merge_undo.check` refuses, with a reason, section folds,
 undone entries, a survivor merged away later, a merged id now taken, or a reprocessed document.
+
+**Background documents (D488).** `pipeline/background.py`; the `mark-background` action
+(`ops/documents.py`) writes `registry/background.json` (per sha256 `at`, `by`) under the registry
+lock, as one history version. An item every one of whose documents is on the list
+(`rests_on_background`) is left out of `leads.find_leads`, `merge_log.open_candidates`,
+`review.duplicates`, `requests.review_requests` and Verification's Worth checking, and so of the
+Overview counts, Start here, `leads-*.md`, `requests.md` and `merges.md`; `include_background`
+brings them back in Review. Watchlist alerts are never set aside, nor is an item whose documents
+cannot all be told. Model inputs, Search and every other view ignore the list
+(`requests.open_requests`, which the request passes read, is unfiltered).
 
 **Removed entities (D326).** `pipeline/hidden.py`; the `hide-entities` and `unhide-entities`
 actions (`ops/entities.py`) write `registry/hidden.json` (`schema_version` 1: per id `at`, `by`,
@@ -1478,7 +1490,8 @@ noted as such.
   the Network, the Entities list, Search's entity notes, leads, "possible same" pairs and the
   Overview and Review counts. Removing it writes that list and nothing else: no extraction, fact,
   document note, entity record or note, relationship or timeline event changes, and every model
-  input (synthesis, briefing, reconciliation) reads its facts as before. *History: D326.* Guarded by
+  input (synthesis, briefing, reconciliation) reads its facts as before. Keeping a document as background (`registry/background.json`)
+  follows the same rule for Review alone. *History: D326, D488.* Guarded by
   `tests/test_invariants.py::test_I17_…` and `tests/test_hidden_entities.py`.
 - **I18 — A report meant for public posting is built from an allowlist of aggregates.** The
   diagnostics report holds numbers, and words from fixed vocabularies, and nothing a reporter's

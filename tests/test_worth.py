@@ -44,7 +44,7 @@ def vault(tmp_path, monkeypatch):
                                 _conflict("price again", "bolt", "Paid $5", "Paid nothing"),
                                 _conflict("spelling", "acme", "Jon", "John", ("f-3", "f-4"))],
              "inferred": [_inferred("acme", "Acme may own Bolt")]}
-    monkeypatch.setattr(leads, "scan", lambda _v: found)
+    monkeypatch.setattr(leads, "scan", lambda _v, include_background=False: found)
     return v
 
 
@@ -222,3 +222,16 @@ def test_the_briefing_names_what_the_batch_put_on_the_list(vault, monkeypatch):
     assert note.read_text(encoding="utf-8") == (
         "# T\n\nAccount.\n\n## Worth your time\n\n- **Did Acme pay for the tug**: It decides who owned it.\n\n"
         "## Also in Review\n\n- 1 more\n")
+
+
+def test_what_rests_only_on_background_documents_is_not_judged(vault, monkeypatch):
+    from watchdog.pipeline import background
+    lease = _rid(vault, "Lease of berth 12")
+    assert call("review.place", vault=str(vault), rids=[lease], where="worth") == {"placed": [lease]}
+    background.run_mark(vault, ["c" * 64], True)                 # the document that asks for it
+    seen = []
+    _run(vault, monkeypatch, {}, seen=seen)
+    assert "Lease of berth 12" not in seen[0][1]
+    assert triage.worth_your_time(vault)["items"] == []
+    background.run_mark(vault, ["c" * 64], False)
+    assert [i["rid"] for i in triage.worth_your_time(vault)["items"]] == [lease]     # its place was kept

@@ -139,7 +139,7 @@ def gather(vault: Path) -> dict:
         by_kind.setdefault(it["kind"], []).append(it)
 
     from watchdog import triage
-    open_requests = requests.open_requests(vault)
+    open_requests = requests.review_requests(vault)
     listed = triage.worth_your_time(vault, items, open_requests) if ents else {"items": []}
     aside = triage.set_aside(vault)
     by_kind["contradictions"] = [i for i in by_kind.get("contradictions", []) if i["rid"] not in aside]

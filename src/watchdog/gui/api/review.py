@@ -48,12 +48,16 @@ def _recording(v, count: int, resolved: bool):
 
 
 @method("review.items")
-def items(vault: str, kinds: list[str] | None = None, since: str | None = None) -> dict:
+def items(vault: str, kinds: list[str] | None = None, since: str | None = None,
+          include_background: bool = False) -> dict:
     """The open items of the given kinds, with the Start here slice (D327). With `since` (the
     time Review was last opened, as `review.opened` returned it), each item a batch added after
-    then carries `new: true`. An item set aside (D487) carries why as `set_aside` and is not in its
-    kind's count; `worth` is the reporter's list."""
+    then carries `new: true`. Items resting only on background documents (D488) are left out and
+    counted in the answer's `set_aside`, requests included, unless `include_background`. An item
+    the sorting pass set aside (D487) carries why as its own `set_aside` and is not in its kind's
+    count; `worth` is the reporter's list."""
     from watchdog import triage
+    from watchdog.pipeline import background, requests
     from watchdog.review import KINDS, open_items
 
     v = require_vault(vault)
@@ -63,7 +67,13 @@ def items(vault: str, kinds: list[str] | None = None, since: str | None = None) 
         raise RpcError(f"Unknown kind: {bad[0]}. Choose from {', '.join(KINDS)}.", code="bad_params")
     if since is not None and not isinstance(since, str):
         raise RpcError("since must be a time", code="bad_params")
-    found = open_items(v, wanted)
+    found = open_items(v, wanted, include_background=bool(include_background))
+    set_aside = 0
+    if background.shas(v):
+        shown = {i["rid"] for i in open_items(v, wanted)}
+        every = found if include_background else open_items(v, wanted, include_background=True)
+        set_aside = (sum(1 for i in every if i["rid"] not in shown)
+                     + len(requests.open_requests(v)) - len(requests.review_requests(v)))
     added = triage.added_since(v, since) or set()
     aside = triage.set_aside(v)
     for i in found:
@@ -71,8 +81,9 @@ def items(vault: str, kinds: list[str] | None = None, since: str | None = None) 
         i["set_aside"] = (aside.get(i["rid"]) or {}).get("place")
     return {"items": found,
             "counts": {k: sum(1 for i in found if i["kind"] == k and not i["set_aside"]) for k in KINDS if k in wanted},
+            "set_aside": set_aside,
             "start_here": triage.start_here(v, [i for i in found if i["kind"] in triage.JUDGEMENT]),
-            "worth": triage.worth_your_time(v, found if not kinds else None)}
+            "worth": triage.worth_your_time(v, found if not kinds and not include_background else None)}
 
 
 @method("review.place")

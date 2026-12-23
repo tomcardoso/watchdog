@@ -3983,3 +3983,9 @@ Tradeoff: a minor detail that only the shorter wording carried is lost with it, 
 Migration `2026-12-review-worth` sorts what an investigation already holds, with its cost shown first.
 
 Tradeoff: one or a few more calls a run, and a model now decides what the reporter sees first, so a real conflict taken for two sides of a dispute sits one click deeper. The prompts and thresholds are unmeasured (standing follow-ups).
+
+### D488 — A reporter can keep documents as background, and Review sets aside what rests on them alone
+
+*2026-12-23.* A large investigation holds documents kept just in case, and each added its leads, contradictions, requests and gaps to Review beside the ones the story rests on (#844). Ranking them by a guess at relevance could bury the wrong item, so the reporter says which documents are background, several at a time. An item is set aside only when every document it rests on is background; one other document keeps it. Watchlist alerts always stay, since the reporter named the term, and an item whose documents can't all be told stays too. Review says how many items were set aside and shows them on request. As with a removed entity (D326), it is a view over the records: facts, Search and every model input are unchanged.
+
+Tradeoff: the reporter has to mark the documents; nothing is set aside until they do. Taking the mark off brings items back, and the next batch counts them as new (D327). A briefing can still mention a background document. No migration: a missing list means no document is background.

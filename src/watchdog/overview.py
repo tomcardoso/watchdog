@@ -62,7 +62,7 @@ def summary(vault: Path) -> dict:
     from watchdog.triage import set_aside
     aside = set_aside(vault)
     conflicts = [c["rid"] for e in found["contradictions"] for c in e["callouts"]]
-    wanted = [r["rid"] for r in _requests.open_requests(vault)]
+    wanted = [r["rid"] for r in _requests.review_requests(vault)]
     ctx_dir = context_dir(vault)
     briefings = run_briefings(vault)
     latest = briefings[0] if briefings else None

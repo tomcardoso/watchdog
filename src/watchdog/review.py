@@ -40,9 +40,6 @@ _ALERT_TERM = re.compile(r"^### `(?P<term>.+)`")
 
 WIKILINK = re.compile(r"^\[\[(?P<target>[^|\]]+)(?:\|(?P<text>.+))?\]\]$")   # text may hold `]`
 
-# A callout's citation of a document note, as `contradiction.build_callout` writes it; how many
-# distinct documents a contradiction cites is a Start here signal (D327).
-_DOC_LINK = re.compile(r"\[\[documents/(?P<slug>[^|\]#]+)")
 # The "known entity" link an alert line carries when the matched words are an entity's name.
 _KNOWN_ENTITY = re.compile(r"known entity \[\[entities/(?:[^/|\]]+/)*(?P<id>[^/|\]]+?)(?:\.md)?(?:\|[^\]]*)?\]\]")
 
@@ -65,7 +62,8 @@ def contradictions(found: dict) -> list[dict]:
             item = _item("contradictions", callout["rid"], f"{c['name']} — {lines[0]}",
                          lines[1:], c["note_path"])
             item["entity"] = c["id"]
-            item["doc_count"] = len({m.group("slug") for m in _DOC_LINK.finditer(callout.get("text", ""))})
+            # How many distinct documents a contradiction cites is a Start here signal (D327).
+            item["doc_count"] = len({m.group("slug") for m in _leads.DOC_LINK.finditer(callout.get("text", ""))})
             out.append(item)
     return out
 
@@ -157,13 +155,15 @@ def _alerts(vault: Path, resolved: frozenset[str]) -> list[dict]:
     return list(seen.values())
 
 
-def duplicates(vault: Path, resolved: frozenset[str]) -> list[dict]:
+def duplicates(vault: Path, resolved: frozenset[str], include_background: bool = False) -> list[dict]:
+    from watchdog.pipeline import background
+    marked = frozenset() if include_background else background.shas(vault)
     docs = _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {})
     out = []
     for sha, d in sorted(docs.items(), key=lambda kv: kv[1].get("filename") or ""):
         match = d.get("near_duplicate_of")
         rid = resolutions.duplicate_id(sha)
-        if not match or rid in resolved:
+        if not match or rid in resolved or sha in marked:
             continue
         link = WIKILINK.match(match)
         other = (link.group("text") or link.group("target")) if link else match
@@ -173,13 +173,14 @@ def duplicates(vault: Path, resolved: frozenset[str]) -> list[dict]:
     return out
 
 
-def same_entities(vault: Path, resolved: frozenset[str]) -> list[dict]:
+def same_entities(vault: Path, resolved: frozenset[str], include_background: bool = False) -> list[dict]:
     """"Possible same" pairs the merge log holds open (D279), each with both sides' evidence."""
     from watchdog.pipeline import merge_log, verification
     entities = _read_json_or(vault / ".watchdog" / "registry" / "entities.json", {})
     marks = None
     out = []
-    for c in merge_log.open_candidates(vault, entities=entities, resolved=resolved):
+    for c in merge_log.open_candidates(vault, entities=entities, resolved=resolved,
+                                       include_background=include_background):
         if marks is None:
             marks = verification.marks(vault)
         # Each side's facts were recorded with the pair; a fact the reporter disputes is labelled.
@@ -205,10 +206,12 @@ def same_entities(vault: Path, resolved: frozenset[str]) -> list[dict]:
     return out
 
 
-def open_items(vault: Path, kinds=KINDS) -> list[dict]:
-    """Every unresolved item of the given kinds, in `KINDS` order."""
+def open_items(vault: Path, kinds=KINDS, include_background: bool = False) -> list[dict]:
+    """Every unresolved item of the given kinds, in `KINDS` order. One that rests only on
+    documents kept as background is left out unless `include_background` (D488); a watchlist alert
+    never is."""
     resolved = resolutions.resolved_ids(vault)
-    found = _leads.scan(vault) if {"contradictions", "leads", "gaps"} & set(kinds) else None
+    found = _leads.scan(vault, include_background) if {"contradictions", "leads", "gaps"} & set(kinds) else None
     out: list[dict] = []
     for kind in KINDS:
         if kind not in kinds:
@@ -222,9 +225,9 @@ def open_items(vault: Path, kinds=KINDS) -> list[dict]:
         elif kind == "alerts":
             out += _alerts(vault, resolved)
         elif kind == "merges":
-            out += same_entities(vault, resolved)
+            out += same_entities(vault, resolved, include_background)
         else:
-            out += duplicates(vault, resolved)
+            out += duplicates(vault, resolved, include_background)
     return out
 
 

@@ -283,7 +283,7 @@ def worth_your_time(vault: Path, items: list[dict] | None = None, requests: list
     if items is None:
         items = open_items(vault, ("contradictions", "leads"))
     if requests is None:
-        requests = _requests.open_requests(vault)
+        requests = _requests.review_requests(vault)
     rows = [i for i in items if i["rid"] in chosen]
     rows += [{"kind": "requests", "rid": r["rid"], "title": r.get("what") or "", "note": None,
               "detail": [r["why_it_matters"]] if r.get("why_it_matters") else [],

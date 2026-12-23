@@ -236,8 +236,11 @@ export default function ReviewView() {
   const triage = useTriage(vault)
   const since = useLastOpened(vault)
 
-  const items = useRpc('review.items', vault && since !== undefined ? { vault, since } : null, { staleTime: 5_000 })
-  const requests = useRpc('vault.requests', vault ? { vault } : null, { staleTime: 5_000 })
+  // Items that rest only on documents kept as background are set aside until asked for (D488).
+  const [withBackground, setWithBackground] = useState(false)
+  const items = useRpc('review.items', vault && since !== undefined ? { vault, since, include_background: withBackground } : null, { staleTime: 5_000 })
+  const requests = useRpc('vault.requests', vault ? { vault, include_background: withBackground } : null, { staleTime: 5_000 })
+  const setAside = items.data?.set_aside ?? 0
 
   const judged = !!items.data?.worth?.judged
   // Every open item once, in the one queue it belongs to: the list, what was set aside, or its kind.
@@ -331,6 +334,15 @@ export default function ReviewView() {
                   : rest + house
                     ? `${plural(rest + house, 'item')} open.`
                     : 'Nothing is waiting on you.'}
+              {setAside > 0 && (
+                <>
+                  {' '}
+                  {withBackground ? `${plural(setAside, 'item')} from background documents ${setAside === 1 ? 'is' : 'are'} shown too.` : `${plural(setAside, 'item')} ${setAside === 1 ? 'rests' : 'rest'} only on background documents.`}{' '}
+                  <button className="linklike" onClick={() => setWithBackground(!withBackground)}>
+                    {withBackground ? 'Hide them' : 'Show them'}
+                  </button>
+                </>
+              )}
             </div>
           </div>
           <div className="rv-tools" role="group" aria-label="Review tools">
