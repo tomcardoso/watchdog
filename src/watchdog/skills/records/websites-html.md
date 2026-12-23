@@ -89,11 +89,14 @@ An HTML document carries two layers a reporter can read: the **presentation cont
 
 ## Relationships to extract
 
-1. **Website → Website**: Shared analytics/tracking identifier, embedded-script vendor, or generator/template fingerprint (a markup-level match between two otherwise unrelated pages)
-2. **Person → Organization**: Role or title stated on the page
-3. **Organization → Place**: Address shown on the page
-4. **Website/Domain → Organization**: Stated or implied operator of the site (cross-reference the `dns-whois` skill for the registrant of the underlying domain)
-5. **Website → Website**: Outbound link to another domain (partner, affiliate, syndication, or advertising relationship)
+1. **Person → Organization**: Role or title stated on the page
+2. **Organization → Place**: Address shown on the page
+3. **Website/Domain → Organization**: Stated or implied operator of the site (cross-reference the `dns-whois` skill for the registrant of the underlying domain)
+4. **Website → Website**: Shared analytics or tracking identifier, or a link to a partner, affiliate or advertiser, where this document shows both
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each analytics or tracking identifier, embedded-script vendor and generator or template fingerprint, in full
 
 ---
 

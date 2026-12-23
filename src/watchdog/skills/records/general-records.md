@@ -55,14 +55,18 @@ Extraction runs as a single completion with no tool access — there is no gloss
 
 ## Relationships to extract
 
-For any document type, look for these universal relationship types:
-
 1. **Person → Organization**: Named role (director, officer, employee, member, signatory, counsel, agent)
 2. **Person / Organization → Address**: All addresses stated in the document, with date context where available
 3. **Organization → Organization**: Parent, subsidiary, related party, contracting party, regulator/regulated
-4. **Person / Organization → Document**: Issued by, filed by, named in, subject of, signatory of
-5. **Person / Organization → Amount**: Owes, paid, awarded, claimed — with date and counterparty
-6. **Document → Document**: Amended by, superseded by, referenced in, attached to
+4. **Person / Organization → Proceeding**: Party, counsel or decision-maker
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Who issued, filed or signed the document, and who is its subject
+- Amounts owed, paid, awarded or claimed, with the date and counterparty
+- Any other document this one amends, supersedes, attaches or refers to
+
+For any document type, look for these universal relationship types:
 
 ---
 

@@ -102,11 +102,15 @@ This skill is loaded by Watchdog when the document type is a decision, order, or
 
 ## Relationships to extract from administrative tribunal records
 
-1. **Complainant → Respondent**: Nature of the dispute (discrimination, anticompetitive conduct, regulatory violation)
-2. **Tribunal → Enabling statute**: The legal source of the tribunal's jurisdiction
-3. **Respondent → Remedy**: What the respondent was ordered to do or pay
-4. **Decision-maker → Organization**: Prior appointments or affiliations (relevant to conflict-of-interest analysis)
-5. **Company → Prior tribunal orders**: Pattern of findings or consent agreements across multiple proceedings
+1. **Person / Organization → Proceeding**: Complainant, Applicant, Respondent, Intervener, Counsel
+2. **Decision-maker → Proceeding**: Member or panel that decided the matter
+3. **Decision-maker → Organization**: Prior appointments or affiliations the document states
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- What the respondent was ordered to do or pay
+- The enabling statute and section the tribunal relied on
+- Any earlier finding, order or consent agreement against the respondent that this decision mentions, with its date
 
 ---
 

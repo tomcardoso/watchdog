@@ -182,12 +182,16 @@ Real property recording is county-level (not federal or state). Deed types vary:
 ## Relationships to extract
 
 1. **Person / Company → Property**: Owner (registered title holder), previous owners, mortgagors, lien claimants
-2. **Person / Company → Security interest**: Mortgagee/chargee/hypothecary creditor (with rank, amount, and date)
+2. **Person / Company → Property**: Mortgagee/chargee/hypothecary creditor (with rank, amount, and date)
 3. **Person / Company → Address**: Every address in the instrument — parties' addresses often appear only in real estate records
-4. **Property → Instrument**: Each registered instrument (type, date, parties, amount)
-5. **Property → CourtCase**: Any CPL, lis pendens, judgment lien, or judicial hypothec linking the property to litigation
-6. **Property → Transaction**: The transfer price, mortgage amount, or lien amount
-7. **Notary / Solicitor → Transaction**: The legal professional who prepared the instrument
+4. **Proceeding → Property**: Litigation shown by a CPL, lis pendens, judgment lien or judicial hypothec
+5. **Notary / Solicitor → Person / Company**: Prepared the instrument for that party, where the document says who they acted for
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each registered instrument: its type, number, date, parties and amount
+- The transfer price, mortgage amount or lien amount
+- The legal professional who prepared each instrument
 
 ---
 

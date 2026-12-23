@@ -161,11 +161,14 @@ Collusion patterns usually only become visible across several bids or award noti
 1. **Company → Person**: Vendor principal, the specific public servant who signed the contract, the contracting officer
 2. **Company → Company**: Subcontractors and teaming partners may be named in the contract, bid, or teaming agreement
 3. **Person → Company**: Former public servants now working for vendors — note their former department and role
-4. **Company → Transaction**: Every contract, amendment, call-up, and payment with value and date
-5. **Department → Vendor**: Contracting relationship (with contract type and period)
-6. **Contract → Amendment**: Each amendment (number, date, change in value or scope)
-7. **Vendor → Performance report**: Performance rating and any corrective action required
-8. **Company → Person**: Key personnel proposed in a bid, with the role and qualifications claimed
+4. **Department → Vendor**: Contracting relationship (with contract type and period)
+5. **Company → Person**: Key personnel proposed in a bid, with the role and qualifications claimed
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each contract, amendment, call-up and payment, with its value and date
+- Each amendment's number, and its change in value or scope
+- A vendor's performance rating and any corrective action required
 
 ---
 

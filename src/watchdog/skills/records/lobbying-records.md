@@ -46,7 +46,7 @@ This skill is loaded by Watchdog when the document type is a lobbyist registrati
 ### Revolving door
 
 - **Former cabinet minister or senior official lobbying their former department** — most jurisdictions impose post-employment restrictions, often under multiple overlapping ethical and transparency statutes, including multi-year bans on paid lobbying and separate cooling-off periods that restrict contracting and official government dealings (in Canada; in the U.S. these vary by branch and rank, typically one to two years for members of Congress and executive officials, and are frequently extended by administrative ethics pledges). Record any stated prior role, former department, and the dates the official held and left office; log a lead to verify compliance with the applicable cooling-off period.
-- **Former political staff lobbying on behalf of a client in the same policy area they worked on** — cooling-off periods for ministerial or political staff vary; in Canada it is one year at the federal level.
+- **Former political staff lobbying on behalf of a client in the same policy area they worked on** — cooling-off periods for ministerial or political staff vary. In Canada, people appointed to a federal minister's office are designated public office holders, so the federal ban on paid lobbying lasts five years after they leave. Record the stated prior role, the office and the dates held; log a lead to verify compliance.
 - **Lobbyist who was previously a senior official in the department they are now lobbying** — even if legally compliant, the relationship is worth examining.
 
 ### Registration patterns
@@ -107,11 +107,15 @@ This skill is loaded by Watchdog when the document type is a lobbyist registrati
 
 ## Relationships to extract from lobbying records
 
-1. **Person → Organization**: Lobbyist (employed by or engaged by), Former employer (government body or political party)
-2. **Person → Official**: Communication (with date, subject matter, and type)
-3. **Organization → Government body**: Lobbying relationship (with subject matter and registration period)
-4. **Organization → Organization**: Client–registrant relationship (who is paying whom to lobby)
-5. **Person → Person**: Former official now lobbying former colleagues
+1. **Organization → Government body**: Lobbying relationship (with subject matter and registration period)
+2. **Organization → Organization**: Client–registrant relationship (who is paying whom to lobby)
+3. **Person → Organization**: Lobbyist (employed by or engaged by), Former employer (government body or political party)
+4. **Person → Person**: Lobbyist and the official they communicated with
+5. **Person → Person**: Former colleague, where the document states both held office together
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each communication: date, subject matter and type
 
 ---
 
@@ -135,6 +139,7 @@ This skill is loaded by Watchdog when the document type is a lobbyist registrati
 - [Registry of Lobbyists — Advanced Search](https://lobbycanada.gc.ca/app/secure/ocl/lrs/do/advSrch) — Searchable database of all federal registrations and monthly communication reports; supports filtering by client, lobbyist, subject matter, government institution, and date
 - [Lobbying Disclosure Act (LDA) Reports — LDA.gov](https://lda.senate.gov/system/public/) — US Senate Office of Public Records database of LD-1 registrations, LD-2 quarterly activity reports, and LD-203 political contribution disclosures (note: the legacy lda.senate.gov domain is transitioning to lda.gov after June 2026)
 - [How to Register and Report — Office of the Commissioner of Lobbying](https://lobbycanada.gc.ca/en/registration-and-compliance/how-to-register-and-report-your-lobbying-activities/) — Canada's official guidance on registration timelines, what triggers disclosure, and which officials count as designated public office holders
+- [Lobbying Act, section 10.11](https://laws-lois.justice.gc.ca/eng/acts/l-12.4/section-10.11.html) — the five-year ban on lobbying by former designated public office holders; [section 2](https://laws-lois.justice.gc.ca/eng/acts/l-12.4/section-2.html) defines who they are, including staff appointed to ministers' offices
 
 ### Practitioner and public interest
 - [OpenSecrets — Federal Lobbying Data](https://www.opensecrets.org/federal-lobbying) — Aggregated LDA data searchable by client, firm, and issue; tracks total lobbying spend by industry and organization for every year since 1998
@@ -143,4 +148,4 @@ This skill is loaded by Watchdog when the document type is a lobbyist registrati
 ### Journalism resources
 - [IRE Resource Center](https://www.ire.org/resources/) — Tipsheets and guides from Investigative Reporters and Editors covering lobbying records, revolving-door research, and cross-referencing lobby registrations with campaign finance data
 
-**Notes on unsourced claims:** Cooling-off period durations cited in the red flags section (two years for Canadian ministers; five years for designated public office holders; two years for US members of Congress; one year for senior executive branch officials) reflect the law as of 2024 and are subject to legislative change. Always verify current periods with the relevant registry or ethics body before publishing.
+**Notes on unsourced claims:** Cooling-off period durations cited in the red flags section (two years for Canadian ministers; five years for designated public office holders, who include staff appointed to ministers' offices; two years for US members of Congress; one year for senior executive branch officials) reflect the law as of 2024 and are subject to legislative change. Always verify current periods with the relevant registry or ethics body before publishing.
