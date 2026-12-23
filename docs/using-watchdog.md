@@ -299,7 +299,7 @@ Start from a question in plain language or one of the shortcuts below, shown as 
 
 - **Answer a question** answers a question with a source for every claim, and saves substantive answers to [Reports](#reports).
 - **Find connections** looks across the whole investigation for shared addresses, people in unusual roles, recurring names and chronological anomalies.
-- **Refresh an entity** refreshes an entity's summary and timeline from all its documents.
+- **Refresh an entity** rewrites an entity's summary from every fact recorded about it, with citations. Its timeline and facts stay as they were recorded.
 - **Write thread pages** writes thread pages, saved to [Reports](#reports), for findings that have grown into a real angle.
 - **Check the investigation** checks for orphaned notes, broken links and open contradictions.
 - **Draft a records request** drafts a records request (freedom of information, access to information or public records) for documents in [Requests](#requests), or for any record you name. It takes the record's title, dates and file numbers from your documents, asks where you will file it, and saves the draft to [Reports](#reports) with a list of what to check before filing. The draft names no law, fee or deadline unless you give it one, since those differ from place to place. A request letter tells the body what you know, so Claude points out any detail that comes from a document that is not public and asks before using it. Claude never files anything.

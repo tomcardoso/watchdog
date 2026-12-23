@@ -311,12 +311,12 @@ def test_a_spending_stop_leaves_the_later_steps_pending_and_resumes(tmp_path, fa
     monkeypatch.setattr(orchestrate, "_spending_stop", stop)
     out = _run(vault)
     # The free steps ran; the first model step stopped before it started.
-    assert out["applied"] == 3 and out["spending_limit"]   # the three free steps
+    assert out["applied"] == 4 and out["spending_limit"]   # the four free steps
     assert [m.id for m in migrations.pending(vault)][0] == "2026-10-erased-dates"
     assert history.versions(vault, limit=1)["versions"][0]["cause"].get("incomplete") is True
     assert "spending limit" in migrations.summary(out)
     out = _run(vault)
-    assert out["applied"] == len(migrations.MIGRATIONS) - 3 and migrations.pending(vault) == []
+    assert out["applied"] == len(migrations.MIGRATIONS) - 4 and migrations.pending(vault) == []
 
 
 def test_a_failed_call_keeps_the_step_pending(tmp_path, fake, monkeypatch):
@@ -328,7 +328,7 @@ def test_a_failed_call_keeps_the_step_pending(tmp_path, fake, monkeypatch):
         return await fake(**kw)
     monkeypatch.setattr(model_client, "acomplete_json", failing)
     out = _run(vault)
-    assert out["applied"] == 3                         # the three free steps
+    assert out["applied"] == 4                         # the four free steps
     a = _art(vault, "sha-a")["document"]["key_facts"]
     assert a[0]["date_recovery"] == "code"            # code's dates are kept
     assert "date_recovery" not in a[1]                # the model's is asked again next time
@@ -442,3 +442,33 @@ def test_lost_date_ranges_are_put_back_once(tmp_path, fake):
     assert [(r["event"], r["date_end"], r["entity_ids"]) for r in back] == \
         [("The audit ran through the spring.", "2020-05", ["acme-corp"])]
     assert asyncio.run(m.apply(ctx))["ranges"] == 0
+
+
+def test_events_a_refresh_erased_from_an_entity_are_put_back_once(tmp_path, fake):
+    """D461: recorded events missing from an entity's timeline come back from the saved facts, ranges
+    included; one still there is not doubled, and what a session wrote stays."""
+    vault = make_vault(tmp_path)
+    facts = [dict(_fact("The audit ran through the spring.", ["acme-corp"], date="2020-03"), date_end="2020-05"),
+             _fact("The lease was signed.", ["acme-corp"], date="2020-06-01"),
+             _fact("Undated remark.", ["acme-corp"])]
+    _stage_extracted(vault, tmp_path / "a", "sha-a", "audit.pdf", overrides={
+        "entities": [_ent("acme-corp", "Acme Corp", "organization")],
+        "morgue_entity_id": "acme-corp", "morgue_document_type": "report",
+        "document": {"page_count": 4, "key_facts": facts}})
+    orchestrate._commit_pending(vault, ["sha-a"])
+    path = vault / ".watchdog" / "registry" / "entities.json"
+    reg = json.loads(path.read_text())
+    lease = {"date": "2020-06-01", "event": "The lease was signed.", "source_sha256": "sha-a"}
+    session = {"date": "2020", "event": "Written by a session.", "source_sha256": "zzz"}
+    reg["acme-corp"]["timeline_events"] = [lease, session]
+    path.write_text(json.dumps(reg))
+    entity_facts.clear_cache()
+    ctx = migrations._context(vault)
+    m = next(m for m in migrations.MIGRATIONS if m.id == "2026-12-entity-timelines")
+    assert m.estimate(ctx)["items"] == 1
+    assert asyncio.run(m.apply(ctx))["events"] == 1
+    events = json.loads(path.read_text())["acme-corp"]["timeline_events"]
+    assert len(events) == 3 and session in events
+    back = next(e for e in events if "audit" in e["event"])
+    assert (back["date"], back["date_end"], back["source_sha256"]) == ("2020-03", "2020-05", "sha-a")
+    assert asyncio.run(m.apply(ctx))["events"] == 0
