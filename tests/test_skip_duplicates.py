@@ -58,3 +58,66 @@ def test_filter_keeps_everything_when_nothing_seen(tmp_path):
     kept = _filter_already_seen([a, b], v, incoming, queue)
     assert {f.name for f in kept} == {"a.txt", "b.txt"}
     assert not (incoming / "skipped").exists()
+
+
+# ── what one reading set aside (D450) ─────────────────────────────────────────
+
+def _read_with(monkeypatch, results):
+    from watchdog.pipeline import preprocess_batch as ppb
+    monkeypatch.setattr(ppb, "preprocess_one", lambda path, **kw: dict(results[path.name]))
+    monkeypatch.setattr(ppb, "add_harvest", lambda result, **kw: None)
+
+
+def test_chew_returns_only_what_this_reading_set_aside(tmp_path, monkeypatch):
+    """A duplicate set aside by an earlier run is not reported again by the next one."""
+    from watchdog.ops import ingest
+    v = _vault(tmp_path)
+    incoming = v / "incoming"
+    monkeypatch.setattr(ingest, "require_vault", lambda vault: None)
+    known = incoming / "copy.txt"
+    known.write_text("already in the vault")
+    (v / ".watchdog" / "registry" / "documents.json").write_text(
+        json.dumps({sha256_file(known): {"filename": "original.txt"}}))
+    (incoming / "locked.pdf").write_bytes(b"locked")
+    (incoming / "blank.pdf").write_bytes(b"blank")
+    _read_with(monkeypatch, {"locked.pdf": {"error": "password"},
+                             "blank.pdf": {"sha256": "b" * 64, "char_count": 0, "pages": []}})
+
+    first = ingest.chew(None, v)["set_aside"]
+    assert sorted(first, key=lambda r: r["name"]) == [
+        {"name": "blank.pdf", "reason": None, "failed": False},
+        {"name": "copy.txt", "reason": "already ingested", "failed": False},
+        {"name": "locked.pdf", "reason": "password", "failed": True}]
+
+    assert ingest.chew(None, v)["set_aside"] == []
+    assert (incoming / "skipped" / "copy.txt").is_file()   # kept until the reporter removes it
+
+
+def test_the_same_duplicate_added_again_is_reported_and_kept_once(tmp_path):
+    v = _vault(tmp_path)
+    incoming, queue = v / "incoming", v / ".watchdog" / "queue"
+    for _ in range(2):
+        f = incoming / "copy.txt"
+        f.write_text("same")
+        (queue / f"{sha256_file(f)}.json").write_text("{}")
+        aside = []
+        assert _filter_already_seen([f], v, incoming, queue, aside) == []
+        assert aside == [{"name": "copy.txt", "reason": "already queued", "failed": False}]
+    assert [p.name for p in (incoming / "skipped").iterdir()] == ["copy.txt"]
+
+
+def test_a_set_aside_file_keeps_its_sidecar_and_never_replaces_a_different_file(tmp_path):
+    v = _vault(tmp_path)
+    incoming, queue = v / "incoming", v / ".watchdog" / "queue"
+    (incoming / "skipped").mkdir()
+    (incoming / "skipped" / "scan.txt").write_text("an earlier, different file")
+    f = incoming / "scan.txt"
+    f.write_text("duplicate")
+    (incoming / "scan.txt.yml").write_text("source: a court\n")
+    (queue / f"{sha256_file(f)}.json").write_text("{}")
+    aside = []
+    _filter_already_seen([f], v, incoming, queue, aside)
+    assert aside[0]["name"] == "scan-2.txt"
+    assert (incoming / "skipped" / "scan.txt").read_text() == "an earlier, different file"
+    assert (incoming / "skipped" / "scan-2.txt.yml").read_text() == "source: a court\n"
+    assert not (incoming / "scan.txt.yml").exists()

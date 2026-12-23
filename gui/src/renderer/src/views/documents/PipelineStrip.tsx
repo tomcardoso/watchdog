@@ -13,7 +13,7 @@ import { useEngineGate } from '@renderer/lib/engine'
 import { EngineWait } from '@renderer/components/EngineWait'
 import { errorMessage, invalidate } from '@renderer/lib/rpc'
 import { toast, useApp } from '@renderer/lib/store'
-import type { PipelineState } from '@shared/api'
+import type { PipelineState, SetAsideFolder } from '@shared/api'
 import { EditDetailsButton, type DetailsTarget } from './EditDetails'
 
 const SHOW = 40
@@ -39,7 +39,7 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
   const engine = useEngineGate()
   const [open, setOpen] = useState<boolean | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState<SetAsideFolder | null>(null)
 
   const p = pipeline
   const waiting = p.queued.filter((q) => !q.staged)
@@ -90,14 +90,14 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
     }
   }
 
-  const removeUnreadable = async () => {
-    setBusy('unreadable-remove')
+  const removeSetAside = async (folder: SetAsideFolder) => {
+    setBusy('remove')
     try {
       if (!vault) return
-      const removed = await window.watchdog.files.trashUnreadable(vault)
+      const removed = await window.watchdog.files.trashSetAside(vault, folder)
       toast({ kind: 'success', title: `Moved ${plural(removed, 'file')} to the trash` })
       invalidate('vault.', 'projects.', 'ingest.')
-      setConfirmRemove(false)
+      setConfirmRemove(null)
     } catch (e) {
       toast({ kind: 'error', title: 'Could not remove them', body: errorMessage(e) })
     } finally {
@@ -195,23 +195,8 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
               <FileList rows={p.chew_failed.map((f) => ({ key: f.path, name: f.name, why: f.reason ?? fmtBytes(f.size), err: !!f.reason }))} />
               <div className="pipe-actions">
                 <Button size="sm" variant="primary" icon={RotateCw} loading={busy === 'unreadable-retry'} disabled={!engine.ready} onClick={retryUnreadable}>Try again</Button>
-                <Button size="sm" icon={Trash2} onClick={() => setConfirmRemove(true)}>Remove</Button>
+                <Button size="sm" icon={Trash2} onClick={() => setConfirmRemove('failed')}>Remove</Button>
               </div>
-              <Modal
-                open={confirmRemove}
-                onClose={() => setConfirmRemove(false)}
-                title={`Move ${plural(p.chew_failed.length, 'unreadable file')} to the trash?`}
-                footer={
-                  <>
-                    <Button variant="ghost" onClick={() => setConfirmRemove(false)}>Cancel</Button>
-                    <Button variant="danger" icon={Trash2} loading={busy === 'unreadable-remove'} onClick={removeUnreadable}>Move to trash</Button>
-                  </>
-                }
-              >
-                <p style={{ margin: 0 }}>
-                  Watchdog’s copies of these files go to your computer’s trash, from where you can put them back until it is emptied. A file you chose with Add documents is still wherever you keep it.
-                </p>
-              </Modal>
             </div>
           )}
 
@@ -219,13 +204,31 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
             <div className="pipe-group">
               <div className="pipe-group-head"><Copy style={{ color: 'var(--text-2)' }} />Set aside <span className="n">{p.skipped.length}</span></div>
               <p>
-                Neither is an error. A file byte-identical to one already added is set aside rather than processed twice. A file with no readable text, even after OCR, is set aside too. Open the original to check a very poor scan.
+                Neither is an error. A file byte-identical to one already added is set aside rather than processed twice. A file with no readable text, even after OCR, is set aside too. Open the original to check a very poor scan. Remove clears this list; the documents already added are not touched.
               </p>
-              <FileList rows={p.skipped.map((f) => ({ key: f.path, name: f.name, why: f.reason ?? undefined }))} />
+              <FileList rows={p.skipped.map((f) => ({ key: f.path, name: f.name, why: f.reason ?? 'no readable text' }))} />
+              <div className="pipe-actions">
+                <Button size="sm" icon={Trash2} onClick={() => setConfirmRemove('skipped')}>Remove</Button>
+              </div>
             </div>
           )}
         </div>
       )}
+      <Modal
+        open={confirmRemove !== null}
+        onClose={() => setConfirmRemove(null)}
+        title={confirmRemove === 'skipped' ? `Move ${plural(p.skipped.length, 'set-aside file')} to the trash?` : `Move ${plural(p.chew_failed.length, 'unreadable file')} to the trash?`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmRemove(null)}>Cancel</Button>
+            <Button variant="danger" icon={Trash2} loading={busy === 'remove'} onClick={() => confirmRemove && void removeSetAside(confirmRemove)}>Move to trash</Button>
+          </>
+        }
+      >
+        <p style={{ margin: 0 }}>
+          Watchdog’s copies of these files go to your computer’s trash, from where you can put them back until it is emptied. A file you chose with Add documents is still wherever you keep it.
+        </p>
+      </Modal>
     </section>
   )
 }
