@@ -673,11 +673,35 @@ def timeline_event(ev: dict, docs: dict, ents: dict, index=None) -> dict:
 
 
 def timeline_events(vault: Path, docs: dict | None = None, ents: dict | None = None) -> list[dict]:
-    """Every global-timeline event, earliest first."""
+    """Every global-timeline event, earliest first, each with `key`: why it is one of the
+    Timeline's key events, or None (D489)."""
+    from watchdog import triage
+    from watchdog.pipeline import background, hidden, watchlist
     docs = load_documents(vault) if docs is None else docs
     ents = load_entities(vault) if ents is None else ents
     raw = raw_timeline_events(vault, docs)
     raw.sort(key=lambda e: date_sort_key(e.get("date")))
     from watchdog.pipeline.entity_facts import FactIndex
     index = FactIndex(vault, entities=ents, documents=docs)
-    return [timeline_event(e, docs, ents, index) for e in raw]
+    removed = hidden.hidden_ids(vault)
+    names, degree, subjects = triage.graph_inputs(ents, docs, removed)
+    connected, main_subjects = triage.central_entities(degree, subjects, removed)
+    terms, aside = watchlist.load_terms(vault), background.shas(vault)
+    checked = {m.get("sha256") for m in index.marks.values() if m.get("status") == "verified"}
+
+    def verified(e: dict) -> bool:
+        sha = e.get("source_sha256")
+        if sha not in checked:
+            return False
+        fact = index.matching(sha, e.get("event") or "", e.get("page")) or {}
+        return (fact.get("mark") or {}).get("status") == "verified"
+
+    out = []
+    for e in raw:
+        ev = timeline_event(e, docs, ents, index)
+        ev["key"] = triage.key_event(
+            ev["text"], [x["id"] for x in ev["entities"]], names=names, terms=terms,
+            main=connected | main_subjects, background=ev["sha"] in aside,
+            verified=verified(e))
+        out.append(ev)
+    return out

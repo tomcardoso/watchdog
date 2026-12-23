@@ -205,6 +205,28 @@
   text-transform: uppercase;
   color: var(--text-3);
 }
+.tl-fold {
+  grid-column: 3;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 6px;
+  padding: 4px 8px 4px 4px;
+  border: none;
+  background: none;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.tl-fold:hover {
+  background: var(--hover);
+}
+.tl-fold svg {
+  width: 14px;
+  height: 14px;
+}
 .tl-date {
   text-align: right;
   padding-top: 14px;

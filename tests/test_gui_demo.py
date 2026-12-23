@@ -302,6 +302,9 @@ def test_a_disputed_fact_is_shown_labelled_on_every_surface(demo_vault, tmp_path
     assert len(lines) == 1 and lines[0].endswith("· ✗ disputed")
     events = call("vault.timeline", vault=str(vault))["events"]
     assert [e["text"] for e in events if e["disputed"]] == [words]
+    # An event whose fact the reporter verified is a key event (D489).
+    checked = {e["fact"] for e in verification.entries(vault) if e["status"] == "verified"}
+    assert {e["text"] for e in events if e["key"] == "verified"} == checked & {e["text"] for e in events} != set()
     ent = call("vault.entity", vault=str(vault), id="lot-14-dockside-road")
     assert [e["text"] for e in ent["timeline"] if e["disputed"]] == [words]
     assert [f["fact"] for f in ent["facts"] if (f.get("mark") or {}).get("status") == "disputed"] == [words]
