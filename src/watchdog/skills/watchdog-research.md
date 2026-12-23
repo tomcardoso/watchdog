@@ -34,7 +34,7 @@ Read the vault's open state to ground the research in real gaps — do not start
 
 1. **`context.md`** (if present) — what the journalist is pursuing. Prioritise research that serves these questions.
 2. **Leads** — entities named but never profiled, entities recurring but unconnected, unresolved contradictions. Call the `mcp__watchdog__leads` tool.
-3. **`.watchdog/registry/manifest.json`** — the entity directory (`id`, `name`, `type`, `aliases`). Use it to know who/what is already in the vault, so you research *around* the known graph and avoid re-pulling what is already documented.
+3. **The entities** — call `mcp__watchdog__find_entities`: with no filter for the most documented ones, or with a `name` or `type`. Use it to know who/what is already in the vault, so you research *around* the known graph and avoid re-pulling what is already documented.
 4. **Sources already captured** — the URLs the vault has already captured (downloaded or ingested) in prior cycles, and those another session queued that are not downloaded yet. Call the `mcp__watchdog__research_seen` tool and hold the list.
    **Do not queue a URL that appears here** — it is already in the pipeline — *unless the journalist explicitly asks to re-check that source for updates* (then pass `again`). This keeps a recurring investigation from re-fetching what it already has.
 

@@ -32,21 +32,16 @@ class _DocIndex:
     document it belongs to."""
 
     def __init__(self, vault: Path):
+        from watchdog.search import passage_document
         self.docs = vaultio.load_documents(vault)
-        self.by_name: dict[str, list[str]] = {}
+        self.passage_sha = passage_document(self.docs)
         self.by_note: dict[str, str] = {}
         for sha, rec in self.docs.items():
             if not isinstance(rec, dict):
                 continue
-            self.by_name.setdefault(rec.get("filename"), []).append(sha)
             stem = vaultio.doc_note_stem(rec)
             if stem:
                 self.by_note[stem] = sha
-
-    def by_filename(self, filename: str | None) -> str | None:
-        """A passage carries only a filename; link it only when no other document shares it."""
-        shas = self.by_name.get(filename) or []
-        return shas[0] if len(shas) == 1 else None
 
     def refs(self, sha: str | None) -> dict:
         rec = self.docs.get(sha) if sha else None
@@ -144,7 +139,7 @@ def query(vault: str, query: str, top: int = 5, threshold: float | None = None,
     base = _build_search_json(query, passages_raw, notes_raw, exact_raw)
     passages = []
     for item, raw in zip(base["passages"], passages_raw):
-        passages.append({**item, **index.refs(index.by_filename(raw.get("filename")))})
+        passages.append({**item, **index.refs(index.passage_sha(raw))})
     notes = []
     for item, raw in zip(base["notes"], notes_raw):
         note_path = item.get("note_path")

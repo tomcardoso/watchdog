@@ -70,8 +70,9 @@ _TOKEN_RE = re.compile(r"\w[\w'\-]*", re.UNICODE)   # unicode-aware (CJK/Cyrilli
 # the figure ranks the pages that hold it, not every page holding 22, 897 and 716 somewhere
 # (D415). A plain space is not taken as a separator: in a table it parts two numbers.
 _GROUPED_NUMBER_RE = re.compile(r"(?<![\d.,])\d{1,3}(?:[,\u00a0\u202f]\d{3})+(?!\d)")
-# Part of the cache fingerprint: a tokenizer change rebuilds the keyword index on the next search.
-_TOKENIZER_VERSION = "2"
+# Part of the cache fingerprint: a change to the tokenizer, or to what a cached entry holds (3: each
+# passage's `doc`), rebuilds the cached index on the next search.
+_TOKENIZER_VERSION = "3"
 
 _embedder = None
 _reranker = None
@@ -163,6 +164,12 @@ def _notes_dir(vault_path: Path) -> Path:
 
 def _doc_id(filename: str) -> str:
     return hashlib.sha256(filename.encode()).hexdigest()[:16]
+
+
+def doc_ids(sha256: str, filename: str | None) -> set[str]:
+    """The `doc` ids a document's passages can carry: its sha's, or its filename's in an index
+    written before D241."""
+    return {sha256[:16]} | ({_doc_id(filename)} if filename else set())
 
 
 def _note_id(note_path: str) -> str:
@@ -389,7 +396,10 @@ def _load_all(vault_path: Path) -> tuple["np.ndarray | None", list[dict]]:
             npy_file = json_file.with_suffix(".npy")
             if not npy_file.exists():
                 continue
-            all_meta.extend(json.loads(json_file.read_text()))
+            entries = json.loads(json_file.read_text())
+            # The index file a passage came from says which document it is: two documents can
+            # share a filename (D462).
+            all_meta.extend({**m, "doc": json_file.stem} if m.get("type") != "note" else m for m in entries)
             all_vecs.append(np.load(npy_file))
     if not all_vecs:
         return None, []
@@ -483,7 +493,7 @@ def search(vault_path: Path, query: str, top_n: int = 5,
     ``threshold`` keep their dense-cutoff meaning), even when the *order* is set by
     fusion + rerank.
 
-    ``only`` (corpus scope) keeps passages from those filenames, before ranking, so a filtered
+    ``only`` (corpus scope) keeps passages of those documents (`doc_ids`), before ranking, so a filtered
     search still returns ``top_n`` when the documents hold that many.
     """
     index = _load_index(vault_path)
@@ -525,7 +535,7 @@ def _hybrid_corpus_search(query: str, dense: "np.ndarray", meta: list[dict],
     bm = index.bm25(_tokenize(query))
     bm25_order = [j for j in np.argsort(-bm, kind="stable").tolist() if bm[j] > 0]
     if only is not None:
-        keep = [meta[g].get("filename") in only for g in cidx]
+        keep = [meta[g].get("doc") in only for g in cidx]
         dense_order = [j for j in dense_order if keep[j]]
         bm25_order = [j for j in bm25_order if keep[j]]
     order = _rrf(dense_order, bm25_order) if bm25_order else dense_order
