@@ -3975,3 +3975,9 @@ Tradeoff: entity lists and minor findings no longer appear in a briefing; they a
 *2026-12-23.* Consecutive sections of a long document overlap by whole pages, and each call words a shared page's facts its own way, so the merge's exact-text check kept both. The merge now joins two facts when they come from different sections, cite the same page, print the same figures, do not carry two different dates, and one says what the other says by the second read's own test (`verify.is_restatement`). The fuller wording is kept, with both facts' entity tags. Facts from one section are never joined with each other. Measured in `benchmarks/2026-12-23-sonnet-5.6-second-read-sections-results.md`.
 
 Tradeoff: a minor detail that only the shorter wording carried is lost with it, and a repeat reworded past what shared words can show is still kept twice. No migration: the section answers are not stored, so documents already extracted keep what they have until they are extracted again.
+
+### D487 — The second read's notes about its own checking are dropped in code; its prompt and threshold stay
+
+*2026-12-23.* The second read sometimes returned a remark about its own check as a fact ("extracted facts already cover this, so no addition"), and it reached the reporter's records. `verify._sanitize` now drops a candidate that uses those phrases. A rewritten prompt meant to stop such notes, repeats and trivia was tried on the same extractions as the current one, three runs: it cut neither repeats nor trivia, so it was not adopted. `_CONTAINMENT_SUPPRESS` stays at 0.6 (#670): 0.5 would drop four more poor additions in three runs, and useful facts are lost by 0.4.
+
+Tradeoff: the phrase list is closed, so a note worded another way still gets through (one of five did). No migration: notes already stored are few, and a reporter can remove one.

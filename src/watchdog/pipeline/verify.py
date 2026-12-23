@@ -105,12 +105,21 @@ def is_restatement(candidate: frozenset[str], existing: frozenset[str]) -> bool:
     return shared / len(candidate) >= threshold
 
 
+# A candidate that talks about this check instead of the document ("extracted facts already cover
+# this, so no addition"). A document can say "first pass" of its own, so that needs a verb about
+# the list after it (#670, D487).
+_SELF_NOTE_RE = re.compile(
+    r"\bextracted[ _]facts\b|\bknown_entity_ids\b|\bso no addition\b"
+    r"|\bfirst (?:pass|reader) (?:already |only )?(?:noted|captured|recorded|covered|listed|missed)\b",
+    re.I)
+
+
 def _sanitize(candidate: dict, known_ids: set[str]) -> dict | None:
     """One candidate reduced to the fields it is allowed to assert, or None if unusable."""
     if not isinstance(candidate, dict):
         return None
     text = (candidate.get("fact") or "").strip() if isinstance(candidate.get("fact"), str) else ""
-    if not text:
+    if not text or _SELF_NOTE_RE.search(text):
         return None
     fact: dict = {"fact": text}
 
