@@ -20,7 +20,7 @@ from watchdog.pipeline import harvest, ingest_setup, orchestrate, prompts, schem
 CORPUS_PAGES = (5, 17, 34, 36, 47, 70)
 _WORDS = ("the court ordered respondent to pay pursuant to section agreement trustee creditor filed "
           "affidavit schedule amount balance director company account notice hearing").split()
-_OPENAI_TIERED = ("gpt-6-luna", "gpt-5.6-luna")
+_OPENAI_TIERED = ("gpt-6-luna", "gpt-6.1-terra")
 
 
 def _page(rng: random.Random, n: int, est: int) -> str:
@@ -226,7 +226,7 @@ def _text_only_plan(pages, model, backend):
     return [] if sum(text) <= threshold else section.plan_ranges(text, budget, overlap)
 
 
-@pytest.mark.parametrize("model,backend", [("gemini-3.8-flash", "gemini"),
+@pytest.mark.parametrize("model,backend", [("gemini-helium", "gemini"),
                                            ("deepseek-flash", "deepseek"), ("sonnet", "claude-api")])
 def test_flat_priced_models_section_exactly_as_before(tmp_path, model, backend):
     """A model that prices flat has no line, so the whole-prompt rule never applies: every corpus
@@ -284,7 +284,7 @@ def test_the_guard_is_quiet_under_the_line_on_flat_models_and_on_a_subscription(
     under = {"input_tokens": 90_000, "cache_read_input_tokens": 10_000}
     over = {"input_tokens": 150_000}
     for model_id, backend, usage in (("claude-haiku-5-5", "claude-api", under),
-                                     ("claude-sonnet-5-5", "claude-api", over),
+                                     ("claude-sonnet-5-6", "claude-api", over),
                                      ("claude-haiku-5-5", "claude-agent-sdk", over)):
         orchestrate._warn_if_over_line(vault, model_id=model_id, backend=backend, usage=usage,
                                        attempts=1, est_prompt_tokens=1_000, filename="f.pdf",

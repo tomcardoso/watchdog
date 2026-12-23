@@ -74,12 +74,12 @@ def test_schema_kinds_and_choices(wdg_home):
 
 def test_schema_current_default_and_display(wdg_home):
     (wdg_home / "config.json").write_text(json.dumps({
-        "extract_concurrency": 7, "extractor_model": "sonnet-5.5", "wayback_secret_key": "hunter2",
+        "extract_concurrency": 7, "extractor_model": "sonnet-5.6", "wayback_secret_key": "hunter2",
         "auto_approve": True}))
     k = keyed(call("settings.schema"))
     assert k["extract_concurrency"]["current"] == 7 and k["extract_concurrency"]["display"] == "7"
     assert k["extract_concurrency"]["default"] == 20 and k["extract_concurrency"]["is_set"] is True
-    assert k["extractor_model"]["current"] == "sonnet-5.5" and k["extractor_model"]["default"] == "haiku"
+    assert k["extractor_model"]["current"] == "sonnet-5.6" and k["extractor_model"]["default"] == "haiku"
     assert k["garbled_threshold"]["current"] is None and k["garbled_threshold"]["display"] == "0.6"
     assert k["garbled_threshold"]["is_set"] is False
     assert k["auto_approve"]["display"] == "true"
@@ -170,7 +170,7 @@ def test_projects_dir_default_is_a_folder_reset_can_send(wdg_home, tmp_path, mon
 
 
 def test_set_empty_clears_a_text_or_model_setting(wdg_home):
-    call("settings.set", key="extractor_model", value="sonnet-5.5")
+    call("settings.set", key="extractor_model", value="sonnet-5.6")
     r = call("settings.set", key="extractor_model", value="")
     assert r["value"] is None and "extractor_model" not in config(wdg_home)
     call("settings.set", key="default_skill", value="general-records")
@@ -180,11 +180,11 @@ def test_set_empty_clears_a_text_or_model_setting(wdg_home):
 
 
 def test_set_keeps_other_settings_and_never_echoes_a_secret(wdg_home):
-    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "sonnet-5.5"}))
+    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "sonnet-5.6"}))
     r = call("settings.set", key="wayback_secret_key", value="hunter2")
     assert r["value"] is None and "hunter2" not in json.dumps(r) and "set" in r["display"]
     # A secret setting is kept with the keys (D341), not in config.json.
-    assert config(wdg_home) == {"extractor_model": "sonnet-5.5"}
+    assert config(wdg_home) == {"extractor_model": "sonnet-5.6"}
     assert creds(wdg_home)["secrets"] == {"wayback_secret_key": "hunter2"}
     assert mode_bits(wdg_home / "credentials.json") == 0o600
     assert keyed(call("settings.schema"))["wayback_secret_key"]["is_set"] is True
@@ -204,12 +204,12 @@ def test_models(wdg_home):
     by_value = {m["value"]: m for m in r["models"]}
     sonnet = by_value["sonnet"]
     assert sonnet["provider"] == "anthropic" and sonnet["backend"] is None
-    assert sonnet["label"] == "Claude Sonnet 5.5" and sonnet["id"] == "claude-sonnet-5-5"
+    assert sonnet["label"] == "Claude Sonnet 5.6" and sonnet["id"] == "claude-sonnet-5-6"
     assert sonnet["input_per_mtok"] == pytest.approx(2.0) and sonnet["output_per_mtok"] == pytest.approx(10.0)
     assert sonnet["context_window"] and sonnet["efforts"] == [e for e in r["efforts"] if e in sonnet["efforts"]]
     assert by_value["haiku"]["efforts"] == r["efforts"]
-    assert "sonnet-5.5" not in by_value   # the first alias is what a setting stores (D310)
-    assert by_value["gemini:gemini-3.8-flash"]["efforts"] == ["low", "medium", "high"]
+    assert "sonnet-5.6" not in by_value   # the first alias is what a setting stores (D310)
+    assert by_value["gemini:gemini-helium"]["efforts"] == ["low", "medium", "high", "xhigh"]
     non_claude = [m for m in r["models"] if m["provider"] != "anthropic"]
     assert non_claude and all(m["value"] == f"{m['provider']}:{m['id']}" and m["backend"] == m["provider"]
                               for m in non_claude)
@@ -448,9 +448,9 @@ def test_set_base_url(wdg_home):
 
 
 def test_set_base_url_keeps_other_settings_and_validates(wdg_home):
-    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "sonnet-5.5"}))
+    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "sonnet-5.6"}))
     call("auth.setBaseUrl", provider="openrouter", url="https://openrouter.example/api/v1")
-    assert config(wdg_home) == {"extractor_model": "sonnet-5.5",
+    assert config(wdg_home) == {"extractor_model": "sonnet-5.6",
                                 "openrouter_base_url": "https://openrouter.example/api/v1"}
     for bad in ("not a url", "ftp://host/x", "localhost:11434"):
         assert call_error("auth.setBaseUrl", provider="local", url=bad)["code"] == "bad_params"
@@ -578,12 +578,12 @@ def test_first_key_moves_unset_steps_off_a_provider_that_cant_run(wdg_home):
     """D347: with no Claude set up, adding an OpenAI key points every step still on its default
     at OpenAI's recommended model; a step the reporter chose is left alone, and once Claude can
     run nothing moves."""
-    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "gemini:gemini-3.8-flash"}))
+    (wdg_home / "config.json").write_text(json.dumps({"extractor_model": "gemini:gemini-helium"}))
     r = call("auth.setKey", provider="openai", key="sk-proj-abcdefghijklmnop")
     assert sorted(r["adopted"]) == ["classifier_model", "finalizer_model"]
     cfg = config(wdg_home)
     assert cfg["classifier_model"] == cfg["finalizer_model"] == "openai:gpt-6-luna"
-    assert cfg["extractor_model"] == "gemini:gemini-3.8-flash"
+    assert cfg["extractor_model"] == "gemini:gemini-helium"
     paid = {x["stage"]: x["paid_with"] for x in r["stages"]}
     assert paid["classifier"] == "Default" and paid["extractor"] is None
     (wdg_home / "config.json").write_text("{}")

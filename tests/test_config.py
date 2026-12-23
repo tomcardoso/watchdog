@@ -53,6 +53,30 @@ def test_old_finishing_stage_overrides_read_as_their_group(tmp_path, monkeypatch
     for data in (config.load(), config.read()):
         assert data == {"finalizer_model": "haiku", "finalizer_writing_model": "sonnet",
                         "finalizer_housekeeping_model": "haiku"}
-    config.path().write_text(json.dumps({"finalizer_writing_model": "gemini:gemini-3.8-flash",
+    config.path().write_text(json.dumps({"finalizer_writing_model": "gemini:gemini-helium",
                                          "finalizer_synthesis_model": "sonnet"}))
-    assert config.load() == {"finalizer_writing_model": "gemini:gemini-3.8-flash"}
+    assert config.load() == {"finalizer_writing_model": "gemini:gemini-helium"}
+
+
+def test_a_setting_naming_a_replaced_model_reads_as_its_successor(tmp_path, monkeypatch):
+    """D442: a model that left the catalogue would stop a run (a Claude tier) or run unpriced,
+    uncounted by spending limits, so a saved setting moves to its replacement, backend kept."""
+    monkeypatch.setattr(config, "HOME", tmp_path)
+    config.path().write_text(json.dumps({
+        "extractor_model": "sonnet-5.5", "classifier_model": "openai-batch:gpt-5.6-luna",
+        "finalizer_model": "gemini:gemini-3.8-flash", "finalizer_writing_model": "claude-api:sonnet-5.5",
+        "finalizer_housekeeping_model": "local:gpt-5.6-luna", "transcription_model": "medium"}))
+    for data in (config.load(), config.read()):
+        assert data == {
+            "extractor_model": "sonnet-5.6", "classifier_model": "openai-batch:gpt-6-luna",
+            "finalizer_model": "gemini:gemini-helium", "finalizer_writing_model": "claude-api:sonnet-5.6",
+            "finalizer_housekeeping_model": "local:gpt-5.6-luna",      # the reporter's own server
+            "transcription_model": "medium"}
+
+
+def test_every_replacement_and_provider_default_is_a_catalogued_model():
+    from watchdog import defaults, model_catalog
+    known = {m["id"] for m in model_catalog.all_models()} | set(model_catalog._MODEL_IDS)
+    assert set(defaults.REPLACED_MODELS.values()) <= known
+    assert not set(defaults.REPLACED_MODELS) & known
+    assert {defaults.split_backend_model(v)[1] for v in defaults.PROVIDER_MODELS.values()} <= known

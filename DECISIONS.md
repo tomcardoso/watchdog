@@ -3732,7 +3732,6 @@ Tradeoff: the cause of the stall was not confirmed (no error from the worker, on
 
 Tradeoff: a backend that exits on its own, or a status of `stopped` after a clean exit, still shows the failure card at once; only the engine's own install path is hidden behind the start-up card, and a failed or cancelled install still brings its screen back.
 
-
 ### D441 — A cut-off Claude answer is split and retried, never continued
 
 *2026-12-22.* Revises D104 for `claude-api`. Its continuation sent the partial answer back as a prefilled assistant turn, which Claude 4.6 and later reject with a 400, so it could not work on any Claude model in the catalogue. The 400 also replaced the truncation: the error was not marked `truncated`, so a cut-off section failed its document instead of being split in half (D175), and the first call's usage and cost were dropped. `claude-api` no longer continues; the truncation is reported as it is on OpenAI and Gemini, and the split takes over. DeepSeek still continues. The starvation check (D179) now also reads Claude's own total, `output_tokens`: it read only `completion_tokens`, which Claude doesn't send, so any cut-off answer with some thinking would have been called starved and retried at a lower effort instead of split.
@@ -3740,6 +3739,14 @@ Tradeoff: a backend that exits on its own, or a status of `stopped` after a clea
 Anthropic's Resumable Messages beta was considered instead and can't be used: a request with an output format gets a resumption token only directly after a server tool call, and every pipeline call sets a format and uses no server tools. Dropping the format to qualify would bring back malformed JSON (`benchmarks/2026-11-10-enforced-json-replay-results.md`). No migration: nothing stored changes.
 
 Tradeoff: a cut-off answer's output is paid for and thrown away. Shown with stubbed responses only, not a live cut-off call.
+
+### D442 — Haiku- and Sonnet-level models only, each provider's newest; settings naming a replaced model move to its successor
+
+*2026-12-23.* Owner's direction: Watchdog needs nothing above the level of Claude's Haiku and Sonnet, and should default to each provider's latest models. Read from the vendors' pages that day. Claude Sonnet 5.6 replaces 5.5 (same prices); Haiku 5.5 is still the newest Haiku. OpenAI: GPT-6 Luna stays, GPT-6.1 Terra ($1 / $5) joins as the Sonnet-level choice, and GPT-5.6 Luna, kept in D310 for a recommendation D315 has since replaced, goes. Gemini: Helium ($1.50 / $7.50) replaces 3.8 Flash, which costs the same from 1 January, and becomes the model a first Gemini key adopts; 3.5 Flash-Lite is still the newest Flash-Lite. DeepSeek's two ids and prices are unchanged. "Level" is read from each vendor's own positioning and price, not a measurement: GPT-6.2 Sol costs what Sonnet does but is the tier above Terra (D311), and Gemini 4 Neon and Carbon cost more than Sonnet.
+
+A model that leaves the catalogue is replaced in the reporter's saved settings when they are read (`defaults.REPLACED_MODELS`), an exception to D301: `sonnet-5.5` would otherwise stop every run, and a removed OpenAI or Gemini id would run without a price, so no spending limit would count it. `claude-agent-sdk` is floored at 0.2.201, the first release whose bundled Claude Code names Sonnet 5.6.
+
+Tradeoff: none of the three new models has been benchmarked, so the Sonnet and Gemini figures in the docs describe their predecessors. A stage with no effort set thinks less on Sonnet than before (its default is `medium`, 5.5's was `high`) and more on Gemini (`high`, 3.8 Flash's was `medium`). A version-pinned setting no longer holds a model once it is replaced. Usage shows past calls to removed models by raw id, and the long-prompt migration (D366) no longer reprices GPT-5.6 Luna calls in an investigation that has not run it.
 
 ### D443 — Folding a month-only event into its day keeps the date ranges, and lost ones are put back
 

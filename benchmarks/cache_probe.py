@@ -1,8 +1,8 @@
-"""Live confirmation for #586: does gpt-5.6-luna produce a PARTIAL prefix hit?
+"""Live confirmation for #586: does GPT-6 Luna produce a PARTIAL prefix hit?
 
 Two arms, each two calls that share a long prefix but differ after it:
 
-  Arm FIXED   — model_id gpt-5.6-luna, so catalog_cache_breakpoints() is True and the
+  Arm FIXED   — model_id gpt-6-luna, so catalog_cache_breakpoints() is True and the
                 request carries prompt_cache_breakpoint + prompt_cache_options.
   Arm CONTROL — the same prompts sent the pre-fix way (flattened, no breakpoint), by
                 temporarily reporting the model as not breakpoint-capable.
@@ -20,7 +20,7 @@ from watchdog import model_client as mc
 from watchdog import auth
 from watchdog.pipeline import prompts, schemas
 
-MODEL = "gpt-5.6-luna"
+MODEL = "gpt-6-luna"
 BASE = mc._OPENAI_BASE["openai"]
 
 

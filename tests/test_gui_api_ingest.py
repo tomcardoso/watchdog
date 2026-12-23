@@ -116,10 +116,10 @@ def test_preflight_options_override_the_configured_models(rich_vault, wdg_home):
     credentials(wdg_home, "subscription")
     config(wdg_home, extractor_model="haiku", extractor_effort="low")
     p = call("ingest.preflight", vault=V(rich_vault), options={
-        "extractor_model": "sonnet-5.5", "extractor_effort": "high", "finalizer_writing_model": "sonnet",
+        "extractor_model": "sonnet-5.6", "extractor_effort": "high", "finalizer_writing_model": "sonnet",
         "classifier_model": None, "concurrency": 2})
     by_stage = {m["stage"]: m for m in p["models"]}
-    assert by_stage["extractor"]["model"] == "sonnet-5.5" and by_stage["extractor"]["effort"] == "high"
+    assert by_stage["extractor"]["model"] == "sonnet-5.6" and by_stage["extractor"]["effort"] == "high"
     assert by_stage["finalizer:writing"]["model"] == "sonnet"
     assert "finalizer:housekeeping" not in by_stage
     assert by_stage["classifier"]["model"] == "haiku"
@@ -127,16 +127,16 @@ def test_preflight_options_override_the_configured_models(rich_vault, wdg_home):
 
 def test_preflight_reads_configured_models(rich_vault, wdg_home):
     credentials(wdg_home, "subscription")
-    config(wdg_home, extractor_model="sonnet-5.5", finalizer_model="sonnet", finalizer_effort="high")
+    config(wdg_home, extractor_model="sonnet-5.6", finalizer_model="sonnet", finalizer_effort="high")
     by_stage = {m["stage"]: m for m in call("ingest.preflight", vault=V(rich_vault))["models"]}
-    assert by_stage["extractor"]["model"] == "sonnet-5.5" and by_stage["finalizer"]["effort"] == "high"
+    assert by_stage["extractor"]["model"] == "sonnet-5.6" and by_stage["finalizer"]["effort"] == "high"
     assert by_stage["finalizer"]["label"] == "sonnet"
 
 
 def test_configured_names_what_each_unset_field_runs(wdg_home):
-    config(wdg_home, extractor_model="sonnet-5.5", classifier_effort="medium")
+    config(wdg_home, extractor_model="sonnet-5.6", classifier_effort="medium")
     c = call("ingest.configured")
-    assert c["models"] == {"extractor_model": "Claude Sonnet 5.5", "classifier_model": "Claude Haiku 5.5",
+    assert c["models"] == {"extractor_model": "Claude Sonnet 5.6", "classifier_model": "Claude Haiku 5.5",
                            "finalizer_model": "Claude Haiku 5.5", "finalizer_writing_model": "Claude Haiku 5.5",
                            "finalizer_housekeeping_model": "Claude Haiku 5.5"}
     assert c["efforts"] == {"extractor_effort": "high", "classifier_effort": "medium",
@@ -150,7 +150,7 @@ def test_configured_follows_the_forms_other_fields(wdg_home):
     c = call("ingest.configured", options={"finalizer_model": "sonnet", "extractor_model": "deepseek:deepseek-flash",
                                            "extractor_effort": "low"})
     assert c["models"]["finalizer_model"] == "Claude Haiku 5.5"
-    assert c["models"]["finalizer_writing_model"] == "Claude Sonnet 5.5"
+    assert c["models"]["finalizer_writing_model"] == "Claude Sonnet 5.6"
     assert c["models"]["extractor_model"] == "Claude Haiku 5.5"
     assert c["efforts"]["extractor_effort"] == "default"
 
