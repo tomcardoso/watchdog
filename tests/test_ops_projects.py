@@ -434,7 +434,7 @@ def test_register_obsidian_vault_appends_to_existing(tmp_path, monkeypatch):
     assert len(data["vaults"]) == 2
 
 
-def test_obsidian_config_path_windows(monkeypatch):
+def test_obsidian_config_path_windows(monkeypatch, real_obsidian_config_path):
     monkeypatch.setattr("watchdog.obsidian.sys.platform", "win32")
     monkeypatch.setenv("APPDATA", "/win/appdata")
     p = obsidian.config_path()
@@ -442,7 +442,7 @@ def test_obsidian_config_path_windows(monkeypatch):
     assert "appdata" in str(p).lower()
 
 
-def test_obsidian_config_path_linux_without_xdg(monkeypatch, tmp_path):
+def test_obsidian_config_path_linux_without_xdg(monkeypatch, tmp_path, real_obsidian_config_path):
     # Unset XDG_CONFIG_HOME means ~/.config, never a folder under the working directory.
     monkeypatch.setattr("watchdog.obsidian.sys.platform", "linux")
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
@@ -860,3 +860,11 @@ def test_refresh_writes_a_missing_claude_md(configured):
     path.unlink()
     refresh_claude_setup(REP, vault)
     assert "# City Hall Probe — Watchdog" in path.read_text()
+
+
+def test_register_obsidian_skips_when_obsidian_never_ran(tmp_path, monkeypatch):
+    # No Obsidian folder: nothing is created; the app lists the vault when it is first opened (D483).
+    cfg = tmp_path / "obsidian" / "obsidian.json"
+    monkeypatch.setattr("watchdog.obsidian.config_path", lambda: cfg)
+    obsidian.register(tmp_path / "my-vault")
+    assert not cfg.parent.exists()

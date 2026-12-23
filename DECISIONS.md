@@ -3952,6 +3952,12 @@ Tradeoff: the word list is closed, so an unlisted role can still pass as a name,
 
 Tradeoff: no frosted look. Measured on one Mac in two clean runs against a flash in every recent run before, so likely rather than proven; adding a blur back should be checked against a long reading run on a Mac.
 
+### D483 — Obsidian's vault list is writable under folder access, and Open in Obsidian lists a missing investigation
+
+*2026-12-23.* Folder access (D268) refused the engine's write to Obsidian's vault list (`obsidian.json`, in the home folder but in no allowed folder), and `obsidian.register` swallowed the error, so no investigation created under the app since folder access arrived was added to Obsidian: **Open in Obsidian** said "Vault not found" even with Obsidian closed, which D418 had put down to a running Obsidian. Now `access.write_allowed` lets through that one file, never the rest of Obsidian's folder; `register` writes only where Obsidian has run (its folder exists) and logs a failure instead of hiding it; and the app's main process, which folder access does not cover, adds an investigation missing from the list when **Open in Obsidian** is chosen, so the ones made in the meantime, and any made before Obsidian was installed, are listed the first time they are opened. Tests point the list into their own folder, since some had been adding their scratch folders to the developer's real list.
+
+Tradeoff: a write outside the allowed folders, though to one named file whose only content is a list of folders. Whether D418's running-Obsidian explanation holds at all is still unconfirmed; its warning stays.
+
 ### D484 — A document opens on its summary, and a long document's summary knows what is inferred
 
 *2026-12-23.* Every document already had a stored summary, but the screen opened on its list of facts, and the Summary tab repeated the summary, the facts and the entities from the note. A document opened on its own now starts with the summary, shown once; one opened at a page, from a citation or a search result, still starts with its facts. A document read in sections has its summary written from its facts alone, and that call was not told which were inferred, so it stated them as findings. They are now marked, the prompt says to word them as inferences or leave them out, and the copied-facts fallback skips them.

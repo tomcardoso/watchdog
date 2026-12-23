@@ -1279,7 +1279,8 @@ See D45–D48.
 - **Folder access (D268).** `~/.watchdog/access.json` lists the folders the user has allowed;
   only the main process writes it (`gui/src/main/access.ts`). The backend runs with
   `WATCHDOG_ENFORCE_ACCESS=1`, under which `watchdog/access.py`'s audit hook refuses writes outside
-  allowed folders and Watchdog's own exempt locations, in the sidecar and every worker; the
+  allowed folders and Watchdog's own exempt locations (plus one file of Obsidian's, its vault list,
+  D483), in the sidecar and every worker; the
   sidecar answers `not_granted` for a vault outside the list, and app-run Claude sessions are denied
   edits outside their own pages. They have no shell and run no hook or MCP server from the vault,
   so no command of theirs runs outside these checks (D299, D304; D274's sandbox and shell
