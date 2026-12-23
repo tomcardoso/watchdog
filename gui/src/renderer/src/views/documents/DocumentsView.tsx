@@ -3,7 +3,7 @@
 
 import { AddDocumentsButton } from '@renderer/components/EngineWait'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowDown, ArrowUp, Copy, FileText, LayoutGrid, List as ListIcon, RotateCw, Search, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, CheckSquare, Copy, FileText, LayoutGrid, List as ListIcon, RotateCw, Search, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DocThumb } from '@renderer/components/DocThumb'
 import { Button, Callout, Empty, ErrorNote, Segmented, Skeleton, useDebounced } from '@renderer/components/ui'
@@ -13,6 +13,7 @@ import { useRpc } from '@renderer/lib/rpc'
 import { useJobRunningIn } from '@renderer/lib/jobs'
 import { navigate, useApp, useVault } from '@renderer/lib/store'
 import type { DocumentRow } from '@shared/api'
+import { markBackground } from './background'
 import { PipelineStrip } from './PipelineStrip'
 import { RetryExtractionModal } from './RetryExtraction'
 import './documents.css'
@@ -65,10 +66,13 @@ function DupBadge({ copy }: { copy?: boolean }) {
   )
 }
 
-function Card({ d }: { d: DocumentRow }) {
-  const open = () => navigate({ view: 'document', sha: d.sha })
+// While choosing documents, a click ticks a document instead of opening it.
+type Pick = { on: boolean; toggle: (sha: string) => void }
+
+function Card({ d, pick }: { d: DocumentRow; pick: Pick | null }) {
+  const open = () => (pick ? pick.toggle(d.sha) : navigate({ view: 'document', sha: d.sha }))
   return (
-    <button className="docs-card" onClick={open} title={d.filename}>
+    <button className="docs-card" onClick={open} title={d.filename} aria-pressed={pick ? pick.on : undefined}>
       <div className="docs-card-thumb">
         <DocThumb sha={d.sha} ext={d.ext} original={d.original} title={titleOf(d)} summary={d.summary} />
         {d.near_duplicate_of && <DupBadge copy={d.duplicate_verdict === 'copies'} />}
@@ -82,6 +86,7 @@ function Card({ d }: { d: DocumentRow }) {
       <div className="docs-card-meta">
         {d.document_type && <span className="type">{d.document_type}</span>}
         {d.date_of_document && <span>{fmtDate(d.date_of_document)}</span>}
+        {d.background && <span>Background</span>}
         {d.entity_count > 0 && <span>{plural(d.entity_count, 'entity', 'entities')}</span>}
         {d.thin_extraction && <span className="thin" data-tip="Few facts were extracted for a document this long. Open it to retry the extraction.">Few facts</span>}
         {d.unreadable_text && <span className="thin" data-tip="Some of its text came through as digits or symbols rather than words. Open it to see what to do.">Unreadable text</span>}
@@ -90,15 +95,16 @@ function Card({ d }: { d: DocumentRow }) {
   )
 }
 
-function ListRow({ d }: { d: DocumentRow }) {
+function ListRow({ d, pick }: { d: DocumentRow; pick: Pick | null }) {
   return (
-    <button className="docs-list-row" onClick={() => navigate({ view: 'document', sha: d.sha })}>
+    <button className="docs-list-row" onClick={() => (pick ? pick.toggle(d.sha) : navigate({ view: 'document', sha: d.sha }))} aria-pressed={pick ? pick.on : undefined}>
       <DocThumb sha={d.sha} ext={d.ext} original={d.original} title={titleOf(d)} summary={null} width={60} />
       <div className="docs-list-title">
         <span className="t truncate">{titleOf(d)}</span>
         <span className="f truncate">
           {d.title ? d.filename : d.ext.toUpperCase()}
           {d.near_duplicate_of ? (d.duplicate_verdict === 'copies' ? ' · copy' : ' · possible duplicate') : ''}
+          {d.background ? ' · background' : ''}
           {d.thin_extraction && <span className="thin"> · few facts extracted</span>}
           {d.unreadable_text && <span className="thin"> · text could not be read</span>}
         </span>
@@ -127,6 +133,10 @@ export default function DocumentsView() {
   const [skill, setSkill] = useState('')
   const [fileType, setFileType] = useState('')
   const [dupOnly, setDupOnly] = useState(false)
+  const [bgOnly, setBgOnly] = useState(false)
+  // The documents ticked for Keep as background; null when not choosing.
+  const [picked, setPicked] = useState<Set<string> | null>(null)
+  const [saving, setSaving] = useState(false)
   const [stuck, setStuck] = useState(false)
   const q = useDebounced(filter, 120)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -173,6 +183,7 @@ export default function DocumentsView() {
       [...new Set((docs ?? []).map(f).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b))
     return { types: uniq((d) => d.document_type), skills: uniq((d) => d.record_skill), exts: uniq((d) => d.ext) }
   }, [docs])
+  const bgCount = useMemo(() => (docs ?? []).filter((d) => d.background).length, [docs])
   const dupCount = useMemo(() => (docs ?? []).filter((d) => d.near_duplicate_of).length, [docs])
 
   const rows = useMemo(() => {
@@ -183,19 +194,39 @@ export default function DocumentsView() {
       if (skill && d.record_skill !== skill) return false
       if (fileType && d.ext !== fileType) return false
       if (dupOnly && !d.near_duplicate_of) return false
+      if (bgOnly && !d.background) return false
       if (!needle) return true
       return [d.title, d.filename, d.document_type, d.record_skill].some((v) => v?.toLowerCase().includes(needle))
     })
     return out.sort((a, b) => compare(a, b, sort, dir) || a.filename.localeCompare(b.filename))
-  }, [docs, q, type, skill, fileType, dupOnly, sort, dir])
+  }, [docs, q, type, skill, fileType, dupOnly, bgOnly, sort, dir])
 
-  const filtered = !!(q || type || skill || fileType || dupOnly)
+  const filtered = !!(q || type || skill || fileType || dupOnly || bgOnly)
   const clear = () => {
     setFilter('')
     setType('')
     setSkill('')
     setFileType('')
     setDupOnly(false)
+    setBgOnly(false)
+  }
+
+  const pickFor = (sha: string): Pick | null =>
+    picked && {
+      on: picked.has(sha),
+      toggle: (s) =>
+        setPicked((p) => {
+          const n = new Set(p)
+          if (!n.delete(s)) n.add(s)
+          return n
+        })
+    }
+  const keep = async (background: boolean) => {
+    if (!picked?.size) return
+    setSaving(true)
+    const ok = await markBackground([...picked], background)
+    setSaving(false)
+    if (ok) setPicked(null)
   }
 
   // ── virtualisation (only for big vaults) ───────────────────────────────────
@@ -355,6 +386,16 @@ export default function DocumentsView() {
                   <Copy />
                   Possible duplicates only{dupCount ? ` (${dupCount})` : ''}
                 </button>
+                {(bgCount > 0 || bgOnly) && (
+                  <button className="docs-toggle" aria-pressed={bgOnly} onClick={() => setBgOnly((v) => !v)}>
+                    <Archive />
+                    Background only ({bgCount})
+                  </button>
+                )}
+                <button className="docs-toggle" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}>
+                  <CheckSquare />
+                  Select
+                </button>
                 {filtered && (
                   <Button size="sm" variant="ghost" onClick={clear}>
                     Clear filters
@@ -389,7 +430,7 @@ export default function DocumentsView() {
                       style={{ transform: `translateY(${vi.start - virt.options.scrollMargin}px)`, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, paddingBottom: 22 }}
                     >
                       {rows.slice(vi.index * cols, vi.index * cols + cols).map((d) => (
-                        <Card key={d.sha} d={d} />
+                        <Card key={d.sha} d={d} pick={pickFor(d.sha)} />
                       ))}
                     </div>
                   ))}
@@ -397,7 +438,7 @@ export default function DocumentsView() {
               ) : (
                 <div ref={listRef} className="docs-grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${MIN_CARD}px, 1fr))` }}>
                   {rows.map((d) => (
-                    <Card key={d.sha} d={d} />
+                    <Card key={d.sha} d={d} pick={pickFor(d.sha)} />
                   ))}
                 </div>
               )
@@ -416,14 +457,14 @@ export default function DocumentsView() {
                   <div ref={listRef} style={{ position: 'relative', height: virt.getTotalSize() }}>
                     {virt.getVirtualItems().map((vi) => (
                       <div key={vi.key} className="docs-list-vrow" style={{ height: vi.size, transform: `translateY(${vi.start - virt.options.scrollMargin}px)` }}>
-                        <ListRow d={rows[vi.index]} />
+                        <ListRow d={rows[vi.index]} pick={pickFor(rows[vi.index].sha)} />
                       </div>
                     ))}
                   </div>
                 ) : (
                   <div ref={listRef}>
                     {rows.map((d) => (
-                      <ListRow key={d.sha} d={d} />
+                      <ListRow key={d.sha} d={d} pick={pickFor(d.sha)} />
                     ))}
                   </div>
                 )}
@@ -432,6 +473,23 @@ export default function DocumentsView() {
           </>
         )}
       </div>
+      {picked && (
+        <div className="docs-pickbar" role="group" aria-label="Selected documents">
+          <span>{picked.size ? `${fmtNum(picked.size)} selected` : 'Click documents to choose them. Review sets aside what rests on background documents alone.'}</span>
+          <Button size="sm" variant="ghost" disabled={!rows.length} onClick={() => setPicked(new Set(rows.map((d) => d.sha)))}>
+            Select all {fmtNum(rows.length)} shown
+          </Button>
+          <Button size="sm" variant="primary" icon={Archive} loading={saving} disabled={!picked.size} onClick={() => void keep(true)}>
+            Keep as background
+          </Button>
+          {bgCount > 0 && (
+            <Button size="sm" disabled={!picked.size || saving} onClick={() => void keep(false)}>
+              Not background
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" icon={X} tip="Cancel" onClick={() => setPicked(null)} />
+        </div>
+      )}
     </div>
   )
 }

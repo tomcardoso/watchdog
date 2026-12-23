@@ -1150,15 +1150,17 @@ def write_file(vault: str, path: str, text: str, base: str | None = None) -> dic
 # ── requests and context ─────────────────────────────────────────────────────────
 
 @method("vault.requests")
-def requests_(vault: str) -> dict:
+def requests_(vault: str, include_background: bool = False) -> dict:
     """The open document requests, most-cited first, each with its source group's key, and the
-    groups (`requests.worklist`, D328)."""
+    groups (`requests.worklist`, D328). Without those only background documents make (D488),
+    unless `include_background`."""
     from watchdog.pipeline import request_sources
     from watchdog.pipeline import requests as _requests
     from watchdog.pipeline import resolutions
 
     v = require_vault(vault)
-    rows, groups = _requests.worklist(_requests.open_requests(v),
+    rows, groups = _requests.worklist((_requests.open_requests if include_background
+                                       else _requests.review_requests)(v),
                                       request_sources.mapping(request_sources.load(v)))
     open_ = [{
         "rid": r["rid"],

@@ -251,6 +251,27 @@ test('every screen renders against the demo investigation', async () => {
     await expect(page.getByRole('button', { name: /Unlock/ })).toHaveCount(0)
     rmSync(lockFile, { force: true })
 
+    // Background documents (D488): chosen in bulk on Documents, after which Review sets aside what
+    // rests on them alone and says so, and lists it again on request.
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'documents' }))
+    await page.getByRole('button', { name: 'Select', exact: true }).click()
+    await page.getByRole('button', { name: /^Select all \d+ shown$/ }).click()
+    await page.getByRole('button', { name: 'Keep as background' }).click()
+    await expect(page.getByRole('button', { name: /^Background only \(\d+\)$/ })).toBeVisible({ timeout: 10_000 })
+    if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'bg-documents.png') })
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'review', kind: 'contradictions' }))
+    await expect(page.locator('.rv .page-sub')).toContainText('only on background documents', { timeout: 10_000 })
+    await expect(page.locator('.rv-card')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show them' }).click()
+    await expect(page.locator('.rv-card').first()).toBeVisible({ timeout: 10_000 })
+    if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'bg-review.png') })
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'documents' }))
+    await page.getByRole('button', { name: 'Select', exact: true }).click()
+    await page.getByRole('button', { name: /^Select all \d+ shown$/ }).click()
+    if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'bg-select.png') })
+    await page.getByRole('button', { name: 'Not background' }).click()
+    await expect(page.getByRole('button', { name: /^Background only/ })).toHaveCount(0, { timeout: 10_000 })
+
     // Tooltips (one layer for the app) stay inside the window, even for a control at the top edge of
     // a panel that hides its overflow, such as the document viewer's toolbar.
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'documents' }))

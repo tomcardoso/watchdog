@@ -1,7 +1,7 @@
 // One document: the original on the left (a real PDF viewer, image, web page or extracted text),
 // everything Watchdog learned from it on the right.
 
-import { ArrowLeft, BookOpen, ExternalLink, FileText, FolderOpen, Link2, MessageSquare, Quote, Users, ListChecks, Info, StickyNote } from 'lucide-react'
+import { Archive, ArrowLeft, BookOpen, ExternalLink, FileText, FolderOpen, Link2, MessageSquare, Quote, Users, ListChecks, Info, StickyNote } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { Badge, Button, Callout, ErrorNote, Skeleton, Tabs } from '@renderer/components/ui'
@@ -13,6 +13,7 @@ import { useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
 import type { DocumentDetail } from '@shared/api'
 import { DetailsTab, EntitiesTab, NotesTab, SummaryTab, TextTab } from './DocPanels'
+import { markBackground } from './background'
 import { FactsTab, passageSnippet } from './FactsTab'
 import { MediaViewer } from './MediaViewer'
 import { JumpTarget, PdfViewer } from './PdfViewer'
@@ -155,6 +156,7 @@ export default function DocumentView() {
                 <><span className="dot">·</span><span>{plural(d.page_count, 'page')}</span></>
               ) : null}
               {d.title && <><span className="dot">·</span><span className="mono truncate" style={{ maxWidth: 260 }}>{d.filename}</span></>}
+              {d.background && <Badge tip="Review sets aside what rests on background documents alone">background</Badge>}
               {d.near_duplicate_of && <Badge tone="warning" tip={d.near_duplicate_of}>{d.duplicate_verdict === 'copies' ? 'copy' : 'possible duplicate'}</Badge>}
             </div>
             {d.thin_extraction && (
@@ -183,6 +185,9 @@ export default function DocumentView() {
               Open in Obsidian
             </Button>
             <Button size="sm" icon={MessageSquare} onClick={() => navigate({ view: 'ask', prompt: `/watchdog-query What does ${title} show?` })}>Ask Claude</Button>
+            <Button size="sm" icon={Archive} onClick={() => void markBackground([d.sha], !d.background)}>
+              {d.background ? 'Not background' : 'Keep as background'}
+            </Button>
             <Button size="sm" icon={Quote} onClick={copyCitation}>Copy citation</Button>
             <HistoryButton vault={vault} path={d.note} title={title} />
           </div>
