@@ -160,7 +160,7 @@ def _join_reasoning(parts) -> str | None:
 # Reasoning-effort levels for the per-stage `effort` knob (D36) — an abstract intent the
 # pipeline passes down. `model_catalog.yaml`'s `effort_levels` is the single source of truth for
 # which of these a given model actually accepts (#518, D161) — real per-model coverage, not a
-# per-provider flag: it varies across providers (Gemini stops at `high`) and has varied within
+# per-provider flag: it varies across providers (Gemini has no `max`) and has varied within
 # one. `_resolve_effort` below rejects an unsupported request loudly
 # rather than silently dropping it or sending a request the API would reject.
 _EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
@@ -348,6 +348,15 @@ class RateLimitError(RuntimeError):
         self.rate_limit = rate_limit
 
 
+class ProviderUnavailableError(RateLimitError):
+    """The provider could not be reached, or said it is overloaded or down (D444). Nothing about
+    the document caused it, so it stops and resumes a run exactly as a rate limit does, which is why
+    it is one here: every handler that keeps documents queued for a rate limit keeps them for this.
+    A failure one request may have caused (HTTP 500, a read timeout, a connection dropped partway
+    through every try at an answer) stays a :class:`ModelError`, so that a single document cannot
+    hold up the queue."""
+
+
 class ProviderAuthError(RuntimeError):
     """The provider refused the credentials or the account can't pay — a bad or revoked key
     (401/403), an exhausted credit balance or quota. Like :class:`RateLimitError` this is
@@ -436,7 +445,14 @@ CALL_FAILURES = (ModelError, RateLimitError, ProviderAuthError)
 # account signals (D259): ordinary per-minute rate limits also say "quota" and "billing" — Gemini's
 # 429 reads "You exceeded your current quota, please check your plan and billing details", OpenAI's
 # free-tier 429 links to its billing page — and must stay rate limits, which `--wait` sleeps on.
-_BILLING_HINTS = ("credit balance", "insufficient_quota", "payment required")
+# Anthropic's two spending caps (D444): the one set in the Console ("You have reached your specified
+# [workspace] API usage limits", an HTTP 400), and the monthly one of the organization's tier (an
+# HTTP 429 with no `retry-after`, `enforced_spend_limit_reached`). Both last until a date or until
+# someone raises them, so waiting as for a rate limit would retry all month.
+_BILLING_HINTS = ("credit balance", "insufficient_quota", "payment required",
+                  "reached your specified api usage limits",
+                  "reached your specified workspace api usage limits",
+                  "enforced_spend_limit_reached", "monthly api usage threshold")
 
 
 def _looks_like_billing(*texts: str) -> bool:
@@ -455,6 +471,33 @@ def _looks_like_rate_limit(api_status, *texts: str) -> bool:
         return True
     blob = " ".join(t for t in texts if t).lower()
     return any(h in blob for h in _RATE_LIMIT_HINTS)
+
+
+# HTTP statuses that mean the provider is down or overloaded (D444). Not 500 or 504, which one
+# request can cause by itself.
+_UNAVAILABLE_STATUSES = {502, 503, 529}
+# How Claude Code reports the same in an error result.
+_UNAVAILABLE_HINTS = ("overloaded", "unable to connect to api", "connection error")
+
+
+def _looks_unavailable(api_status, *texts: str) -> bool:
+    """True when Claude Code's error result says the API is overloaded or unreachable."""
+    if api_status in _UNAVAILABLE_STATUSES:
+        return True
+    blob = " ".join(t for t in texts if t).lower()
+    return any(h in blob for h in _UNAVAILABLE_HINTS)
+
+
+def _transport_kinds(e: BaseException | None) -> set[str]:
+    """The names of a failure's exception classes. By name, not `isinstance`: Watchdog's own calls
+    use `httpx`, and the Anthropic SDK may bring its own copy of it (`httpx2` since version 2),
+    whose exceptions are other classes with the same names."""
+    return {c.__name__ for c in type(e).__mro__}
+
+
+def _never_connected(e: BaseException | None) -> bool:
+    """True when a transport failure happened before the request was sent."""
+    return bool(_transport_kinds(e) & {"ConnectError", "ConnectTimeout"})
 
 
 _AUTH_HINTS = ("invalid api key", "authentication_error", "invalid x-api-key", "/login",
@@ -924,6 +967,8 @@ async def _agent_query(prompt: str, model: str, env: dict | None,
             raise RateLimitError(notice or "Claude rate/usage limit reached", resets_at=resets_at) from e
         if _looks_like_auth_failure(api_status, str(e), err_text):
             raise ProviderAuthError(f"Claude could not authenticate: {err_text or e}") from e
+        if _looks_unavailable(api_status, str(e), err_text):
+            raise ProviderUnavailableError(f"Claude is unavailable: {err_text or e}") from e
         raise
     if not rejected and is_error and _looks_like_billing(out["text"]):
         raise ProviderAuthError(f"Claude account can't pay for this call: {out['text']}")
@@ -931,6 +976,8 @@ async def _agent_query(prompt: str, model: str, env: dict | None,
         raise RateLimitError(notice or "Claude rate/usage limit reached", resets_at=resets_at)
     if is_error and _looks_like_auth_failure(api_status, out["text"]):
         raise ProviderAuthError(f"Claude could not authenticate: {out['text']}")
+    if is_error and _looks_unavailable(api_status, out["text"]):
+        raise ProviderUnavailableError(f"Claude is unavailable: {out['text']}")
     if _capturing():
         out["reasoning"] = _join_reasoning(thoughts)
     if key_source is not None:
@@ -1089,6 +1136,46 @@ def _anthropic_client(anthropic_mod, api_key: str):
     return per_loop[key]
 
 
+def _anthropic_error_type(e: Exception) -> str | None:
+    """The `error.type` in an Anthropic error's body. An error that arrives partway through a
+    streamed answer has only this to go by: its HTTP status is the 200 the stream opened with."""
+    body = getattr(e, "body", None)
+    err = body.get("error") if isinstance(body, dict) else None
+    return err.get("type") if isinstance(err, dict) else None
+
+
+def _anthropic_failure(anthropic_mod, e: Exception) -> Exception | None:
+    """The shared typed error for a failed Anthropic request, or None for a failure that is this
+    call's own (`_acomplete_json` makes it a `ModelError`)."""
+    status, kind = getattr(e, "status_code", None), _anthropic_error_type(e)
+    # 402 is Anthropic's `billing_error`, whatever its message says — as on the OpenAI-compatible
+    # path. Checked first: a spending cap can arrive as a 429 (D444).
+    if status == 402 or kind == "billing_error" or _looks_like_billing(str(e)):
+        return ProviderAuthError(f"Anthropic account can't pay for this call: {e}")
+    if status == 429 or kind == "rate_limit_error":
+        resp = getattr(e, "response", None)
+        return RateLimitError(str(e) or "Claude API rate limit reached",
+                              rate_limit=_rate_limit_headers(getattr(resp, "headers", None) or {},
+                                                             _ANTHROPIC_RATE_LIMIT_HEADERS))
+    if isinstance(e, (anthropic_mod.AuthenticationError, anthropic_mod.PermissionDeniedError)):
+        return ProviderAuthError(f"Anthropic rejected the API key: {e}")
+    if status in _UNAVAILABLE_STATUSES or kind == "overloaded_error":
+        return ProviderUnavailableError(f"Anthropic is overloaded or unavailable: {e}")
+    if _never_connected(e) or _never_connected(e.__cause__):
+        return ProviderUnavailableError(f"could not reach Anthropic: {e.__cause__ or e}")
+    return None
+
+
+def _cut_mid_answer(e: Exception, typed: Exception | None) -> bool:
+    """Whether a streamed answer broke off for a reason that may pass at once: the SDK retries a
+    request that fails to start, but never one that fails partway (D444)."""
+    kinds = _transport_kinds(e) | _transport_kinds(e.__cause__)   # the SDK may wrap it
+    if "TransportError" in kinds:
+        return "ReadTimeout" not in kinds and typed is None
+    return (getattr(e, "status_code", None) == 200
+            and _anthropic_error_type(e) in ("overloaded_error", "api_error"))
+
+
 async def _api_complete_async(prompt: str | list[dict], model_id: str, schema: dict,
                               api_key: str | None, max_tokens: int,
                               effort: str | None = None) -> dict:
@@ -1102,7 +1189,8 @@ async def _api_complete_async(prompt: str | list[dict], model_id: str, schema: d
     Uses streaming: the SDK refuses a non-streaming request once `max_tokens` exceeds about 21,333,
     well under the catalogued envelope, and a long silent non-streaming connection is what
     TLS-inspecting proxies drop. Don't switch back to `.create()` without bringing `max_tokens` under
-    that limit."""
+    that limit. An answer cut off partway by a passing failure is asked for again, up to
+    `_TRANSIENT_RETRIES` times (D444)."""
     import anthropic
 
     messages = [{"role": "user", "content": prompt}]
@@ -1114,35 +1202,31 @@ async def _api_complete_async(prompt: str | list[dict], model_id: str, schema: d
     thinking = _claude_thinking_param(model_id)
     if thinking:
         kwargs["thinking"] = thinking
-    try:
-        # `.messages.stream(...)` (#598, superseding `.with_raw_response.create(...)` — see the
-        # streaming note above) issues the actual HTTP request inside `__aenter__`, so the
-        # RateLimitError catch has to wrap the whole `async with`, not just an inner call.
-        # `AsyncMessageStream.response`/`.get_final_message()` (#563) map 1:1 onto the old
-        # `.headers`/`.parse()`, so the rate-limit-header capture below is unchanged.
-        async with _anthropic_client(anthropic, api_key).messages.stream(
-            model=model_id,
-            max_tokens=max_tokens,
-            system=_SYSTEM_PROMPT,
-            messages=messages,
-            **kwargs,
-        ) as stream:
-            resp = await stream.get_final_message()
-            headers = stream.response.headers
-    except anthropic.RateLimitError as e:   # 429 — surface as the shared typed error
-        if _looks_like_billing(str(e)):
-            raise ProviderAuthError(f"Anthropic account can't pay for this call: {e}") from e
-        raise RateLimitError(str(e) or "Claude API rate limit reached",
-                             rate_limit=_rate_limit_headers(e.response.headers,
-                                                            _ANTHROPIC_RATE_LIMIT_HEADERS)) from e
-    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
-        raise ProviderAuthError(f"Anthropic rejected the API key: {e}") from e
-    except anthropic.APIStatusError as e:
-        # 402 is Anthropic's `billing_error`, whatever its message says — as on the
-        # OpenAI-compatible path.
-        if getattr(e, "status_code", None) == 402 or _looks_like_billing(str(e)):
-            raise ProviderAuthError(f"Anthropic account can't pay for this call: {e}") from e
-        raise
+    for attempt in range(_TRANSIENT_RETRIES + 1):
+        try:
+            # `.messages.stream(...)` (#598, superseding `.with_raw_response.create(...)` — see the
+            # streaming note above) issues the actual HTTP request inside `__aenter__`, so the
+            # error handling has to wrap the whole `async with`, not just an inner call.
+            # `AsyncMessageStream.response`/`.get_final_message()` (#563) map 1:1 onto the old
+            # `.headers`/`.parse()`, so the rate-limit-header capture below is unchanged.
+            async with _anthropic_client(anthropic, api_key).messages.stream(
+                model=model_id,
+                max_tokens=max_tokens,
+                system=_SYSTEM_PROMPT,
+                messages=messages,
+                **kwargs,
+            ) as stream:
+                resp = await stream.get_final_message()
+                headers = stream.response.headers
+            break
+        except Exception as e:
+            typed = _anthropic_failure(anthropic, e)
+            if attempt < _TRANSIENT_RETRIES and _cut_mid_answer(e, typed):
+                await asyncio.sleep(_TRANSIENT_BACKOFF_S * (attempt + 1))
+                continue
+            if typed is not None:
+                raise typed from e
+            raise
     text = next((b.text for b in resp.content if getattr(b, "type", None) == "text"), "")
     usage = resp.usage
     usage_dict = usage.model_dump() if hasattr(usage, "model_dump") else dict(usage)
@@ -1264,7 +1348,7 @@ def _openai_cost(model_id: str, usage: dict | None) -> float | None:
     which is how DeepSeek states it and the only shape `price_periods` allows.
 
     The rate card is chosen by `prompt_tokens`, which on this API already includes the cached
-    part (D366): a GPT-6 Luna or GPT-5.6 Luna request over 272,000 prompt tokens is billed
+    part (D366): a GPT-6 Luna or GPT-6.1 Terra request over 272,000 prompt tokens is billed
     entirely at the long-prompt card. Reasoning tokens are inside `completion_tokens` (Gemini's
     are folded in first by `_fold_in_hidden_reasoning`) and billed as output."""
     if not usage or model_id not in _OPENAI_PRICING:
@@ -1454,8 +1538,10 @@ async def _openai_complete_async(prompt: str | list[dict], model_id: str, schema
                 # The provider had the whole request and was generating for the full client
                 # timeout: a retry would run (and likely bill) the same long call again (D259).
                 raise
-            except httpx.TransportError:
+            except httpx.TransportError as e:
                 if attempt == _TRANSIENT_RETRIES:
+                    if _never_connected(e):
+                        raise ProviderUnavailableError(f"could not reach {base_url}: {e}") from e
                     raise
                 await asyncio.sleep(_TRANSIENT_BACKOFF_S * (attempt + 1))
                 continue
@@ -1479,6 +1565,9 @@ async def _openai_complete_async(prompt: str | list[dict], model_id: str, schema
                                     f"(HTTP {resp.status_code}): {detail}")
         if resp.status_code == 429:
             raise RateLimitError(f"{base_url} rate limit reached", rate_limit=rate_limit)
+        if resp.status_code in _UNAVAILABLE_STATUSES:
+            raise ProviderUnavailableError(f"{base_url} is overloaded or unavailable "
+                                           f"(HTTP {resp.status_code}): {detail}")
         raise ModelError(f"{base_url} returned HTTP {resp.status_code}: {detail}")
     data = resp.json()
     choices = data.get("choices") or []

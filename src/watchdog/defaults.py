@@ -12,14 +12,23 @@ FINALIZER_MODEL = "haiku"
 
 # The model each provider's steps switch to when its first key is added and the default above
 # has no way to run (D347): the provider's recommended model, as `[backend:]model`. Judgement
-# from the October 2026 frontier matrix (D315): Haiku 5.5 led; Luna, Gemini 3.8 Flash and DeepSeek
-# Flash were each their provider's best arm. OpenRouter and a local server have no default: the
-# reporter names the model.
+# from the October 2026 frontier matrix (D315): Haiku 5.5 led; Luna and DeepSeek Flash were each
+# their provider's best arm. Helium replaces Gemini 3.8 Flash, unmeasured (D442). OpenRouter and a
+# local server have no default: the reporter names the model.
 PROVIDER_MODELS = {
     "anthropic": "haiku",
     "openai": "openai:gpt-6-luna",
-    "gemini": "gemini:gemini-3.8-flash",
+    "gemini": "gemini:gemini-helium",
     "deepseek": "deepseek:deepseek-flash",
+}
+
+# Models that left the catalogue for a newer one of the same provider and level: a saved setting
+# naming one reads as its replacement (`config._upgrade`, D442). Left alone, `sonnet-5.5` would stop
+# every run, and the others would run with no price, so no spending limit would count them.
+REPLACED_MODELS = {
+    "sonnet-5.5": "sonnet-5.6",
+    "gpt-5.6-luna": "gpt-6-luna",
+    "gemini-3.8-flash": "gemini-helium",
 }
 
 EXTRACTOR_EFFORT = "high"

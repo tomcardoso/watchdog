@@ -284,10 +284,10 @@ def test_model_defaults_ignores_the_output_ceiling(flat_openai):
     # calls the cap never bound. The defaults are now pure input-window fractions. Pure input-window defaults on the very backends that used to be capped. Both models price
     # flat, so the surviving long-context clamp doesn't confound the assertion.
     assert section.model_defaults(flat_openai, backend="openai") == (300_000, 150_000)
-    assert section.model_defaults("gemini-3.8-flash", backend="gemini") == (659_340, 329_670)
+    assert section.model_defaults("gemini-helium", backend="gemini") == (659_340, 329_670)
 
 
-_OPENAI_TIERED = ("gpt-6-luna", "gpt-5.6-luna")
+_OPENAI_TIERED = ("gpt-6-luna", "gpt-6.1-terra")
 
 
 def test_model_defaults_clamped_below_a_long_context_pricing_tier():
@@ -331,7 +331,7 @@ def test_model_defaults_unclamped_for_flat_priced_models(flat_openai):
     # tokenizer) with a tiered one: the flat OpenAI model shares the 0.80 ratio but has a 400K
     # window, and Sonnet shares Haiku 5.5's provider but not its 100K boundary.
     assert section.model_defaults(flat_openai, backend="openai") == (300_000, 150_000)
-    for model in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
+    for model in ("gemini-helium", "gemini-3.5-flash-lite"):
         assert section.model_defaults(model, backend="gemini") == (659_340, 329_670)
     assert section.model_defaults("deepseek-flash", backend="deepseek") == (740_740, 370_370)
     for model in ("sonnet",):
@@ -425,7 +425,7 @@ def test_run_no_longer_accepts_an_effort_argument(tmp_path):
 def test_model_defaults_shrinks_for_new_tokenizer_claude_model():
     # Claude 4.7+ share a newer tokenizer that produces more real tokens for the same text than the
     # chars/4 est_tokens heuristic assumes — measured at 1.235 against corpus-v1 (D375) on models
-    # since removed, and copied to Sonnet 5.5. Threshold/budget
+    # since removed, and copied to Sonnet 5.6. Threshold/budget
     # shrink by that ratio so the real tokens a call sends still respect the 200K context window.
     assert section.model_defaults("sonnet") == (int(120_000 / 1.235), int(60_000 / 1.235))
 
@@ -436,7 +436,7 @@ def test_model_defaults_widen_for_over_estimating_tokenizers(flat_openai):
     # budget widens rather than shrinks. Safe because _THRESHOLD_FRACTION leaves 40% of the window
     # unused regardless.
     assert section.model_defaults("deepseek-flash") == (740_740, 370_370)     # 0.81
-    assert section.model_defaults("gemini-3.8-flash") == (659_340, 329_670)   # 0.91
+    assert section.model_defaults("gemini-helium") == (659_340, 329_670)   # 0.91
     # A flat-priced OpenAI model: same 0.80 ratio as the catalogued ones, but no pricing boundary
     # to clamp against, so the widening is visible rather than masked by the clamp. 400K window:
     # 240_000/0.80.
@@ -449,14 +449,14 @@ def test_model_defaults_widen_for_over_estimating_tokenizers(flat_openai):
 
 def test_run_sections_earlier_on_new_tokenizer_claude_model(tmp_path, monkeypatch, catalog_entry):
     # A document that fits comfortably under a 200K Claude model with no declared ratio must
-    # section under Sonnet 5.5's tokenizer-adjusted, smaller threshold for the exact same
+    # section under Sonnet 5.6's tokenizer-adjusted, smaller threshold for the exact same
     # est-token count.
     plain = catalog_entry(id="claude-test-plain", provider="anthropic", tier="test-plain",
                           input=3e-6, output=15e-6, cache_write=3.75e-6, cache_read=0.3e-6,
                           context_window=200_000, max_output_tokens=128_000)
     monkeypatch.setattr(section, "_config_get", lambda k, d: d)   # no config override
     vault = _vault(tmp_path)
-    # 100_000 est tokens: under the plain model's 120K threshold, over Sonnet 5.5's 93,750 one.
+    # 100_000 est tokens: under the plain model's 120K threshold, over Sonnet 5.6's 93,750 one.
     pages = [{"page": n, "markdown": "x" * 4000} for n in range(1, 101)]
     _write_queue(vault, "doc1", pages, 100)
     assert section.run(vault, "doc1", model=plain)["sectioned"] is False

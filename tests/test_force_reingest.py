@@ -182,5 +182,5 @@ def test_classifier_effort_is_low_on_the_default_haiku_classifier(run_calls):
 
 def test_classifier_effort_defaults_to_low_on_a_classifier_model_that_supports_it(run_calls):
     vault, calls = run_calls
-    _process(vault, classifier_model="openai:gpt-5.6-luna")
+    _process(vault, classifier_model="openai:gpt-6.1-terra")
     assert calls[0].get("classify_effort") == "low"

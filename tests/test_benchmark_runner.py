@@ -784,7 +784,7 @@ def test_run_extractor_arm_reports_rate_limited_and_document_counts(monkeypatch,
     monkeypatch.setattr(wd_ingest, "process", _ext(lambda ns, **kw: summary))
 
     result = rb.run_extractor_arm({"id": "gpt-luna-low-verify",
-                                   "extractor_model": "openai:gpt-5.6-luna"}, tmp_path)
+                                   "extractor_model": "openai:gpt-6.1-terra"}, tmp_path)
 
     assert result.ok is True
     assert result.rate_limited is True
@@ -2711,7 +2711,7 @@ def test_every_shipped_arm_pins_an_effort_its_model_accepts():
     """A sweep arm that names an effort its model rejects fails at the first model call — after
     the run has already seeded vaults and started spending on the arms before it. The catalog can
     answer this for free, so it does, on the real `benchmarks/benchmark.yaml` rather than a
-    fixture. Tier aliases (`sonnet`, `sonnet-5.5`) are resolved first, exactly as the pipeline
+    fixture. Tier aliases (`sonnet`, `sonnet-5.6`) are resolved first, exactly as the pipeline
     does; a `deepseek:…-thinking` id is left alone, since `_effort_levels` is what knows how to
     strip that marker (D217) and this is a test of the real path."""
     from watchdog.model_client import _resolve_effort, provider_for_backend, resolve_model_id
@@ -3140,13 +3140,13 @@ def test_repeat_table_says_so_when_nothing_was_repeated():
 
 
 def test_shipped_benchmark_yaml_runs_each_arm_once_and_sweeps_claude_effort():
-    """The owner's matrix (D314): one run per arm, and Sonnet 5.5, Haiku 5.5, GPT-6 Luna and
-    Gemini 3.8 Flash each at low, medium and high for extraction."""
+    """The owner's matrix (D314): one run per arm, and Sonnet 5.6, Haiku 5.5, GPT-6 Luna and
+    Gemini Helium each at low, medium and high for extraction."""
     config = rb.load_config(BENCHMARKS_DIR / "benchmark.yaml")
     for stage in ("extractor_sweep", "finalizer_sweep"):
         assert not [a["id"] for a in config[stage]["arms"] if a.get("repeat_of")], stage
     ids = {a["id"] for a in config["extractor_sweep"]["arms"]}
-    for model in ("sonnet-5.5", "haiku-5.5", "gpt-6-luna", "gemini-3.8-flash"):
+    for model in ("sonnet-5.6", "haiku-5.5", "gpt-6-luna", "gemini-helium"):
         assert {f"{model}-{e}" for e in ("low", "med", "high")} <= ids, model
 
 

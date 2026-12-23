@@ -225,7 +225,7 @@ def test_extract_prompt_carries_no_vault_state():
 
 @pytest.mark.parametrize("model", [
     "deepseek-flash",       # DeepSeek's plain (non "-thinking") id
-    "gemini-3.8-flash",     # Gemini — no reasoning field in the catalog
+    "gemini-helium",     # Gemini — no reasoning field in the catalog
     "not-a-real-model",     # uncatalogued — conservative default is "no channel"
 ])
 def test_extract_prompt_adds_scaffold_for_a_non_reasoning_model(model):
@@ -264,7 +264,7 @@ def test_a_non_deepseek_id_ending_in_thinking_is_not_granted_a_channel():
     from watchdog.model_catalog import catalog_has_reasoning
     assert catalog_has_reasoning("deepseek-flash-thinking") is True
     assert catalog_has_reasoning("claude-haiku-5-5-thinking") is False
-    assert catalog_has_reasoning("gemini-3.8-flash-thinking") is False
+    assert catalog_has_reasoning("gemini-helium-thinking") is False
 
 
 @pytest.mark.parametrize("model", ["haiku", "sonnet", "gpt-6-luna"])
