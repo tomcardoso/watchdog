@@ -215,6 +215,8 @@ When three or more records with the same name and type are joined by open pairs,
 
 Below the queue, **Recent merges** lists every merge, newest first: which records, how confident the decision was, and who decided (Watchdog's rules, the AI model by name, or you). If a merge is wrong, open it and choose **Undo merge**; Watchdog gives the merged record back its own facts, documents and relationships, and marks the pair Not the same. Contradictions recorded while the two were joined, your notes and the summary stay with the surviving entity. Where a merge cannot be split exactly, the button says why. The same record is kept in `merges.md`.
 
+A note above the queue, such as "3 merges to check", appears only when an earlier version of Watchdog joined records because documents gave them the same role in a case or a contract, such as "Defendant by Counterclaim", and not the same name. They may be different people or companies. Open each one and choose **Undo merge**, or **Keep merged** if it was right. Watchdog changes nothing until you choose.
+
 ### Requests
 
 Documents your documents refer to but you do not have: the transcript a hearing order cites, an exhibit filed but never attached. Each carries why it matters, where it can plausibly be obtained, and links to the documents that named it.

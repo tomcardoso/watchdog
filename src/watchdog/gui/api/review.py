@@ -14,7 +14,7 @@ from watchdog.gui.rpc import RpcError, method
 from watchdog.gui.vaultio import require_vault
 
 _RID_KINDS = {"lead": "leads", "contradiction": "contradictions", "alert": "alerts",
-              "duplicate": "duplicates", "request": "requests", "same": "merges"}
+              "duplicate": "duplicates", "request": "requests", "same": "merges", "merge": "merges"}
 
 
 def _rid_kind(rid: str) -> str:
@@ -190,9 +190,11 @@ def watchlist_remove(vault: str, term: str) -> dict:
 def merge_log(vault: str, limit: int = 200) -> dict:
     """Recent entries of the merge log (D279), newest first, each with its documents and facts
     resolved for display. `undo_available` says whether `merge_undo` can split the entry back
-    exactly now, and `undo_reason` why not when it cannot (D280); `undone` is the undo record."""
+    exactly now, and `undo_reason` why not when it cannot (D280); `undone` is the undo record.
+    `doubt` says why a past merge should be checked, when it rested on a party's role instead of a
+    name (D481); such a merge is listed however old it is."""
     from watchdog.pipeline import merge_log as _log
-    from watchdog.pipeline import merge_undo, verification
+    from watchdog.pipeline import merge_doubts, merge_undo, verification
     from watchdog.pipeline.verification import all_facts
 
     v = require_vault(vault)
@@ -203,7 +205,10 @@ def merge_log(vault: str, limit: int = 200) -> dict:
     facts = None
     out = []
     merges = sorted(data.get("merges", []), key=lambda m: m.get("last_at") or "", reverse=True)
-    for m in merges[:max(1, min(int(limit or 200), 1000))]:
+    doubts = merge_doubts.find(v, data, ents)
+    shown = merges[:max(1, min(int(limit or 200), 1000))]
+    shown += [m for m in merges[len(shown):] if m.get("id") in doubts]
+    for m in shown:
         shas: list[str] = []
         fact_ids: list[str] = []
         identifier, shared = None, []
@@ -234,6 +239,7 @@ def merge_log(vault: str, limit: int = 200) -> dict:
                        "sha": facts[f]["sha256"], "title": facts[f]["title"],
                        "disputed": (verification.attach(marks.get(f), facts[f]) or {}).get("status") == "disputed"}
                       for f in fact_ids[:8] if facts and f in facts],
+            "doubt": doubts.get(m.get("id")),
             "undo_available": reason is None,
             "undo_reason": reason,
             "undone": m.get("undone") if isinstance(m.get("undone"), dict) else None,
