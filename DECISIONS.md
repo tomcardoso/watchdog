@@ -3813,3 +3813,21 @@ Tradeoff: a poor OCR layer that confuses letters only ("tbe", "aud") still passe
 *2026-12-23.* A photograph or a scanned image was read by Docling's own automatic choice of engine, which ignored the OCR engine setting and D382's fix for upside-down lines; only a second reading in another language used the setting. Images now use the same engine and options as a scanned PDF page, and an engine that is set but not installed stops the file with its message, as it does a PDF.
 
 Tradeoff: someone who set Tesseract for PDFs will see images read by it too. Images already read are not read again.
+
+### D478 — Accents and hyphens never keep one name as two
+
+*2026-12-23.* A name's comparison key kept accents and dropped hyphens, so "Hydro-Québec", "Hydro-Quebec" and "Hydro Québec" were three bodies, and blocking never offered the first and last as a pair. `entity_norm` now folds a Latin letter's accents and reads a hyphen as a space, and a hyphenated name also answers to its closed-up spelling ("Wal-Mart", "Wal Mart", "Walmart"). A person's hyphenated given name equals the same words with a space, but "Jean Roy" is no longer offered as a short form of "Jean-Pierre Roy": a compound name is a name of its own. Marks in other scripts are kept, since they can make another letter (й, が). A hyphenated role stays one word, so a vice-president does not match a president.
+
+Tradeoff: two names that differ only by an accent, such as "Côté" and "Cote", are now one spelling; for people that still only leads to a question. The migration `2026-12-matching-rules` applies this and the next two entries to stored records without a model call: merges code can make, new Review pairs, and the rest carried to the next run.
+
+### D479 — Different numbers are a question for the reporter, and numbers are compared by kind
+
+*2026-12-23.* Two records with one name and two "registration" numbers were kept apart in silence, though the label covered a corporation number and a business number, a driver's licence and a realtor's. Numbers are now kept by kind and normalized: a business number without its program account (RC0001), a corporation number without leading zeros or its check digit, a court file without its office suffix. Numbers of different kinds say nothing about each other. Two different ones of the same kind make the pair a "possible same" item with both numbers shown, never a merge, whatever a group or a third record says. A company's licences and a property's parcels are exempt, since one thing holds several. The reverse was missed too: a company that changed its name was never compared with its old record. Organizations and people given one number under different names now reach Review.
+
+Tradeoff: a trial and its appeal, or two suits with the same parties, are now asked about once each. Looking for a number under another name reads every stored extraction, only when the batch gave a number. A number filed under the wrong record can raise a false question, which is why it never merges.
+
+### D480 — A proper name that many things share does not merge on its own, and a surname is not a title
+
+*2026-12-23.* Revises D401. "Lot 12", "Room 200", "Motion 3", "Human Resources Department" and "100 Main Street" are proper names, and still name a different thing in each lease or town, so code no longer joins two records on one of them, even where the documents marked it proper; the model compares their facts. A short number with a word for what is numbered, a department or committee named for one common subject, and a common or numbered street with no town count. Such an address no longer makes two John Smiths one person either. In people's names, "Q.C.", "Ph.D.", "CPA, CA", "avocat" and offices after a comma are dropped, and so is a leading "Me" or "Juge"; a title at the end is dropped only if it can never be a surname. Before, Amartya Sen and Aaron Judge were read as "Amartya" and "Aaron".
+
+Tradeoff: more pairs go to the model where one investigation really has one Lot 12. The word lists are judgement, in English with a little French.

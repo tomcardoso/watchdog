@@ -299,9 +299,10 @@ def same_name_groups(vault: Path, entities: dict | None = None,
     them; the name is compared as `identity.name_key` folds it. Each group names the record kept
     (`group_rank`), the records merged into it, the ones left out because the reporter marked them
     "Not the same" as a record in the group, and the Review ids of its open pairs. A group is
-    offered only when at least three records would become one (`size`): two are one pair."""
+    offered only when at least three records would become one (`size`): two are one pair. Two
+    records with different numbers are never merged by a group (D479); that pair stays on its own."""
     from watchdog.pipeline import resolutions
-    from watchdog.pipeline.identity import name_key
+    from watchdog.pipeline.identity import DIFFERENT_IDENTIFIER, name_key, pair_id
     from watchdog.pipeline.json_io import _read_json_or
     if entities is None:
         entities = _read_json_or(Path(vault) / ".watchdog" / "registry" / "entities.json", {})
@@ -321,9 +322,13 @@ def same_name_groups(vault: Path, entities: dict | None = None,
         return x
 
     pairs: list[tuple[str, str, str]] = []
+    differ: set[str] = set()
     for c in open_candidates(vault, entities=entities, resolved=resolved):
         a, b = c["a"]["id"], c["b"]["id"]
         if key(a) != key(b) or not key(a)[1]:
+            continue
+        if c.get("rule") == DIFFERENT_IDENTIFIER:
+            differ.add(pair_id(a, b))
             continue
         pairs.append((c["id"], a, b))
         parent[find(a)] = find(b)
@@ -336,7 +341,7 @@ def same_name_groups(vault: Path, entities: dict | None = None,
         if len(ids) < 3:
             continue
         order = sorted(ids, key=lambda i: group_rank({**entities[i], "id": i}))
-        kept, left = leave_out_not_same(order, dismissed)
+        kept, left = leave_out_not_same(order, dismissed | differ)
         if len(kept) < 3:   # two records are one pair, which Merge ticked already does
             continue
 
@@ -348,7 +353,8 @@ def same_name_groups(vault: Path, entities: dict | None = None,
         out.append({
             "key": "|".join(key(kept[0])), "name": keep["name"], "type": keep["type"],
             "size": len(kept), "keep": keep, "merge": [row(i) for i in kept[1:]],
-            "left_out": [{**row(i), "not_same_as": row(o)} for i, o in left],
+            "left_out": [{**row(i), "not_same_as": row(o)} for i, o in left
+                         if pair_id(i, o) in dismissed],
             "rids": sorted(cid for cid, a, _ in pairs if find(a) == root),
         })
     out.sort(key=lambda g: (-g["size"], g["name"]))

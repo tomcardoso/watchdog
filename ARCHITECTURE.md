@@ -465,9 +465,13 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   name), or, where any side is unmarked, a name the
   word lists call specific) merges in code; **medium** (a person's same full name alone; a name a
   document used as a stand-in, or an unmarked short or generic name; reordered or similar names)
-  goes to the model with both sides' facts and roles; **low** (initialled or partial person names) is never merged and becomes a "possible
-  same" item; a conflicting identifier, different people's names or a pair the reporter dismissed
-  is no pair. A place name that reads as a street address is compared by its parts
+  goes to the model with both sides' facts and roles; **low** (initialled or partial person names; one name with two different numbers
+  of a kind; one number under unlike names, D479) is never merged and becomes a "possible
+  same" item; different people's names or a pair the reporter dismissed
+  is no pair. Names are compared with accents folded and hyphens as spaces or closed up
+  (`entity_norm`, D478); a proper name many things share ("Lot 12", "100 Main Street", D480) is
+  medium. Identifiers are kept by kind (business against corporation number, driver's licence
+  against another) and normalized to what the register means (D479). A place name that reads as a street address is compared by its parts
   (`parse_address`/`same_address`, D388: unit, civic number, street, type, direction, with the
   town and postal code only able to rule a match out), both as a place's name and as a person's
   shared address. The fold (`_batch_exact_fold`, D127) folds only high matches, finding them
@@ -478,7 +482,7 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   common across the type are discounted (IDF-style; identical token sets exempt), for places a
   street address paired only through what identifies an address (a shared house or street number
   with another address, a street-part word with any other place), plus a surname index for
-  initialled names, at least one side touched this run (or carried from the last run), then routes
+  initialled names and organizations and people given one number (`_identifier_pairs`), at least one side touched this run (or carried from the last run), then routes
   each by tier (D394). **Same-name groups (D325):** records sharing a type and `identity.name_key` are not sent as
   pairs. Every pair inside the set is classified in code: high pairs merge as rule merges, low ones
   become "possible same" items each paired with the set's most-documented record, and records
@@ -492,7 +496,7 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   staged as the merge log's `carry` and blocked again by the next run; the run's output and log
   give the counts. `apply_merges` applies rule and model merges by what is already committed (D128): a staged-only
   loser is an id rewrite, two committed sides get `merge_entities.run`, a committed side always
-  survives, and no chain of merges joins a dismissed pair. Merges apply **before** the commit
+  survives, and no chain of merges joins a dismissed pair or two records with different numbers. Merges apply **before** the commit
   pass; merged survivors get one contradiction-only follow-up call over their joined record.
   Every merge and candidate is staged on an extraction's `identity` block and written to
   `registry/merges.json` at commit (§12).
@@ -722,7 +726,10 @@ re-extracted, and no step does more to a document than the same step would on a 
   looked-at fact records `date_recovery`. (4) Same-name groups: `reconcile.build_group_bundle`
   gives every committed same-name set to `_reconcile_pre_commit` with no batch, so D325's tiers,
   rounds, caps and carry apply and merges go through `merge_entities.run`. (5) The housekeeping
-  chores (fact tags, relationship targets, request sources) over every committed document.
+  chores (fact tags, relationship targets, request sources) over every committed document. Before
+  (4), the newer matching rules (D478 to D480, `reconcile.build_rules_bundle`): the merges code can
+  now make, new "possible same" pairs, and records the model should compare left as the merge log's
+  `carry`, so the step calls no model.
 
 ## 10. Near-duplicate detection
 
@@ -1365,8 +1372,9 @@ noted as such.
   person is never merged on a name alone, and initialled or partial names are never merged
   automatically. Every merge is written to `registry/merges.json` with who decided and the
   evidence, including a fold inside one document read in sections, and a pair the reporter marked
-  "Not the same" (or whose merge was undone) is never merged automatically.
-  *History: D127, D279, D281, D282, D325.*
+  "Not the same" (or whose merge was undone), or whose records carry two different numbers of one
+  kind, is never merged automatically.
+  *History: D127, D279, D281, D282, D325, D479.*
 - **I13 — Entity notes are views of stored facts; model prose never replaces a fact.** An entity
   note's facts are rendered by code from the stored extractions on every write, and the note can be
   rebuilt from stored data with no model call. Model prose is stored separately (the registry's

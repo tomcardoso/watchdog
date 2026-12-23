@@ -206,3 +206,21 @@ def test_one_merge_from_the_group_can_be_undone_on_its_own(tmp_path):
     others = [m for m in merge_log.load(vault)["merges"] if m["id"] != last["id"]]
     assert len(others) == 2 and all(not m.get("undone") for m in others)
 
+
+
+def test_two_records_with_different_numbers_are_not_merged_by_the_group(tmp_path, wdg_home):
+    """D479: their pair stays its own question, and only one of them joins the group."""
+    vault = _vault(tmp_path)
+    path = vault / ".watchdog" / "registry" / "merges.json"
+    log = json.loads(path.read_text())
+    pair = log["candidates"][pair_id("harbour-2", "harbour-1")]
+    pair["id"] = pair_id("harbour-2", "harbour-3")
+    pair["b"] = {**pair["b"], "id": "harbour-3"}
+    log["candidates"][pair["id"]] = {**pair, "rule": "different-identifier"}
+    log["candidates"][pair_id("harbour-2", "harbour-1")] = {
+        **pair, "id": pair_id("harbour-2", "harbour-1"), "b": {**pair["b"], "id": "harbour-1"}}
+    path.write_text(json.dumps(log))
+    (group,) = call("review.sameNameGroups", vault=str(vault))["groups"]
+    ids = {group["keep"]["id"], *(m["id"] for m in group["merge"])}
+    assert group["size"] == 3 and len(ids & {"harbour-2", "harbour-3"}) == 1
+    assert group["left_out"] == []          # the reporter marked nothing

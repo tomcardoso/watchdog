@@ -42,7 +42,8 @@ _TIERS = frozenset({"high", "medium", "low"})
 _DECIDED_BY = frozenset({"rule", "model", "reporter"})
 # The rule names `pipeline.identity` and the reconciler give a verdict: code's own words.
 _RULES = frozenset({
-    "same-identifier", "same-name-shared-attribute", "same-name", "same-partial-name",
+    "same-identifier", "same-identifier-other-name", "different-identifier",
+    "same-name-shared-attribute", "same-name", "same-partial-name",
     "partial-name", "distinctive-name", "generic-name", "reordered-name", "similar-name",
 })
 _CANDIDATE_STATUS = frozenset({"open", "merged", "dismissed"})

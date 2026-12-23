@@ -18,7 +18,7 @@ straight into postflight (`pipeline/postflight.py`) unchanged.
 """
 
 
-from watchdog.pipeline.entity_norm import normalize_entity_name
+from watchdog.pipeline.entity_norm import name_variants
 from watchdog.pipeline.entity_type import canonical_type
 
 
@@ -140,8 +140,8 @@ def merge_extractions(sections: list[dict], sha: str | None = None) -> dict:
             # Fold id drift: reuse an existing id that shares a surface form, when allowed.
             if eid not in by_id:
                 for nm in surfaces:
-                    k = normalize_entity_name(nm)
-                    if k and k in norm_index and _may_fold(ent, by_id[norm_index[k]], nm):
+                    k = next((v for v in name_variants(nm) if v in norm_index), None)
+                    if k and _may_fold(ent, by_id[norm_index[k]], nm):
                         target = norm_index[k]
                         remap[eid] = target
                         folds.append({"section": n, "merged": {"id": eid, "name": ent.get("name", ""),
@@ -181,9 +181,9 @@ def merge_extractions(sections: list[dict], sha: str | None = None) -> dict:
             _merge_into(cur["roles"], ent.get("roles", []), _role_key)
 
             for nm in surfaces:
-                k = normalize_entity_name(nm)
-                if k:
-                    norm_index.setdefault(k, eid)
+                for k in name_variants(nm):
+                    if k:
+                        norm_index.setdefault(k, eid)
         remaps.append(remap)
 
     # Each section's facts and role targets follow that section's folds.
