@@ -132,8 +132,46 @@ def test_check_citations_reports_only_what_needs_attention(tools, vault):
         "documents/capital-payment-register-2022#^f-0000000000"]
 
 
-def test_research_seen_lists_addresses_or_says_none(tools):
+@pytest.fixture
+def empty_queue(vault):
+    from watchdog.pipeline import research
+    research.queue_path(vault).unlink(missing_ok=True)      # the demo comes with one source waiting
+
+
+def test_research_seen_lists_addresses_or_says_none(tools, empty_queue):
     assert tools.research_seen() == "No sources captured yet."
+
+
+def _source(url):
+    return {"url": url, "title": "T", "source_type": "news", "relevance": "why"}
+
+
+def test_a_second_research_session_adds_to_the_first_ones_sources(tools, vault, empty_queue):
+    first = json.loads(tools.research_queue([_source("https://a.example/1"), _source("https://a.example/2")]))
+    assert len(first["added"]) == 2 and first["queued_in_this_conversation"] == 2
+    second = SessionTools(vault)
+    assert "Queued, not downloaded yet:\nhttps://a.example/1\nhttps://a.example/2" in second.research_seen()
+    out = json.loads(second.research_queue([_source("https://a.example/2"), _source("https://b.example")]))
+    assert out["added"] == ["https://b.example"] and out["already_queued"] == ["https://a.example/2"]
+    assert out["waiting"] == 3 and out["queued_in_this_conversation"] == 1
+
+
+def test_a_session_takes_back_only_what_it_queued(tools, vault, empty_queue):
+    tools.research_queue([_source("https://a.example/1")])
+    second = SessionTools(vault)
+    second.research_queue([_source("https://b.example")])
+    with pytest.raises(ToolError, match="Only sources queued in this conversation"):
+        second.research_queue(remove=["https://b.example", "https://a.example/1"])
+    assert json.loads(second.research_queue(remove=["https://b.example"]))["waiting"] == 1
+    with pytest.raises(ToolError, match="at least one source"):
+        second.research_queue()
+
+
+def test_queuing_needs_folder_access(tools, monkeypatch, tmp_path):
+    monkeypatch.setenv("WATCHDOG_ENFORCE_ACCESS", "1")
+    monkeypatch.setenv("WATCHDOG_ACCESS_FILE", str(tmp_path / "none.json"))
+    with pytest.raises(ToolError, match="hasn't been allowed"):
+        tools.research_queue([_source("https://a.example/1")])
 
 
 def _converted(monkeypatch, result: dict) -> list:

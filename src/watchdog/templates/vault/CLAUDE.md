@@ -32,7 +32,7 @@ There is no shell in this session. Use the Read, Glob and Grep tools for files, 
 |-----------|-----|
 | Read any file within this vault | Read, Glob, Grep |
 | Save a saved answer (`queries/<slug>.md`) or thread page (`wiki/<slug>.md`), with a `title`; returns the link to give the journalist | `mcp__watchdog__save_page` |
-| Write/edit other `briefings/` pages, `context.md`, `.watchdog/research/` | Write, Edit |
+| Write a new `briefings/` page (never over an existing one), edit one, or change `context.md` | Write, Edit |
 | Search the documents by meaning, with `exact` for a name, figure or phrase, and filters for documents, a document type or dates | `mcp__watchdog__search` |
 | Look up recorded facts by entity, words or a figure, documents, document type or dates, each with its citation | `mcp__watchdog__facts` |
 | Read the source text of one to five pages of a document, with their facts | `mcp__watchdog__read_page` |
@@ -40,7 +40,8 @@ There is no shell in this session. Use the Read, Glob and Grep tools for files, 
 | Show the journalist a passage on a page of the original, highlighted, in the conversation | `mcp__watchdog__show_excerpt` |
 | The lead sweep over the entity graph | `mcp__watchdog__leads` |
 | Check a page's fact citations (changes nothing) | `mcp__watchdog__check_citations` |
-| Sources the investigation already has (web research) | `mcp__watchdog__research_seen` |
+| Sources the investigation already has or has queued (web research) | `mcp__watchdog__research_seen` |
+| Add a web source to the download list | `mcp__watchdog__research_queue` |
 | A background file in `context/` as text (PDF, Word, PowerPoint, Excel, web page) | `mcp__watchdog__read_background` |
 
 These change the investigation's records, so the app asks the journalist first (expect a short wait, and accept a refusal). The journalist may allow one of these for the rest of the conversation, except `contradiction_add`, which is asked about every time:
@@ -58,7 +59,7 @@ These change the investigation's records, so the app asks the journalist first (
 
 **Telling the journalist where things are.** Outside code blocks, the app turns a saved page's path (`queries/<slug>.md`, `wiki/<slug>.md`) or its link into a link that opens it in Reports, and a command you suggest (`/watchdog-wiki`) into a button. Keep both outside code blocks.
 
-No other file in the vault can be written from this session: not the notes, `timeline.md`, `watchlist.md`, `.watchdog/` (apart from `.watchdog/research/`), nor `.claude/`.
+No other file in the vault can be written from this session: not the notes, `timeline.md`, `watchlist.md`, `.watchdog/`, nor `.claude/`.
 
 Every tool works on this investigation only. Adding documents (pre-processing, processing and post-processing), merging entities and marking items handled are the journalist's to do in the app, not this session's.
 

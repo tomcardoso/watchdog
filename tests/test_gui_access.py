@@ -82,7 +82,7 @@ def test_access_list_reads_but_never_writes(tmp_path, enforced):
     ("Write", {"file_path": ".watchdog/settings.json"}, False),
     ("Edit", {"file_path": "entities/person/someone.md"}, False),
     ("Write", {"file_path": "watchlist.md"}, False),
-    ("Write", {"file_path": ".watchdog/research/queue.tsv"}, True),
+    ("Write", {"file_path": ".watchdog/research/queue.tsv"}, False),
     ("Write", {"file_path": "context.md"}, True),
 ])
 def test_claude_sessions_edit_only_inside_their_vault(tmp_path, enforced, tool, inp, allowed):
@@ -90,6 +90,18 @@ def test_claude_sessions_edit_only_inside_their_vault(tmp_path, enforced, tool, 
     enforced(vault)
     inp = {k: v.format(vault=vault, home=tmp_path) for k, v in inp.items()}
     assert (chat.edit_outside_vault(vault, tool, inp) is None) is allowed
+
+
+def test_a_new_report_never_replaces_one(tmp_path, enforced):
+    """D460: Write swaps a file whole, so a second memo on the same day erased the first."""
+    vault = make_vault(tmp_path / "a")
+    enforced(vault)
+    (vault / "briefings").mkdir(exist_ok=True)
+    (vault / "briefings" / "research-2026-03-04.md").write_text("first")
+    memo = {"file_path": "briefings/research-2026-03-04.md"}
+    assert "already exists" in chat.edit_outside_vault(vault, "Write", memo)
+    assert chat.edit_outside_vault(vault, "Edit", memo) is None
+    assert chat.edit_outside_vault(vault, "Write", {"file_path": "briefings/research-2026-03-04-b.md"}) is None
 
 
 def test_claude_session_edits_refused_when_the_vault_itself_is_not_granted(tmp_path, enforced):
