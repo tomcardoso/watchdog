@@ -2868,7 +2868,7 @@ def test_openai_backend_gives_up_after_bounded_5xx_retries(monkeypatch):
     # the provider's own error body in the message.
     posts = _fake_httpx_sequence(monkeypatch, [502], bodies={502: "upstream down"})
     _no_sleep(monkeypatch)
-    with pytest.raises(mc.ModelError, match="HTTP 502: upstream down"):
+    with pytest.raises(mc.ProviderUnavailableError, match=r"HTTP 502\): upstream down"):
         asyncio.run(mc._openai_complete_async("p", "deepseek-flash", SCHEMA, "sk-ds", 8000,
                                               base_url="https://api.deepseek.com"))
     assert len(posts) == mc._TRANSIENT_RETRIES + 1
@@ -2931,6 +2931,127 @@ def test_openai_backend_retries_transport_errors(monkeypatch):
     out = asyncio.run(mc._openai_complete_async("p", "deepseek-flash", SCHEMA, "sk-ds", 8000,
                                                 base_url="https://api.deepseek.com"))
     assert len(calls) == 2 and '"Acme"' in out["text"]
+
+
+def _serve(responses):
+    """A local HTTP server giving each request the next `(status, content type, body)`, the last
+    one repeated, and the list of requests it took."""
+    import http.server
+    import threading
+    hits = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            status, ctype, body = responses[min(len(hits), len(responses) - 1)]
+            hits.append(self.path)
+            self.rfile.read(int(self.headers.get("content-length", 0)))
+            self.send_response(status)
+            self.send_header("content-type", ctype)
+            self.send_header("connection", "close")
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def log_message(self, *a):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, hits
+
+
+def _sse(*events):
+    return "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+
+
+_SSE_START = {"type": "message_start", "message": {
+    "id": "m", "type": "message", "role": "assistant", "model": "x", "content": [], "stop_reason": None,
+    "stop_sequence": None, "usage": {"input_tokens": 5, "output_tokens": 1}}}
+_SSE_ANSWER = _sse(
+    _SSE_START, {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+    {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": '{"name": "Acme"}'}},
+    {"type": "content_block_stop", "index": 0},
+    {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+     "usage": {"output_tokens": 9}}, {"type": "message_stop"})
+
+
+def _sse_error(kind):
+    return 200, "text/event-stream", _sse(_SSE_START, {"type": "error", "error": {"type": kind, "message": kind}})
+
+
+def _json_error(status, kind, message):
+    return status, "application/json", json.dumps({"type": "error", "error": {"type": kind, "message": message}})
+
+
+def _call_anthropic(monkeypatch, responses, max_retries=0):
+    """One `claude-api` call through the real Anthropic SDK against a local server."""
+    import anthropic
+    server, hits = _serve(responses)
+    client = lambda _mod, _key: anthropic.AsyncAnthropic(  # noqa: E731
+        api_key="k", base_url=f"http://127.0.0.1:{server.server_port}", max_retries=max_retries)
+    monkeypatch.setattr(mc, "_anthropic_client", client)
+    monkeypatch.setattr(mc, "_TRANSIENT_BACKOFF_S", 0)
+    try:
+        return asyncio.run(mc._api_complete_async("p", "claude-haiku-5-5", SCHEMA, "k", 1000)), hits
+    except Exception as e:  # noqa: BLE001
+        return e, hits
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("response,error,requests", [
+    (_json_error(529, "overloaded_error", "Overloaded"), "ProviderUnavailableError", 1),
+    (_sse_error("overloaded_error"), "ProviderUnavailableError", 3),       # the SDK never retries these
+    (_sse_error("rate_limit_error"), "RateLimitError", 1),
+    (_json_error(400, "invalid_request_error", "You have reached your specified API usage limits. You will "
+                 "regain access on 2027-01-01 at 00:00 UTC."), "ProviderAuthError", 1),
+    (_json_error(429, "rate_limit_error", "You have reached your API usage limits: your organization has "
+                 "crossed its monthly API usage threshold."), "ProviderAuthError", 1),
+    (_json_error(400, "invalid_request_error", "prompt is too long"), "BadRequestError", 1),
+    (_json_error(500, "api_error", "Internal server error"), "InternalServerError", 1),
+])
+def test_anthropic_failures_are_told_apart(monkeypatch, response, error, requests):
+    """An outage or a spending cap is not this document's fault (D444); a bad request is."""
+    e, hits = _call_anthropic(monkeypatch, [response])
+    assert type(e).__name__ == error and len(hits) == requests
+
+
+def test_an_answer_cut_off_by_a_passing_overload_is_asked_for_again(monkeypatch):
+    out, hits = _call_anthropic(monkeypatch, [_sse_error("overloaded_error"),
+                                              (200, "text/event-stream", _SSE_ANSWER)])
+    assert out["text"] == '{"name": "Acme"}' and len(hits) == 2
+
+
+def test_an_answer_whose_connection_drops_is_asked_for_again(monkeypatch):
+    """A stream that ends early (its declared length never arrives) is a transport failure."""
+    import http.server
+    real = http.server.BaseHTTPRequestHandler.end_headers
+
+    def end_headers(self):
+        if not getattr(self.server, "dropped", False):
+            self.server.dropped = True
+            self.send_header("content-length", "99999")
+        real(self)
+    monkeypatch.setattr(http.server.BaseHTTPRequestHandler, "end_headers", end_headers)
+    out, hits = _call_anthropic(monkeypatch, [(200, "text/event-stream", _sse(_SSE_START)),
+                                              (200, "text/event-stream", _SSE_ANSWER)])
+    assert not isinstance(out, Exception), out
+    assert out["text"] == '{"name": "Acme"}' and len(hits) == 2
+
+
+def test_no_connection_is_an_outage_on_every_backend(monkeypatch):
+    import socket
+
+    import anthropic
+    with socket.socket() as sock:           # a port nothing listens on
+        sock.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{sock.getsockname()[1]}"
+    monkeypatch.setattr(mc, "_anthropic_client", lambda _m, _k: anthropic.AsyncAnthropic(
+        api_key="k", base_url=url, max_retries=0))
+    monkeypatch.setattr(mc, "_TRANSIENT_BACKOFF_S", 0)
+    with pytest.raises(mc.ProviderUnavailableError, match="could not reach Anthropic"):
+        asyncio.run(mc._api_complete_async("p", "claude-haiku-5-5", SCHEMA, "k", 1000))
+    with pytest.raises(mc.ProviderUnavailableError, match="could not reach"):
+        asyncio.run(mc._openai_complete_async("p", "m", SCHEMA, None, 1000, base_url=url))
 
 
 def test_acomplete_json_lets_provider_auth_error_through(monkeypatch):
@@ -3199,6 +3320,14 @@ def test_sdk_rate_limit_notice_that_mentions_login_is_a_rate_limit(monkeypatch):
     _fake_agent_sdk(monkeypatch, [_result(msg, is_error=True)])
     with pytest.raises(mc.RateLimitError):
         asyncio.run(mc._agent_query("p", "claude-sonnet-5-6", None))
+
+
+@pytest.mark.parametrize("text,status", [("API Error: 529 Overloaded", 529),
+                                         ("API Error: Connection error.", None)])
+def test_sdk_outage_is_not_the_documents_fault(monkeypatch, text, status):
+    _fake_agent_sdk(monkeypatch, [_result(text, is_error=True, status=status)])
+    with pytest.raises(mc.ProviderUnavailableError):
+        asyncio.run(mc._agent_query("p", "claude-sonnet-5-5", None))
 
 
 def test_sdk_real_auth_failure_still_stops_the_run(monkeypatch):
