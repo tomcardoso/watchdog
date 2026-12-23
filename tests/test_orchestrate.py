@@ -1731,6 +1731,30 @@ def _checkpoint_section_out(index, *, basis="stated"):
     }
 
 
+# What the `_extract_sectioned` calls below extract with: "SKILL", Sonnet, no effort, brief or sidecar.
+_BASIS = orchestrate._section_basis({}, "SKILL", "sonnet", None, None, False)
+
+
+@pytest.mark.parametrize("change", [
+    {"model": "haiku"}, {"effort": "low"}, {"brief": "Follow the leases."}, {"skill": "OTHER SKILL"},
+    {"sidecar": "notes: from the clerk"}, {"verify": True}])
+def test_a_checkpoint_made_with_other_settings_is_not_reused(tmp_path, monkeypatch, change):
+    """Sections extracted by one model, skill or effort must not be finished, and stamped, as
+    another's (D445)."""
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    plan, pf = _checkpoint_plan_and_pf(vault, n=2)
+    for i in (1, 2):
+        orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][i - 1],
+                                              _checkpoint_section_out(i), 0.05, _BASIS)
+    now = {"model": "sonnet", "effort": None, "brief": None, "skill": "SKILL", "sidecar": None,
+           "verify": False, **change}
+    basis = orchestrate._section_basis({**pf, "sidecar": now["sidecar"]}, now["skill"], now["model"],
+                                       now["effort"], now["brief"], now["verify"])
+    assert orchestrate._load_section_checkpoints(vault, "abc123", plan["sections"], basis) == []
+    assert len(orchestrate._load_section_checkpoints(vault, "abc123", plan["sections"], _BASIS)) == 2
+
+
 def test_extract_sectioned_resumes_from_existing_checkpoint(tmp_path, monkeypatch):
     """A section already checkpointed on disk (from a prior interrupted attempt) is replayed
     rather than re-called — the resumed run only pays for the sections still missing."""
@@ -1738,7 +1762,7 @@ def test_extract_sectioned_resumes_from_existing_checkpoint(tmp_path, monkeypatc
     _queue_doc(vault)
     plan, pf = _checkpoint_plan_and_pf(vault, n=3)
     orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][0],
-                                          _checkpoint_section_out(1), 0.05)
+                                          _checkpoint_section_out(1), 0.05, _BASIS)
 
     remaining = [_checkpoint_section_out(2), _checkpoint_section_out(3), {"summary": "digest"}]
     seen = []
@@ -1757,6 +1781,24 @@ def test_extract_sectioned_resumes_from_existing_checkpoint(tmp_path, monkeypatc
     assert all("Section 1 text." not in p for _, p in seen)
     assert {f["fact"] for f in extraction["document"]["key_facts"]} == {"Fact 1", "Fact 2", "Fact 3"}
     assert cost == pytest.approx(0.05 + 0.02 + 0.02 + 0.02)   # checkpoint + 2 sections + digest
+
+
+def test_extract_sectioned_sends_the_sidecar_with_every_section(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    plan, pf = _checkpoint_plan_and_pf(vault, n=3)
+    pf["sidecar"] = "notes: Unit 9 is the parent"
+    outs = [_checkpoint_section_out(i) for i in (1, 2, 3)] + [{"summary": "digest"}]
+    seen = []
+
+    async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
+        seen.append((task, _flat(prompt)))
+        return model_client.ModelResult(parsed=outs[len(seen) - 1], text="", model="m",
+                                        backend="b", auth_mode="subscription", cost_usd=0.01)
+    monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
+    ok = asyncio.run(orchestrate._extract_sectioned(vault, "abc123", pf, "SKILL", plan, "sonnet", "x"))[3]
+    sections = [p for task, p in seen if task == "extract-section"]
+    assert ok and len(sections) == 3 and all("Unit 9 is the parent" in p for p in sections)
 
 
 def test_extract_sectioned_writes_a_checkpoint_per_section(tmp_path, monkeypatch):
@@ -1864,7 +1906,7 @@ def test_extract_sectioned_ignores_a_checkpoint_whose_section_metadata_no_longer
     plan, pf = _checkpoint_plan_and_pf(vault, n=2)
     stale_section = {**plan["sections"][0], "label": "a different boundary entirely"}
     orchestrate._write_section_checkpoint(vault, "abc123", stale_section,
-                                          _checkpoint_section_out(1), 0.05)
+                                          _checkpoint_section_out(1), 0.05, _BASIS)
 
     outs = [_checkpoint_section_out(1), _checkpoint_section_out(2), {"summary": "digest"}]
     seen = []
@@ -1981,9 +2023,9 @@ def test_truncated_section_call_resplits_and_document_succeeds(tmp_path, monkeyp
     written = []
     real_write = orchestrate._write_section_checkpoint
 
-    def spy_write(vault, sha, sec, parsed, cost_usd, parts=None):
+    def spy_write(vault, sha, sec, parsed, cost_usd, basis, parts=None):
         written.append({"sec": sec, "cost_usd": cost_usd, "parts": parts})
-        return real_write(vault, sha, sec, parsed, cost_usd, parts=parts)
+        return real_write(vault, sha, sec, parsed, cost_usd, basis, parts=parts)
     monkeypatch.setattr(orchestrate, "_write_section_checkpoint", spy_write)
 
     extraction, scratchpad, cost, ok, errors, warnings = asyncio.run(
@@ -2016,7 +2058,7 @@ def test_resume_after_resplit_replays_both_parts_without_recalling_the_model(tmp
     plan, pf = _resplit_plan_and_pf(vault)
     parts = [_resplit_section_out("half1", first=True), _resplit_section_out("half2")]
     orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][0],
-                                          parts[0], 0.04, parts=parts)
+                                          parts[0], 0.04, _BASIS, parts=parts)
 
     seen = []
 
@@ -2048,7 +2090,7 @@ def test_old_format_checkpoint_without_parts_still_replays(tmp_path, monkeypatch
     _queue_doc(vault)
     plan, pf = _resplit_plan_and_pf(vault)
     orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][0],
-                                          _resplit_section_out("sec1", first=True), 0.05)
+                                          _resplit_section_out("sec1", first=True), 0.05, _BASIS)
 
     seen = []
 
@@ -5327,7 +5369,8 @@ def test_a_resumed_section_is_not_verified_again(tmp_path, monkeypatch):
     checkpointed = _checkpoint_section_out(1)
     checkpointed["document"]["key_facts"].append(
         {"fact": "Missed in section 1.", "added_by": "verify"})
-    orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][0], checkpointed, 0.05)
+    orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][0], checkpointed, 0.05,
+                                          {**_BASIS, "verified": True})
     seen = []
 
     async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
@@ -5798,7 +5841,7 @@ def test_a_retry_replays_any_finished_section_and_runs_only_the_gaps(tmp_path, m
     plan, pf = _checkpoint_plan_and_pf(vault, n=4)
     for i in (1, 3):
         orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][i - 1],
-                                              _checkpoint_section_out(i), 0.05)
+                                              _checkpoint_section_out(i), 0.05, _BASIS)
     state = _concurrent_fake(monkeypatch)
     _, _, _, ok, errors, _ = asyncio.run(
         orchestrate._extract_sectioned(vault, "abc123", pf, "SKILL", plan, "sonnet", "annual-report"))
@@ -5811,8 +5854,8 @@ def test_later_checkpoints_are_not_trusted_without_the_first(tmp_path, monkeypat
     _queue_doc(vault)
     plan, pf = _checkpoint_plan_and_pf(vault, n=3)
     orchestrate._write_section_checkpoint(vault, "abc123", plan["sections"][1],
-                                          _checkpoint_section_out(2), 0.05)
-    assert orchestrate._load_section_checkpoints(vault, "abc123", plan["sections"]) == []
+                                          _checkpoint_section_out(2), 0.05, _BASIS)
+    assert orchestrate._load_section_checkpoints(vault, "abc123", plan["sections"], _BASIS) == []
 
 
 # ── a pending batch is settled whatever model is chosen now (D447) ───────────────────────────

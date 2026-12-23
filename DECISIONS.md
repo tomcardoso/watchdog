@@ -3760,6 +3760,18 @@ Tradeoff: the migration treats a range as lost only when no timeline record has 
 
 Tradeoff: HTTP 500, 504, a read timeout and a connection dropped partway through three tries stay the document's own failure, since one request can cause them and must not hold up the queue; an outage that shows only as those still quarantines documents. Retrying a broken-off answer can pay twice for the part already written. The caps are recognized by Anthropic's documented wording, so a change of wording would bring the old behaviour back for them.
 
+### D445 — A long document's saved sections are reused only with the settings that made them
+
+*2026-12-23.* A section's checkpoint (D157) was trusted on its boundaries alone. After a failed or stopped run, a retry on another model, effort, record skill or brief replayed the earlier sections, and the finished document was stamped with the retry's model and skill, so its provenance was wrong. Each checkpoint now keeps what the extraction depended on (`orchestrate._section_basis`: model, effort, whether it was verified, and hashes of the skill, brief and sidecar), and a mismatch extracts the section again.
+
+Tradeoff: editing the brief or the document's details between a stop and a retry now pays for the finished sections again. Checkpoints written by an earlier version carry no settings and are not reused, so one interrupted document may be read again once after updating. No migration: a committed document records only the retry's settings, so past mismatches cannot be told apart.
+
+### D446 — A document's sidecar goes to every section of a long document
+
+*2026-12-23.* The sidecar (source, date obtained and the reporter's notes, D121) was in the whole-document extraction prompt but in none of the section prompts, so notes on a document long enough to be split reached only the closing summary call. The docs promise the notes to the extraction model whatever the length. Every section's prompt now carries it, in the same words and place as the whole-document prompt, and the size reserved for each section counts it.
+
+Tradeoff: the notes are paid for once per section, and a very long note leaves slightly less room for the document in each. An extraction-prompt change, unmeasured, but only for sectioned documents that have a sidecar. No migration: a document already extracted without its notes needs processing again to use them.
+
 ### D447 — A pending batch is settled by every run, whatever model is chosen now
 
 *2026-12-23.* A submitted batch was looked for only while a batch model was still the extraction model. After a switch to a live model, a run sent every document in the batch again, at full price, and left the batch uncollected; after a switch to the other provider's batch model, the pending batch was polled with the wrong provider's key. Every run now checks for a pending batch first (`_collect_pending_batch`), with the key of the provider recorded in its state (the app passes that key to the run too), collects it when it is ready, and extracts everything else as usual. A batch that is not ready, or cannot be checked, keeps its documents: they are left out of the run, its count and its estimate, and the run says so. The state now records the label of the key used, never the key, so that message can name the account.
@@ -3767,3 +3779,9 @@ Tradeoff: HTTP 500, 504, a read timeout and a connection dropped partway through
 A state older than 29 days, the time Anthropic keeps results, that cannot be collected is given up, and its documents go back to the queue. No migration: a state without `key_label` works as before.
 
 Tradeoff: if the key a batch was submitted with is gone for good, its documents wait up to 29 days. Releasing them sooner would risk paying twice on what may be a temporary failure. The verification pass is not run on documents collected this way, as it never was for a batch.
+
+### D450 — A set-aside file is reported once, by the reading that set it aside
+
+*2026-12-23.* The pause before sending listed everything in `incoming/failed/` and `incoming/skipped/`, which nothing empties on its own, so one duplicate was announced again on every later run. The `chew` operation now returns the files it set aside and the pause names only those. The folders are still listed on the Documents screen, where **Remove** now also covers `incoming/skipped/`, through the system trash as D363 does for unreadable files. Watchdog does not delete a duplicate by itself: the folder also holds files with no readable text, which the reporter may want to check. A different file set aside under a name already there gets a number instead of replacing it, and a duplicate's sidecar goes with it rather than staying in `incoming/`, where the next file of that name would have taken its details.
+
+Tradeoff: Remove clears the whole folder, duplicates and files with no text together. A reading that is stopped names nothing it set aside; the Documents screen does. No migration: files already set aside stay listed there and are no longer announced.
