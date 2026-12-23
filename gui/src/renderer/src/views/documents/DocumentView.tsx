@@ -23,7 +23,7 @@ import './documents.css'
 
 const BROWSER_IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'])
 type TabId = 'facts' | 'summary' | 'entities' | 'text' | 'details' | 'notes'
-const TAB_IDS: TabId[] = ['facts', 'summary', 'entities', 'text', 'details', 'notes']
+const TAB_IDS: TabId[] = ['summary', 'facts', 'entities', 'text', 'details', 'notes']
 
 function Original({ d, abs, target, onOpen, onSearchText }: { d: DocumentDetail; abs: string | null; target: JumpTarget | null; onOpen: () => void; onSearchText: (q: string) => void }) {
   const vault = useVault()
@@ -74,7 +74,7 @@ export default function DocumentView() {
   const route = useApp((s) => s.route)
   const sha = route.view === 'document' ? route.sha : ''
   const q = useRpc('vault.document', sha ? { vault, sha } : null)
-  const [tab, setTab] = useState<TabId>('facts')
+  const [chosen, setTab] = useState<TabId | null>(null)
   const [target, setTarget] = useState<JumpTarget | null>(null)
   // A viewer's "Search the extracted text instead" opens the Text tab with its words (D289).
   const [textQuery, setTextQuery] = useState({ q: '', n: 0 })
@@ -91,10 +91,13 @@ export default function DocumentView() {
     setTarget(routePage ? { page: routePage, nonce: Math.random() } : null)
   }, [sha, routePage])
   useEffect(() => {
-    setTab(TAB_IDS.includes(routeTab as TabId) ? (routeTab as TabId) : 'facts')
-  }, [sha, routeTab])
+    setTab(TAB_IDS.includes(routeTab as TabId) ? (routeTab as TabId) : null)
+  }, [sha, routeTab, routePage])
 
   const d = q.data
+  // Opened on its own, a document starts with its summary (D483). Opened at a page, from a
+  // citation, a fact or a search result, it starts with the facts, as does one with no summary.
+  const tab: TabId = chosen ?? (routePage || (d && !d.summary) ? 'facts' : 'summary')
   // A citation opened this document at one fact (D283): show the Facts tab with that fact
   // selected, and the page with its passage found.
   useEffect(() => {
@@ -201,8 +204,8 @@ export default function DocumentView() {
                 value={tab}
                 onChange={setTab}
                 tabs={[
-                  { value: 'facts', label: 'Facts', icon: ListChecks, count: counts.facts },
                   { value: 'summary', label: 'Summary', icon: FileText },
+                  { value: 'facts', label: 'Facts', icon: ListChecks, count: counts.facts },
                   { value: 'entities', label: 'Entities', icon: Users, count: counts.entities },
                   { value: 'text', label: 'Text', icon: Link2 },
                   { value: 'details', label: 'Details', icon: Info },

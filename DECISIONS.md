@@ -3951,3 +3951,9 @@ Tradeoff: the word list is closed, so an unlisted role can still pass as a name,
 *2026-12-23.* On a Mac, the window sometimes drew one or two frames without its blurred layers while documents were read: the dialog, its scrim, the job card above them and the top bar vanished and came straight back. Moving reading off the GPU and going back to an older Electron did not stop it. Turning off Chromium's GPU drawing (`--disable-gpu`) did, and so did removing every `backdrop-filter`. So the dialog scrim, the top bar, the command palette, the drop overlay, the Documents toolbar and badges, and the network panel use plain, slightly more solid backgrounds, and the scrim is a little darker to keep a dialog standing out.
 
 Tradeoff: no frosted look. Measured on one Mac in two clean runs against a flash in every recent run before, so likely rather than proven; adding a blur back should be checked against a long reading run on a Mac.
+
+### D483 — A document opens on its summary, and a long document's summary knows what is inferred
+
+*2026-12-23.* Every document already had a stored summary, but the screen opened on its list of facts, and the Summary tab repeated the summary, the facts and the entities from the note. A document opened on its own now starts with the summary, shown once; one opened at a page, from a citation or a search result, still starts with its facts. A document read in sections has its summary written from its facts alone, and that call was not told which were inferred, so it stated them as findings. They are now marked, the prompt says to word them as inferences or leave them out, and the copied-facts fallback skips them.
+
+Tradeoff: the facts are one click further away when a document is opened from a list. Summaries already stored are not rewritten; they were written without the marks. No migration: nothing stored changes shape.

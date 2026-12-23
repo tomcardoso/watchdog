@@ -350,7 +350,7 @@ evened out over the fewest sections. Only a single page too large for the line i
 and logged. After every model call, a prompt the provider reports over the line that was planned
 under it is logged as a WARN (`orchestrate._warn_if_over_line`); nothing is retried. Each
 section's result is checkpointed (D157) so a retry with the same model, effort, skill, brief and sidecar replays finished sections (D445). A sectioned document's `document.summary` is composed afterwards by one small
-extractor-tier call over the merged facts (`_compose_digest`), with a deterministic fallback;
+extractor-tier call over the merged facts, inferred ones marked (`_compose_digest`, D483), with a deterministic fallback;
 whole documents write it inline.
 
 **Output caps and truncation (D19, D104, D197).** The wire `max_tokens` is one per-model envelope

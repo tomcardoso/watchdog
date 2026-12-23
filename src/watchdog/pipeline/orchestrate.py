@@ -875,9 +875,10 @@ async def _classify(doc_excerpt: str, model: str, backend: str | None = None,
 
 
 def _briefing_facts(doc: dict) -> list[dict]:
-    """Project key_facts down to what the briefing needs — the fact text and, when the fact is a
-    datable occurrence, its date (for chronology). Drops page/basis/entities/quote, which are
-    noise for narrative briefing. This is what now supplies the briefing its figures and timeline,
+    """Project key_facts down to what the briefing needs — the fact text, its date when the fact is
+    a datable occurrence (for chronology), and `inferred` when the document does not say it
+    outright, so prose written from these never states an inference as a finding (D483). Drops
+    page/entities/quote, which are noise for narrative briefing. This is what now supplies the briefing its figures and timeline,
     in place of the scratchpad's hand-retyped 'Key figures'/'Chronological' sections (#150). The
     briefing call itself replaces these with citable lines read from the stored extractions
     (`_briefing_cited_facts`, D283); the digest and a document with no stored extraction use them."""
@@ -886,6 +887,8 @@ def _briefing_facts(doc: dict) -> list[dict]:
         item = {"fact": f["fact"]}
         if f.get("date"):
             item["date"] = f["date"]
+        if f.get("basis") == "inferred":
+            item["inferred"] = True
         out.append(item)
     return out
 
@@ -1121,13 +1124,15 @@ def _carry_text(entities_seen: dict, observations: str) -> str:
 def _stitch_digest(doc: dict, page_count: int | None) -> str:
     """Deterministic fallback when the digest call fails or returns empty: an orientation line
     from title/type/page_count, then the first few facts as plain sentences. Degraded but
-    valid — never worth a retry loop (#279)."""
+    valid — never worth a retry loop (#279). Inferred facts are left out: nothing here can word
+    them as inferences (D483)."""
     head = doc.get("title") or "Untitled document"
     dtype = doc.get("document_type") or ""
     line = f"{head} — {dtype}" if dtype else head
     if page_count:
         line += f", {page_count} pages"
-    facts = [t.rstrip(".") + "." for f in doc.get("key_facts", [])[:8]
+    stated = [f for f in doc.get("key_facts", []) if f.get("basis") != "inferred"]
+    facts = [t.rstrip(".") + "." for f in stated[:8]
              if (t := (f.get("fact") or "").strip())]
     return (line + ". " + " ".join(facts)).strip() if facts else line + "."
 

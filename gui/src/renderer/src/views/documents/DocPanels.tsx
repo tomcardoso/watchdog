@@ -1,4 +1,4 @@
-// The right-hand tabs of the document reader: facts, summary, entities, text, details, notes.
+// The right-hand tabs of the document reader: summary, facts, entities, text, details, notes.
 
 import { Check, ChevronRight, Copy, FileText, Search } from 'lucide-react'
 import { ReactNode, useMemo, useState } from 'react'
@@ -8,6 +8,7 @@ import { EntityChip } from '@renderer/components/EntityChip'
 import { Markdown } from '@renderer/components/Markdown'
 import { NotesEditor, splitNotes } from '@renderer/components/NotesEditor'
 import { Button, Callout, Empty } from '@renderer/components/ui'
+import { withoutGenerated } from '@renderer/lib/documentNote'
 import { TYPE_META, typeMeta } from '@renderer/lib/entityTypes'
 import { fmtDate, fmtDateTime, plural } from '@renderer/lib/format'
 import { navigate, useVault } from '@renderer/lib/store'
@@ -22,9 +23,11 @@ type Jump = (t: Omit<JumpTarget, 'nonce'>) => void
 
 // ── Summary ──────────────────────────────────────────────────────────────────
 
+// The note's own Summary, Key facts and Entities mentioned repeat this screen's tabs, so only
+// what is left of it, such as a section the reporter added, is shown under the summary (D483).
 export function SummaryTab({ d }: { d: DocumentDetail }) {
   const { rest } = useMemo(() => splitNotes(d.body ?? ''), [d.body])
-  const body = rest.replace(/^#\s.*\n+/, '')
+  const body = useMemo(() => withoutGenerated(rest), [rest])
   return (
     <>
       {d.summary && <p className="docv-summary">{d.summary}</p>}
