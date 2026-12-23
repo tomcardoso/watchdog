@@ -139,7 +139,8 @@ def fake(monkeypatch, wdg_home):  # noqa: F811
 # Nothing is missing from the fixture's timeline (D443), its originals are where the records say
 # (D451), and no name in it is matched differently by the newer rules (D478), so these steps settle
 # themselves.
-_SETTLED = {"2026-12-timeline-ranges", "2026-12-misplaced-originals", "2026-12-matching-rules"}
+_SETTLED = {"2026-12-timeline-ranges", "2026-12-misplaced-originals", "2026-12-matching-rules",
+            "2026-12-review-worth"}
 
 
 def _run(vault):

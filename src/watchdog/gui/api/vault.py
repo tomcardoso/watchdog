@@ -104,6 +104,7 @@ def summary(vault: str) -> dict:
         "possible_same": s["possible_same"],
         "alerts": s["alerts"],
         "requests": s["requests"],
+        "set_aside": s["set_aside"],
         "incoming": s["incoming"],
         "awaiting_dig": s["awaiting_dig"],
         "awaiting_bark": s["awaiting_bark"],
@@ -127,6 +128,7 @@ def summary(vault: str) -> dict:
         # Start here, the two groups and what is new (D327).
         **triage.groups({**s, "disputed": verified.get("disputed") or 0}),
         "start_here": triage.start_here(v, [i for i in review_items if i["kind"] in triage.JUDGEMENT]),
+        "worth": triage.worth_your_time(v, review_items),
         "batch": batch_added,
         "since_review": since,
         "summary_line": triage.summary_line(batch_added, since),
@@ -1152,14 +1154,18 @@ def write_file(vault: str, path: str, text: str, base: str | None = None) -> dic
 @method("vault.requests")
 def requests_(vault: str) -> dict:
     """The open document requests, most-cited first, each with its source group's key, and the
-    groups (`requests.worklist`, D328)."""
+    groups (`requests.worklist`, D328), which leave out the ones set aside (D486)."""
+    from watchdog import triage
     from watchdog.pipeline import request_sources
     from watchdog.pipeline import requests as _requests
     from watchdog.pipeline import resolutions
 
     v = require_vault(vault)
-    rows, groups = _requests.worklist(_requests.open_requests(v),
-                                      request_sources.mapping(request_sources.load(v)))
+    aside, docs = triage.set_aside(v), vaultio.load_documents(v)
+    open_now = _requests.open_requests(v)
+    mapped = request_sources.mapping(request_sources.load(v))
+    rows, _ = _requests.worklist(open_now, mapped)
+    _, groups = _requests.worklist([r for r in open_now if r["rid"] not in aside], mapped)
     open_ = [{
         "rid": r["rid"],
         "type": r.get("type") or None,
@@ -1172,6 +1178,10 @@ def requests_(vault: str) -> dict:
         "added": r.get("added") or None,
         "cite_count": r["cite_count"],
         "source_key": r["source_key"],
+        # Set aside because the investigation seems to hold it already, and as which document (D486).
+        "set_aside": (aside.get(r["rid"]) or {}).get("place"),
+        "held": [{"sha": sha, "title": (docs.get(sha) or {}).get("title") or (docs.get(sha) or {}).get("filename") or sha[:12]}
+                 for sha in (aside.get(r["rid"]) or {}).get("held") or []],
     } for r in rows]
     resolved = resolutions.resolved_ids(v)
     resolved_count = sum(1 for rid in _requests.load(v).get("requests", {}) if rid in resolved)

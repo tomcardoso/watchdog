@@ -736,14 +736,16 @@ def housekeeping_estimate(vault: Path, shas: list[str]) -> dict:
     """The housekeeping passes' share of the next post-processing (D330): for each chore, the
     prompts it would send for the staged documents `shas`, at chars/4. Returns ``{"items",
     "calls", "est_tokens"}`` summed over the chores: fact tags naming no entity (D333),
-    relationship targets named by an unknown id (D332), dates (D330) and the requests' likely
-    sources (D334)."""
-    from watchdog.pipeline import dates, fact_tags, housekeeping, request_sources, role_targets
+    relationship targets named by an unknown id (D332), dates (D330), the requests' likely
+    sources (D334) and Review's new items (D486)."""
+    from watchdog.pipeline import orchestrate
+    from watchdog.pipeline import dates, fact_tags, housekeeping, request_sources, role_targets, worth
     out = {"items": 0, "calls": 0, "est_tokens": 0}
     for chore, items in ((fact_tags.CHORE, fact_tags.pending_items(vault, shas)),
                          (role_targets.CHORE, role_targets.estimate_items(vault, shas)),
                          (dates.CHORE, dates.pending_items(vault, shas)),
-                         (request_sources.CHORE, request_sources.estimate_items(vault, shas))):
+                         (request_sources.CHORE, request_sources.estimate_items(vault, shas)),
+                         (worth.chore(orchestrate._read_brief(vault)), worth.estimate_items(vault, shas))):
         calls, chars = housekeeping.estimate_chars(chore, items)
         out["items"] += len(items)
         out["calls"] += calls

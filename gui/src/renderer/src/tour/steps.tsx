@@ -84,9 +84,10 @@ export function tourSteps(open: { add: () => void; closeAdd: () => void }): Tour
         <>
           <p>A contradiction is two documents, or two places in one, that say different things about the same thing. Here the records disagree on {q(subject(t.contradiction.title))}, and each claim links to its page.</p>
           <p>Read both at the source. Once you have decided which to trust, or noted the conflict, choose Mark handled; Undo brings it back.</p>
+          <p>Review opens on the few items worth your time: ones that could change what you believe or do next. Everything else waits behind it.</p>
         </>
       ),
-      route: () => ({ view: 'review', kind: 'contradictions' }),
+      route: (t) => ({ view: 'review', kind: 'worth', focus: t.contradiction.rid }),
       target: (t) => rid(t.contradiction.rid)
     },
     {
@@ -106,8 +107,8 @@ export function tourSteps(open: { add: () => void; closeAdd: () => void }): Tour
       title: 'A gap in the record',
       body: () => (
         <>
-          <p>Gaps are places the record points that the investigation has not followed yet: a body named but never profiled, or an entity that recurs with no known connections. Relationships the model inferred are listed separately, as leads to verify.</p>
-          <p>They are suggestions for reporting, not findings, and they are worked through in bulk with the other tidy-up queues.</p>
+          <p>Gaps are places the record points that the investigation has not followed yet: a body named but never profiled, or an entity that recurs with no known connections. Relationships the model inferred are listed separately, as inferred links to verify.</p>
+          <p>They are suggestions for reporting, not findings, and they are worked through in bulk with the rest of the housekeeping.</p>
         </>
       ),
       route: () => ({ view: 'review', kind: 'gaps' }),

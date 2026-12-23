@@ -16,6 +16,9 @@ Everything here is derived from the registry and the app's own files, with no mo
 
   A removed entity (D326) never appears, as an item's own entity or as the reason for another.
 
+  Start here is what the app shows until Review's items have been judged (`pipeline/worth.py`,
+  D486). From then on **Worth your time** takes its place (`worth_your_time`).
+
 * **Judgement and tidy-up** (`groups`): contradictions, leads (inferred relationships), alerts and
   disputed facts need the reporter's judgement; possible duplicate documents, possible same
   entities, document requests and gaps in the record (entities named but never profiled, or
@@ -255,16 +258,79 @@ def start_here(vault: Path, items: list[dict] | None = None, limit: int = SLICE)
                 subjects=subjects, hidden=removed, limit=limit)
 
 
+# ── Worth your time (D486) ─────────────────────────────────────────────────────────────────────
+
+def worth_your_time(vault: Path, items: list[dict] | None = None, requests: list[dict] | None = None) -> dict:
+    """The open items on the reporter's list, and whether anything has been judged yet:
+    ``{"judged": bool, "items": [{rid, rids, kind, title, note, reason, name, detail, by, new}]}``.
+
+    `title` and `reason` are the model's; an item the reporter added has its own title. `detail` is
+    what the item says in its queue. Ordered by the Start here signals (a watchlist term, then the
+    most connected entities and main subjects, then documents that disagree), then newest first.
+    There is no fixed number of them: one leaves only when it is handled or moved."""
+    from watchdog.pipeline import hidden as _hidden
+    from watchdog.pipeline import requests as _requests
+    from watchdog.pipeline import watchlist, worth
+    from watchdog.review import open_items
+
+    vault = Path(vault)
+    state = worth.load(vault)["items"]
+    if not state:
+        return {"judged": False, "items": []}
+    chosen = {rid for rid, v in state.items() if isinstance(v, dict) and v.get("place") == worth.WORTH}
+    if not chosen:
+        return {"judged": True, "items": []}
+    if items is None:
+        items = open_items(vault, ("contradictions", "leads"))
+    if requests is None:
+        requests = _requests.open_requests(vault)
+    rows = [i for i in items if i["rid"] in chosen]
+    rows += [{"kind": "requests", "rid": r["rid"], "title": r.get("what") or "", "note": None,
+              "detail": [r["why_it_matters"]] if r.get("why_it_matters") else [],
+              "doc_count": _requests.cite_count(r)} for r in requests if r["rid"] in chosen]
+    reg = vault / ".watchdog" / "registry"
+    removed = _hidden.hidden_ids(vault)
+    entities = _read_json_or(reg / "entities.json", {})
+    names, degree, subjects = graph_inputs(entities, _read_json_or(reg / "documents.json", {}), removed)
+    central, subjects_set = central_entities(degree, subjects, removed)
+    terms = watchlist.load_terms(vault)
+    opened = _parse(last_opened(vault))
+    out = []
+    for i in rows:
+        if i.get("entity") in removed:
+            continue
+        mark = state[i["rid"]]
+        key = _signals(i, terms=terms, names=names, degree=degree, central=central, subjects_set=subjects_set,
+                       subjects=subjects, hidden=removed)["key"]
+        at = _parse(mark.get("at"))
+        out.append((tuple(-int(v) for v in key[:4]), -(at.timestamp() if at else 0),
+                    {"rid": i["rid"], "rids": [i["rid"]], "kind": i["kind"],
+                     "title": mark.get("title") or i.get("title") or "", "reason": mark.get("why") or "",
+                     "note": i.get("note"), "name": _display(i["entity"], names) if i.get("entity") else None,
+                     "detail": list(i.get("detail") or []), "by": mark.get("by"),
+                     "new": bool(opened and at and at > opened and mark.get("by") != "reporter")}))
+    out.sort(key=lambda t: (t[0], t[1], t[2]["title"].casefold(), t[2]["rid"]))
+    return {"judged": True, "items": [row for *_, row in out]}
+
+
+def set_aside(vault: Path) -> dict[str, dict]:
+    """Items kept out of the queues with the reason (D486): rid → ``{"place", "held": [sha, ...]}``."""
+    from watchdog.pipeline import worth
+    return {rid: {"place": v["place"], "held": list(v.get("held") or [])}
+            for rid, v in worth.load(Path(vault))["items"].items()
+            if isinstance(v, dict) and v.get("place") in worth.SET_ASIDE}
+
+
 # ── Judgement and tidy-up ──────────────────────────────────────────────────────────────────────
 
 def groups(counts: dict) -> dict:
     """Pure: the Overview's two totals from its counts (the `overview.summary` keys plus
     `disputed`). Judgement: contradictions, leads, watchlist alerts, disputed facts. Tidy-up:
-    possible duplicate documents, possible same entities, open document requests (D328) and gaps in
-    the record (D399)."""
+    possible duplicate documents, possible same entities, open document requests (D328), gaps in
+    the record (D399) and what was set aside (D486)."""
     n = lambda k: int(counts.get(k) or 0)   # noqa: E731
     return {"judgement": n("contradictions") + n("leads") + n("alerts") + n("disputed"),
-            "tidy_up": n("near_duplicates") + n("possible_same") + n("requests") + n("gaps")}
+            "tidy_up": n("near_duplicates") + n("possible_same") + n("requests") + n("gaps") + n("set_aside")}
 
 
 # ── What a batch added ─────────────────────────────────────────────────────────────────────────

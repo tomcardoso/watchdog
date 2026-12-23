@@ -1,18 +1,19 @@
 // Start here (D327): the short ranked slice of Review items to look at first, each with the one
 // line on why it is there. The ranking is done by the engine (`triage.rank`); this only shows it.
-// A watchlist term is one item, with the documents it was found in (D328).
+// A watchlist term is one item, with the documents it was found in (D328). Once a run has sorted
+// Review, Worth your time (D486) takes its place: `WorthList`.
 
-import { ArrowRight, Bell, Lightbulb, Swords } from 'lucide-react'
-import type { ReviewKind, StartHereItem } from '@shared/api'
+import { ArrowRight, Bell, FileQuestion, Lightbulb, Swords } from 'lucide-react'
+import type { ReviewKind, StartHereItem, WorthItem } from '@shared/api'
 import { fmtNum } from '@renderer/lib/format'
 import './starthere.css'
 
 const ICON: Partial<Record<ReviewKind, typeof Swords>> = { contradictions: Swords, leads: Lightbulb, alerts: Bell }
-const KIND_LABEL: Partial<Record<ReviewKind, string>> = { contradictions: 'Contradiction', leads: 'Lead', alerts: 'Alert' }
+const KIND_LABEL: Partial<Record<ReviewKind, string>> = { contradictions: 'Contradiction', leads: 'Inferred link', alerts: 'Alert' }
 
 const WORDS: Record<ReviewKind, [string, string]> = {
   contradictions: ['contradiction', 'contradictions'],
-  leads: ['lead', 'leads'],
+  leads: ['inferred link', 'inferred links'],
   alerts: ['watchlist alert', 'watchlist alerts'],
   duplicates: ['possible duplicate document', 'possible duplicate documents'],
   merges: ['possible same entity', 'possible same entities'],
@@ -62,6 +63,34 @@ export function StartHereList({ items, onPick, compact }: { items: StartHereItem
                 </span>
                 {it.documents && it.documents.length > 0 && <span className="docs">{listDocs(it.documents)}</span>}
                 {it.reason && <span className="why">{it.reason}</span>}
+              </span>
+              <ArrowRight className="go" />
+            </button>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+const WORTH_ICON: Record<WorthItem['kind'], typeof Swords> = { contradictions: Swords, leads: Lightbulb, requests: FileQuestion }
+export const WORTH_LABEL: Record<WorthItem['kind'], string> = { contradictions: 'Contradiction', leads: 'Inferred link', requests: 'Document request' }
+
+/** Worth your time (D486): each item's headline and why it matters. */
+export function WorthList({ items, onPick }: { items: WorthItem[]; onPick: (item: WorthItem) => void }) {
+  return (
+    <ol className="sh-list">
+      {items.map((it) => {
+        const Icon = WORTH_ICON[it.kind]
+        return (
+          <li key={it.rid}>
+            <button type="button" className="sh-item" onClick={() => onPick(it)}>
+              <span className="ico" data-tip={WORTH_LABEL[it.kind]} aria-label={WORTH_LABEL[it.kind]}>
+                <Icon />
+              </span>
+              <span className="grow col sh-text">
+                <span className="t"><b>{it.title.replace(/`/g, '')}</b></span>
+                {it.reason && <span className="docs">{it.reason}</span>}
               </span>
               <ArrowRight className="go" />
             </button>

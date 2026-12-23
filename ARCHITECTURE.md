@@ -659,7 +659,7 @@ registry, keyed for idempotent replay (D67).
   reporter's mark, Disputed labelled, D283). `_write_briefing` renders the model's `[f:…]`
   citations as links (§8.6) and writes `briefings/<ts>.md` (a counter suffix on collision): the
   model's headline, account, what the documents don't say and up to three next steps, then, from
-  code, a line per kind of Review item and each document folded on its summary (D485). It also writes
+  code, what the run put on Worth your time (D486), a line per other kind of Review item and each document folded on its summary (D485). It also writes
   a `log.md` entry and
   `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
@@ -671,7 +671,7 @@ registry, keyed for idempotent replay (D67).
   (contradictions, leads, alerts) into the Overview's and Review's **Start here** slice, a pure
   function of the items and registry-derived inputs (watchlist terms, relationship-graph degree,
   `morgue_entity_id` subjects, documents cited; removed entities left out), and splits the counts
-  into judgement and tidy-up (duplicates, possible same, document requests, gaps; D328, D399). The
+  into judgement and tidy-up (duplicates, possible same, document requests, gaps, set aside; D328, D399). The
   **gaps** kind holds the two extraction leftovers among the lead signals, `unprofiled` and
   `isolated`; `leads` holds only `inferred` relationships. Their ids stay `lead:<signal>:<entity>`
   (`resolutions.is_gap_id`), so earlier marks hold, and a sidecar written before D399 is regrouped
@@ -697,6 +697,22 @@ registry, keyed for idempotent replay (D67).
   files a mapped key under the group's `src:` id and label, marked `grouped_by: "model"`; a request's
   own `likely_source` is never rewritten, and `requests.md` is unchanged. `split` (the app's
   `vault.requestSourceSplit`, I10) marks a group `split` for good.
+- **Worth your time (D486).** Last in post-processing (`orchestrate._worth_pass`, stage
+  `review-worth`, the request-dedup model), `pipeline/worth.py` puts each open contradiction,
+  inferred link and document request it has not judged in one place: `worth` (the list, with the
+  model's title and reason), `sides`, `slip` or `have` (set aside), or `other` (left in its queue).
+  Code decides `repeat` (the same two fact ids already compared under another entity), finds the
+  documents a request may already be (`Held`: weighted title words; the model picks one of up to
+  four or none) and rejects a place that does not fit the item's kind. Past `LIST_AIM` (12) items
+  proposed and listed, a second task, `review-shortlist`, chooses which proposals join. An item is
+  asked again only when its fingerprint changes (an entity's inferred claims, a request's similar
+  documents). One on the list leaves it only when handled, moved by the reporter
+  (`review.place`, whose placing no run changes), or found to be a document since added; `remap`
+  carries a place through request folds and entity merges. State: `registry/review_worth.json`,
+  rebuildable, under its own lock. Nothing is resolved or deleted by it. `triage.worth_your_time`
+  orders the list by the Start here signals, and `triage.set_aside` keeps those items out of the
+  counts and queues. Until something has been judged, the app shows **Start here** instead.
+  Watchlist alerts are never judged. The items a run adds are named in its briefing.
 - A session's `contradiction_add` tool promotes a candidate contradiction found by
   `/watchdog-surface`, once the journalist confirms it, through the same deterministic writer (D82).
 
@@ -826,12 +842,13 @@ queries/ wiki/               session-written findings and threads
     merges.json              the merge log and "possible same" candidates (D279); source of merges.md
     relationships.json       relationship-wording groups, split marks and compared wordings (D291)
     request_sources.json     groups of request sources named in several ways, split marks and keys already compared (D334); Review's grouping reads it
+    review_worth.json        where each open Review item belongs: Worth your time, set aside and why, or its queue (D486)
     hidden.json              entities the reporter removed from the investigation, with who, when, name and type (D326); a view overlay
     notes-stale.json         entities (and `doc:<sha>` document notes, D285) whose notes a mark could not refresh, rendered by the next commit flush (D280)
     processing.log           per-document START/OK/WARN/FAILED lines
     usage/usage-<ts>.json    per-call token/cost/latency records (D50, D86, D132)
     usage/sessions/usage-<started>-<id>.json  one Ask Claude or Web research session's turns, task `ask`/`research` (D296); never read by the cost estimates
-    .processing-lock .write-lock .verification-lock .notes-lock
+    .processing-lock .write-lock .verification-lock .notes-lock .worth-lock
 ```
 
 **Writing and damaged records (D452).** `json_io.write_text_atomic` writes notes, timeline files
@@ -1169,6 +1186,8 @@ same content to the user's own model server; every other backend sends it to tha
 | timeline-precision | per month mixing precisions | that month's events | other months |
 | request-dedup | when a run adds a request (≤200 per call) | open request type, wording, likely source | everything else |
 | request-sources | when an open request's likely source was never compared (≤150 per call) | each source's name as Review groups it, up to three wordings, its number of requests | the requests' text; everything else |
+| review-worth | when Review holds an item never judged, or changed since (≤60 per call) | brief, titles on the list, each item's own words, the documents it comes from by title, type and date, and up to four similar held documents' titles | raw text; everything else |
+| review-shortlist | when proposals and the list together pass 12 (≤80 per call) | brief, titles on the list, each proposal's title and reason | everything else |
 | briefing | once per run | brief, per-document rows (summary, citable fact lines), earlier documents' titles, alerts, contradiction flags, scratchpads | raw text; full notes |
 
 ---
@@ -1400,7 +1419,7 @@ noted as such.
 - **I10 — The app's mutations go through library operations.** Every vault mutation the desktop app
   makes is a registered operation (`watchdog/ops/`) run by the worker process, or, for a few small
   writes (resolutions, settings, keys, a note's Notes section, version history's restore, removal
-  and clear, the investigation's billing key and spending limit, Review's last-opened time, the migration banner's dismissal (D336), an Ask Claude session's tools, D299), a library
+  and clear, the investigation's billing key and spending limit, Review's last-opened time and the reporter's placing of its items (D486), the migration banner's dismissal (D336), an Ask Claude session's tools, D299), a library
   function called in-process; either way under folder access (D268), the operation's locks (D293)
   and I7's commit discipline. The app keeps the
   gates (the public-records acknowledgement, confirmations before irreversible operations) by asking

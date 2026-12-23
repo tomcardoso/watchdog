@@ -676,6 +676,30 @@ async def _housekeeping_apply(ctx: Context) -> dict:
     return out
 
 
+# 5. Review sorted (D486) ─────────────────────────────────────────────────────────────────
+
+def _worth_estimate(ctx: Context) -> dict:
+    from watchdog.pipeline import housekeeping, orchestrate, worth
+    items = worth.estimate_items(ctx.vault, [])
+    calls, chars = housekeeping.estimate_chars(worth.chore(orchestrate._read_brief(ctx.vault)), items)
+    return {"items": len(items), "calls": calls, "est_tokens": chars // 4,
+            "detail": f"{_plural(len(items), 'item')} in Review never sorted"}
+
+
+async def _worth_apply(ctx: Context) -> dict:
+    from watchdog.pipeline import orchestrate, worth
+    backend, model = ctx.model("requests")
+    out: dict = {}
+    await orchestrate._worth_pass(ctx.vault, out, orchestrate._read_brief(ctx.vault), model, backend, ctx.effort)
+    left = worth.pending(worth.candidates(ctx.vault), worth.load(ctx.vault))
+    n = out.get("worth") or {"new": 0, "set_aside": 0}
+    # An answer that failed its checks leaves its item for the next run; that is not a reason to
+    # hold this step open, but a call that never happened is.
+    return {"complete": not left or bool(n["new"] or n["set_aside"]), **n,
+            "summary": f"{_plural(n['new'], 'item')} worth your time, {n['set_aside']:,} set aside as "
+                       "noise with the reason. The rest of Review is as it was."}
+
+
 # ── long-prompt costs (D366) ─────────────────────────────────────────────────────────────
 
 def _long_prompt_scan(ctx: Context, write: bool) -> dict:
@@ -821,6 +845,11 @@ MIGRATIONS: list[Migration] = [
               "and groups the places document requests can be got from, over every document rather "
               "than only the latest batch.",
               True, "reconciliation", _housekeeping_estimate, _housekeeping_apply),
+    Migration("2026-12-review-worth", "What in Review is worth your time",
+              "Goes through every open contradiction, inferred link and document request once, picks "
+              "the few worth your time, and sets aside likely typos, each side's version of a "
+              "dispute, and requests for documents you already have. Nothing is deleted.",
+              True, "requests", _worth_estimate, _worth_apply),
 ]
 
 

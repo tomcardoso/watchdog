@@ -141,6 +141,8 @@ def merge_duplicates(vault: Path, keep_rid: str, dup_rids: list[str]) -> int:
         folded += 1
     if folded:
         _save(vault, data)
+        from watchdog.pipeline import worth
+        worth.remap(vault, {dup: keep_rid for dup in dup_rids if dup != keep_rid})
         for dup_rid in dup_rids:
             resolutions.remap_rid(vault, dup_rid, keep_rid)
     return folded

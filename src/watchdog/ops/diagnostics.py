@@ -50,7 +50,7 @@ _CANDIDATE_STATUS = frozenset({"open", "merged", "dismissed"})
 _TASKS = frozenset({
     "classify", "extract", "extract-section", "verify", "reconcile", "entity-synthesis",
     "timeline-dedup", "timeline-precision", "briefing", "request-dedup", "relationship-labels",
-    "ask", "research",
+    "review-worth", "review-shortlist", "ask", "research",
 })
 _BACKENDS = frozenset({"claude-api", "claude-agent-sdk", "claude-batch", "openai", "openai-batch",
                        "deepseek", "gemini", "local", "openrouter"})

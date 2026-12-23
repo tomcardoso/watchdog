@@ -10,7 +10,7 @@ The sidebar groups the screens. **Overview**, **Documents**, **Entities**, **Tim
 
 Press **⌘K** (Ctrl+K on Windows and Linux) anywhere to jump to an entity, a document or a screen by typing part of its name, or to start a search or a question. **View** has a shortcut for each Investigation screen, from Overview to Network (⌘1 to ⌘5, or Ctrl+1 to Ctrl+5), and **Ctrl+Tab** and **Ctrl+Shift+Tab** move to the next or previous item in the sidebar, in order, on every computer. **⌘[** and **⌘]** (Ctrl+[ and Ctrl+] on Windows and Linux) go back and forward through the screens you have visited; on Windows and Linux, Alt+← and Alt+→ do too, except while you are typing. **Help → Take the Tour** walks through the app one screen at a time, using the [sample investigation](getting-started.md#try-the-sample-investigation).
 
-The **Overview** is the investigation's front page. It opens with **Start here**, a short list of the items in Review most worth your time (see [Start here](#start-here)), and one line on what is new. Until you first open Review, it says what the latest batch added, such as "The latest batch added 6 contradictions and 4 leads, plus 12 tidy-up items." After that, it says what has come in since you last opened Review and is still open; when nothing has, there is no line. Below is the latest briefing, under its headline. At the side, **Needs your judgement** counts the contradictions, leads (relationships the AI model inferred), watchlist alerts and disputed facts waiting for you; the number beside the heading counts these only. **Tidy-up**, folded to one line under it, totals the possible duplicate documents, possible same entities, document requests and gaps in the record, which you can work through in bulk; click it to see all four. **In progress** lists what is still being added. Each item links to the screen that deals with it.
+The **Overview** is the investigation's front page. It opens with **Worth your time**, the first five items on the short list Review keeps for you (see [Worth your time](#worth-your-time)), with a link to the rest. Below is the latest briefing, under its headline. At the side, **Everything else** counts the other contradictions, inferred links, document requests, watchlist alerts and disputed facts still open; none of it is urgent. **Housekeeping**, folded to one line under it, totals the possible duplicate documents, possible same entities, gaps in the record and items Watchdog set aside; click it to see all four. **In progress** lists what is still being added. Each item links to the screen that deals with it.
 
 Watchdog remembers when you last opened Review in each investigation. In Review, each item a batch added since then is labelled **New**.
 
@@ -157,22 +157,43 @@ A fact you mark Disputed is never hidden. Wherever it appears (the document, the
 
 ## Review
 
-**Review** is where everything Watchdog flagged waits for you, one tab each. The number beside Review in the sidebar counts the items that need your judgement, as on the Overview; the page's own line also counts the tidy-up. Read an item, open it if you need more, then mark it handled or keep it open. **Mark handled** removes an item from the queue, the Overview and future briefings, without deleting it; **Handled**, at the top right, lists what you have handled, and **Bring back** returns one. The keyboard works throughout: J and K move, H marks handled, O opens, S keeps open and moves on, X selects, U undoes.
+**Review** is where everything Watchdog flagged waits for you, in three groups:
 
-**Duplicates**, **Merges**, **Requests** and **Gaps** are tidy-up, so they are tables rather than cards: one row each, with a tick box. Tick rows with the mouse or X, or tick every row from the box in the heading, then choose what to do with all of them from the bar at the bottom. The row you are on opens underneath with the full detail. On these tabs, H gives the row's everyday answer (not the same, these are copies, or handled) to the ticked rows, or to the row you are on when none is ticked.
+- **Worth your time**: the few items that could change what you believe or what you do next. If you only read one tab, read this one.
+- **Everything else**: the other contradictions, inferred links, document requests and watchlist alerts, one tab each.
+- **Housekeeping**: duplicates, merges, gaps and what Watchdog [set aside](#set-aside).
 
-![The Review screen on its Contradictions tab, each contradiction with both claims and the documents they come from.](images/app-review.png)
+The number beside Review in the sidebar counts the items on Worth your time. Read an item, open it if you need more, then mark it handled or keep it open. **Mark handled** removes an item from the queue, the Overview and future briefings, without deleting it; **Handled**, at the top right, lists what you have handled, and **Bring back** returns one. The keyboard works throughout: J and K move, H marks handled, O opens, S keeps open and moves on, X selects, U undoes.
 
-### Start here
+**Requests**, **Duplicates**, **Merges** and **Gaps** are tables rather than cards: one row each, with a tick box. Tick rows with the mouse or X, or tick every row from the box in the heading, then choose what to do with all of them from the bar at the bottom. The row you are on opens underneath with the full detail. On these tabs, H gives the row's everyday answer (not the same, these are copies, or handled) to the ticked rows, or to the row you are on when none is ticked.
 
-Above the tabs, **Start here** lists up to seven items to look at first, each with one line on why it is there; the Overview shows the same list. The order comes from ordinary code (no AI), from what the investigation already records:
+![The Review screen on Worth your time, each item with a plain title and one line on why it matters.](images/app-review.png)
 
-1. An item tied to a term on your [watchlist](#watchlist): the alerts, and a contradiction or lead about an entity whose name matches a term. A term's alerts are one item, such as "Harbourline Dredging: 3 new documents", with the documents named; click it to see that term's alerts on the Alerts tab.
-2. An item about one of the most connected entities (those with relationships to the most others, as in the Network) or about an entity that several documents are mainly about.
-3. A contradiction between two documents, ahead of one between two passages of the same document.
-4. A lead (a relationship the model inferred) named in several documents, ahead of one named in only one.
+<a id="start-here"></a>
+### Worth your time
 
-Ties go to the item involving the better-connected entity, then the one in more documents. No kind of item fills more than half the list while others are waiting. The counts elsewhere still count each document a term was found in, since each is a document to read. Tidy-up items never appear here, and nor does anything about an entity you [removed](#removing-an-entity). Click an item to go to it on its tab. In Review, click **Start here** to fold the list away; Watchdog remembers the choice.
+At the end of every run, an AI model reads each new contradiction, inferred link and document request once and asks one question: would settling this change what you believe about the story, or what you do next? The few that would go on this list, each with a plain title and a line on why. Money that does not add up, who really controls a company or a sworn statement that a record contradicts can qualify; a difference in a phone number or a job title does not. Click an item to see the claims and the documents behind it.
+
+There is no fixed number, though Watchdog aims for about a dozen at most, so the longer the list is, the more a new item has to matter to join it. An item stays until you deal with it, even when newer ones arrive. The one exception is a request whose document you have since added, which moves to [Set aside](#set-aside). Three buttons move an item:
+
+- **Mark handled** closes it.
+- **Not worth my time** takes it off the list and leaves it open under Everything else. Watchdog won't put it back.
+- **Worth my time**, on any contradiction, inferred link or request elsewhere in Review, puts it on the list yourself.
+
+Items tied to your [watchlist](#watchlist) come first, then those about the most connected entities. The title and reason are the model's reading, not a finding, so check the documents before relying on either. Watchlist alerts are not judged, since you chose the terms: they keep their own tab.
+
+In an investigation processed before this list existed, the tab is called **Start here** and shows up to seven items ranked by ordinary code (no AI): watchlist terms first, then the most connected entities, then conflicts between two documents. The next run replaces it, or choose **Bring up to date** under **Activity → Maintenance** to sort what is already there, after seeing what it costs.
+
+### Set aside
+
+The same model moves four kinds of item out of the way, under **Housekeeping → Set aside**, each group with its reason:
+
+- **You may already have this**: a request for a document that looks like one already in the investigation, with a link to it.
+- **What each side says**: opposing parties giving their own versions, as they do in any dispute. That is not an error in the record. When a neutral record contradicts one of them, the item stays a contradiction.
+- **Likely typos and reading errors**: small differences in a name, date or number that look like a slip in a document or in reading a scan.
+- **Repeats**: the same two facts already compared under another entity. Code decides this one.
+
+Nothing here is deleted or marked handled, and the model can be wrong. **Put back** returns an item to its queue, where it stays.
 
 ### Contradictions
 
@@ -180,24 +201,25 @@ When a document disagrees with something already in the investigation, the item 
 
 <a id="re-checking-contradictions"></a>Each run compares new facts with the facts already recorded, not old facts with each other. **Re-check** beside an entity's Contradictions heading compares every recorded fact about the entity with every other, after showing how many model calls it takes and what it should cost; **Activity → Maintenance → Re-check contradictions** does it for every entity. An entity needing more than 45 calls cannot be re-checked, and its button says so. What a re-check finds is filed like any other contradiction, without repeating one already recorded or handled.
 
-### Leads
+<a id="leads"></a>
+### Inferred links
 
-A lead is a relationship the AI model inferred rather than read in a document: a link between two entities that it reasoned to. Ordinary code (no AI) lists them at the end of every run, with the relationship and the entity it belongs to. Treat each as a suggestion for reporting, not a finding: open the entity, read the documents it cites and decide whether the link holds.
+An inferred link is a relationship the AI model reasoned to rather than read in a document. Ordinary code (no AI) lists them at the end of every run, with the relationship and the entity it belongs to. Treat each as a suggestion for reporting, not a finding: open the entity, read the documents it cites and decide whether the link holds.
 
-Inferred facts and figures not found in their document are listed under **Review → Verification → Worth checking**, beside their page, rather than here. The two other kinds of lead the sweep finds, entities named but never profiled and entities that recur with no relationships, are under [Gaps](#gaps).
+Inferred facts and figures not found in their document are listed under **Review → Verification → Worth checking**, beside their page, rather than here. The two other kinds of loose end the sweep finds, entities named but never profiled and entities that recur with no relationships, are under [Gaps](#gaps).
 
-**Copy leads** copies the open leads, or the ones you have selected, as a table to paste into an email or a spreadsheet. **Run full lead sweep** refreshes the list.
+**Copy links** copies the open ones, or the ones you have selected, as a table to paste into an email or a spreadsheet. **Run full lead sweep** refreshes the list.
 
 ### Gaps
 
-Gaps are places the extraction left the record unfinished. They are tidy-up rather than judgement: most are minor, and a large investigation can have hundreds, so they are a table of one row each, worked through in bulk. Ordinary code (no AI) lists them at the end of every run, in two kinds:
+Gaps are places the extraction left the record unfinished. They are housekeeping: most are minor, and a large investigation can have hundreds, so they are a table of one row each, worked through in bulk. Ordinary code (no AI) lists them at the end of every run, in two kinds:
 
 - an entity named as a relationship target that has no record of its own: a company someone directs, say, that you have no records on;
 - an entity that turns up in several documents but has no relationships.
 
 The row you are on opens underneath. For an entity named but never profiled it shows who names it, how, on which page, and links to each document under **Named in**. The AI model sometimes points a relationship at something it never wrote down as an entity, leaving only a short label (an id) instead of a name. Before anything is saved, Watchdog tries to match that label to an entity it already has (see [matching relationship targets](how-it-works.md#relationship-targets)); a label it cannot match stays a gap that says so, and the document is the only way to tell who or what it means. A relationship whose target the AI model matched says **inferred** beside the target on the entity's page and **target inferred** on the Network; hover over it to see the label the document gave.
 
-From the open row you can open the entity's page, ask Claude about it, or mark it handled. Tick rows and choose **Mark ticked handled** to clear several at once; **Handled** lists them, and **Bring back** returns one. **Copy gaps** copies the open gaps, or the ticked ones, as a table to paste into an email or a spreadsheet, and **Run full lead sweep** refreshes the list. Gaps never appear in Start here and do not count towards the number beside Review in the sidebar.
+From the open row you can open the entity's page, ask Claude about it, or mark it handled. Tick rows and choose **Mark ticked handled** to clear several at once; **Handled** lists them, and **Bring back** returns one. **Copy gaps** copies the open gaps, or the ticked ones, as a table to paste into an email or a spreadsheet, and **Run full lead sweep** refreshes the list. Gaps never appear on Worth your time and do not count towards the number beside Review in the sidebar.
 
 ### Duplicates
 
@@ -352,7 +374,7 @@ If an earlier version holds something that should not be kept, such as a source'
 | **Processing** | Extracts facts with a model and stages the result, with **Estimate** first. |
 | **Post-processing** | Finishes a batch: merges entities, flags contradictions, writes summaries, the timeline and the briefing. Safe to run again. |
 | **Requeue failed documents** | Puts failed documents back in the queue. |
-| **Lead sweep** | Refreshes the leads and gaps, with no model call. |
+| **Lead sweep** | Refreshes the inferred links and gaps, with no model call. |
 | **Check citations** | Lists citations whose fact can no longer be found. |
 | **Re-check contradictions** | [Re-checks](#re-checking-contradictions) every entity with two or more facts. |
 | **Bring this investigation up to date** | Applies [improvements made since its documents were processed](#bringing-an-investigation-up-to-date). |

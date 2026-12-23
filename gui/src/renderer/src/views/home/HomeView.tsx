@@ -2,7 +2,7 @@
 // its headline, what is waiting on the journalist, what is in progress, and ways in to explore.
 
 import {
-  Bell, CalendarRange, Copy, Download, ExternalLink, FilePlus2, FileSearch, Files, FolderOpen, Hourglass,
+  Archive, Bell, CalendarRange, Copy, Download, ExternalLink, FilePlus2, FileSearch, Files, FolderOpen, Hourglass,
   Lightbulb, MessageSquareText, Pencil, RefreshCw, Scale, Search, Shapes, TriangleAlert, Upload, ArrowRight, Check, Inbox, Link2, FolderInput, X,
   ShieldAlert, ShieldCheck, GitMerge, CircleDashed, ChevronDown, ChevronRight, Sparkles, FileQuestion, RefreshCcw, Target
 } from 'lucide-react'
@@ -20,7 +20,7 @@ import { EngineWait } from '@renderer/components/EngineWait'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
 import type { ReviewKind, Summary } from '@shared/api'
-import { StartHereList, describeAdded } from '@renderer/components/StartHere'
+import { StartHereList, WorthList, describeAdded } from '@renderer/components/StartHere'
 import { BillingCard } from './BillingCard'
 import { SpendingLimitCard } from './SpendingLimitCard'
 import MigrateModal from '../activity/MigrateModal'
@@ -83,10 +83,16 @@ export default function HomeView() {
 
   const empty = !!s && s.totals.documents === 0 && !s.has_work
   // Two groups (D327): what needs the reporter's judgement, shown, and tidy-up, folded to one line.
+  // Once Review has been sorted (D486), Worth your time holds the first and this lists what else is
+  // open, with document requests among it and what was set aside under Housekeeping.
+  const sorted = !!s?.worth?.judged
+  const listed = (k: string) => (sorted ? s!.worth.items.filter((i) => i.kind === k).length : 0)
+  const requests = { kind: 'requests', n: (s?.requests ?? 0) - listed('requests'), one: 'document request', many: 'document requests', hint: 'Records to ask for, grouped by who holds them', icon: FileQuestion }
   const judgement: WaitRow[] = s
     ? ([
-        { kind: 'contradictions', n: s.contradictions, one: 'contradiction', many: 'contradictions', hint: 'Facts that disagree across documents', icon: Scale },
-        { kind: 'leads', n: s.leads, one: 'open lead', many: 'open leads', hint: 'Relationships the model inferred, to verify', icon: Lightbulb },
+        { kind: 'contradictions', n: s.contradictions - listed('contradictions'), one: 'contradiction', many: 'contradictions', hint: 'Facts that disagree across documents', icon: Scale },
+        { kind: 'leads', n: s.leads - listed('leads'), one: 'inferred link', many: 'inferred links', hint: 'Relationships the model inferred, to verify', icon: Lightbulb },
+        ...(sorted ? [requests] : []),
         { kind: 'alerts', n: s.alerts, one: 'alert', many: 'alerts', hint: 'Matches for names you are watching', icon: Bell },
         { kind: 'verification', n: s.verification?.disputed ?? 0, one: 'disputed fact', many: 'disputed facts', hint: 'Facts you marked as not supported by the source', icon: ShieldAlert }
       ] as WaitRow[]).filter((w) => w.n > 0)
@@ -95,8 +101,9 @@ export default function HomeView() {
     ? ([
         { kind: 'duplicates', n: s.near_duplicates, one: 'possible duplicate document', many: 'possible duplicate documents', hint: 'Near-copies to confirm or dismiss', icon: Copy },
         { kind: 'merges', n: s.possible_same ?? 0, one: 'possible same entity', many: 'possible same entities', hint: 'Two records that may be one person or company', icon: GitMerge },
-        { kind: 'requests', n: s.requests ?? 0, one: 'document request', many: 'document requests', hint: 'Records to ask for, grouped by who holds them', icon: FileQuestion },
-        { kind: 'gaps', n: s.gaps ?? 0, one: 'gap in the record', many: 'gaps in the record', hint: 'Names never profiled, and entities with no connections', icon: CircleDashed }
+        ...(sorted ? [] : [requests]),
+        { kind: 'gaps', n: s.gaps ?? 0, one: 'gap in the record', many: 'gaps in the record', hint: 'Names never profiled, and entities with no connections', icon: CircleDashed },
+        { kind: 'aside', n: s.set_aside ?? 0, one: 'item set aside', many: 'items set aside', hint: 'Each side’s version, likely typos, repeats, and documents you may already have', icon: Archive }
       ] as WaitRow[]).filter((w) => w.n > 0)
     : []
 
@@ -127,7 +134,7 @@ export default function HomeView() {
               <div className="home-main">
                 {!empty && (
                   <>
-                    <StartHere s={s} />
+                    {sorted ? <WorthYourTime s={s} /> : <StartHere s={s} />}
                     {/* An older briefing's status line; a newer one's headline is its title below (D485). */}
                     {s.headline && !s.briefing?.title && (
                       <blockquote className="home-pull">
@@ -427,19 +434,48 @@ function WaitButton({ w }: { w: WaitRow }) {
   )
 }
 
+/** The first few items on the reporter's list (D486), with the way to the rest. */
+function WorthYourTime({ s, shown = 5 }: { s: Summary; shown?: number }) {
+  const { items } = s.worth
+  const fresh = items.filter((i) => i.new).length
+  return (
+    <section className="card home-panel home-start">
+      <div className="home-section-head" style={{ margin: '0 12px 6px' }}>
+        <h2>Worth your time</h2>
+        <Button variant="ghost" size="sm" iconRight={ArrowRight} onClick={() => navigate({ view: 'review', kind: 'worth' })}>
+          {items.length > shown ? `See all ${items.length}` : 'Review'}
+        </Button>
+      </div>
+      {fresh > 0 && fresh < items.length && (
+        <div className="sh-new">
+          <p><Sparkles className="sh-new-ico" /> {fmtNum(fresh)} added since you last opened Review.</p>
+        </div>
+      )}
+      {items.length ? (
+        <WorthList items={items.slice(0, shown)} onPick={(it) => navigate({ view: 'review', kind: 'worth', focus: it.rid })} />
+      ) : (
+        <p className="faint" style={{ margin: '0 12px 10px', fontSize: 'var(--fs-sm)' }}>Nothing on the list right now. Everything else that is open is in Review.</p>
+      )}
+    </section>
+  )
+}
+
 function Waiting({ judgement, tidy, s, empty }: { judgement: WaitRow[]; tidy: WaitRow[]; s: Summary; empty: boolean }) {
   const [openTidy, setOpenTidy] = useState(false)
   if (empty) return null
-  const tidyTotal = s.tidy_up ?? tidy.reduce((a, w) => a + w.n, 0)
+  const sorted = !!s.worth?.judged
+  const sum = (rows: WaitRow[]) => rows.reduce((a, w) => a + w.n, 0)
+  const tidyTotal = sorted ? sum(tidy) : s.tidy_up ?? sum(tidy)
+  const count = sorted ? sum(judgement) : s.judgement
   return (
     <section className="card home-panel">
       <h3>
-        Needs your judgement{s.judgement ? <span className="home-count tnum">{fmtNum(s.judgement)}</span> : null}
+        {sorted ? 'Everything else' : 'Needs your judgement'}{count ? <span className="home-count tnum">{fmtNum(count)}</span> : null}
       </h3>
       {judgement.length === 0 ? (
         <div className="home-clear">
           <Check />
-          <span>Nothing needs your judgement right now.{s.totals.documents > 0 && !tidyTotal ? ' New documents may add items.' : ''}</span>
+          <span>{sorted ? 'Nothing else is open.' : 'Nothing needs your judgement right now.'}{s.totals.documents > 0 && !tidyTotal ? ' New documents may add items.' : ''}</span>
         </div>
       ) : (
         <div className="home-waiting">
@@ -450,7 +486,7 @@ function Waiting({ judgement, tidy, s, empty }: { judgement: WaitRow[]; tidy: Wa
         <>
           <button className="home-tidy" aria-expanded={openTidy} onClick={() => setOpenTidy(!openTidy)}>
             {openTidy ? <ChevronDown /> : <ChevronRight />}
-            <span className="grow">Tidy-up</span>
+            <span className="grow">{sorted ? 'Housekeeping' : 'Tidy-up'}</span>
             <b className="tnum">{fmtNum(tidyTotal)}</b>
           </button>
           {openTidy && <div className="home-waiting">{tidy.map((w) => <WaitButton key={w.kind} w={w} />)}</div>}

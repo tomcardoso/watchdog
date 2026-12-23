@@ -90,7 +90,7 @@ def write_json_atomic(path: Path, data) -> None:
 # produced and what the reporter decided. `registry.json` and `manifest.json` are summaries of these.
 RECORD_FILES = ("entities.json", "documents.json", "merges.json", "verification.json",
                 "resolutions.json", "requests.json", "relationships.json", "hidden.json",
-                "request_sources.json")
+                "request_sources.json", "review_worth.json")
 
 
 def damaged_records(vault: Path) -> list[Path]:

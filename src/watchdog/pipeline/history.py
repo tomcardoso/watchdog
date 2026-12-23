@@ -58,7 +58,8 @@ SCHEMA_VERSION = 1
 HISTORY_DIR = (".watchdog", "history")
 REGISTRY_DIR = ".watchdog/registry/"
 REGISTRY_FILES = ("entities.json", "documents.json", "merges.json", "verification.json",
-                  "resolutions.json", "requests.json", "relationships.json", "hidden.json")
+                  "resolutions.json", "requests.json", "relationships.json", "hidden.json",
+                  "review_worth.json")
 # Top-level folders whose files are never versioned: the originals and their full text, the drop
 # zone and background material. Hidden folders are skipped everywhere.
 EXCLUDED_TOP = frozenset({"morgue", "incoming", "context"})
@@ -552,6 +553,8 @@ def label(cause: dict | None) -> str:
     elif kind == "review":
         n = int(c.get("count") or 0)
         verb = "marked handled" if c.get("resolved", True) else "reopened"
+        if c.get("placed"):
+            verb = "put on Worth your time (by you)" if c["placed"] == "worth" else "moved back to the full list (by you)"
         text = f"Review: {n} item{'s' if n != 1 else ''} {verb}"
     elif kind == "session":
         text = "Written in an Ask Claude session"

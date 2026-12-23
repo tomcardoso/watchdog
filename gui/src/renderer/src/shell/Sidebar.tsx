@@ -76,7 +76,7 @@ export function Sidebar() {
   const { data: projects } = useRpc('projects.list', {})
   const { data: summary } = useRpc('vault.summary', project ? { vault: project.path } : null, { refetchInterval: 30_000 })
   // Judgement items only, like the Overview's headline number (D327); tidy-up is counted in Review.
-  const reviewCount = summary ? summary.judgement ?? 0 : 0
+  const reviewCount = summary ? (summary.worth?.judged ? summary.worth.items.length : summary.judgement ?? 0) : 0
   const reports = useReports(project?.path ?? '')
   const backend = useApp((s) => s.project) // re-render on project change
   void backend

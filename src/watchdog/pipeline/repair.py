@@ -4,7 +4,7 @@ A record file (`json_io.RECORD_FILES`) that can't be read is never written over:
 that would stops with `RecordsDamaged`. `repair` puts each one's last good version back from the
 investigation's history (D286) and keeps the damaged file in `.watchdog/damaged/`. A file with no
 good version in history is only set aside when nothing of the reporter's or the documents' is lost
-by starting it again (`request_sources.json`, whose groupings the next run makes again); any other
+by starting it again (`request_sources.json` and `review_worth.json`, which the next run makes again); any other
 is left where it is, and said so.
 """
 
@@ -18,7 +18,7 @@ from pathlib import Path
 from watchdog.pipeline import history
 from watchdog.pipeline.json_io import damaged_records, write_text_atomic
 
-REBUILDABLE = frozenset({"request_sources.json"})
+REBUILDABLE = frozenset({"request_sources.json", "review_worth.json"})
 
 
 def _last_good(vault: Path, rel: str) -> tuple[str, str | None] | None:

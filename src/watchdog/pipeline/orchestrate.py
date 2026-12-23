@@ -47,7 +47,7 @@ _ADMISSION_MAX_WAIT_S = 300.0
 # `ingest_setup.finalize_cost_estimate` uses this to find finalize-only usage files.
 FINALIZE_TASKS = {"reconcile", "entity-synthesis", "timeline-dedup", "timeline-precision", "briefing",
                   "relationship-labels", "date-resolve", "role-targets",
-                  "fact-tags", "request-sources"}
+                  "fact-tags", "request-sources", "review-worth", "review-shortlist"}
 
 
 @dataclass
@@ -2477,18 +2477,15 @@ def _briefing_documents(index, results: list) -> str:
     return "## Documents added\n\n" + "\n\n".join(items) + "\n" if items else ""
 
 
-def _briefing_review_lines(neardup_alerts: list, contradiction_flags: list,
-                           n_new_requests: int) -> list[str]:
-    """One line per kind of thing this batch left to look at, counted by code (D485)."""
+def _briefing_review_lines(neardup_alerts: list, n_new_requests: int) -> list[str]:
+    """One line per kind of thing this batch left to look at, counted by code (D485). Where
+    documents disagree is not here: most of that is noise, and what is not is under Worth your
+    time, added once Review's items have been judged (`_add_worth_to_briefing`, D486)."""
     def names(items: list) -> str:
         seen = list(dict.fromkeys(str(x) for x in items if x))
         return ", ".join(seen[:3]) + (f" and {len(seen) - 3} more" if len(seen) > 3 else "")
 
     lines = []
-    if n := len(contradiction_flags):
-        about = names([c.get("entity") for c in contradiction_flags])
-        lines.append(f"{n} place{'s' if n != 1 else ''} where documents disagree"
-                     + (f", about {about}" if about else ""))
     if n := len(neardup_alerts):
         lines.append(f"{n} possible duplicate{'s' if n != 1 else ''} of an earlier document: "
                      + names([a.get("filename") for a in neardup_alerts]))
@@ -2548,7 +2545,7 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
                      + "\n".join(f"{i}. {x}" for i, x in enumerate(next_steps, 1)) + "\n")
     # Its length as a reader counts it, without the citations.
     words = len(re.sub(r" \(\[\[[^)]*\]\]\)", "", " ".join([headline, *parts])).split())
-    if review := _briefing_review_lines(neardup_alerts, contradiction_flags, n_new_requests):
+    if review := _briefing_review_lines(neardup_alerts, n_new_requests):
         parts.append(f"## Also in Review\n\n{_lines(review)}\n")
     if documents := _briefing_documents(index, results):
         parts.append(documents)
@@ -2583,6 +2580,19 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
         f.write(entry)
     _fts_add_note_safe(vault, "log", "log", "Run log", log_path.read_text(encoding="utf-8"))
     return f"briefings/{slug}.md"
+
+
+def _add_worth_to_briefing(vault: Path, briefing: str, items: list[dict]) -> None:
+    """Name in the briefing the items its batch put on Review's list (D486), ahead of the lines on
+    the rest of Review. The pass that chooses them runs after the briefing is written."""
+    from watchdog.pipeline.write_vault import _defang, _defang_links
+    p = vault / briefing
+    body = p.read_text(encoding="utf-8")
+    text = ("## Worth your time\n\n" + _lines([f"**{_defang(it['title'])}**: {_defang_links(it['why'])}" for it in items])
+            + "\n\n")
+    at = next((i for i in (body.find(f"\n{h}\n") for h in ("## Also in Review", "## Documents added")) if i >= 0), None)
+    body = f"{body.rstrip()}\n\n{text}" if at is None else f"{body[:at + 1]}{text}{body[at + 1:]}"
+    p.write_text(body, encoding="utf-8")
 
 
 def _valid_index(i, n: int) -> bool:
@@ -2866,6 +2876,56 @@ async def _request_source_pass(vault: Path, out: dict, model: str, backend: str 
         out["request_source_groups"] = g
         _say(f"   grouped the likely sources of document requests into {g} "
              f"place{'s' if g != 1 else ''} named in several ways")
+
+
+async def _worth_pass(vault: Path, out: dict, brief: str | None, model: str, backend: str | None,
+                      effort: str | None) -> None:
+    """Put each new open contradiction, inferred link and document request in its place (D486,
+    `worth.chore`, on the request-dedup model): worth the reporter's time, set aside with a reason,
+    or left where it is. When that proposes more than a short list holds, a second call chooses
+    which join (`worth.shortlist_chore`); if it fails, all of them do. No call when nothing is new;
+    a failed call leaves its items unjudged for the next post-processing."""
+    from watchdog.pipeline import worth
+    try:
+        found = worth.candidates(vault)
+        data = worth.load(vault)
+    except OSError as e:
+        _log(vault, f"WARN Review not sorted — {e}")
+        return
+    if worth.too_new(data):
+        return
+    items = worth.pending(found, data)
+    titles = [e["title"] for e in worth.on_list(found, data) if e.get("title")]
+    judged: dict[str, dict] = {}
+    used = None
+    if items:
+        n = len(items)
+        _say(f"→  sorting {n} new item{'s' if n != 1 else ''} in Review…")
+        res = await _run_chore(vault, worth.chore(brief, titles), items, model=model, backend=backend,
+                               effort=effort, what="Review items", stage="review-worth")
+        if res is not None:
+            used = res.model
+            judged = {items[i]["rid"]: v for i, v in res.settled.items()}
+            proposed = [rid for rid, v in judged.items() if v["place"] == worth.WORTH]
+            if worth.needs_shortlist(len(proposed), len(titles)):
+                chosen = await _run_chore(vault, worth.shortlist_chore(brief, titles),
+                                          [judged[rid] for rid in proposed], model=model, backend=backend,
+                                          effort=effort, what="Review's list", stage="review-worth")
+                for i, keep in (chosen.settled if chosen is not None else {}).items():
+                    if not keep:
+                        judged[proposed[i]] = {"place": worth.OTHER, "title": "", "why": "", "held": []}
+    before = {rid for rid, v in data["items"].items() if isinstance(v, dict) and v.get("place") == worth.WORTH}
+    try:
+        n = worth.record(vault, found, judged, model=used or model, run=_run.run_id)
+        new = [v for rid, v in judged.items() if v["place"] == worth.WORTH and rid not in before]
+        out["worth"] = {"new": len(new), "set_aside": sum(n[p] for p in worth.SET_ASIDE)}
+        if new and out.get("briefing"):
+            _add_worth_to_briefing(vault, out["briefing"], new)
+    except OSError as e:
+        _log(vault, f"WARN Review not sorted — {e}")
+        return
+    if new:
+        _say(f"   {len(new)} worth your time, {out['worth']['set_aside']} set aside")
 
 
 async def _role_target_pass(vault: Path, shas: list[str], finalizer_overrides: dict | None,
@@ -3305,6 +3365,10 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
         _say(f"{n} open document request"
              f"{'s' if n != 1 else ''} (documents to go and get) — "
              f"{requests_relpath}")
+
+    # 7. What in Review is worth the reporter's time (D486). Last, over everything above.
+    if not out.get("spending_limit"):
+        await _worth_pass(vault, out, brief, request_dedup_model, request_dedup_backend, post_effort)
     return out
 
 
@@ -3838,7 +3902,7 @@ def _history_cause(vault: Path, shas: list[str]) -> dict:
 # the code below; tests/test_progress.py checks every emitted stage against it.
 POST_STAGES = ("fact-tags", "fold", "reconcile", "role-targets", "dates", "commit",
                "contradictions", "relationships", "synthesis", "timeline",
-               "briefing", "leads", "request-sources", "requests")
+               "briefing", "leads", "request-sources", "requests", "review-worth")
 
 
 async def _finalize(vault: Path, *, post_model: str, brief: str | None, results: list | None,

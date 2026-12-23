@@ -182,6 +182,8 @@ def remap_entity(vault: Path, old_id: str, new_id: str) -> int:
     """Follow an entity merge: rewrite ``lead:<signal>:<old_id>`` rids onto ``new_id`` so a
     resolution survives the merge. Contradiction and alert rids are keyed on content, not entity
     id, so they need no remap. Returns the number of rids rewritten."""
+    from watchdog.pipeline import worth
+    worth.remap(vault, {lead_id("inferred", old_id): lead_id("inferred", new_id)})
     data = load(vault)
     resolved = data.get("resolved", {})
     suffix = f":{old_id}"

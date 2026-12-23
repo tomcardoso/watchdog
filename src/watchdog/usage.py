@@ -22,6 +22,7 @@ STAGE = {
     "timeline-precision": "finalizer", "briefing": "finalizer", "request-dedup": "finalizer",
     "relationship-labels": "finalizer", "date-resolve": "finalizer", "role-targets": "finalizer",
     "fact-tags": "finalizer", "request-sources": "finalizer",
+    "review-worth": "finalizer", "review-shortlist": "finalizer",
     # A conversation's turns (D296), recorded per session, never inside a processing run.
     "ask": "ask", "research": "research",
 }
