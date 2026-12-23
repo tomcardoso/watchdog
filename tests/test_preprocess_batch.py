@@ -469,6 +469,23 @@ def test_empty_doc_moves_to_skipped(tmp_path, monkeypatch):
     assert list(queue.glob("*.json")) == []
 
 
+def test_a_long_pdf_is_given_time_for_its_pages(tmp_path, monkeypatch):
+    monkeypatch.setattr(ppb, "pdf_page_count", lambda path: {"long.pdf": 398, "short.pdf": 12}[path.name])
+    assert ppb.file_timeout(tmp_path / "long.pdf") == 398 * ppb.PAGE_TIMEOUT
+    assert ppb.file_timeout(tmp_path / "short.pdf") == ppb.DEFAULT_FILE_TIMEOUT
+    assert ppb.file_timeout(tmp_path / "notes.docx") == ppb.DEFAULT_FILE_TIMEOUT
+
+    vault, incoming, queue, staging = _make_vault(tmp_path)
+    f = incoming / "long.pdf"
+    f.write_bytes(b"")
+    given = []
+    monkeypatch.setattr(ppb, "preprocess_one", lambda path, *a, timeout, **kw: given.append(timeout) or {
+        "sha256": "abc123", "pages": [], "char_count": 0, "source_path": str(path)
+    })
+    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    assert given == [398 * ppb.PAGE_TIMEOUT]
+
+
 def test_empty_doc_not_written_to_queue(tmp_path, monkeypatch):
     vault, incoming, queue, staging = _make_vault(tmp_path)
     f = incoming / "scan.png"
