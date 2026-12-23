@@ -10,7 +10,7 @@ import { Engine } from './engine'
 import { ClaudeSignIn } from './claude'
 import { setAllowedRoots } from './protocol'
 import { addGrant, coveringGrant, isGranted, listGrants, requestGrant, revokeGrant } from './access'
-import { trashUnreadable } from './unreadable'
+import { isSetAsideFolder, trashSetAside } from './setAside'
 import { getThumb, putThumb } from './thumbs'
 import { prepareRequest } from './secrets'
 import { childEnv } from './childEnv'
@@ -115,10 +115,12 @@ export function registerIpc(backend: PythonBackend, engine: Engine, claude: Clau
 
   ipcMain.handle('shell:openPath', (_e, p: string) => shell.openPath(p))
   // Only in an investigation the user has allowed Watchdog to change (I11), and only what the
-  // investigation set aside as unreadable: the renderer names the investigation, never a file.
-  ipcMain.handle('files:trashUnreadable', async (_e, vault: string) => {
+  // investigation set aside: the renderer names the investigation and which of the two folders,
+  // never a file.
+  ipcMain.handle('files:trashSetAside', async (_e, vault: string, folder: unknown) => {
     if (typeof vault !== 'string' || !isGranted(vault)) throw new Error('Watchdog is not allowed to change files in this investigation.')
-    return trashUnreadable(vault, (p) => shell.trashItem(p))
+    if (!isSetAsideFolder(folder)) throw new Error('That folder can’t be emptied from here.')
+    return trashSetAside(vault, folder, (p) => shell.trashItem(p))
   })
   ipcMain.on('shell:showItemInFolder', (_e, p: string) => shell.showItemInFolder(p))
   ipcMain.handle('shell:openExternal', (_e, url: string) => {

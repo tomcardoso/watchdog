@@ -70,7 +70,7 @@ const bridge: WatchdogBridge = {
   },
   files: {
     pathForFile: (file) => webUtils.getPathForFile(file),
-    trashUnreadable: (vault) => ipcRenderer.invoke('files:trashUnreadable', vault),
+    trashSetAside: (vault, folder) => ipcRenderer.invoke('files:trashSetAside', vault, folder),
     url: (absPath) => 'wdfile://local/' + encodeURIComponent(absPath)
   },
   thumbs: {
