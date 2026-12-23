@@ -126,6 +126,7 @@
 /* Watchlist editor */
 .rv-watch-add { display: flex; gap: 8px; align-items: center; }
 .rv-watch-add .input { flex: 1; min-width: 0; }
+.rv-watch-shared { display: flex; gap: 8px; align-items: center; font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; }
 .rv-watch-problem { font-size: var(--fs-sm); color: var(--danger); }
 .rv-watch-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
 .rv-watch-row { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; font-size: var(--fs-sm); }
@@ -137,7 +138,7 @@
 
 /* Start here and new items (D327) */
 .rv-start { padding: 4px 6px 6px; }
-/* The kinds within Everything else and Housekeeping (D490). */
+/* The kinds within Everything else and Housekeeping (D492). */
 .rv-kinds { margin: 0 0 16px; }
 .rv-kinds .segmented { flex-wrap: wrap; height: auto; }
 .rv-kind-n { margin-left: 6px; color: var(--text-3); font-weight: 500; }

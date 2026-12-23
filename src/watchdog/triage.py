@@ -17,7 +17,7 @@ Everything here is derived from the registry and the app's own files, with no mo
   A removed entity (D326) never appears, as an item's own entity or as the reason for another.
 
   Start here is what the app shows until Review's items have been judged (`pipeline/worth.py`,
-  D490). From then on **Worth your time** takes its place (`worth_your_time`).
+  D492). From then on **Worth your time** takes its place (`worth_your_time`).
 
 * **Judgement and tidy-up** (`groups`): contradictions, leads (inferred relationships), alerts and
   disputed facts need the reporter's judgement; possible duplicate documents, possible same
@@ -258,7 +258,7 @@ def start_here(vault: Path, items: list[dict] | None = None, limit: int = SLICE)
                 subjects=subjects, hidden=removed, limit=limit)
 
 
-# ── Worth your time (D490) ─────────────────────────────────────────────────────────────────────
+# ── Worth your time (D492) ─────────────────────────────────────────────────────────────────────
 
 def worth_your_time(vault: Path, items: list[dict] | None = None, requests: list[dict] | None = None) -> dict:
     """The open items on the reporter's list, and whether anything has been judged yet:
@@ -314,7 +314,7 @@ def worth_your_time(vault: Path, items: list[dict] | None = None, requests: list
 
 
 def set_aside(vault: Path) -> dict[str, dict]:
-    """Items kept out of the queues with the reason (D490): rid → ``{"place", "held": [sha, ...]}``."""
+    """Items kept out of the queues with the reason (D492): rid → ``{"place", "held": [sha, ...]}``."""
     from watchdog.pipeline import worth
     return {rid: {"place": v["place"], "held": list(v.get("held") or [])}
             for rid, v in worth.load(Path(vault))["items"].items()
@@ -345,7 +345,7 @@ def groups(counts: dict) -> dict:
     """Pure: the Overview's two totals from its counts (the `overview.summary` keys plus
     `disputed`). Judgement: contradictions, leads, watchlist alerts, disputed facts. Tidy-up:
     possible duplicate documents, possible same entities, open document requests (D328), gaps in
-    the record (D399) and what was set aside (D490)."""
+    the record (D399) and what was set aside (D492)."""
     n = lambda k: int(counts.get(k) or 0)   # noqa: E731
     return {"judgement": n("contradictions") + n("leads") + n("alerts") + n("disputed"),
             "tidy_up": n("near_duplicates") + n("possible_same") + n("requests") + n("gaps") + n("set_aside")}

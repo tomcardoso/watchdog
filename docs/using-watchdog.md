@@ -299,7 +299,7 @@ An event dated only to a month or a year says **month only** or **year only**. O
 
 Lead a phrase with `-` to push away from it, or `+` to pull towards another idea, as in `consulting fee +offshore -salary`; put quotes around words that must appear together. **Options** sets how many results each section shows, hides weak matches, and turns re-ranking on or off.
 
-**Every investigation** checks a name across all your investigations (exact matches and entity names only). **Check a list of names** checks a whole list, such as a board roster or a sanctions list, and reports what each name hit; a name that could not be checked says "Not checked", never "No hits".
+**Every investigation** checks a name across all your investigations. It lists entities whose names contain what you typed, then those with only a **similar name**, then every literal occurrence in the documents. A similar name is one that could be the same: "T. Roy" or "Tom Roy" for Thomas Roy, or "Acme Holdings Limited" for Acme Holdings Ltd. Two people can share a name like that, so check the documents before you treat them as one. It does not catch misspellings. **Search by meaning**, below the results, finds the three closest passages in each investigation; there are always some, even when nothing is relevant. **Check a list of names** checks a whole list, such as a board roster or a sanctions list, and reports what each name hit, with similar names marked; a name that could not be checked says "Not checked", never "No hits".
 
 ### Citations
 
@@ -318,6 +318,8 @@ Sentences without a citation are expected: a model connecting facts or summing u
 ## Watchlist
 
 **Watchlist**, under Work in the sidebar, holds terms to flag whenever they appear in new documents: a name, a company, an address, a phrase. Matching is case-insensitive and whole-word; wrap a term in slashes, like `/14\s+Quay Street/`, for a pattern. Every run scans its new documents, and matches appear on Review's **Alerts** tab with the page and surrounding words, where you mark them handled like any other item. Each term shows how many of its matches are still open and links to them; **Edit watchlist** on the Alerts tab comes back here. **Check every document now** checks documents added before a term was. No model is called. The list is `watchlist.md` in the investigation's folder, and **History** shows its earlier versions.
+
+To watch for a name in all your work, turn on **Every investigation** before you add it. Each investigation then checks its own new documents for that term too, and lists any match in its own **Alerts**. These terms are marked **Every investigation**, and removing one removes it from all of them. They are kept on this computer in `watchlist.md` in Watchdog's settings folder (`.watchdog` in your home folder), not in any investigation's folder, and have no **History**. When one matches, though, the term is written with the match in that investigation's folder, where anyone you share the folder with can read it. To see where a name already appears, use **Every investigation** in [Search](#search).
 
 ## Ask Claude
 

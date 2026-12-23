@@ -168,9 +168,9 @@ export interface Summary {
   judgement: number
   /** Tidy-up: possible duplicate documents, possible same entities, document requests and gaps in the record (D327, D328, D399). */
   tidy_up: number
-  /** What was set aside: what each side says, likely typos, repeats, documents already held (D490). */
+  /** What was set aside: what each side says, likely typos, repeats, documents already held (D492). */
   set_aside: number
-  /** The reporter's list (D490). Until Review has been sorted (`judged`), Start here is shown instead. */
+  /** The reporter's list (D492). Until Review has been sorted (`judged`), Start here is shown instead. */
   worth: WorthList
   /** The short ranked slice to start with (D327). */
   start_here: StartHereItem[]
@@ -187,11 +187,11 @@ export interface Summary {
  * `documents` it was found in, and every hit's id in `rids`. */
 export interface StartHereItem { rid: string; rids: string[]; kind: ReviewKind; title: string; note: string | null; reason: string; term?: string | null; documents?: string[] }
 
-/** Worth your time (D490): the open items that could change what the reporter believes or does next.
+/** Worth your time (D492): the open items that could change what the reporter believes or does next.
  * `title` and `reason` are the model's, or the item's own title when the reporter added it. */
 export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests'; title: string; reason: string; note: string | null; name: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
 export interface WorthList { judged: boolean; items: WorthItem[] }
-/** Why an item was set aside under Housekeeping (D490). */
+/** Why an item was set aside under Housekeeping (D492). */
 export type SetAside = 'sides' | 'slip' | 'repeat' | 'have'
 
 // The verification ledger (D271): a reporter's own check of a fact.
@@ -509,7 +509,7 @@ export interface DocumentRequest {
   /** How many documents cite it, and the key of its likely source's group (D328). */
   cite_count: number
   source_key: string
-  /** Set aside because the investigation seems to hold it, and as which documents (D490). */
+  /** Set aside because the investigation seems to hold it, and as which documents (D492). */
   set_aside: SetAside | null
   held: { sha: string; title: string }[]
 }
@@ -895,10 +895,17 @@ export interface SearchResult {
   notes: SearchNote[]
 }
 export interface BatchResult {
-  terms: { term: string; checked: boolean; hits: { vault_name?: string; kind: string; title: string | null; note: string | null; page: number | null; text: string }[] }[]
+  terms: { term: string; checked: boolean; hits: { vault_name?: string; kind: string; title: string | null; note: string | null; page: number | null; text: string; similar?: string }[] }[]
 }
 export interface EverywhereResult {
-  vaults: { slug: string; name: string; path: string; entity_hits: { id: string; name: string; type: string; note: string | null }[]; exact: SearchExact[] }[]
+  vaults: { slug: string; name: string; path: string; entity_hits: { id: string; name: string; type: string; note: string | null; /** Only a similar name (D490): the spelling it resembles. */ similar?: string }[]; exact: SearchExact[] }[]
+  skipped: { slug: string; reason: string }[]
+}
+/** The passages closest in meaning in each investigation (D490). `pending`: the search models are
+ * still being installed, so nothing was searched. */
+export interface EverywhereMeaning {
+  pending: boolean
+  vaults: { slug: string; name: string; passages: SearchPassage[] }[]
   skipped: { slug: string; reason: string }[]
 }
 
@@ -1205,6 +1212,7 @@ export interface Methods {
   'search.query': [{ vault: string; query: string; top?: number; threshold?: number | null; rerank?: boolean }, SearchResult]
   'search.batch': [{ vault: string | null; terms: string[]; everywhere?: boolean }, BatchResult]
   'search.everywhere': [{ query: string; top?: number }, EverywhereResult]
+  'search.everywhereMeaning': [{ query: string; top?: number }, EverywhereMeaning]
   'search.status': [{ vault: string }, { total: number; documents: number; notes: number }]
 
   'review.items': [{ vault: string; kinds?: ReviewKind[]; since?: string | null; include_background?: boolean }, { items: ReviewItem[]; counts: Record<ReviewKind, number>; set_aside: number; start_here: StartHereItem[]; worth: WorthList }]
@@ -1214,9 +1222,9 @@ export interface Methods {
   'review.unresolve': [{ vault: string; rids: string[] }, { unresolved: string[] }]
   'review.resolved': [{ vault: string }, { items: { rid: string; label: string; resolved_at: string; kind: string }[] }]
   'review.leads': [{ vault: string }, Record<string, unknown>]
-  'review.watchlist': [{ vault: string }, { terms: { term: string; regex: boolean; hits: number }[] }]
-  'review.watchlistAdd': [{ vault: string; term: string }, { added: string | null }]
-  'review.watchlistRemove': [{ vault: string; term: string }, { removed: string }]
+  'review.watchlist': [{ vault: string }, { terms: { term: string; regex: boolean; hits: number; shared: boolean }[] }]
+  'review.watchlistAdd': [{ vault: string; term: string; shared?: boolean }, { added: string | null }]
+  'review.watchlistRemove': [{ vault: string; term: string; shared?: boolean }, { removed: string }]
   'review.mergeLog': [{ vault: string; limit?: number }, { merges: MergeLogEntry[]; total: number; too_new: boolean; undo_available: boolean }]
   'review.sameNameGroups': [{ vault: string }, { groups: SameNameGroup[] }]
   'review.mergePreview': [{ vault: string; keep: string; merge: string }, { keep: EntityRow; merge: EntityRow; both_have_summary: boolean; type_mismatch?: boolean }]

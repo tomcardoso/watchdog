@@ -1,7 +1,10 @@
 """Deterministic watch-word scan (#165).
 
+An investigation is scanned for its own terms (the vault-root ``watchlist.md``) and for the terms
+the reporter watches in every investigation (``~/.watchdog/watchlist.md``, same format, D490).
+
 After a batch is ingested, scan each new document's page-aligned morgue markdown for the
-user's watch terms (the vault-root ``watchlist.md``). Pure Python — no model call. Each hit
+user's watch terms. Pure Python — no model call. Each hit
 records the term, document, page, a context snippet, and (when the matched text resolves to a
 known registry entity) a link to that entity's note. ``write_alerts`` appends the run's hits to
 ``briefings/alerts-<date>.md`` and returns a one-line summary for the console.
@@ -19,20 +22,35 @@ from watchdog.pipeline import resolutions
 from watchdog.vault_paths import full_text_path
 from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
+FILE = "watchlist.md"
 _CONTEXT_CHARS = 80          # context shown on each side of a match in the snippet
 _MAX_HITS_PER_DOC = 50       # bound a pathological term (e.g. a too-broad regex) per document
 _SNIPPETS_PER_DOC = 3        # distinct-page snippets shown per term per document in the alert
 _PAGE_RE = re.compile(r"<!--\s*PAGE\s+(\d+)\s*-->")
 
 
+def shared_path() -> Path:
+    """The list of terms watched in every investigation on this computer (D490)."""
+    from watchdog import config
+    return config.home() / FILE
+
+
 def load_terms(vault: Path) -> list[dict]:
-    """Parse ``watchlist.md`` into ``{"term", "regex"}`` matchers.
+    """Every term `vault` is scanned for: its own, then the shared ones it doesn't already hold,
+    each with ``shared``."""
+    own = _parse(vault / FILE)
+    held = {t["term"].lower() for t in own}
+    return ([{**t, "shared": False} for t in own]
+            + [{**t, "shared": True} for t in _parse(shared_path()) if t["term"].lower() not in held])
+
+
+def _parse(path: Path) -> list[dict]:
+    """Parse one list into ``{"term", "regex"}`` matchers.
 
     Blank lines and ``#`` comments are skipped. A line wrapped in ``/.../`` compiles as a regex;
     anything else is a literal matched case-insensitively on word boundaries. An invalid regex is
     skipped rather than crashing the scan.
     """
-    path = vault / "watchlist.md"
     if not path.exists():
         return []
     terms: list[dict] = []
@@ -52,8 +70,9 @@ def load_terms(vault: Path) -> list[dict]:
     return terms
 
 
-def add_terms(vault: Path, terms: list[str]) -> list[str]:
-    """Append new terms to ``watchlist.md``, skipping any already present — case-insensitively,
+def add_terms(vault: Path, terms: list[str], shared: bool = False) -> list[str]:
+    """Append new terms to the investigation's ``watchlist.md``, or with `shared` to the list for
+    every investigation, skipping any already present — case-insensitively,
     against the same parsed term text ``load_terms`` matches on (so a candidate already covered
     by an existing ``/regex/`` line's literal text is still caught as a duplicate). Creates the
     file if it doesn't exist yet (normally already created by `creating an investigation`). Existing lines,
@@ -65,7 +84,10 @@ def add_terms(vault: Path, terms: list[str]) -> list[str]:
     from watchdog.pipeline.inline_text import require_single_line
     for term in terms:
         require_single_line(term, "A watchlist term")   # one term per line, nothing more (D304)
-    existing_lower = {t["term"].lower() for t in load_terms(vault)}
+    path = shared_path() if shared else vault / FILE
+    # A term already watched everywhere needs no line of its own; one watched here can still be
+    # added for every investigation.
+    existing_lower = {t["term"].lower() for t in (_parse(path) if shared else load_terms(vault))}
     to_add: list[str] = []
     for term in terms:
         term = term.strip()
@@ -76,7 +98,7 @@ def add_terms(vault: Path, terms: list[str]) -> list[str]:
     if not to_add:
         return []
 
-    path = vault / "watchlist.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
     prefix = path.read_text(encoding="utf-8") if path.exists() else ""
     if prefix and not prefix.endswith("\n"):
         prefix += "\n"
@@ -84,7 +106,7 @@ def add_terms(vault: Path, terms: list[str]) -> list[str]:
     return to_add
 
 
-def check_term(vault: Path, term: str) -> str:
+def check_term(vault: Path, term: str, shared: bool = False) -> str:
     """The term as it would be stored, or ``ValueError`` saying why it can't be: blank, more than
     one line, starting with ``#`` (a comment to ``load_terms``), an invalid ``/regex/``, or already
     on the list (compared case-insensitively, as ``add_terms`` does). Used by the app's editor,
@@ -101,16 +123,20 @@ def check_term(vault: Path, term: str) -> str:
             re.compile(term[1:-1], re.IGNORECASE)
         except re.error:
             raise ValueError("That pattern isn't a valid regular expression.") from None
-    if term.lower() in {t["term"].lower() for t in load_terms(vault)}:
-        raise ValueError("That term is already on the list.")
+    held = next((t for t in ([{**t, "shared": True} for t in _parse(shared_path())] if shared
+                             else load_terms(vault)) if t["term"].lower() == term.lower()), None)
+    if held:
+        raise ValueError("That term is already on the list for every investigation." if held["shared"]
+                         else "That term is already on the list.")
     return term
 
 
-def remove_term(vault: Path, term: str) -> bool:
-    """Drop every line of ``watchlist.md`` whose text is ``term`` (case-insensitive), leaving
+def remove_term(vault: Path, term: str, shared: bool = False) -> bool:
+    """Drop every line of the investigation's list (or, with `shared`, of the list for every
+    investigation) whose text is ``term`` (case-insensitive), leaving
     comments, blank lines and the other terms exactly as they were. Returns whether a line was
     removed."""
-    path = vault / "watchlist.md"
+    path = shared_path() if shared else vault / FILE
     if not path.exists():
         return False
     want = term.strip().lower()
@@ -166,7 +192,7 @@ def _snippet(text: str, start: int, end: int) -> str:
 
 
 def scan(vault: Path, results: list[dict]) -> list[dict]:
-    """Scan this run's successfully-written documents against ``watchlist.md``.
+    """Scan this run's successfully-written documents against `load_terms`.
 
     ``results`` is the per-document result list from the ingest run; only ``status == "ok"``
     documents are scanned (they are the ones written to the morgue). Returns a flat list of hits.
@@ -272,6 +298,6 @@ def write_alerts(vault: Path, hits: list[dict]) -> tuple[str, int, int] | None:
     else:
         write_text_atomic(
             path, f"# Watch-word alerts — {now:%Y-%m-%d}\n\n"
-            f"*Deterministic scan of newly-ingested documents against `watchlist.md`.*\n"
+            f"*Deterministic scan of newly-ingested documents against the watchlist.*\n"
             f"*Handled in Watchdog: Review → Alerts. This file is a read-only summary.*\n" + run)
     return relpath, len({h["term"] for h in hits}), len({h["filename"] for h in hits})

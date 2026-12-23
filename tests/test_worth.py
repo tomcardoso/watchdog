@@ -1,4 +1,4 @@
-"""Worth your time (D490): the checked chore that sorts Review's open items, what code decides for
+"""Worth your time (D492): the checked chore that sorts Review's open items, what code decides for
 itself, the reporter's own placing, and what Review shows. Every name is invented."""
 
 import asyncio

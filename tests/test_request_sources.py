@@ -178,6 +178,6 @@ def test_the_pass_counts_towards_the_finalize_estimate(tmp_path):
     from watchdog.pipeline import ingest_setup
     vault = _vault(tmp_path)
     est = ingest_setup.housekeeping_estimate(vault, [])
-    # The three requests are also sorted in Review (D490), one call more.
+    # The three requests are also sorted in Review (D492), one call more.
     assert est["items"] == 6 and est["calls"] == 2 and est["est_tokens"] > 0
     assert "request-sources" in orchestrate.FINALIZE_TASKS

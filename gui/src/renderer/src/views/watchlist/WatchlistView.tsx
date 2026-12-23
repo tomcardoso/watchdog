@@ -5,7 +5,7 @@
 
 import { Plus, ScanSearch, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Callout, Empty, ErrorNote, Skeleton } from '@renderer/components/ui'
+import { Badge, Button, Callout, Empty, ErrorNote, Skeleton, Switch } from '@renderer/components/ui'
 import { HistoryButton } from '@renderer/components/FileHistory'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { startJob } from '@renderer/lib/jobs'
@@ -16,6 +16,7 @@ import '../review/review.css'
 function WatchlistPanel({ vault }: { vault: string }) {
   const q = useRpc('review.watchlist', vault ? { vault } : null, { staleTime: 0 })
   const [draft, setDraft] = useState('')
+  const [shared, setShared] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
@@ -24,10 +25,9 @@ function WatchlistPanel({ vault }: { vault: string }) {
   const add = async () => {
     const term = draft.trim()
     if (!term) return setProblem('Type a name or term to add.')
-    if (terms.some((t) => t.term.toLowerCase() === term.toLowerCase())) return setProblem('That term is already on the list.')
     setBusy('add')
     try {
-      await call('review.watchlistAdd', { vault, term })
+      await call('review.watchlistAdd', { vault, term, shared })
       setDraft('')
       setProblem(null)
       await q.refetch()
@@ -38,10 +38,10 @@ function WatchlistPanel({ vault }: { vault: string }) {
       setBusy(null)
     }
   }
-  const remove = async (term: string) => {
+  const remove = async (term: string, everywhere: boolean) => {
     setBusy(term)
     try {
-      await call('review.watchlistRemove', { vault, term })
+      await call('review.watchlistRemove', { vault, term, shared: everywhere })
       await q.refetch()
       invalidate('history.')
     } catch (e) {
@@ -78,6 +78,10 @@ function WatchlistPanel({ vault }: { vault: string }) {
         }}
       >
         <input className="input" aria-label="Add a term" value={draft} placeholder="Add a term, such as a name or company" onChange={(e) => (setDraft(e.target.value), setProblem(null))} spellCheck={false} />
+        <label className="rv-watch-shared">
+          <Switch checked={shared} onChange={setShared} label="Watch in every investigation" />
+          <span>Every investigation</span>
+        </label>
         <Button type="submit" variant="primary" icon={Plus} loading={busy === 'add'}>
           Add term
         </Button>
@@ -101,6 +105,7 @@ function WatchlistPanel({ vault }: { vault: string }) {
             <li key={t.term} className="rv-watch-row">
               <span className="rv-watch-term truncate">{t.term}</span>
               {t.regex && <span className="faint rv-watch-kind">pattern</span>}
+              {t.shared && <Badge tip="Watched in every investigation on this computer. Removing it here removes it from all of them.">Every investigation</Badge>}
               <span className="spacer" />
               {t.hits > 0 ? (
                 <button type="button" className="rv-watch-hits" onClick={() => navigate({ view: 'review', kind: 'alerts', filter: t.term })}>
@@ -109,7 +114,7 @@ function WatchlistPanel({ vault }: { vault: string }) {
               ) : (
                 <span className="faint">No open hits</span>
               )}
-              <Button size="sm" variant="ghost" icon={Trash2} loading={busy === t.term} aria-label={`Remove ${t.term}`} onClick={() => void remove(t.term)}>
+              <Button size="sm" variant="ghost" icon={Trash2} loading={busy === t.term} aria-label={t.shared ? `Remove ${t.term} from every investigation` : `Remove ${t.term}`} onClick={() => void remove(t.term, t.shared)}>
                 Remove
               </Button>
             </li>
@@ -122,7 +127,7 @@ function WatchlistPanel({ vault }: { vault: string }) {
         <HistoryButton vault={vault} path="watchlist.md" size="md" variant="ghost" />
       </div>
       <Callout tone="info" title="Check every document now" action={<Button icon={Zap} loading={running} disabled={!terms.length} onClick={() => void sweep()}>Check every document now</Button>}>
-        The scan at the end of each run only sees that run&apos;s new documents, so a term added now is never compared with the documents already in the investigation. This sweeps the whole library against the current list. No model is called. Matches go to Alerts.
+        The scan at the end of each run only sees that run&apos;s new documents, so a term added now is never compared with the documents already in the investigation. This sweeps the whole library against the current list. No model is called. Matches go to Alerts. It covers this investigation only: to see where a name already appears in the others, search for it under Search → Every investigation.
       </Callout>
     </div>
   )

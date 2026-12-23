@@ -661,11 +661,13 @@ registry, keyed for idempotent replay (D67).
   reporter's mark, Disputed labelled, D283). `_write_briefing` renders the model's `[f:…]`
   citations as links (§8.6) and writes `briefings/<ts>.md` (a counter suffix on collision): the
   model's headline, account, what the documents don't say and up to three next steps, then, from
-  code, what the run put on Worth your time (D490), a line per other kind of Review item and each document folded on its summary (D485). It also writes
+  code, what the run put on Worth your time (D492), a line per other kind of Review item and each document folded on its summary (D485). It also writes
   a `log.md` entry and
   `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
-- **Leads, watchlist alerts and document requests.** Model-free sweeps write dated briefing files;
+- **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
+  `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
+  Model-free sweeps write dated briefing files;
   `resolutions.json` holds acknowledgments so handled items don't resurface (D68).
   The app's Review (`watchdog/review.py`) lists the open ones, plus near-duplicate documents
   (`documents.json` `near_duplicate_of`, stamped at extraction from chew's MinHash match), and
@@ -699,7 +701,7 @@ registry, keyed for idempotent replay (D67).
   files a mapped key under the group's `src:` id and label, marked `grouped_by: "model"`; a request's
   own `likely_source` is never rewritten, and `requests.md` is unchanged. `split` (the app's
   `vault.requestSourceSplit`, I10) marks a group `split` for good.
-- **Worth your time (D490).** Last in post-processing (`orchestrate._worth_pass`, stage
+- **Worth your time (D492).** Last in post-processing (`orchestrate._worth_pass`, stage
   `review-worth`, the request-dedup model), `pipeline/worth.py` puts each open contradiction,
   inferred link and document request it has not judged in one place: `worth` (the list, with the
   model's title and reason), `sides`, `slip` or `have` (set aside), or `other` (left in its queue).
@@ -845,7 +847,7 @@ queries/ wiki/               session-written findings and threads
     merges.json              the merge log and "possible same" candidates (D279); source of merges.md
     relationships.json       relationship-wording groups, split marks and compared wordings (D291)
     request_sources.json     groups of request sources named in several ways, split marks and keys already compared (D334); Review's grouping reads it
-    review_worth.json        where each open Review item belongs: Worth your time, set aside and why, or its queue (D490)
+    review_worth.json        where each open Review item belongs: Worth your time, set aside and why, or its queue (D492)
     hidden.json              entities the reporter removed from the investigation, with who, when, name and type (D326); a view overlay
     background.json          documents the reporter keeps as background, with who and when (D488); a view overlay read by Review
     notes-stale.json         entities (and `doc:<sha>` document notes, D285) whose notes a mark could not refresh, rendered by the next commit flush (D280)
@@ -1433,7 +1435,7 @@ noted as such.
 - **I10 — The app's mutations go through library operations.** Every vault mutation the desktop app
   makes is a registered operation (`watchdog/ops/`) run by the worker process, or, for a few small
   writes (resolutions, settings, keys, a note's Notes section, version history's restore, removal
-  and clear, the investigation's billing key and spending limit, Review's last-opened time and the reporter's placing of its items (D490), the migration banner's dismissal (D336), an Ask Claude session's tools, D299), a library
+  and clear, the investigation's billing key and spending limit, Review's last-opened time and the reporter's placing of its items (D492), the migration banner's dismissal (D336), an Ask Claude session's tools, D299), a library
   function called in-process; either way under folder access (D268), the operation's locks (D293)
   and I7's commit discipline. The app keeps the
   gates (the public-records acknowledgement, confirmations before irreversible operations) by asking

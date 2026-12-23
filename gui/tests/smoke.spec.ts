@@ -148,6 +148,24 @@ test('every screen renders against the demo investigation', async () => {
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'timeline' }))
     const notePath = join(root, 'vault', 'entities', 'public-body', 'city-of-port-calder.md')
     await expect.poll(() => readFileSync(notePath, 'utf8'), { timeout: 10_000 }).toContain('Called the clerk about **Pier 9**.')
+    // A term for every investigation, and similar names across them (D490).
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'watchlist' }))
+    await page.getByRole('textbox', { name: 'Add a term' }).fill('Helen Okafor')
+    await page.getByRole('switch', { name: 'Watch in every investigation' }).click()
+    await page.getByRole('button', { name: 'Add term' }).click()
+    const sharedRow = page.locator('.rv-watch-row', { hasText: 'Helen Okafor' })
+    await expect(sharedRow.locator('.badge')).toHaveText('Every investigation')
+    expect(readFileSync(join(home, '.watchdog', 'watchlist.md'), 'utf8')).toContain('Helen Okafor')
+    if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'watchlist-shared.png') })
+    await sharedRow.getByRole('button', { name: 'Remove Helen Okafor from every investigation' }).click()
+    await expect(sharedRow).toHaveCount(0)
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'search', query: 'Bob Delacroix' }))
+    await page.getByRole('button', { name: 'Every investigation', exact: true }).click()
+    await expect(page.locator('.srch-hit', { hasText: 'Robert Delacroix' }).first()).toContainText('Similar name')
+    await page.getByRole('button', { name: 'Search by meaning', exact: true }).click()
+    await expect(page.locator('.srch-lane', { hasText: 'By meaning' }).locator('.srch-hit, .faint:not(.srch-lane-sub)').first()).toBeVisible({ timeout: 60_000 })
+    if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'everywhere.png') })
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'timeline' }))
     // Key events (D489): the other events fold into a line per month that opens in place.
     await page.getByRole('button', { name: 'Key events', exact: true }).click()
     await expect(page.locator('.page-sub')).toHaveText(/^\d+ key events of \d+$/)
@@ -454,7 +472,7 @@ test('every screen renders against the demo investigation', async () => {
       return out
     })
     expect(offscreen, 'Review tabs out of view at 1000 px').toEqual([])
-    // Three groups (D490): the short list first, the queues behind it.
+    // Three groups (D492): the short list first, the queues behind it.
     expect(await page.getByRole('tab').count()).toBe(3)
     await expect(page.getByRole('tab', { name: /Worth your time/ })).toHaveAttribute('aria-selected', 'true')
     const cards = page.locator('.rv-card[data-rid]')

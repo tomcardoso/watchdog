@@ -1,4 +1,4 @@
-// Review, in three groups (D490): Worth your time, the short list; Everything else, the queues of
+// Review, in three groups (D492): Worth your time, the short list; Everything else, the queues of
 // contradictions, inferred links, document requests and watchlist hits; and Housekeeping (possible
 // duplicates, possible same entities, gaps in the record, what was set aside). What has been
 // handled and the verification ledger sit in the header. Built for triage by keyboard: J/K to move, H to mark handled, O to
@@ -51,7 +51,7 @@ const TOOLS: { value: Tab; label: string; icon: typeof Swords; tip: string }[] =
   { value: 'handled', label: 'Handled', icon: CheckCheck, tip: 'Items you have already dealt with' }
 ]
 
-// Three groups (D490): the short list, the queues behind it, and tidying.
+// Three groups (D492): the short list, the queues behind it, and tidying.
 type Group = 'worth' | 'else' | 'house'
 const GROUPS: Record<Group, QueueKind[]> = {
   worth: ['worth'],
@@ -122,7 +122,7 @@ const SHORT: Partial<Record<QueueKind, string>> = { duplicates: 'Duplicates', me
 export interface QItem extends ReviewItem {
   kind: ReviewKind
   request?: DocumentRequest
-  /** On Worth your time: the item's own title, and why it is on the list (D490). */
+  /** On Worth your time: the item's own title, and why it is on the list (D492). */
   why?: string
 }
 
@@ -178,7 +178,7 @@ function useTriage(vault: string) {
     }
   }, [vault, undoStack])
 
-  /** Put an item on Worth your time, or take it off or back from what was set aside (D490). */
+  /** Put an item on Worth your time, or take it off or back from what was set aside (D492). */
   const place = useCallback(
     async (rids: string[], where: 'worth' | 'other') => {
       try {
@@ -454,7 +454,7 @@ export default function ReviewView() {
 }
 
 // ── queue ────────────────────────────────────────────────────────────────────────────────────
-/** What the first tab holds until a run has sorted Review (D490): the ranked Start here slice. */
+/** What the first tab holds until a run has sorted Review (D492): the ranked Start here slice. */
 function NotSorted({ items, onPick }: { items: StartHereItem[]; onPick: (it: StartHereItem) => void }) {
   return (
     <div className="rv-queue">
