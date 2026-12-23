@@ -97,11 +97,17 @@ This skill is loaded by Watchdog when the document type is a discipline decision
 
 ## Relationships to extract from professional licensing records
 
-1. **Practitioner → Regulatory body**: The jurisdiction and body that took the action
-2. **Practitioner → Employer/firm**: Where the practitioner was working at the time of the conduct
-3. **Practitioner → Client(s)**: Nature of the harm and financial amounts involved
-4. **Regulatory body → Sanction**: The specific penalty and conditions
-5. **Supervising professional → Junior practitioner**: Accountability chain where supervision failures are alleged
+1. **Practitioner → Employer/firm**: Where the practitioner was working at the time of the conduct
+2. **Practitioner → Regulatory body**: Licensed, registered or disciplined by
+3. **Practitioner → Person / Organization**: Client
+4. **Practitioner → Proceeding**: Subject of the discipline case
+5. **Supervising professional → Junior practitioner**: Supervisor
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- The nature of the harm to each client, and the amounts involved
+- Each penalty and its conditions
+- Any failure of supervision the decision alleges
 
 ---
 

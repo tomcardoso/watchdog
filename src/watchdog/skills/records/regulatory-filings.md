@@ -118,10 +118,15 @@ For annual and quarterly reports built around the financial statements themselve
 ## Relationships to extract from regulatory filings
 
 1. **Person → Company**: Insider (with role: director, officer, 10%+ holder), Auditor (firm and individual engagement partner)
-2. **Person → Transaction**: Insider trade (date, type, quantity, price, post-transaction holdings)
-3. **Company → Exchange**: Listed securities (exchange, ticker, class of security)
-4. **Company → Auditor**: Auditing relationship (with any change noted)
-5. **Company → Company**: Subsidiaries, parent company, significant shareholders
+2. **Company → Auditor**: Auditing relationship (with any change noted)
+3. **Company → Company**: Subsidiaries, parent company, significant shareholders
+4. **Company → Exchange**: Listed on
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each insider trade: date, type, quantity, price and holdings afterwards
+- Each listed security: ticker and class
+- Any change of auditor, with its date and stated reason
 
 ---
 

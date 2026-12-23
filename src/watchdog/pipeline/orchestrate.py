@@ -1174,7 +1174,7 @@ async def _extract_one_section(vault, sha, pf, skill_text, sec, *, is_first, car
         is_first=is_first, brief=brief,
         known_document_types=pf.get("known_document_types", []),
         file_metadata=pf.get("file_metadata", {}), processing=pf.get("processing", {}),
-        candidates=candidates, cache_document=verify_pass, model=model,
+        candidates=candidates, cache_document=verify_pass, model=model, sidecar=pf.get("sidecar"),
     )
     prompt, detail = base, sec["label"]
     # Marks where the section's model call — the thing that can silently run for minutes —
@@ -1214,14 +1214,29 @@ def _section_checkpoint_path(vault: Path, sha: str, index: int) -> Path:
     return vault / ".watchdog" / "tmp" / f"section_ex_{sha}_{index:02d}.json"
 
 
-def _load_section_checkpoints(vault: Path, sha: str, sections: list[dict]) -> list[dict]:
+def _section_basis(pf: dict, skill_text: str | None, model: str | None, effort: str | None,
+                   brief: str | None, verify_pass: bool) -> dict:
+    """What a section's extraction depended on besides its pages (D445), kept with its checkpoint:
+    the model, the effort asked for, whether it was verified, and hashes of the record skill, the
+    brief and the document's sidecar."""
+    def digest(text: str | None) -> str | None:
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12] if text else None
+    return {"model": model_client.resolve_model_id(model) if model else None, "effort": effort,
+            "verified": bool(verify_pass), "skill": digest(skill_text), "brief": digest(brief),
+            "sidecar": digest(pf.get("sidecar"))}
+
+
+def _load_section_checkpoints(vault: Path, sha: str, sections: list[dict],
+                              basis: dict) -> list[dict]:
     """Replay already-completed sections for this sha from disk (#498), so a retry after a rate
     limit, a Stop, or a failure doesn't re-pay for calls already made. Trusts each section whose
     checkpointed section metadata exactly matches the freshly computed plan at the same index —
     section.run() is deterministic, so an unchanged plan reproduces identical section dicts
     (label, pages_path); a mismatch (a changed budget/model/backend between attempts, or a
     different section count) means the plan moved, and that section is re-extracted rather than
-    risk merging content across a different boundary than the one it was extracted from. Later
+    risk merging content across a different boundary than the one it was extracted from. `basis`
+    (`_section_basis`, D445) must match too: a retry on another model, effort, skill or brief asks
+    for a different extraction, and the finished document is stamped with the retry's. Later
     sections run side by side (D429), so any of them can be done while another is not; but all of
     them carried the first section's entities, so none is trusted without the first."""
     checkpoints = []
@@ -1233,7 +1248,7 @@ def _load_section_checkpoints(vault: Path, sha: str, sections: list[dict]) -> li
             data = _read_json(path)
         except (OSError, json.JSONDecodeError):
             continue
-        if data.get("section") != sec:
+        if data.get("section") != sec or data.get("basis") != basis:
             continue
         checkpoints.append(data)
     if not checkpoints or checkpoints[0]["section"]["index"] != sections[0]["index"]:
@@ -1244,14 +1259,14 @@ def _load_section_checkpoints(vault: Path, sha: str, sections: list[dict]) -> li
 
 
 def _write_section_checkpoint(vault: Path, sha: str, sec: dict, parsed: dict, cost_usd: float,
-                              parts: list[dict] | None = None) -> None:
+                              basis: dict, parts: list[dict] | None = None) -> None:
     """`parts` (#540), when given, holds 2+ results from a single planned section that truncated
     and was re-split in half (see `_extract_sectioned`'s main loop) — checkpointed together under
     this ORIGINAL section's `index`/dict, so there is still exactly one checkpoint per planned
     section and `_load_section_checkpoints`' identity check (and the `len(checkpoints)` indexing
     into `sections` it enables, #498) keeps working. `parsed` is always the first (or only)
     result."""
-    record = {"section": sec, "parsed": parsed, "cost_usd": cost_usd}
+    record = {"section": sec, "basis": basis, "parsed": parsed, "cost_usd": cost_usd}
     if parts:
         record["parts"] = parts
     path = _section_checkpoint_path(vault, sha, sec["index"])
@@ -1343,7 +1358,8 @@ def _note_section_entities(entities_seen: dict, parsed: dict) -> str:
 
 
 def _record_single_part_section(section_parts: dict[int, list[dict]], section_cost: dict[int, float],
-                                vault: Path, sha: str, sec: dict, parsed: dict, cost: float) -> None:
+                                vault: Path, sha: str, sec: dict, parsed: dict, cost: float,
+                                basis: dict) -> None:
     """Record one section's result as its sole part — set `section_cost`/`section_parts` and write
     the checkpoint (#636). Shared by the normal-success and starved-effort-retry paths, both of
     which replace a section's entry outright with one result. The re-split path keeps its own
@@ -1351,7 +1367,7 @@ def _record_single_part_section(section_parts: dict[int, list[dict]], section_co
     single-`parsed` shape can't express."""
     section_cost[sec["index"]] = cost
     section_parts[sec["index"]] = [parsed]
-    _write_section_checkpoint(vault, sha, sec, parsed, cost)
+    _write_section_checkpoint(vault, sha, sec, parsed, cost, basis)
 
 
 async def _extract_sectioned(vault, sha, pf, skill_text, plan, model, skill_label,
@@ -1369,7 +1385,8 @@ async def _extract_sectioned(vault, sha, pf, skill_text, plan, model, skill_labe
     checkpoints clear when post-flight succeeds. A truncated section is re-split in two (D183);
     a starved one (reasoning used the output budget) is re-run one effort level lower instead."""
     sections = plan["sections"]
-    checkpoints = _load_section_checkpoints(vault, sha, sections)
+    basis = _section_basis(pf, skill_text, model, effort, brief, verify_pass)
+    checkpoints = _load_section_checkpoints(vault, sha, sections, basis)
     # Keyed by planned-section index rather than a flat list (#540): a re-split section contributes
     # 2 results instead of 1. Flattened in section order at merge time.
     section_parts: dict[int, list[dict]] = {
@@ -1408,7 +1425,7 @@ async def _extract_sectioned(vault, sha, pf, skill_text, plan, model, skill_labe
                                                backend=backend, verify_pass=verify_pass,
                                                prior_facts=prior)
                 _record_single_part_section(section_parts, section_cost, vault, sha, sec,
-                                            r.parsed, r.cost_usd or 0.0)
+                                            r.parsed, r.cost_usd or 0.0, basis)
                 return
             # Split just this section's page range in half and run both halves, in order, the
             # second carrying the first's entities. Both results are checkpointed together under
@@ -1434,10 +1451,11 @@ async def _extract_sectioned(vault, sha, pf, skill_text, plan, model, skill_labe
                     half_carry = carry + _note_section_entities(half_entities, hr.parsed)
             section_cost[sec["index"]] = half_cost
             section_parts[sec["index"]] = half_parts
-            _write_section_checkpoint(vault, sha, sec, half_parts[0], half_cost, parts=half_parts)
+            _write_section_checkpoint(vault, sha, sec, half_parts[0], half_cost, basis,
+                                      parts=half_parts)
             return
         _record_single_part_section(section_parts, section_cost, vault, sha, sec,
-                                    r.parsed, r.cost_usd or 0.0)
+                                    r.parsed, r.cost_usd or 0.0, basis)
 
     first = sections[0]
     if first["index"] not in section_parts:

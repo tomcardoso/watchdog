@@ -138,8 +138,11 @@ Extract every related party transaction. Note the party, the nature of the trans
 1. **Company → Person**: Auditor engagement partner, CFO (who signs off), board audit committee members
 2. **Company → Company**: Auditing firm, subsidiaries and affiliates (from consolidation scope), related parties
 3. **Company → Intermediary / VIE**: Map connections between the primary company and third-parties, specialized distribution channels, limited partnerships, or off-balance-sheet entities (Variable Interest Entities) mentioned in the footnotes
-4. **Person / Company → Transaction**: All related party transactions with amounts
-5. **Company → Company (related party)**: Every related party entity named in the notes
+4. **Company → Company (related party)**: Every related party entity named in the notes
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each related party transaction, with its amount and the parties
 
 ---
 

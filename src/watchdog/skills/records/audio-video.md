@@ -101,11 +101,14 @@ For journalism: audio and video quotes require verification against the original
 
 ## Relationships to extract from audio and video content
 
-1. **Person → Statement**: Who said what, in which recording, on what date (with timestamp)
-2. **Person → Show/Channel**: Host, guest, or participant in the recorded content
-3. **Person → Organization**: Role of the speaker at time of recording
-4. **Statement → Document**: Reference to a document or data source cited in the recording
-5. **Statement → Event**: A claim that relates to a known event (date, outcome, prior knowledge)
+1. **Person → Organization**: Role of the speaker at time of recording
+2. **Person → Organization**: Host, guest or participant in a show or channel, with the broadcaster or publisher as the organization
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Who said what, on what date, with the timestamp
+- Any document or data source a speaker cites
+- A claim about a known event: its date, its outcome, or who knew beforehand
 
 ---
 

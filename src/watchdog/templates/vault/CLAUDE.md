@@ -48,7 +48,7 @@ These change the investigation's records, so the app asks the journalist first (
 
 | Operation | How |
 |-----------|-----|
-| Store a refreshed entity summary and timeline | `mcp__watchdog__write_entity` (used by `/watchdog-entity`) |
+| Store a refreshed entity summary | `mcp__watchdog__write_entity` (used by `/watchdog-entity`) |
 | Record a contradiction | `mcp__watchdog__contradiction_add` — only after the journalist confirms a candidate |
 | Add watchlist terms | `mcp__watchdog__watchlist_add` (used by `/watchdog-context`), one term per item, each a single line |
 | Rebuild `timeline.md` | `mcp__watchdog__timeline` |
@@ -81,7 +81,7 @@ Watchdog's tools exist only in the app's Ask Claude. Opened in Claude Code outsi
 | `/watchdog-query <question>` | Answer a question from the vault; file substantive answers to `queries/` |
 | `/watchdog-surface` | Find connections and anomalies across the vault |
 | `/watchdog-wiki <angle>` | Create or update investigation thread pages |
-| `/watchdog-entity <id>` | Re-write an entity's summary and timeline from every document it appears in |
+| `/watchdog-entity <id>` | Rewrite an entity's summary, with citations, from every recorded fact about it |
 | `/watchdog-health` | Check vault integrity |
 | `/watchdog-request [request]` | Draft a records request (freedom of information, access to information) for an open document request; file the draft to `queries/` |
 | `/watchdog-research` | Research open questions on the web (started from the app's Web research screen) |

@@ -329,7 +329,7 @@ whole prompt fits; otherwise each section's text and checklist fit the line less
 evened out over the fewest sections. Only a single page too large for the line is planned over it,
 and logged. After every model call, a prompt the provider reports over the line that was planned
 under it is logged as a WARN (`orchestrate._warn_if_over_line`); nothing is retried. Each
-section's result is checkpointed (D157) so a retry replays finished sections. A sectioned document's `document.summary` is composed afterwards by one small
+section's result is checkpointed (D157) so a retry with the same model, effort, skill, brief and sidecar replays finished sections (D445). A sectioned document's `document.summary` is composed afterwards by one small
 extractor-tier call over the merged facts (`_compose_digest`), with a deterministic fallback;
 whole documents write it inline.
 
@@ -433,7 +433,7 @@ entities (D238). The model returns a summary and an optional analysis, asked to 
 a sentence rests on a fact (uncited framing is allowed). `apply_bundle` stores them in the
 registry's `synthesis` with the model id, counts and the short-to-full citation map, then renders
 the note, linking each citation to its fact (§8.6). An entity the model omits keeps
-its synthesis. `/watchdog-entity` (`write_entity.py`) stores a session's summary the same way
+its synthesis. `/watchdog-entity` (`write_entity.py`) replaces only the summary, never the timeline (D461), and stores it the same way
 (`by: session`).
 
 ---

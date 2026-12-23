@@ -724,16 +724,16 @@ def test_a_watchdog_write_tool_allowed_for_the_conversation_covers_every_entity(
     _registry(vault)
     FakeClient.scripts = [[
         _ask_permission("mcp__watchdog__write_entity",
-                        {"entity_id": "acme", "summary": "S.", "timeline_events": [{"event": "e"}]}),
+                        {"entity_id": "acme", "summary": "S."}),
         _ask_permission("mcp__watchdog__write_entity",
-                        {"entity_id": "port", "summary": "S.", "timeline_events": []}),
+                        {"entity_id": "port", "summary": "S."}),
         _ask_permission("mcp__watchdog__watchlist_add", {"terms": ["Pier 9"]}),   # another tool: asks
         _result()]]
     sid = api.start(str(vault), "ask", prompt="x")["session"]
     req = _wait_permissions(events, 1)[0]
-    assert req["title"] == "Rewrite an entity's summary and timeline"
-    assert "Acme Holdings" in req["description"] and "1 timeline event " in req["description"]
-    assert req["scope"] == "rewriting any entity's summary and timeline" and req["once_only"] is False
+    assert req["title"] == "Rewrite an entity's summary"
+    assert "Acme Holdings" in req["description"] and "timeline and facts stay" in req["description"]
+    assert req["scope"] == "rewriting any entity's summary" and req["once_only"] is False
     assert "version history" in req["note"]
     api.permission(sid, req["request_id"], True, for_conversation=True)
     other = _wait_permissions(events, 2)[1]
@@ -768,7 +768,7 @@ def test_conversation_approvals_end_with_the_chat(env):
     import json
     vault, events = env
     _registry(vault)
-    write = {"entity_id": "acme", "summary": "S.", "timeline_events": []}
+    write = {"entity_id": "acme", "summary": "S."}
     FakeClient.scripts = [[_ask_permission("mcp__watchdog__write_entity", write), _result()]]
     sid = api.start(str(vault), "ask", prompt="x")["session"]
     req = _wait_permissions(events, 1)[0]

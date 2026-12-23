@@ -107,14 +107,16 @@ This skill covers criminal proceedings specifically. For non-criminal court docu
 
 ## Relationships to extract from criminal proceedings
 
-1. **Person → Charge**: Accused and each count (offence, section, date of alleged offence)
-2. **Person → Co-accused**: Others charged in the same matter
-3. **Person → Counsel**: Defence lawyer and prosecuting attorney
-4. **Person → Court**: Where and before whom the matter was heard
-5. **Person → Outcome**: Verdict and sentence (with date)
-6. **Person → Victim**: Alleged victim (note any publication ban before identifying)
-7. **Person → Investigator**: Individual(s) that conducted the criminal investigation
-8. **Property → Forfeiture order**: Assets subject to proceeds of crime order
+1. **Person → Proceeding**: Accused, Defence counsel, Prosecutor, Judge, Investigator
+2. **Person → Person**: Co-accused in the same matter
+3. **Person → Person**: Alleged victim of the accused (note any publication ban before identifying)
+4. **Proceeding → Court**: Heard in
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each count: the offence, section and date of the alleged offence
+- Each verdict and sentence, with its date
+- Assets subject to a forfeiture or proceeds of crime order, tagged with the property where it is an entity
 
 ---
 

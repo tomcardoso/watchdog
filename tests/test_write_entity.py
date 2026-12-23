@@ -7,7 +7,8 @@ from watchdog.pipeline.write_entity import apply
 
 
 def run(path: Path, vault: Path) -> dict:
-    return apply(vault, json.loads(path.read_text()))
+    data = json.loads(path.read_text())
+    return apply(vault, data["entity_id"], data["summary"])
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -61,14 +62,6 @@ def make_extraction(tmp_path: Path, entity_id: str = "alice-smith") -> Path:
     data = {
         "entity_id": entity_id,
         "summary": "Alice Smith is a key figure appearing across 2 documents.",
-        # Out of chronological order on purpose so test_timeline_sorted_in_note
-        # actually exercises the sort instead of pre-ordered input.
-        "timeline_events": [
-            {"date": "2019-01-15", "event": "Listed as director in annual report",
-             "source_sha256": "sha-doc2", "page": 4, "basis": "stated"},
-            {"date": "2015-11-03", "event": "Transferred shares with no equity received",
-             "source_sha256": "sha-doc1", "page": 1, "basis": "stated"},
-        ],
     }
     path = tmp_path / "entity-refresh.json"
     path.write_text(json.dumps(data))
@@ -86,35 +79,34 @@ def test_summary_replaced(tmp_path):
     assert "Alice Smith is a key figure appearing across 2 documents." in content
 
 
-# ── Timeline replacement ──────────────────────────────────────────────────────
+# ── The timeline is not a session's to change (D461) ──────────────────────────
 
-def test_timeline_replaced_not_accumulated(tmp_path):
+def test_the_recorded_timeline_is_left_alone(tmp_path):
     vault = make_vault(tmp_path)
+    reg = vault / ".watchdog/registry/entities.json"
+    before = json.loads(reg.read_text())["alice-smith"]["timeline_events"]
     run(make_extraction(tmp_path), vault)
-
-    content = (vault / "entities" / "person" / "alice-smith.md").read_text()
-    # Old event should be gone — replaced, not accumulated. The session's events live in the
-    # registry (the app's entity timeline); the note lists facts, not a Timeline section (D280).
-    assert "Old event from prior ingest" not in content
-    assert "## Timeline" not in content
-    events = json.loads((vault / ".watchdog/registry/entities.json").read_text())["alice-smith"]["timeline_events"]
-    assert {e["event"] for e in events} == {"Transferred shares with no equity received",
-                                            "Listed as director in annual report"}
+    assert json.loads(reg.read_text())["alice-smith"]["timeline_events"] == before
 
 
-def test_timeline_events_replaced_in_registry(tmp_path):
+def test_an_empty_summary_changes_nothing(tmp_path):
     vault = make_vault(tmp_path)
-    run(make_extraction(tmp_path), vault)
+    before = (vault / ".watchdog/registry/entities.json").read_text()
+    with pytest.raises(ValueError, match="empty"):
+        apply(vault, "alice-smith", "  ")
+    assert (vault / ".watchdog/registry/entities.json").read_text() == before
 
-    entities = json.loads(
-        (vault / ".watchdog" / "registry" / "entities.json").read_text()
-    )
-    events = entities["alice-smith"]["timeline_events"]
-    dates = [e["date"] for e in events]
-    assert "2015-11-03" in dates
-    assert "2019-01-15" in dates
-    # Old event text should be gone
-    assert not any("Old event" in e["event"] for e in events)
+
+def test_the_earlier_analysis_keeps_its_citations(tmp_path):
+    vault = make_vault(tmp_path)
+    reg = vault / ".watchdog/registry/entities.json"
+    data = json.loads(reg.read_text())
+    data["alice-smith"]["synthesis"] = {"summary": "Old [f:1111].", "analysis": "Why it matters [f:2222].",
+                                        "fact_refs": {"f:1111": "fact:a", "f:2222": "fact:b"}}
+    reg.write_text(json.dumps(data))
+    run(make_extraction(tmp_path), vault)
+    after = json.loads(reg.read_text())["alice-smith"]["synthesis"]
+    assert after["analysis"] == "Why it matters [f:2222]." and after["fact_refs"]["f:2222"] == "fact:b"
 
 
 def test_session_summary_is_stored_with_who_wrote_it(tmp_path):
@@ -125,39 +117,6 @@ def test_session_summary_is_stored_with_who_wrote_it(tmp_path):
     assert "\n## Summary\n" in content and "Written in a Claude session" not in content
     entry = json.loads((vault / ".watchdog/registry/entities.json").read_text())["alice-smith"]
     assert entry["synthesis"]["by"] == "session"
-
-
-# ── Preserved sections ────────────────────────────────────────────────────────
-
-def _seed_canonical(vault: Path, date: str, rec: dict) -> None:
-    td = vault / ".watchdog" / "timeline"
-    td.mkdir(parents=True, exist_ok=True)
-    (td / f"{date}.ndjson").write_text(json.dumps(rec) + "\n", encoding="utf-8")
-
-
-def test_global_timeline_rebuilt_from_canonical_ndjson(tmp_path):
-    """write_entity rebuilds the global timeline through the unified renderer, which reads the
-    cross-document-deduped canonical NDJSON — not the entity registry's own events (#237)."""
-    vault = make_vault(tmp_path)
-    _seed_canonical(vault, "2019-01-15", {
-        "date": "2019-01-15", "event": "Listed as director in annual report",
-        "source_sha256": "sha-doc2", "page": 4, "entity_ids": ["alice-smith"], "basis": "stated"})
-    run(make_extraction(tmp_path), vault)
-
-    content = (vault / "timeline.md").read_text()
-    assert "Listed as director in annual report" in content
-
-
-def test_global_timeline_resolves_entity_and_document_links(tmp_path):
-    vault = make_vault(tmp_path)
-    _seed_canonical(vault, "2019-01-15", {
-        "date": "2019-01-15", "event": "Listed as director in annual report",
-        "source_sha256": "sha-doc2", "page": 4, "entity_ids": ["alice-smith"], "basis": "stated"})
-    run(make_extraction(tmp_path), vault)
-
-    content = (vault / "timeline.md").read_text()
-    assert "[[entities/person/alice-smith|Alice Smith]]" in content
-    assert "[[documents/annual-report|Annual Report 2019]]" in content
 
 
 # ── Error cases ───────────────────────────────────────────────────────────────
@@ -183,22 +142,3 @@ def test_summary_wikilinks_defanged(tmp_path):
     content = (vault / "entities" / "person" / "alice-smith.md").read_text()
     assert "[[morgue/secret" not in content
     assert "[ [morgue/secret|this] ]" in content
-
-
-def test_malformed_events_dropped_and_unparseable_dates_cleared(tmp_path):
-    vault = make_vault(tmp_path)
-    path = make_extraction(tmp_path)
-    data = json.loads(path.read_text())
-    data["timeline_events"] += [
-        "not an event",
-        {"date": "2019-02-01", "event": "   "},
-        {"date": "sometime in spring", "event": "Undated meeting", "source_sha256": "sha-doc1"},
-    ]
-    path.write_text(json.dumps(data))
-    run(path, vault)
-
-    events = json.loads((vault / ".watchdog" / "registry" / "entities.json").read_text())[
-        "alice-smith"]["timeline_events"]
-    assert [e["event"] for e in events].count("Undated meeting") == 1
-    assert len(events) == 3
-    assert next(e for e in events if e["event"] == "Undated meeting")["date"] == ""

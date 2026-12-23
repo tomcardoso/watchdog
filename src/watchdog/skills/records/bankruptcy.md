@@ -96,11 +96,15 @@ Loaded by Watchdog when the document type is a bankruptcy filing, proposal, cred
 
 ## Relationships to extract
 
-1. **Bankrupt (Person / Company) → Person**: Trustee, legal counsel, principal creditors
-2. **Bankrupt (Person / Company) → Transaction**: All pre-bankruptcy transactions of note
-3. **Company → CourtCase**: Any restructuring or receivership order; any litigation by or against the estate
-4. **Person → Company**: Every company the bankrupt was director of — directors of an insolvent company can have personal liability for unremitted payroll deductions in many jurisdictions
-5. **Creditor → Bankrupt**: Every significant creditor with their claim amount and type (secured/preferred/unsecured)
+1. **Person → Company**: Every company the bankrupt was director of — directors of an insolvent company can have personal liability for unremitted payroll deductions in many jurisdictions
+2. **Person / Company → Proceeding**: Bankrupt or debtor, Trustee, Receiver, Counsel, Creditor
+3. **Creditor → Bankrupt**: Creditor (secured, preferred or unsecured)
+
+Record these as facts, tagged with the entities they concern, not as relationships:
+
+- Each creditor's claim amount and type
+- Each transaction before the bankruptcy that the document describes, with its date, amount and parties
+- Any restructuring or receivership order, and any other litigation by or against the estate
 
 ---
 
