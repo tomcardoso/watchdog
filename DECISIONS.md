@@ -4013,3 +4013,11 @@ Tradeoff: signatures, stamps and handwriting are not detected, so the reporter h
 Migration `2026-12-review-worth` sorts what an investigation already holds, with its cost shown first.
 
 Tradeoff: one or a few more calls a run, and a model now decides what the reporter sees first, so a real conflict taken for two sides of a dispute sits one click deeper. The prompts and thresholds are unmeasured (standing follow-ups).
+
+### D493 — Near copies are listed as one document, a summary can flag a wrongly joined record, and no leads file
+
+*2026-12-23.* Three smaller sources of noise found in a live investigation. **Copies:** one form filed many times filled the Documents list, so documents matched by `near_duplicate_of` are listed behind the earliest of them, with **Show copies** to see them all, and Review answers a group at once. The grouping is worked out when read (`review.copy_roots`); nothing is merged or removed, and a match called **Different documents** joins nothing. **Wrong joins:** the synthesis model reads all of a record's facts together, so it is the first step able to see that two people are filed as one, and it was saying so inside summaries, where nobody acts on it. It now answers in `mixed`, and Review → Merges lists the record. It is a flag only: code never splits a record on it. **Leads files:** each run wrote `briefings/leads-<date>.md`, a copy of what Review shows, unread and out of date as soon as an item was handled. It is no longer written; files already there stay.
+
+No migration: grouping reads what is stored, and `mixed` can only come from a model reading a record's facts again, which the next summary does. Rewriting every summary for it would cost more than it finds.
+
+Tradeoff: a near copy that matters (the same form sent to a different person) is one click further away in Documents, and a wrong `mixed` answer is one more item to dismiss. The prompt is unmeasured (standing follow-ups).

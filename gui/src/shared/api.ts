@@ -80,6 +80,8 @@ export interface DocumentRow {
   near_duplicate_of: string | null
   /** "copies" once the reporter confirmed the match in Review (D328), else null. */
   duplicate_verdict?: 'copies' | null
+  /** The earliest document this one is a near copy of, which stands for it in Documents (D493). */
+  copy_of?: string | null
   /** The reporter keeps it as background: Review sets aside what rests on such documents alone (D488). */
   background?: boolean
   note: string | null
@@ -912,7 +914,9 @@ export interface EverywhereMeaning {
 // ── review ───────────────────────────────────────────────────────────────────
 export type ReviewKind = 'contradictions' | 'leads' | 'alerts' | 'duplicates' | 'merges' | 'gaps'
 export const REVIEW_KINDS: ReviewKind[] = ['contradictions', 'leads', 'alerts', 'duplicates', 'merges', 'gaps']
-export interface ReviewItem { kind: ReviewKind; rid: string; title: string; detail: string[]; note: string | null; pair?: SamePair; term?: string; cited?: { sha: string; filename: string; note: string | null }[]; entity?: string | null; related?: string[]; doc_count?: number; new?: boolean; document?: string; set_aside?: SetAside | null }
+export interface ReviewItem { kind: ReviewKind; rid: string; title: string; detail: string[]; note: string | null; pair?: SamePair; term?: string; cited?: { sha: string; filename: string; note: string | null }[]; entity?: string | null; related?: string[]; doc_count?: number; new?: boolean; document?: string; set_aside?: SetAside | null
+  /** A possible duplicate's earliest near copy, so a group of them is answered together (D493). */
+  copy_of?: { sha: string; title: string } }
 
 /** What `merge-entity-pairs` returns (D328): each pair merged, failed (with why) or already one. */
 export interface MergePairRow { keep: string; merge: string; keep_name: string; merge_name: string; error?: string }

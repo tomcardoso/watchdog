@@ -210,35 +210,6 @@ def test_a_repeated_mention_is_listed_once():
     assert len(u["mentions"]) == 1 and u["doc_count"] == 1
 
 
-# ── write_leads ─────────────────────────────────────────────────────────────────
-
-def test_write_leads_snapshot(tmp_path):
-    vault = tmp_path
-    relpath = leads.write_leads(vault, leads.find_leads(_registry()))
-    assert relpath.startswith("briefings/leads-")
-    body = (vault / relpath).read_text(encoding="utf-8")
-    assert "Named but never profiled" in body
-    assert "Shell Co" in body
-    assert "Mentioned often but unconnected" in body
-    assert "Unresolved contradictions" in body
-    assert "[[entities/company/acme|Acme Ltd]]" in body
-    assert "Inferred relationships to verify" in body
-    assert "[[entities/person/carol|Carol White]]" in body
-    assert "Advisor → Alice Smith" in body
-
-
-def test_write_leads_empty_writes_nothing(tmp_path):
-    assert leads.write_leads(tmp_path, leads.find_leads({})) is None
-    assert not (tmp_path / "briefings").exists()
-
-
-def test_write_leads_overwrites_not_appends(tmp_path):
-    leads.write_leads(tmp_path, leads.find_leads(_registry()))
-    relpath = leads.write_leads(tmp_path, leads.find_leads(_registry()))
-    body = (tmp_path / relpath).read_text(encoding="utf-8")
-    assert body.count("# Investigative leads") == 1
-
-
 # ── scan + the lead-sweep operation ────────────────────────────────────────────────────────────
 
 def _vault(tmp_path, registry) -> Path:
@@ -307,17 +278,6 @@ def test_every_active_item_carries_a_rid():
     assert all("rid" in i for i in data["isolated"])
     assert all("rid" in i for i in data["inferred"])
     assert all("rid" in x for c in data["contradictions"] for x in c["callouts"])
-
-
-def test_format_renders_plain_items_with_wid_markers_and_no_commands():
-    import datetime
-    body = leads._format(leads.find_leads(_registry()), datetime.datetime(2025, 1, 1))
-    assert "- **John Roe**" in body and "[ ]" not in body
-    assert "Handled in Watchdog under Review: the first two sections in Gaps" in body
-    assert "watchdog" not in body.lower().replace("handled in watchdog", "")
-    assert "<!--wid:lead:isolated:john-->" in body
-    assert "<!--wid:lead:unprofiled:shell-co-->" in body
-    assert "<!--wid:contradiction:" in body
 
 
 def test_scan_honors_resolutions_json(tmp_path):

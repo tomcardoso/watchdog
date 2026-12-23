@@ -221,7 +221,11 @@ SYNTHESIS = _obj(
                  "analysis": {"type": "string",
                               "description": "optional analytical notes on patterns across the "
                                               "entity's mentions (contradictions, escalating roles, "
-                                              "recurring counterparties)"}},
+                                              "recurring counterparties)"},
+                 "mixed": {"type": "string",
+                           "description": "why some of these facts seem to be about a different "
+                                          "person or body, with their ids; empty when nothing "
+                                          "shows it"}},
                 ["entity_id", "summary"],
             ),
         }

@@ -3,10 +3,11 @@
 
 import { AddDocumentsButton } from '@renderer/components/EngineWait'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Archive, ArrowDown, ArrowUp, CheckSquare, Copy, FileText, LayoutGrid, List as ListIcon, RotateCw, Search, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, CheckSquare, Copy, Files, FileText, LayoutGrid, List as ListIcon, RotateCw, Search, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DocThumb } from '@renderer/components/DocThumb'
 import { Button, Callout, Empty, ErrorNote, Segmented, Skeleton, useDebounced } from '@renderer/components/ui'
+import { foldCopies } from '@renderer/lib/copies'
 import { docDateKey, fmtDate, fmtNum, plural } from '@renderer/lib/format'
 import { fmtDuration } from '@renderer/lib/media'
 import { useRpc } from '@renderer/lib/rpc'
@@ -66,16 +67,28 @@ function DupBadge({ copy }: { copy?: boolean }) {
   )
 }
 
+const NO_COPIES = new Map<string, number>()
+
+/** On a document standing for its near copies (D493). */
+function CopiesBadge({ n }: { n: number }) {
+  return (
+    <span className="docs-card-dup" data-tip="Documents that nearly match this one are kept behind it. Choose Show copies to list them." data-tip-pos="bottom">
+      <Copy />
+      {plural(n, 'near copy', 'near copies')}
+    </span>
+  )
+}
+
 // While choosing documents, a click ticks a document instead of opening it.
 type Pick = { on: boolean; toggle: (sha: string) => void }
 
-function Card({ d, pick }: { d: DocumentRow; pick: Pick | null }) {
+function Card({ d, pick, copies }: { d: DocumentRow; pick: Pick | null; copies: number }) {
   const open = () => (pick ? pick.toggle(d.sha) : navigate({ view: 'document', sha: d.sha }))
   return (
     <button className="docs-card" onClick={open} title={d.filename} aria-pressed={pick ? pick.on : undefined}>
       <div className="docs-card-thumb">
         <DocThumb sha={d.sha} ext={d.ext} original={d.original} title={titleOf(d)} summary={d.summary} />
-        {d.near_duplicate_of && <DupBadge copy={d.duplicate_verdict === 'copies'} />}
+        {copies > 0 ? <CopiesBadge n={copies} /> : d.near_duplicate_of && <DupBadge copy={d.duplicate_verdict === 'copies'} />}
         {d.media_kind ? (
           <span className="docs-card-pages">{fmtDuration(d.duration_seconds)}</span>
         ) : (
@@ -95,7 +108,7 @@ function Card({ d, pick }: { d: DocumentRow; pick: Pick | null }) {
   )
 }
 
-function ListRow({ d, pick }: { d: DocumentRow; pick: Pick | null }) {
+function ListRow({ d, pick, copies }: { d: DocumentRow; pick: Pick | null; copies: number }) {
   return (
     <button className="docs-list-row" onClick={() => (pick ? pick.toggle(d.sha) : navigate({ view: 'document', sha: d.sha }))} aria-pressed={pick ? pick.on : undefined}>
       <DocThumb sha={d.sha} ext={d.ext} original={d.original} title={titleOf(d)} summary={null} width={60} />
@@ -103,7 +116,7 @@ function ListRow({ d, pick }: { d: DocumentRow; pick: Pick | null }) {
         <span className="t truncate">{titleOf(d)}</span>
         <span className="f truncate">
           {d.title ? d.filename : d.ext.toUpperCase()}
-          {d.near_duplicate_of ? (d.duplicate_verdict === 'copies' ? ' · copy' : ' · possible duplicate') : ''}
+          {copies > 0 ? ` · ${plural(copies, 'near copy', 'near copies')}` : d.near_duplicate_of ? (d.duplicate_verdict === 'copies' ? ' · copy' : ' · possible duplicate') : ''}
           {d.background ? ' · background' : ''}
           {d.thin_extraction && <span className="thin"> · few facts extracted</span>}
           {d.unreadable_text && <span className="thin"> · text could not be read</span>}
@@ -134,6 +147,7 @@ export default function DocumentsView() {
   const [fileType, setFileType] = useState('')
   const [dupOnly, setDupOnly] = useState(false)
   const [bgOnly, setBgOnly] = useState(false)
+  const [showCopies, setShowCopies] = useState(false)
   // The documents ticked for Keep as background; null when not choosing.
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [saving, setSaving] = useState(false)
@@ -186,7 +200,7 @@ export default function DocumentsView() {
   const bgCount = useMemo(() => (docs ?? []).filter((d) => d.background).length, [docs])
   const dupCount = useMemo(() => (docs ?? []).filter((d) => d.near_duplicate_of).length, [docs])
 
-  const rows = useMemo(() => {
+  const matching = useMemo(() => {
     if (!docs) return []
     const needle = q.trim().toLowerCase()
     const out = docs.filter((d) => {
@@ -200,6 +214,14 @@ export default function DocumentsView() {
     })
     return out.sort((a, b) => compare(a, b, sort, dir) || a.filename.localeCompare(b.filename))
   }, [docs, q, type, skill, fileType, dupOnly, bgOnly, sort, dir])
+
+  // Near copies are listed behind the earliest of them (D493), except while choosing documents or
+  // looking at the possible duplicates themselves.
+  const folded = !showCopies && !picked && !dupOnly
+  const fold = useMemo(() => foldCopies(matching), [matching])
+  const rows = folded ? fold.rows : matching
+  const copiesOf = folded ? fold.copiesOf : NO_COPIES
+  const behind = matching.length - fold.rows.length
 
   const filtered = !!(q || type || skill || fileType || dupOnly || bgOnly)
   const clear = () => {
@@ -276,7 +298,7 @@ export default function DocumentsView() {
           <h1 className="page-title">Documents</h1>
           {docs && (
             <span className="docs-count tnum">
-              {filtered ? `${fmtNum(rows.length)} of ${plural(docs.length, 'document')}` : plural(docs.length, 'document')}
+              {filtered ? `${fmtNum(matching.length)} of ${plural(docs.length, 'document')}` : plural(docs.length, 'document')}
             </span>
           )}
         </div>
@@ -386,6 +408,12 @@ export default function DocumentsView() {
                   <Copy />
                   Possible duplicates only{dupCount ? ` (${dupCount})` : ''}
                 </button>
+                {behind > 0 && !dupOnly && !picked && (
+                  <button className="docs-toggle" aria-pressed={showCopies} onClick={() => setShowCopies((v) => !v)}>
+                    <Files />
+                    Show copies ({fmtNum(behind)})
+                  </button>
+                )}
                 {(bgCount > 0 || bgOnly) && (
                   <button className="docs-toggle" aria-pressed={bgOnly} onClick={() => setBgOnly((v) => !v)}>
                     <Archive />
@@ -430,7 +458,7 @@ export default function DocumentsView() {
                       style={{ transform: `translateY(${vi.start - virt.options.scrollMargin}px)`, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, paddingBottom: 22 }}
                     >
                       {rows.slice(vi.index * cols, vi.index * cols + cols).map((d) => (
-                        <Card key={d.sha} d={d} pick={pickFor(d.sha)} />
+                        <Card key={d.sha} d={d} pick={pickFor(d.sha)} copies={copiesOf.get(d.sha) ?? 0} />
                       ))}
                     </div>
                   ))}
@@ -438,7 +466,7 @@ export default function DocumentsView() {
               ) : (
                 <div ref={listRef} className="docs-grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${MIN_CARD}px, 1fr))` }}>
                   {rows.map((d) => (
-                    <Card key={d.sha} d={d} pick={pickFor(d.sha)} />
+                    <Card key={d.sha} d={d} pick={pickFor(d.sha)} copies={copiesOf.get(d.sha) ?? 0} />
                   ))}
                 </div>
               )
@@ -457,14 +485,14 @@ export default function DocumentsView() {
                   <div ref={listRef} style={{ position: 'relative', height: virt.getTotalSize() }}>
                     {virt.getVirtualItems().map((vi) => (
                       <div key={vi.key} className="docs-list-vrow" style={{ height: vi.size, transform: `translateY(${vi.start - virt.options.scrollMargin}px)` }}>
-                        <ListRow d={rows[vi.index]} pick={pickFor(rows[vi.index].sha)} />
+                        <ListRow d={rows[vi.index]} pick={pickFor(rows[vi.index].sha)} copies={copiesOf.get(rows[vi.index].sha) ?? 0} />
                       </div>
                     ))}
                   </div>
                 ) : (
                   <div ref={listRef}>
                     {rows.map((d) => (
-                      <ListRow key={d.sha} d={d} pick={pickFor(d.sha)} />
+                      <ListRow key={d.sha} d={d} pick={pickFor(d.sha)} copies={copiesOf.get(d.sha) ?? 0} />
                     ))}
                   </div>
                 )}

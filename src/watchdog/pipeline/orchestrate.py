@@ -25,7 +25,7 @@ from pathlib import Path
 
 from watchdog import defaults, model_client, progress, skills_catalog, telemetry_db
 from watchdog.pipeline import (
-    abort, batch_extract, chunking, harvest, leads, merge, placeholders, preflight, postflight, prompts,
+    abort, batch_extract, chunking, harvest, merge, placeholders, preflight, postflight, prompts,
     reconcile, requests, schemas, section, sidecar, synthesis_bundle, timeline, verify, watchlist,
 )
 from watchdog.pipeline.json_io import _read_json, _read_json_or, write_text_atomic
@@ -3289,23 +3289,8 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
              f"{'s' if n_terms != 1 else ''} in {n_docs} document"
              f"{'s' if n_docs != 1 else ''}) — {relpath}")
 
-    # 5. Lead sweep (deterministic, no model; #155). Whole-vault snapshot of entities named
-    # but never profiled, recurring-but-unconnected entities, and unresolved contradictions.
-    progress.emit("stage", stage="leads", done=None, total=None)
-    leads_data = leads.scan(vault)
-    leads_relpath = leads.write_leads(vault, leads_data)
-    if leads_relpath:
-        n = leads.total(leads_data)
-        out["leads"] = leads_relpath
-        # No ⚠ here (unlike the watch-word alert above) — this is a routine
-        # pointer to a standing digest, not something wrong with this run, and styling it as a
-        # warning made it look like one more thing to fix rather than a file to go read.
-        _say(f"{n} lead{'s' if n != 1 else ''} "
-             f"(named-but-unprofiled, isolated, contradictions) — "
-             f"{leads_relpath}")
-
     # 5a. What this batch added to Review (D327): the open items, recorded with the briefing
-    # once its alerts and leads are in, so the Overview can say what the batch added. Never fails
+    # once its alerts are in, so the Overview can say what the batch added. Never fails
     # the run: without the record, the Overview just says nothing about the batch.
     if out.get("briefing"):
         from watchdog import triage
@@ -3361,7 +3346,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
     if requests_relpath:
         n = len(requests.review_requests(vault))
         out["requests"] = requests_relpath
-        # Same reasoning as the leads line above — a routine pointer, not a warning.
+        # No ⚠: a routine pointer to a standing list, not something wrong with this run.
         _say(f"{n} open document request"
              f"{'s' if n != 1 else ''} (documents to go and get) — "
              f"{requests_relpath}")
@@ -3902,7 +3887,7 @@ def _history_cause(vault: Path, shas: list[str]) -> dict:
 # the code below; tests/test_progress.py checks every emitted stage against it.
 POST_STAGES = ("fact-tags", "fold", "reconcile", "role-targets", "dates", "commit",
                "contradictions", "relationships", "synthesis", "timeline",
-               "briefing", "leads", "request-sources", "requests", "review-worth")
+               "briefing", "request-sources", "requests", "review-worth")
 
 
 async def _finalize(vault: Path, *, post_model: str, brief: str | None, results: list | None,

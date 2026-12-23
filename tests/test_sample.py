@@ -100,10 +100,9 @@ def test_every_finding_the_tour_points_at_exists(built):
     t = tour_targets(vault)
     assert all(v is not None for v in t.values()), {k for k, v in t.items() if v is None}
 
-    # Overview: a briefing, which surfaces a contradiction and leads.
+    # Overview: a briefing, which surfaces a contradiction.
     briefings = sorted((vault / "briefings").glob("20*.md"))
     assert len(briefings) == 2
-    assert list((vault / "briefings").glob("leads-*.md"))
 
     # A scanned PDF page with recognized text, holding the word the tour types into Find.
     scanned = t["scanned"]

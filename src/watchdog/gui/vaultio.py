@@ -533,10 +533,12 @@ def sorted_document_rows(vault: Path, docs: dict | None = None, limit: int | Non
     items.sort(key=lambda kv: kv[1].get("ingested_at") or "", reverse=True)
     if limit is not None:
         items = items[:limit]
-    from watchdog.review import duplicate_verdicts
+    from watchdog.review import copy_roots, duplicate_verdicts
     verdicts = duplicate_verdicts(vault)
     background = background_shas(vault)
-    return [document_row(vault, sha, rec, verdicts, background) for sha, rec in items]
+    roots = copy_roots(docs, verdicts)
+    return [{**document_row(vault, sha, rec, verdicts, background), "copy_of": roots.get(sha)}
+            for sha, rec in items]
 
 
 def unresolved_contradictions(ent: dict, resolved: frozenset[str]) -> list[str]:

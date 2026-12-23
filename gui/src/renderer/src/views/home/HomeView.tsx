@@ -100,7 +100,7 @@ export default function HomeView() {
   const tidy: WaitRow[] = s
     ? ([
         { kind: 'duplicates', n: s.near_duplicates, one: 'possible duplicate document', many: 'possible duplicate documents', hint: 'Near-copies to confirm or dismiss', icon: Copy },
-        { kind: 'merges', n: s.possible_same ?? 0, one: 'possible same entity', many: 'possible same entities', hint: 'Two records that may be one person or company', icon: GitMerge },
+        { kind: 'merges', n: s.possible_same ?? 0, one: 'entity match to check', many: 'entity matches to check', hint: 'Two records that may be one person or company, or one that may be two', icon: GitMerge },
         ...(sorted ? [] : [requests]),
         { kind: 'gaps', n: s.gaps ?? 0, one: 'gap in the record', many: 'gaps in the record', hint: 'Names never profiled, and entities with no connections', icon: CircleDashed },
         { kind: 'aside', n: s.set_aside ?? 0, one: 'item set aside', many: 'items set aside', hint: 'Each side’s version, likely typos, repeats, and documents you may already have', icon: Archive }

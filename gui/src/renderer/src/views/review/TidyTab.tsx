@@ -12,7 +12,7 @@
 import { ArrowUpRight, Check, CheckCircle2, CircleDashed, Copy, Files, GitCompare, GitMerge, ListChecks, ListTree, MessageCircle, RefreshCw, Undo2, X } from 'lucide-react'
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { DocumentRow, MergeGroupResult, MergePairsResult, RequestGroup, SameNameGroup, SamePair } from '@shared/api'
-import { Button, Callout, Empty, ErrorNote, Kbd, Segmented, Skeleton, cx } from '@renderer/components/ui'
+import { Badge, Button, Callout, Empty, ErrorNote, Kbd, Segmented, Skeleton, cx } from '@renderer/components/ui'
 import { DocThumb } from '@renderer/components/DocThumb'
 import { useOpenWikilink } from '@renderer/components/Markdown'
 import { useEngineGate, ENGINE_WAIT_OTHER } from '@renderer/lib/engine'
@@ -241,15 +241,31 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
   }
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
+  // A record to check (D493) is answered on its own: “Not the same” would mean the opposite there.
+  const tickable = (i: QItem) => kind !== 'merges' || !!i.pair
   const live = visible.filter((i) => !merging.has(i.rid))
   const focusId = focus && live.some((i) => i.rid === focus) ? focus : live[0]?.rid ?? null
   const focusIdx = live.findIndex((i) => i.rid === focusId)
-  const tickedLive = live.filter((i) => ticked.has(i.rid))
+  const tickedLive = live.filter((i) => ticked.has(i.rid) && tickable(i))
   // Records of one name joined by open pairs, three or more, offered as one merge (D402). A group
   // with a pair handled or being merged here waits for the server's next answer (Review's
   // resolve and undo refetch every review.* query).
   const sameName = useRpc('review.sameNameGroups', kind === 'merges' && vault ? { vault } : null, { staleTime: 5_000 })
   const nameGroups = (sameName.data?.groups ?? []).filter((g) => g.rids.every((r) => !triage.hidden.has(r) && !merging.has(r)))
+
+  // Near copies of one document, two or more of them open, answered in one go (D493).
+  const copyGroups = useMemo(() => {
+    const by = new Map<string, { title: string; rids: string[] }>()
+    if (kind === 'duplicates') {
+      for (const i of visible) {
+        if (!i.copy_of) continue
+        const g = by.get(i.copy_of.sha) ?? { title: i.copy_of.title, rids: [] }
+        g.rids.push(i.rid)
+        by.set(i.copy_of.sha, g)
+      }
+    }
+    return [...by].filter(([, g]) => g.rids.length > 1).map(([sha, g]) => ({ sha, ...g }))
+  }, [kind, visible])
 
   const say = (text: string, undo = false) => {
     setFlash({ text, undo })
@@ -273,7 +289,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
     setTicked(new Set())
     setHandledHere((n) => n + rids.length)
     void triage.resolve(rids, kind, verdict)
-    say(verdict === 'different' ? (rids.length === 1 ? 'Marked as different documents' : `${plural(rids.length, 'pair')} marked as different documents`) : PRIMARY[kind].done(rids.length), true)
+    say(kind === 'merges' && rids.every((r) => r.startsWith('mixed:')) ? 'Marked as right' : verdict === 'different' ? (rids.length === 1 ? 'Marked as different documents' : `${plural(rids.length, 'pair')} marked as different documents`) : PRIMARY[kind].done(rids.length), true)
   }
 
   const mergeTicked = async () => {
@@ -438,7 +454,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
     if (focusId) document.querySelector(`[data-rid="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [focusId])
 
-  const allTicked = live.length > 0 && tickedLive.length === live.length
+  const allTicked = live.length > 0 && tickedLive.length === live.filter(tickable).length && tickedLive.length > 0
   const cols = kind === 'merges' ? 5 : 4
   // A grouping of likely sources an AI model made (D334), shown apart again for good.
   const splitGroup = async (g: RequestGroup) => {
@@ -524,6 +540,21 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
           </td>
         </>
       )
+    } else if (kind === 'merges') {
+      // One record whose own facts look like two entities (D493): nothing to merge, a merge to check.
+      cells = (
+        <>
+          <td className="rv-tt-main">
+            <b>{it.title.split(' — ')[0]}</b>
+            {it.new && <span className="rv-new">New</span>}
+          </td>
+          <td className="num tnum">{fmtNum(it.doc_count ?? 0)}</td>
+          <td className="rv-tt-ev">{it.title.split(' — ').slice(1).join(' — ')}</td>
+          <td>
+            <Badge tone="warning">Check this record</Badge>
+          </td>
+        </>
+      )
     } else if (kind === 'duplicates') {
       const { mine } = pairDocs(it, docs.data)
       cells = (
@@ -566,7 +597,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
       <Fragment key={it.rid}>
         <tr data-rid={it.rid} className={cx('rv-tt-row', focused && 'focused', isTicked && 'ticked', busy && 'busy')} onMouseDown={() => setFocus(it.rid)}>
           <td className="rv-tt-check" onMouseDown={(e) => e.stopPropagation()}>
-            <input type="checkbox" checked={isTicked} disabled={busy} onChange={() => toggle(it.rid)} aria-label="Tick" data-tip="Tick (X)" data-tip-pos="right" />
+            <input type="checkbox" checked={isTicked} disabled={busy || !tickable(it)} onChange={() => toggle(it.rid)} aria-label="Tick" data-tip="Tick (X)" data-tip-pos="right" />
           </td>
           {cells}
         </tr>
@@ -710,6 +741,25 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
         </div>
       )}
 
+      {copyGroups.length > 0 && (
+        <div className="rv-groups">
+          {copyGroups.map((g) => (
+            <div key={g.sha} className="rv-group">
+              <Copy className="rv-group-icon" />
+              <span className="rv-group-text">
+                <b>{plural(g.rids.length, 'document')} nearly match “{g.title}”</b>
+              </span>
+              <Button size="sm" variant="ghost" onClick={() => navigate({ view: 'document', sha: g.sha })}>
+                Open the first
+              </Button>
+              <Button size="sm" icon={Check} onClick={() => resolve(g.rids, 'copies')}>
+                They are all copies
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {error ? (
         <ErrorNote error={error} retry={retry} />
       ) : loading ? (
@@ -797,6 +847,19 @@ function Detail({ item, kind, docs, onMerge, onPrimary, onDifferent, onKeep, onW
           {item.detail[0] && <div className="faint rv-tt-reason">{item.detail.join(' ')}</div>}
         </>
       )}
+      {kind === 'merges' && !item.pair && (
+        <>
+          <div className="rv-tt-why">{item.detail[0]}</div>
+          {item.detail.length > 1 && (
+            <ul className="rv-tt-gap">
+              {item.detail.slice(1).map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          )}
+          <div className="faint rv-tt-reason">The AI model noticed this while writing the summary, and it can be wrong. If two records were joined by mistake, undo that merge under Recent merges below.</div>
+        </>
+      )}
       {kind === 'duplicates' && <DuplicatePair item={item} docs={docs} />}
       {kind === 'gaps' && (
         <>
@@ -844,7 +907,7 @@ function Detail({ item, kind, docs, onMerge, onPrimary, onDifferent, onKeep, onW
           </Button>
         )}
         <Button size="sm" variant="primary" icon={Check} onClick={onPrimary}>
-          {PRIMARY[kind].label} <Kbd>H</Kbd>
+          {kind === 'merges' && !item.pair ? 'Record is right' : PRIMARY[kind].label} <Kbd>H</Kbd>
         </Button>
         {kind === 'duplicates' && (
           <Button size="sm" onClick={onDifferent}>
@@ -859,7 +922,7 @@ function Detail({ item, kind, docs, onMerge, onPrimary, onDifferent, onKeep, onW
             Worth my time
           </Button>
         )}
-        {kind === 'gaps' && item.note && (
+        {(kind === 'gaps' || (kind === 'merges' && !item.pair)) && item.note && (
           <Button size="sm" iconRight={ArrowUpRight} onClick={() => void openLink(stripMd(item.note!))}>
             Open <Kbd>O</Kbd>
           </Button>

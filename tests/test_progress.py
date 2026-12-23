@@ -61,7 +61,7 @@ def test_run_emits_doc_and_stage_events(tmp_path, monkeypatch):
     assert done["detail"] == "1 facts" and done["filename"] == "test-doc.pdf"
     stages = [e["stage"] for e in events if e["kind"] == "stage"]
     for stage in ("dig", "fold", "commit", "contradictions", "synthesis", "timeline", "briefing",
-                  "leads", "requests", "done"):
+                  "requests", "done"):
         assert stage in stages, stage
     assert stages[0] == "dig"
     assert [e for e in events if e["kind"] == "stage" and e["stage"] == "dig"][0]["total"] == 1
