@@ -211,7 +211,7 @@ def test_a_locked_key_stops_before_any_model_call(home, vault, monkeypatch):
     monkeypatch.setitem(mc._ABACKENDS, "openai", backend)
     with pytest.raises(mc.ModelError, match="Nothing has been sent"):
         asyncio.run(mc.acomplete_json(task="t", prompt="p", schema={"type": "object"},
-                                      model="gpt-5.6-luna", backend="openai"))
+                                      model="gpt-6.1-terra", backend="openai"))
     assert sent == []                                    # never fell back to the readable Personal key
     with pytest.raises(auth.KeyChoiceError):
         auth.check_run_keys(vault, ["openai"])

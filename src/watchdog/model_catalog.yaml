@@ -2,8 +2,8 @@
 # logging (falls back to the raw id if a model or an old, no-longer-catalogued id has
 # none — see model_catalog.py's display_name). `tier` (Claude only) is the short name(s) that
 # model settings accept in place of the raw id — a scalar for a model with one name, or a list of
-# aliases when it has more than one (Sonnet 5.5's `[sonnet, sonnet-5.5]`: bare `sonnet` is the
-# name a setting uses, `sonnet-5.5` the explicit, version-pinned alias to the same id; the first
+# aliases when it has more than one (Sonnet 5.6's `[sonnet, sonnet-5.6]`: bare `sonnet` is the
+# name a setting uses, `sonnet-5.6` the explicit, version-pinned alias to the same id; the first
 # alias is what the Settings picker stores — see D165, D236, D249, D310) — the only place that
 # mapping lives. A Claude model with no `tier` cannot be selected at all, since a Claude stage
 # accepts only a tier name. `cache_write`/`cache_read` (Claude) vs `cached_input`
@@ -23,7 +23,7 @@
 # non-reasoning OpenAI model, and for every non-OpenAI provider (never consulted there).
 # `effort_levels` (#518) is the source of truth for which `low`/`medium`/`high`/`xhigh`/`max`
 # values of the abstract per-stage `effort` knob (D36) a model actually accepts — real coverage
-# per model, not a per-provider flag: it varies across providers (Gemini stops at `high`, DeepSeek
+# per model, not a per-provider flag: it varies across providers (Gemini has no `max`, DeepSeek
 # declares no `medium`) and has varied within one (Anthropic: "Not every model that supports `max`
 # supports `xhigh`"). Omit it (defaults to none) for a model with no effort control at all; no
 # catalogued model is one today. `model_client.py`'s
@@ -70,8 +70,8 @@
 # existing family can copy its family's value; a genuinely new tokenizer needs its own run.
 #
 # Most of the models measured have since left the catalog (D310), so most entries here carry a
-# COPIED family value: every Claude entry (Haiku 5.5's is derived instead, see its note), every
-# GPT-6 entry, every Gemini entry and `deepseek-flash`. Only `gpt-5.6-luna` and `deepseek-v4-pro`
+# COPIED family value: Claude Sonnet 5.6, every
+# GPT-6 entry, every Gemini entry and `deepseek-flash`. Only Haiku 5.5 (D375) and `deepseek-v4-pro`
 # are ids that were measured themselves. The CLAUDE.md Standing Follow-ups list the copied ones.
 #
 # The Claude/Gemini values are corpus-wide (est-token-weighted), not per-document means, and the
@@ -189,7 +189,7 @@
 # `section_token_threshold`: `_resolve_override` honours a literal int as-is and does NOT rescale
 # it against the model's real window or this boundary (see its docstring).
 # `max_output_tokens` is the maximum tokens a model will emit in one non-batch response, per each
-# provider's own docs (re-fetched 2026-10-13). Every provider catalogued here draws
+# provider's own docs (re-fetched 2026-12-23). Every provider catalogued here draws
 # reasoning/thinking tokens from this SAME budget when a model reasons — Claude's extended/adaptive
 # thinking, OpenAI's reasoning_effort, Gemini's thinking_level, DeepSeek's thinking mode all bill
 # that content as regular output, never additional to this ceiling. Anthropic
@@ -200,13 +200,13 @@
 # Gemini (ai.google.dev/gemini-api/docs/pricing) bills output "(including thinking tokens)".
 # DeepSeek publishes no separate figure for its thinking mode at all (see below) — its one
 # documented ceiling covers both modes. Per-provider figures: Anthropic
-# (platform.claude.com/docs/en/about-claude/models/overview) — 128,000 for every Claude entry.
-# `max_output_tokens_batch` (Anthropic only, 300,000) is the higher ceiling reachable with the
+# (platform.claude.com/docs/en/models/overview) — 128,000 for every Claude entry.
+# `max_output_tokens_batch` (Haiku 5.5 only, 300,000) is the higher ceiling reachable with the
 # `output-300k-2026-03-24` beta header
 # (platform.claude.com/docs/en/build-with-claude/batch-processing#extended-output-beta) — Message
 # Batches API only, not the synchronous calls this client makes; omitted for every non-Anthropic
 # model (no documented equivalent). OpenAI (developers.openai.com/api/docs/models/<id>): a flat 128,000
-# across every GPT-5.6 and GPT-6 model in this catalog. Gemini
+# across every GPT-6 model in this catalog. Gemini
 # (ai.google.dev/gemini-api/docs/models/<id>): a flat 65,536 across every model in this catalog. DeepSeek
 # (api-docs.deepseek.com/quick_start/pricing/): 384,000 for both Flash and Pro, thinking on or off
 # — supersedes model_client.py's former
@@ -221,18 +221,18 @@ models:
   # Each provider's current frontier models only (D310): a model its vendor has superseded leaves
   # the catalog unless something still needs it, and nothing keeps an older id resolving (D301).
   # Flagship-class models are left out too (D311, D312): Claude Opus 5.5 and Fable 5.1, GPT-6
-  # Astra and GPT-6.1 Sol are more capable, and more expensive, than Watchdog's stages need.
+  # Astra and Sol, and Gemini 4 Carbon and Neon are more capable, and more expensive, than
+  # Watchdog's stages need. The bar is Claude Haiku and Sonnet level (D442).
   # Claude entries come first, in the order the Settings picker lists them: haiku, sonnet.
   # Every Claude figure below is from platform.claude.com/docs/en/about-claude/models/overview,
-  # .../about-claude/pricing and .../build-with-claude/effort, fetched 2026-10-13; every rate
-  # re-checked against .../about-claude/pricing on 2026-10-31, unchanged. Both list a 1M
-  # context window (re-fetched 2026-11-01) and 128K output. Sonnet 5.5's is pinned to 200K here
+  # .../about-claude/pricing and .../build-with-claude/effort, re-fetched 2026-12-23 (Haiku 5.5
+  # unchanged since 2026-10-13). Both list a 1M
+  # context window (re-fetched 2026-11-01) and 128K output. Sonnet 5.6's is pinned to 200K here
   # (D89), which keeps its sections the size they have always been; Haiku 5.5 carries the real 1M
   # since D370, because its 100,000-token price line, not the window, is what sizes its calls
   # (`section.plan_calls` holds every whole prompt under it). Both have adaptive thinking on by
   # default, so neither declares `thinking` (D206), and both take all five effort levels. The API's
-  # own default effort, used when Watchdog sends none, is `medium` on Haiku 5.5 and `high` on
-  # Sonnet 5.5.
+  # own default effort, used when Watchdog sends none, is `medium` on both.
   #
   # Claude Haiku 5.5 — the bare `haiku` default since 2026-10-09 (D277). Two rate cards chosen by
   # prompt length: $0.10 / $0.50 per MTok for a prompt up to 100,000 tokens, $0.50 / $2.50 above
@@ -263,30 +263,32 @@ models:
       output: 2.50e-6
       cache_write: 0.625e-6
       cache_read: 0.05e-6
-  # Claude Sonnet 5.5 — the bare `sonnet` default since 2026-10-01 (D236). $2 / $10 per MTok, 5m
-  # cache write $2.50, cache read $0.10: 0.05x input (corrected 2026-10-13 from
-  # $0.20, which over-stated every cache read by 2x). `tokenizer_ratio` MEASURED 2026-11-01 as for
-  # Haiku 5.5, with identical counts: the two share a tokenizer (D375). It replaced a copied 1.28.
-  - id: claude-sonnet-5-5
-    name: Claude Sonnet 5.5
+  # Claude Sonnet 5.6 — the bare `sonnet` default since 2026-12-23 (D442), replacing Sonnet 5.5 at
+  # the same prices: $2 / $10 per MTok, 5m cache write $2.50, cache read $0.10 (0.05x input).
+  # Figures from platform.claude.com/docs/en/models/sonnet-5-6/overview and .../whats-new-sonnet-5-6,
+  # fetched 2026-12-23. Thinking is always on; the API's default effort is `medium` (5.5's was
+  # `high`). No `max_output_tokens_batch`: the 300K batch beta has no effect on this model.
+  # `tokenizer_ratio` is COPIED from Sonnet 5.5 (D375), not measured: the vendor describes one
+  # "current tokenizer (introduced with Claude Opus 4.7)" — see the Standing Follow-ups.
+  - id: claude-sonnet-5-6
+    name: Claude Sonnet 5.6
     provider: anthropic
-    tier: [sonnet, sonnet-5.5]
+    tier: [sonnet, sonnet-5.6]
     input: 2.0e-6
     output: 10.0e-6
     cache_write: 2.5e-6
     cache_read: 0.10e-6
     context_window: 200_000
     max_output_tokens: 128_000
-    max_output_tokens_batch: 300_000
     effort_levels: [low, medium, high, xhigh, max]
-    tokenizer_ratio: 1.235    # measured 2026-11-01, corpus-v1, count_tokens (D375)
+    tokenizer_ratio: 1.235    # copied from Sonnet 5.5 (D375), unconfirmed for 5.6 (D442)
 
   # DeepSeek (1M-token window; a cache hit costs 1/50 of a miss on Flash, 1/30 on Pro).
-  # Re-verified against api-docs.deepseek.com/quick_start/pricing on 2026-10-13, and every rate
-  # and peak window again on 2026-10-31 (unchanged; no prompt-length tier): `deepseek-flash`
-  # serves DeepSeek-V4.1-Flash and `deepseek-v4-pro` serves DeepSeek-V4-Pro-0813; 1M context and
-  # 384K maximum output for both; peak hours 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday,
-  # with Chinese public holidays off-peak in full.
+  # Re-verified against api-docs.deepseek.com/quick_start/pricing on 2026-12-23, every rate and
+  # peak window unchanged since 2026-10-13, no prompt-length tier: `deepseek-flash` serves
+  # DeepSeek-V4.1-Flash-1214 (a new checkpoint on 2026-12-14, same id and price) and
+  # `deepseek-v4-pro` serves DeepSeek-V4-Pro-0813; 1M context and 384K maximum output for both;
+  # peak hours 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday, with Chinese public holidays off-peak in full.
   #
   # PEAK/OFF-PEAK since 16:00 UTC on 2026-08-16 (D217). The rates below are the OFF-PEAK ones, per
   # `price_periods`' base-is-the-cheap-rate convention above; peak is exactly 2x on every column,
@@ -333,24 +335,22 @@ models:
     tokenizer_ratio: 0.81     # measured #617, corpus-v1 2026-08-15 (DeepSeek V4 tokenizer)
     price_periods: *deepseek_peak    # same windows as Flash — one schedule, both models
 
-  # OpenAI: GPT-6 Luna and GPT-5.6 Luna, standard tier. Every figure is from
-  # developers.openai.com/api/docs/models/<id> and .../api/docs/pricing, fetched 2026-10-13; rates,
-  # long-context column and batch column re-checked 2026-10-31, unchanged. The 12-hour cache
-  # lifetime (2.5x input) and regional endpoints (+10%) are not modelled: Watchdog uses neither.
-  # Both: 1,050,000-token window (922,000 maximum input), 128,000 output, and the
-  # same whole-request long-context boundary — "Prompts with more than 272K input tokens are
-  # priced at 2x input and cache rates and 1.5x output for the full request" — so every entry
-  # carries `long_context_threshold: 272_000` (D202). Both are GPT-5.6-or-later, so cache writes
-  # bill at 1.25x the uncached input rate and caching needs explicit breakpoints
-  # (developers.openai.com/api/docs/guides/prompt-caching: both apply to "GPT-5.6 and later"),
-  # hence `cache_write` and `cache_breakpoints` on both. `reasoning.effort` also accepts `none`
-  # on Luna, which the abstract effort knob has no level for, so it is not listed. The GPT-6
-  # tokenizer has not been measured: GPT-6 Luna's `tokenizer_ratio` is COPIED from the GPT-5.x value
-  # (#617) — see the Standing Follow-ups.
+  # OpenAI: GPT-6 Luna (Haiku level) and GPT-6.1 Terra (Sonnet level), standard tier. Every figure is
+  # from developers.openai.com/api/docs/models/<id> and .../api/docs/pricing, fetched 2026-12-23
+  # (Luna unchanged since 2026-10-13). The 12-hour cache lifetime (2.5x input) and regional
+  # endpoints (+10%) are not modelled: Watchdog uses neither.
+  # Both: 1,050,000-token window, 128,000 output, and the same whole-request long-context boundary —
+  # prompts over 272K input tokens bill 2x input and cache rates and 1.5x output for the full
+  # request — so every entry carries `long_context_threshold: 272_000` (D202). Both are GPT-5.6 or
+  # later, so cache writes bill at 1.25x the uncached input rate and caching needs explicit
+  # breakpoints (developers.openai.com/api/docs/guides/prompt-caching), hence `cache_write` and
+  # `cache_breakpoints` on both. `reasoning.effort` also accepts `none`, which the abstract effort
+  # knob has no level for, so it is not listed. The GPT-6 tokenizer has not been measured: both
+  # `tokenizer_ratio`s are COPIED from the GPT-5.x value (#617) — see the Standing Follow-ups.
   #
-  # Left out on purpose: GPT-6 Astra ($10 / $50) and GPT-6.1 Sol ($2 / $10), flagship-class
-  # (D311); `gpt-6-sol`, superseded by GPT-6.1 Sol (D310); GPT-5.6 Sol and Terra, and
-  # GPT-5.5/5.4/5.4-mini, superseded by the GPT-6 family (D310).
+  # Left out on purpose: GPT-6.3 Astra ($8 / $40) and GPT-6.2 Sol ($2 / $10, OpenAI's tier above
+  # Terra), more than a stage needs (D311, D442); GPT-5.6 Luna, superseded by GPT-6 Luna at half
+  # the price and gone from OpenAI's pricing page (D442).
   #
   # GPT-6 Luna — "Our most efficient model for focused, high-volume tasks". Default effort `medium`.
   - id: gpt-6-luna
@@ -372,65 +372,59 @@ models:
       output: 0.75e-6
       cached_input: 0.02e-6
       cache_write: 0.25e-6
-  # GPT-5.6 Luna — kept, though GPT-6 Luna supersedes it at half the price, because the Settings
-  # help and docs/models-and-cost.md recommend it as the alternative extractor and classifier on the
-  # strength of archived benchmark figures measured on it (D249, D310). It is still on OpenAI's
-  # pricing page and is not deprecated. Remove it once that recommendation is re-measured.
-  - id: gpt-5.6-luna
-    name: GPT-5.6 Luna
+  # GPT-6.1 Terra — "A fast, efficient model for visual reasoning, precise computer use, and clear,
+  # natural writing". Released 2026-10-26. Default effort `medium`. Cached input is 0.05x, not 0.1x.
+  - id: gpt-6.1-terra
+    name: GPT-6.1 Terra
     provider: openai
-    input: 0.20e-6
-    output: 1.20e-6
-    cached_input: 0.02e-6
-    cache_write: 0.25e-6      # 1.25x uncached input
+    input: 1.0e-6
+    output: 5.0e-6
+    cached_input: 0.05e-6
+    cache_write: 1.25e-6      # 1.25x uncached input
     cache_breakpoints: true
     context_window: 1_050_000
     max_output_tokens: 128_000
     reasoning: true
     effort_levels: [low, medium, high, xhigh, max]
-    tokenizer_ratio: 0.80     # measured #617, corpus-v1 2026-08-15 (shared GPT-5.x tokenizer)
+    tokenizer_ratio: 0.80     # copied from the GPT-5.x value (#617), unconfirmed for GPT-6 (D442)
     long_context_threshold: 272_000   # prompt over this bills the whole request at (D366):
     long_context:                     # 2x input and cache, 1.5x output
-      input: 0.40e-6
-      output: 1.80e-6
-      cached_input: 0.04e-6
-      cache_write: 0.50e-6
+      input: 2.0e-6
+      output: 7.5e-6
+      cached_input: 0.10e-6
+      cache_write: 2.5e-6
 
-  # Gemini, standard paid tier. Every figure is from ai.google.dev/gemini-api/docs/pricing,
-  # .../docs/models/<id>, .../docs/thinking and .../docs/deprecations, fetched 2026-10-13; the
-  # pricing page re-checked 2026-10-31 (unchanged, still no prompt-length tier; output "including
-  # thinking tokens"). Thinking
-  # cannot be turned off on any of these; each takes the thinking levels low, medium and high
-  # (Flash-Lite also `minimal`, which the abstract effort knob has no level for). Gemini 2.5 is
-  # deliberately not catalogued (#583, D182). The pricing page lists no prompt-length tier for
-  # either, so none carries `long_context_threshold`. Google gives a 1,048,576-token window;
-  # this catalog uses 1,000,000 for every Gemini entry.
+  # Gemini, standard paid tier: Gemini Helium (Sonnet level) and Gemini 3.5 Flash-Lite (Haiku
+  # level, still the newest Flash-Lite). Figures from aistudio.google.com/docs/pricing,
+  # .../whats-new-gemini-helium, .../openai and .../choosing-a-model, fetched 2026-12-23. Thinking
+  # cannot be turned off on either. Gemini 2.5 is deliberately not catalogued (#583, D182). The
+  # pricing page lists no prompt-length tier for either, so none carries `long_context_threshold`.
+  # Google gives a 1,048,576-token window; this catalog uses 1,000,000 for every Gemini entry.
   #
-  # Removed (D310): `gemini-3.7-flash`, which Google now routes to `gemini-3.8-flash` ("the endpoint
-  # is not shutting down and automatically routes API requests to gemini-3.8-flash", deprecations
-  # page), and `gemini-3.1-pro-preview`, a preview Google can retire on short notice. Gemini 4 Argon,
-  # Google's flagship, is left out with the other flagship-class models (D313).
+  # Removed (D442): `gemini-3.8-flash`, whose upgrade path Google gives as Helium; its promotional
+  # price ends on 2026-12-31, after which it costs what Helium does, with cache reads at twice the
+  # price. Left out: Gemini 4 Hydrogen, which Helium succeeds at the same price, and Gemini 4 Neon
+  # ($3 / $15) and Carbon ($4 / $20), more than a stage needs (D313, D442).
   #
-  # DATED PRICE CHANGE. Gemini 3.8 Flash carries a price that changes on a calendar date. This
-  # catalog has no dated-price mechanism (`price_periods` models a rate that cycles with the clock,
-  # not a one-way change), so a human changes the numbers on the day — see the CLAUDE.md Standing
-  # Follow-ups. Until then the catalog prices its calls at the old rate.
+  # `tokenizer_ratio` is copied from the Gemini family value (#617), not re-measured for either id.
+  # Gemini's token counter is free: `benchmarks/tokenizer_ratio.py --count` re-measures them
+  # against corpus-v1 for $0.
   #
-  # `tokenizer_ratio` is copied from the Gemini family value (#617), not re-measured for any of
-  # these ids. Gemini's token counter is free: `benchmarks/tokenizer_ratio.py --count` re-measures
-  # them against corpus-v1 for $0.
-  #
-  # Gemini 3.8 Flash — "Most intelligent Flash model", stable, default thinking `medium`. Its rates
-  # are PROMOTIONAL through 2026-12-31 and double on 2027-01-01.
-  - id: gemini-3.8-flash
-    name: Gemini 3.8 Flash
+  # Gemini Helium — "Best-in-class intelligence with speed and efficiency for high-volume
+  # workloads", released 2026-12-18. One window is shared by input, thinking and output, and a request returns up to 65,536 tokens unless
+  # run in the background. Default thinking `high`. Its OpenAI-compatible endpoint takes
+  # `reasoning_effort` minimal, low, medium, high and xhigh; `minimal` has no level in the abstract
+  # effort knob. Caching is implicit. From 2027-01-12 Google bills cache WRITES at 1.25x input on
+  # "all Gemini 4 models" without saying whether Helium is one — see the Standing Follow-ups.
+  - id: gemini-helium
+    name: Gemini Helium
     provider: gemini
-    input: 0.75e-6            # promotional through 2026-12-31; $1.50e-6 from 2027-01-01
-    output: 3.75e-6           # promotional through 2026-12-31; $7.50e-6 from 2027-01-01
-    cached_input: 0.075e-6    # promotional through 2026-12-31; $0.15e-6 from 2027-01-01
+    input: 1.50e-6
+    output: 7.50e-6
+    cached_input: 0.075e-6
     context_window: 1_000_000
     max_output_tokens: 65_536
-    effort_levels: [low, medium, high]
+    effort_levels: [low, medium, high, xhigh]
     tokenizer_ratio: 0.91     # Gemini family value (#617); not independently measured for this id
   # Gemini 3.5 Flash-Lite — the cheapest Gemini tier, stable, no shutdown date announced.
   - id: gemini-3.5-flash-lite
@@ -456,14 +450,15 @@ models:
 # model_client.py's `_DEFAULT_CONTEXT_WINDOW` (128K) as a final, conservative catch-all. Verbatim
 # from the old `_CONTEXT_WINDOWS` table. There is deliberately no `gpt-6` row (D310): a GPT-6 id
 # that isn't catalogued has no `long_context_threshold` either, so a 1.05M window would plan calls
-# past the 272K line where OpenAI reprices the whole request; the 128K default stays under it.
+# past the 272K line where OpenAI reprices the whole request; the 128K default stays under it. For
+# the same reason an uncatalogued GPT-5.6 id takes the `gpt-5` row, not its real 1.05M (D442).
 context_window_fallback:
   - [deepseek-v4, 1_000_000]
   - [deepseek-flash, 1_000_000]   # V4.1 Flash — its `-thinking` form is not an exact catalog id
   - [deepseek, 128_000]       # legacy deepseek-chat/reasoner, pre-V4
   - [gemini-2.5, 1_000_000]
   - [gemini-3, 1_000_000]
-  - [gpt-5.6, 1_050_000]
+  - [gemini-4, 1_000_000]
   - [gpt-5, 400_000]
   - [gpt-4, 128_000]
   - [o1, 200_000]

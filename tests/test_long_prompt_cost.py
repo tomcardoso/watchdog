@@ -79,14 +79,14 @@ def test_a_batch_call_is_half_of_whichever_card_applies():
 
 def test_a_flat_priced_claude_model_never_changes_card():
     usage = {"input_tokens": 150_000, "output_tokens": 1_000}
-    assert mc._api_cost("claude-sonnet-5-5", usage) == pytest.approx(150_000 * 2.0e-6 + 1_000 * 10.0e-6)
+    assert mc._api_cost("claude-sonnet-5-6", usage) == pytest.approx(150_000 * 2.0e-6 + 1_000 * 10.0e-6)
 
 
 # ── OpenAI: 2x input and cache, 1.5x output over 272,000 prompt tokens ───────────────────────
 
 @pytest.mark.parametrize("model_id, low, high", [
     ("gpt-6-luna", (0.10e-6, 0.50e-6, 0.01e-6, 0.125e-6), (0.20e-6, 0.75e-6, 0.02e-6, 0.25e-6)),
-    ("gpt-5.6-luna", (0.20e-6, 1.20e-6, 0.02e-6, 0.25e-6), (0.40e-6, 1.80e-6, 0.04e-6, 0.50e-6)),
+    ("gpt-6.1-terra", (1.0e-6, 5.0e-6, 0.05e-6, 1.25e-6), (2.0e-6, 7.5e-6, 0.10e-6, 2.5e-6)),
 ])
 def test_openai_prompt_tokens_choose_the_card(model_id, low, high):
     def usage(prompt):
@@ -103,7 +103,7 @@ def test_openai_prompt_tokens_choose_the_card(model_id, low, high):
 
 
 def test_gemini_and_deepseek_price_flat_at_every_length():
-    for model_id in ("gemini-3.8-flash", "gemini-3.5-flash-lite", "deepseek-flash", "deepseek-v4-pro"):
+    for model_id in ("gemini-helium", "gemini-3.5-flash-lite", "deepseek-flash", "deepseek-v4-pro"):
         assert model_catalog.long_context_card(model_id) is None
         small = mc._openai_cost(model_id, {"prompt_tokens": 1_000, "completion_tokens": 100})
         big = mc._openai_cost(model_id, {"prompt_tokens": 500_000, "completion_tokens": 50_000})
@@ -111,7 +111,7 @@ def test_gemini_and_deepseek_price_flat_at_every_length():
 
 
 def test_a_threshold_without_a_card_is_a_catalog_error():
-    assert set(model_catalog._LONG_CONTEXT_PRICING) == {"claude-haiku-5-5", "gpt-6-luna", "gpt-5.6-luna"}
+    assert set(model_catalog._LONG_CONTEXT_PRICING) == {"claude-haiku-5-5", "gpt-6-luna", "gpt-6.1-terra"}
     for model_id, (threshold, _card) in model_catalog._LONG_CONTEXT_PRICING.items():
         assert model_catalog.catalog_long_context_threshold(model_id) == threshold
 
@@ -128,7 +128,7 @@ def test_repricing_a_record_judges_each_attempt_and_halves_batch():
                                           "attempts": 2}) is None
     assert mc.reprice_long_prompt_record({**rec, "backend": "claude-batch"}) == pytest.approx(0.22101025 / 2)
     assert mc.reprice_long_prompt_record({**rec, "backend": "claude-agent-sdk"}) is None
-    assert mc.reprice_long_prompt_record({**rec, "model": "claude-sonnet-5-5"}) is None
+    assert mc.reprice_long_prompt_record({**rec, "model": "claude-sonnet-5-6"}) is None
     openai = {"model": "gpt-6-luna", "backend": "openai", "input_tokens": 300_000,
               "cache_read_tokens": 0, "cache_write_tokens": 0, "output_tokens": 1_000}
     assert mc.reprice_long_prompt_record(openai) == pytest.approx(300_000 * 0.20e-6 + 1_000 * 0.75e-6)
@@ -221,7 +221,7 @@ def test_the_catalog_projection_prices_each_model_at_its_own_card(tmp_path, monk
     assert haiku["long_prompt_calls"] == 1
     low = 100_000 * 1.235 * (0.10e-6 + 0.25 * 0.50e-6)   # Haiku 5.5's catalog ratio (D375)
     assert haiku["cost"] == pytest.approx(low * (1 + 4 * share))
-    assert rows["claude-sonnet-5-5"]["long_prompt_calls"] == 0
+    assert rows["claude-sonnet-5-6"]["long_prompt_calls"] == 0
     no_queue = {r["id"]: r for r in ingest_setup._catalog_cost_projection(100_000, 0.25)}
     assert no_queue["claude-haiku-5-5"]["cost"] == pytest.approx(low)
 

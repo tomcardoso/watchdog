@@ -355,7 +355,7 @@ def _catalog_cost_projection(est_tokens: int, output_ratio: float | None,
     regardless of subscription auth — this is list price for comparison, not a real-billing
     projection. Returns `[]` with no usage history to derive `output_ratio` from — no dollar
     figure is invented. Each row's own `tokenizer_ratio` scales `est_tokens` so a new-tokenizer
-    model (Sonnet 5.5) prices against its real token count rather than the old-tokenizer
+    model (Sonnet 5.6) prices against its real token count rather than the old-tokenizer
     figure verbatim (#574, D135).
 
     With `queue_files` (an extraction queue), each model's planned calls that will cross its

@@ -54,6 +54,8 @@ extractor_sweep:
   # third of the corpus and carries no verification pass.
   defaults: {concurrency: 3, max_rate_limit_waits: 2}
   arms:
+    # GPT-5.6 Luna left the catalogue in D442, so a rerun has no price or cache settings for it;
+    # kept as the record of what ran.
     # Five identical arms. The ids differ only by suffix — that is the point; any config
     # difference between them would confound sampling variance with the thing that differs.
     - {id: luna-low-r1, extractor_model: "openai:gpt-5.6-luna", extractor_effort: low}
