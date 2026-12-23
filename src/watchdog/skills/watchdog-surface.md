@@ -109,7 +109,7 @@ Cross-reference `entities_mentioned` in document frontmatter against the `entiti
 
 ## 5. Write a surface report
 
-Write to `briefings/surface-<YYYY-MM-DD>.md`:
+Write to `briefings/surface-<YYYY-MM-DD>.md`, or `surface-<YYYY-MM-DD>-2.md` and so on if a report already has that name; never replace an earlier report:
 
 ```markdown
 ---
@@ -175,7 +175,7 @@ If context.md is filled in, prioritise leads that speak directly to the journali
 *Run `/watchdog-query` to dig into any of these. Run `/watchdog-health` to check vault integrity.*
 ```
 
-Print a summary: contradiction count, connection count, anomaly count, gap count, and the report's path (`briefings/surface-<YYYY-MM-DD>.md`), outside any code block so the app shows it as a link.
+Print a summary: contradiction count, connection count, anomaly count, gap count, and the report's path (such as `briefings/surface-<YYYY-MM-DD>.md`), outside any code block so the app shows it as a link.
 
 ---
 

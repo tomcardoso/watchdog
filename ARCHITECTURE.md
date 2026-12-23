@@ -879,8 +879,8 @@ filename, model, tokens, cost. Each file pre-processing finishes adds a `reads` 
 the vault: `build_options` passes `vault.session_settings()` on the command line (Claude Code ranks
 it above the vault's `.claude/settings.json`), with every command hook off (`disableAllHooks`), no
 project MCP server (`strict_mcp_config`, `enableAllProjectMcpServers: false`), edits pre-approved
-only for the session's own pages (`queries/`, `wiki/`, `briefings/`, `context.md`,
-`.watchdog/research/`; `vault.SESSION_WRITABLE`), `~/.watchdog` denied and reads confined to the
+only for the session's own pages (`queries/`, `wiki/`, `briefings/`, `context.md`;
+`vault.SESSION_WRITABLE`), `~/.watchdog` denied and reads confined to the
 vault. `setting_sources=["project"]` stays only so the vault's `CLAUDE.md` and `/watchdog-*`
 commands load. The built-in tools are an allowlist (`chat.SESSION_TOOLS`: Read, Glob, Grep, Write,
 Edit, NotebookEdit, WebFetch, WebSearch, TodoWrite, Skill) behind a denylist of everything that
@@ -896,7 +896,7 @@ excerpt is checked against the page's stored text and drawn by the app from the 
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are
 pre-approved; so is `save_page`, which writes only `queries/` and `wiki/` pages (a `title`
 required, the reporter's Notes kept under the page-notes lock, citations checked, D415), as Write
-and Edit there are; `timeline`, `write_entity`, `watchlist_add` and
+and Edit there are, and `research_queue`, which only adds to the web-research worklist (D460); `timeline`, `write_entity`, `watchlist_add` and
 `contradiction_add` write and ask the reporter every time; `wayback_archive` writes nothing but
 submits a page to the Wayback Machine with the archive.org keys, which stay in the backend (D341),
 and asks too (D345); `fetch_data` writes nothing either, returns a public address's response as sent
@@ -909,7 +909,7 @@ into a line of Markdown (`pipeline/inline_text`), and record a version (`{"kind"
 …}`); a tool's failure, `SystemExit` included, is an error result, and the chat loop outlives any
 task's exception. The hooks are Python callbacks registered in `gui/chat.py`: the page-notes pair
 below, the edit guard (a file tool may change only `SESSION_WRITABLE`, symlinks resolved, and only
-with folder access), and a UserPromptSubmit note of documents still waiting. "Always allow" covers a
+with folder access, and Write never replaces an existing `briefings/` page, D460), and a UserPromptSubmit note of documents still waiting. "Always allow" covers a
 tool within one scope (a folder, a web site, an entity, one command), never the whole tool. The
 vault's own `.claude/settings.json` carries the same rules without hooks, for Claude Code opened on
 the folder outside the app, which gets the instructions and rules but no tools and no hooks; the
@@ -1127,7 +1127,8 @@ same content to the user's own model server; every other backend sends it to tha
 **Skill:** `skills/watchdog-research.md`.
 
 Web research opens a Claude Code session on `/watchdog-research`, which proposes a mission,
-researches in rounds and appends kept sources to `.watchdog/research/queue.tsv`. The reporter then
+researches in rounds and adds kept sources to `.watchdog/research/queue.tsv` with the session
+tool `research_queue`. The reporter then
 downloads the queued URLs into `incoming/` (the `research-fetch` operation); adding them remains
 the journalist's step (I5).
 
@@ -1141,14 +1142,16 @@ the journalist's step (I5).
   is sanitized with `nh3`.
 - **Durability.** The worklist survives a crashed session; processing runs warn when URLs are
   queued but not downloaded, and `research-fetch` finishes the download. Failed rows are
-  retained. The session tool `research_seen` returns already-captured URLs so a recurring investigation doesn't
+  retained. The worklist is shared by every session, so no session writes the file: `research_queue`,
+  the download and the reporter's Remove each change only their own rows, under one lock (D460).
+  The session tool `research_seen` returns captured and queued URLs so a recurring investigation doesn't
   re-fetch them.
 - **Wayback (optional).** With `wayback_save` and keys set, each source is also submitted to Save
   Page Now; failures never block a download. The two keys are secret settings (D341): stored in
   `credentials.json`'s `secrets`, encrypted like an API key, and handed only to the `research-fetch`
   and `fetch-links` jobs, which make no model call and so get no provider's key.
 - **`fetch-links`** downloads a given list of links through the same path, without a session.
-- Round summaries go to `briefings/research-<date>.md`, never `context.md`. The skill's effort
+- Round summaries go to `briefings/research-<date>-<slug>.md`, never `context.md`. The skill's effort
   tiers are advisory (they are not settings, D398); only the egress checks are enforced. Web tools are granted by the skill's own
   `allowed-tools`, not the vault-wide permissions.
 
