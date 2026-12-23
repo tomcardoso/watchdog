@@ -122,7 +122,7 @@ last_updated: <today>
 <!-- Journalist annotations — never overwritten. -->
 ```
 
-`save_page` returns the page's `link` and any citation problems under `fix`. Fix any citation it reports as "source not found" (copy the id again from the fact line), make sure every disputed fact it lists is described as disputed, and save again. Then tell the journalist where it went, outside any code block, with the link: `Filed to [[queries/<slug>|<title>]]`. When you update an existing page that has no `title`, add one.
+`save_page` returns the page's `link` and any citation problems under `fix`. Fix any citation it reports as "source not found" (copy the id again from the fact line), make sure every disputed fact it lists is described as disputed, add citations where it says the page has none, and save again. It also says when it moved a section you put after `## Notes`, or left out text you wrote there: that section is the journalist's and always the last. Then tell the journalist where it went, outside any code block, with the link: `Filed to [[queries/<slug>|<title>]]`. When you update an existing page that has no `title`, add one.
 
 **Graduate to a thread.** If the answer establishes a genuine investigative angle — at least two entities connected by at least two documents — it has outgrown a query page. Say so, and run `/watchdog-wiki <angle>` to promote it to a `wiki/` thread that deepens over time. For a broader connection sweep, suggest `/watchdog-surface`.
 

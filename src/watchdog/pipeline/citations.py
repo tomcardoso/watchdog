@@ -242,6 +242,19 @@ def check_text(text: str, resolver: Resolver) -> dict:
             "unresolved_short": short}
 
 
+# Any sign of a source in prose: a link to a document or a fact, a web address, or a page number.
+_ANY_SOURCE = re.compile(r"\[\[documents/|\[\[morgue/|https?://|\bpp?\.\s*\d")
+_FIGURE = re.compile(r"[$€£]\s?\d|\d\s?%|\b\d[\d,]*\d\b")
+
+
+def states_figures_without_a_source(text: str) -> bool:
+    """Whether a page's prose gives a figure, amount or date and names no source anywhere (D465).
+    A page with any citation passes: a sentence without one is allowed (D283)."""
+    body = re.sub(r"\A---\n.*?\n---(?:\n|\Z)", "", text, flags=re.DOTALL)
+    body = re.split(r"(?m)^##[ \t]+Notes[ \t]*$", body)[0]
+    return bool(_FIGURE.search(body)) and not _ANY_SOURCE.search(body)
+
+
 # Pages a Claude session or Watchdog writes as prose that may cite facts.
 CHECKED_DIRS = ("queries", "wiki", "briefings")
 

@@ -3824,6 +3824,12 @@ Tradeoff: the three-year gap is a judgement, and a gap can be in the investigati
 
 Tradeoff: a session that wants the whole list of a large investigation pages through it, at a token cost it can see.
 
+### D465 — Saving a page never drops a session's text silently, and a page of figures needs a source
+
+*2026-12-23.* `save_page` puts the reporter's Notes back over everything after `## Notes`, which runs to the end of the file (D296). A section a session added below that heading was dropped while the tool reported success. Such a section is now moved above the Notes, and any other new text found inside them is reported as left out. A section already in the reporter's own Notes is theirs and stays. The citation check also passed a page that states amounts or dates and cites nothing; `save_page` now asks for a source in that case. A page with any citation still passes, since a sentence without one is allowed (D283), and a records-request draft is exempt.
+
+Tradeoff: the check is per page, so one citation is enough to pass it.
+
 ### D466 — A record skill's relationships join two entities; everything else is a fact
 
 *2026-12-23.* About a third of the relationships the record skills asked for pointed at things the extractor has no entity type for: a statement, a vote, a statute, a finding, a contract, a payment. Such a role is dropped, resolved to the wrong record, or makes the model invent an entity to hold it. Each skill now lists relationships between the six entity types only, and names the rest under "Record these as facts". Three skills also asked for comparisons with other documents, which an extraction cannot see (D118): they now capture what the document itself says and log a lead. `lobbying-records` gave the wrong length for the federal ban on former ministerial staff: it is five years (Lobbying Act, s. 10.11). A test holds the relationship lists to entities. Existing investigations are unchanged; no migration, since only a new extraction reads a skill.

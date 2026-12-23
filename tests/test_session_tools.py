@@ -866,3 +866,42 @@ def test_the_facts_fold_never_joins_numbers_parted_by_a_plain_space():
     from watchdog import session_lookup
     assert session_lookup.fold("Note 5 120,000") == "note 5 120000"
     assert session_lookup.fold("$41,306,825") == "$41306825"
+
+
+# ── saved pages keep what Claude wrote, and need a source (D465) ──────────────────────────
+
+_PAGE = "---\ntitle: Who controls Northgate\n---\n\n## Answer\n\n{answer}\n\n## Notes\n\n{notes}"
+
+
+def test_sections_written_after_the_notes_are_moved_above_them(tools, vault):
+    tools.save_page("queries/n.md", _PAGE.format(answer="Q1.", notes=""))
+    page = vault / "queries" / "n.md"
+    page.write_text(page.read_text().rstrip() + "\n\nMy note.\n\n## My own heading\n\nMine.\n")
+    again = _PAGE.format(answer="Q1 and more.", notes="My note.\n\n## My own heading\n\nMine.\n\n## Update\n\nQ2 NEW\n")
+    out = json.loads(tools.save_page("queries/n.md", again))
+    text = page.read_text()
+    assert out["moved_above_notes"]["sections"] == ["Update"] and "left_out" not in out
+    assert text.index("Q2 NEW") < text.index("## Notes") < text.index("My note.") < text.index("## My own heading")
+    assert text.count("Mine.") == 1 and text.count("Q2 NEW") == 1
+
+
+def test_text_written_in_the_reporters_notes_is_reported_not_dropped_silently(tools, vault):
+    tools.save_page("queries/n.md", _PAGE.format(answer="Q1.", notes=""))
+    out = json.loads(tools.save_page("queries/n.md", _PAGE.format(answer="Q1.", notes="Claude was here.")))
+    assert out["left_out"]["text"] == "Claude was here." and "Claude was here" not in (vault / "queries/n.md").read_text()
+    out = json.loads(tools.save_page("queries/n.md", _PAGE.format(answer="Q1.", notes="<!-- x -->\n")))
+    assert "left_out" not in out
+
+
+@pytest.mark.parametrize("answer,flagged", [
+    ("The city paid $4,125,000 on 8 February 2022.", True),
+    ("The city paid 12% more.", True),
+    ("Nobody recorded who controls it.", False),
+    ("The city paid $4,125,000 (minutes.pdf, p. 3).", False),
+    ("The city paid $4,125,000 ([[documents/council-minutes-2022-02-08|Minutes]]).", False),
+    ("The register lists 14 (https://example.org, read 2026-01-02).", False),
+])
+def test_a_page_of_figures_with_no_source_is_sent_back(tools, answer, flagged):
+    out = json.loads(tools.save_page("queries/f.md", _PAGE.format(answer=answer, notes="")))
+    assert ("no_citations" in (out.get("fix") or {})) is flagged
+    assert ("First fix" in out["tell_the_reporter"]) is flagged
