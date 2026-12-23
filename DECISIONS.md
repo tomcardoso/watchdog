@@ -3746,3 +3746,9 @@ Tradeoff: a cut-off answer's output is paid for and thrown away. Shown with stub
 *2026-12-23.* Cross-precision reconciliation (D63) leaves date ranges out of what it compares (D330), but `timeline.apply_precision_matches` then rewrote the month's files from the compared records alone. One match deleted every range filed under that month or starting on any of its days, without a word. It now writes back every line it did not compare as it stood, and touches only the day files a match changed. The free migration `2026-12-timeline-ranges` puts lost ranges back from the committed facts, staged as raw records for the next deduplication.
 
 Tradeoff: the migration treats a range as lost only when no timeline record has the same two ends, so a range lost while another document's identical range survived stays missing. One the model had folded into a single-date event comes back as a near-duplicate line until the next deduplication looks at it.
+
+### D446 — A document's sidecar goes to every section of a long document
+
+*2026-12-23.* The sidecar (source, date obtained and the reporter's notes, D121) was in the whole-document extraction prompt but in none of the section prompts, so notes on a document long enough to be split reached only the closing summary call. The docs promise the notes to the extraction model whatever the length. Every section's prompt now carries it, in the same words and place as the whole-document prompt, and the size reserved for each section counts it.
+
+Tradeoff: the notes are paid for once per section, and a very long note leaves slightly less room for the document in each. An extraction-prompt change, unmeasured, but only for sectioned documents that have a sidecar. No migration: a document already extracted without its notes needs processing again to use them.

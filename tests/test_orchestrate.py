@@ -1759,6 +1759,24 @@ def test_extract_sectioned_resumes_from_existing_checkpoint(tmp_path, monkeypatc
     assert cost == pytest.approx(0.05 + 0.02 + 0.02 + 0.02)   # checkpoint + 2 sections + digest
 
 
+def test_extract_sectioned_sends_the_sidecar_with_every_section(tmp_path, monkeypatch):
+    vault = make_vault(tmp_path)
+    _queue_doc(vault)
+    plan, pf = _checkpoint_plan_and_pf(vault, n=3)
+    pf["sidecar"] = "notes: Unit 9 is the parent"
+    outs = [_checkpoint_section_out(i) for i in (1, 2, 3)] + [{"summary": "digest"}]
+    seen = []
+
+    async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
+        seen.append((task, _flat(prompt)))
+        return model_client.ModelResult(parsed=outs[len(seen) - 1], text="", model="m",
+                                        backend="b", auth_mode="subscription", cost_usd=0.01)
+    monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
+    ok = asyncio.run(orchestrate._extract_sectioned(vault, "abc123", pf, "SKILL", plan, "sonnet", "x"))[3]
+    sections = [p for task, p in seen if task == "extract-section"]
+    assert ok and len(sections) == 3 and all("Unit 9 is the parent" in p for p in sections)
+
+
 def test_extract_sectioned_writes_a_checkpoint_per_section(tmp_path, monkeypatch):
     """Each section's result lands on disk as soon as that section's call completes, not just at
     the end of the loop — so an interruption after section 2 still leaves 1 and 2 on disk. Forces

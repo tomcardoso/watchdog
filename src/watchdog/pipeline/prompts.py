@@ -198,7 +198,8 @@ def build_section_prompt(*, pages_text: str, skill_text: str, carry_forward: str
                          file_metadata: dict | None = None,
                          processing: dict | None = None,
                          candidates: str | None = None, cache_ttl: str = "1h",
-                         cache_document: bool = False, model: str | None = None) -> list[dict]:
+                         cache_document: bool = False, model: str | None = None,
+                         sidecar: str | None = None) -> list[dict]:
     # Same cache-block split as build_extract_prompt: instructions + brief + skill lead as the
     # stable prefix; section label, carry-forward, and section text change every call, so they
     # come after. `cache_ttl` defaults to "1h" here (not "5m") because per-section checkpointing
@@ -236,6 +237,8 @@ def build_section_prompt(*, pages_text: str, skill_text: str, carry_forward: str
     if carry_forward:
         volatile.append(f"\nCARRY-FORWARD (entities/observations from earlier sections — reuse these "
                         f"ids):\n{carry_forward}")
+    if sidecar:   # the reporter's notes, on every section as on a whole document (D446)
+        volatile.append(f"\nSIDECAR (provenance + notes — context for your extraction):\n{sidecar}")
     if _is_transcript(processing):
         volatile.append(f"\n{_text('transcript_note')}")
     if file_metadata:

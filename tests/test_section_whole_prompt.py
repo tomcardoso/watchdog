@@ -324,3 +324,10 @@ def test_haiku_post_processing_chunks_stay_under_the_line():
     largest = max(len(p.read_text()) for p in (Path(prompts.__file__).parent.parent / "prompts")
                   .glob("*.md") if p.stem != "extract_instructions")
     assert data + largest / 4 * ratio < 100_000
+
+
+def test_the_sidecar_is_counted_in_every_sections_size():
+    """D446: a section's planned size covers the notes its prompt carries."""
+    sizes = [section.fixed_prompt_tokens({"sidecar": s}, skill_text="SKILL", brief=None, model="haiku")
+             for s in (None, "notes: " + "word " * 4000)]
+    assert sizes[1] - sizes[0] >= 5000

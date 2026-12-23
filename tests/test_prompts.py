@@ -455,6 +455,19 @@ def test_section_prompt_candidates_land_in_volatile_block_only():
     assert "p.1: [money] $5" not in p[1]["text"]
 
 
+@pytest.mark.parametrize("is_first", [True, False])
+def test_every_section_carries_the_documents_sidecar(is_first):
+    """The reporter's notes reach a long document's sections as they do a short one (D446)."""
+    kw = dict(pages_text="x", skill_text="SKILL", known_document_types=[])
+    whole = prompts.build_extract_prompt(sidecar="notes: Unit 9 is the parent", brief=None, **kw)
+    kw.update(carry_forward="", section_label="pp.1-10", is_first=is_first)
+    p = prompts.build_section_prompt(sidecar="notes: Unit 9 is the parent", **kw)
+    block = "SIDECAR (provenance + notes — context for your extraction):\nnotes: Unit 9 is the parent"
+    assert block in p[-1]["text"] and block in _flat(whole)
+    assert block not in p[0]["text"] + p[1]["text"]          # never in the shared, cached prefix
+    assert "SIDECAR" not in _flat(prompts.build_section_prompt(**kw))
+
+
 def test_section_prompt_omits_candidates_block_when_none():
     p = prompts.build_section_prompt(
         pages_text="x", skill_text="SKILL", carry_forward="", section_label="pp.1-10",
