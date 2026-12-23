@@ -328,9 +328,11 @@ whole documents write it inline.
 
 **Output caps and truncation (D19, D104, D197).** The wire `max_tokens` is one per-model envelope
 (`_wire_max_tokens`: the catalogue's `max_output_tokens` under 10% headroom). A max-token stop is
-read from the provider's stop reason and never accepted. `claude-api` and DeepSeek continue a
-truncated response by prefilling it (same model, same effort — not escalation, I4). A rejected
-whole-document extraction is force-sectioned and retried; the worst case is a loud quarantine.
+read from the provider's stop reason and never accepted. DeepSeek continues a truncated
+response by prefilling it (same model, same effort — not escalation, I4). `claude-api` can't,
+since Claude 4.6 and later reject a prefill (D441). A cut-off section that can't be continued is
+split in half and retried (D175), and a rejected whole-document extraction is force-sectioned and
+retried; the worst case is a loud quarantine.
 
 **Prompt caching (D51, D181, D195).** Prompts are built as content blocks: stable instructions,
 then the skill (with the cache breakpoint), then per-document data. `claude-api` sends the blocks

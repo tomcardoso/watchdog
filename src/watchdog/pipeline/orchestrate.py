@@ -1663,8 +1663,8 @@ async def _extract_document(vault: Path, sha: str, brief: str | None,
             vault, sha, pf, skill_text, brief, extract_model, skill_label, extract_effort,
             extract_backend, verify_pass=verify_pass)
         # Whole-document extraction can overrun the model's output ceiling on entity-dense docs and
-        # get authoritatively rejected as truncated (#343) — pagination handles the continuation-
-        # capable backends, and openai/gemini are sized to fit up front, but a dense doc can still
+        # get authoritatively rejected as truncated (#343) — pagination handles DeepSeek, the one
+        # backend that can continue (D441), and openai/gemini are sized to fit up front, but a dense doc can still
         # exceed the estimate. Fall back to the sectioned path, which bounds per-call output, before
         # giving up. Covers single-page docs too (force-sectioning splits their text into character
         # windows); the ≥2-section guard skips a doc that can't be split (nothing to re-try).

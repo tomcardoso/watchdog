@@ -2114,17 +2114,6 @@ def test_api_complete_composes_thinking_with_effort(monkeypatch, thinking_off_cl
     assert calls[0]["output_config"]["effort"] == "medium"
 
 
-def test_api_complete_omits_thinking_on_a_continuation(monkeypatch, thinking_off_claude):
-    # Anthropic rejects prefilling the assistant turn while thinking is on, and a continuation
-    # (`prefix` set) does exactly that to resume a truncated call — thinking must stay off on
-    # the retry even though the model needs it explicitly enabled on a fresh call.
-    calls = []
-    _fake_anthropic_client(monkeypatch, message=_fake_anthropic_message(), headers={}, calls=calls)
-    asyncio.run(mc._api_complete_async("p", thinking_off_claude, SCHEMA, "sk-x", 8000,
-                                       prefix="partial output"))
-    assert "thinking" not in calls[0]
-
-
 def test_api_complete_surfaces_anthropic_reasoning_tokens(monkeypatch):
     # The bug this fixes: a thinking-enabled Claude call's usage carries thinking tokens under
     # output_tokens_details.thinking_tokens, but nothing read that key — every reader here checks
@@ -2201,25 +2190,48 @@ def test_is_truncated(finish, truncated):
     assert mc._is_truncated(finish) is truncated
 
 
-def test_truncated_response_continues_until_complete(api_key_auth, monkeypatch):
-    # claude-api can prefill: a max-token cut is continued from the partial and concatenated.
-    be = PagingBackend(('{"name": "Ac', "max_tokens"), ('me"}', "end_turn"))
+def test_truncated_claude_response_is_not_continued(api_key_auth, monkeypatch):
+    # D441: Claude 4.6 and later answer a prefilled assistant turn with a 400, which used to hide
+    # the truncation (so no section re-split) and lose the first call's usage and cost.
+    be = PagingBackend(('{"name": "Ac', "max_tokens"))
     monkeypatch.setitem(mc._ABACKENDS, "claude-api", be)
-    r = complete_json(task="extract", prompt="p", schema=SCHEMA, backend="claude-api")
-    assert r.parsed == {"name": "Acme"}
-    assert be.calls[0]["prefix"] is None
-    assert be.calls[1]["prefix"] == '{"name": "Ac'      # partial prefilled to continue
-    assert r.cost_usd == pytest.approx(0.02)            # cost summed across both rounds
+    with pytest.raises(mc.ModelError, match="truncated at the model's max-token ceiling") as exc_info:
+        complete_json(task="extract", prompt="p", schema=SCHEMA, backend="claude-api")
+    e = exc_info.value
+    assert [c["prefix"] for c in be.calls] == [None]
+    assert e.truncated is True and e.starved is False
+    assert e.usage == {"output_tokens": 5} and e.cost_usd == pytest.approx(0.01)
+
+
+@pytest.mark.parametrize("thinking, starved", [(20_000, False), (110_000, True)])
+def test_claude_truncation_weighs_thinking_against_its_own_output_total(api_key_auth, monkeypatch,
+                                                                        thinking, starved):
+    # D441: Claude's total is `output_tokens`, not `completion_tokens`. Reading only the latter made
+    # every cut-off answer that had any thinking look starved, so it was retried at a lower effort
+    # instead of being split.
+    async def backend(prompt, model_id, schema, api_key, max_tokens, effort=None, prefix=None):
+        usage = mc._fold_in_anthropic_thinking(
+            {"output_tokens": 115_200, "output_tokens_details": {"thinking_tokens": thinking}})
+        return {"text": '{"name": "Ac', "usage": usage, "cost_usd": 0.06,
+                "finish_reason": "max_tokens"}
+    monkeypatch.setitem(mc._ABACKENDS, "claude-api", backend)
+    with pytest.raises(mc.ModelError) as exc_info:
+        complete_json(task="extract", prompt="p", schema=SCHEMA, backend="claude-api")
+    assert exc_info.value.truncated is True
+    assert exc_info.value.starved is starved
 
 
 def test_deepseek_paginates(deepseek_key, monkeypatch):
-    # DeepSeek's prefix-completion beta is also a continuation backend.
+    # DeepSeek's prefix-completion beta is the one continuation backend: a max-token cut is
+    # continued from the partial and concatenated, its cost summed across both rounds.
     be = PagingBackend(('{"na', "length"), ('me": "Acme"}', "stop"))
     monkeypatch.setitem(mc._ABACKENDS, "deepseek", be)
     r = complete_json(task="extract", prompt="p", schema=SCHEMA, backend="deepseek",
                          model="deepseek-flash")
     assert r.parsed == {"name": "Acme"}
+    assert be.calls[0]["prefix"] is None
     assert be.calls[1]["prefix"] == '{"na'
+    assert r.cost_usd == pytest.approx(0.02)
 
 
 def test_truncated_result_rejected_even_when_parseable(openai_key, monkeypatch):
@@ -2346,14 +2358,14 @@ def test_truncated_partial_text_without_usage_keeps_ordinary_message(openai_key,
         complete_json(task="extract", prompt="p", schema=SCHEMA, backend="openai", model="gpt-4o")
 
 
-def test_continuation_stops_at_the_guard(api_key_auth, monkeypatch):
+def test_continuation_stops_at_the_guard(deepseek_key, monkeypatch):
     # A backend that never stops naturally is capped at _MAX_CONTINUATIONS and reported truncated,
     # so a pathological run falls back to sectioning instead of looping forever.
     rounds = [("x", "length")] * (mc._MAX_CONTINUATIONS + 5)
     be = PagingBackend(*rounds)
-    monkeypatch.setitem(mc._ABACKENDS, "claude-api", be)
+    monkeypatch.setitem(mc._ABACKENDS, "deepseek", be)
     with pytest.raises(mc.ModelError, match="truncated"):
-        complete_json(task="extract", prompt="p", schema=SCHEMA, backend="claude-api",
+        complete_json(task="extract", prompt="p", schema=SCHEMA, backend="deepseek", model="deepseek-flash",
                          max_retries=0)
     # first call + exactly _MAX_CONTINUATIONS continuation rounds, then it gives up
     assert len(be.calls) == mc._MAX_CONTINUATIONS + 1
@@ -2422,10 +2434,10 @@ def test_no_capture_when_response_is_clean(api_key_auth, monkeypatch, capture_di
     assert list(capture_dir.glob("*.json")) == []
 
 
-def test_continuation_is_captured(api_key_auth, monkeypatch, capture_dir):
-    be = PagingBackend(('{"name": "Ac', "max_tokens"), ('me"}', "end_turn"))
-    monkeypatch.setitem(mc._ABACKENDS, "claude-api", be)
-    complete_json(task="extract", prompt="p", schema=SCHEMA, backend="claude-api")
+def test_continuation_is_captured(deepseek_key, monkeypatch, capture_dir):
+    be = PagingBackend(('{"name": "Ac', "length"), ('me"}', "stop"))
+    monkeypatch.setitem(mc._ABACKENDS, "deepseek", be)
+    complete_json(task="extract", prompt="p", schema=SCHEMA, backend="deepseek", model="deepseek-flash")
     records = _captured(capture_dir, "continuation")
     assert len(records) == 1
     assert records[0]["prefix"] == '{"name": "Ac'
@@ -3292,16 +3304,11 @@ def test_api_complete_sends_the_wire_schema(monkeypatch):
     assert calls[0]["output_config"]["format"]["schema"] == mc._claude_wire_schema(_FACTS)
 
 
-def test_a_claude_answer_has_its_optional_nulls_dropped_after_continuations_join(monkeypatch):
-    """A truncated answer is only whole JSON once its continuation is joined, so the nulls are
-    dropped on the joined text."""
-    parts = iter([{"text": '{"subject": null, "facts": [{"fact": "f", "page": nu',
-                   "usage": {}, "cost_usd": 0.0, "finish_reason": "max_tokens"},
-                  {"text": 'll, "basis": null, "locator": null}]}',
-                   "usage": {}, "cost_usd": 0.0, "finish_reason": "end_turn"}])
-
+def test_a_claude_answer_has_its_optional_nulls_dropped(monkeypatch):
     async def backend(prompt, model_id, schema, api_key, max_tokens, effort, prefix=None):
-        return next(parts)
+        return {"text": '{"subject": null, "facts": [{"fact": "f", "page": null, "basis": null, '
+                        '"locator": null}]}',
+                "usage": {}, "cost_usd": 0.0, "finish_reason": "end_turn"}
 
     out = asyncio.run(mc._complete_with_pagination(backend, "claude-api", "p", "claude-haiku-5-5",
                                                    _FACTS, "sk-x", 8000, None))
