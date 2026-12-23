@@ -587,6 +587,73 @@ test('the pause names its investigation after a switch', async () => {
   }
 })
 
+// D450: a duplicate is named at the pause that follows its own reading, never at a later one, and
+// the Documents screen moves the set-aside copies to the trash.
+test('a duplicate is mentioned once and can be removed', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'wd-e2e-'))
+  const home = join(root, 'home')
+  try {
+    execFileSync(python, ['-m', 'watchdog.gui.demo', join(root, 'vault'), '--home', home], { env: { ...process.env, PYTHONPATH: repoSrc, PYTHONUTF8: '1' }, stdio: 'inherit' })
+    const slug = Object.keys(JSON.parse(readFileSync(join(home, '.watchdog', 'projects.json'), 'utf8')))[0]
+    const file = (name: string, text: string) => { writeFileSync(join(root, name), text); return join(root, name) }
+    const memo = file('memo.txt', 'Memo. The harbour authority approved the lease on 3 March 2024.\n')
+    const copy = file('memo-copy.txt', 'Memo. The harbour authority approved the lease on 3 March 2024.\n')
+    const other = file('other.txt', 'Letter. The tenant asked for a longer term on 9 April 2024.\n')
+
+    const app = await electron.launch({
+      args: [resolve(__dirname, '..'), '--no-sandbox'],
+      env: { ...process.env, HOME: home, USERPROFILE: home, WATCHDOG_USER_DATA: join(home, 'user-data'), WATCHDOG_PYTHON: python, WATCHDOG_SRC: repoSrc }
+    })
+    const page = await app.firstWindow()
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.waitForSelector('.app', { timeout: 90_000 })
+    await page.evaluate(async (s) => {
+      const w = window as any
+      w.__watchdogApp.getState().setProject(await w.watchdog.rpc('projects.get', { slug: s }))
+    }, slug)
+    const modal = page.locator('.modal')
+    // Reads the files and stops at the pause; files added there go back to the first step.
+    const readToPause = async (paths: string[]) => {
+      await page.evaluate((p) => (window as any).__watchdogApp.getState().openAdd(p), paths)
+      const read = modal.locator('button', { hasText: 'Read documents' })
+      await expect(read).toBeEnabled({ timeout: 90_000 })
+      await read.click()
+      await expect(modal.locator('.modal-title')).toContainText('Before sending documents', { timeout: 120_000 })
+    }
+    const notice = modal.locator('.callout', { hasText: 'Already in this investigation' })
+    await readToPause([memo])
+    await expect(notice).toHaveCount(0)
+    await readToPause([copy])
+    await expect(notice).toContainText('memo-copy.txt')
+    await readToPause([other])
+    await expect(notice).toHaveCount(0)
+    await modal.locator('button', { hasText: 'Cancel' }).click()
+
+    // The trash is stood in for: a headless computer may have none.
+    await app.evaluate(({ shell }) => {
+      const g = globalThis as any
+      g.trashed = []
+      shell.trashItem = async (p: string) => { g.trashed.push(p); process.getBuiltinModule('node:fs').rmSync(p) }
+    })
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'documents' }))
+    const head = page.locator('.pipe-head')
+    await expect(head).toBeVisible()
+    if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
+    const group = page.locator('.pipe-group', { has: page.locator('.pipe-group-head', { hasText: 'Set aside' }) })
+    await expect(group).toContainText('memo-copy.txt')
+    await group.locator('button', { hasText: 'Remove' }).click()
+    await modal.locator('button', { hasText: 'Move to trash' }).click()
+    await expect(group).toHaveCount(0)
+    expect(await app.evaluate(() => (globalThis as any).trashed.map((p: string) => p.split(/[\\/]/).slice(-3).join('/')))).toContain('incoming/skipped/memo-copy.txt')
+    expect(existsSync(copy)).toBe(true)
+    expect(errors, 'renderer errors').toEqual([])
+    await app.close()
+  } finally {
+    removeTestFolder(root)
+  }
+})
+
 // D306: with every stage on a model server on this computer, Add documents has no public-records
 // pause. The dialog says where the run goes instead, and the worker, started without
 // skip_warning, lets the run through on its own reading of the settings.

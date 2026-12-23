@@ -132,6 +132,8 @@ Two things set a file aside, and neither is an error. The **Documents** screen l
 - **It is an exact duplicate.** Watchdog fingerprints every document by its content, so a file that is byte-identical to one already added, even under a different name, is set aside rather than processed twice. Nothing to do.
 - **No text was found.** Watchdog found nothing readable in the file, even after OCR. Open the original and check it is legible; a very poor scan can produce no text at all. For a recording, it means no speech was heard: check that it plays with sound.
 
+Each file is mentioned once, when you add it. To clear the list, choose **Remove** under **Set aside**: it moves all of Watchdog's copies there to your computer's trash. The documents already in the investigation, and the files you chose with Add documents, are not touched.
+
 ## A document failed during a run
 
 A document whose extraction fails is logged and set aside, and the rest of the batch still completes. On the **Documents** screen, the strip above the list shows the failed documents with two buttons. **Retry** puts them back and runs them again. **Requeue** moves them back into the queue without running them. The Overview also shows failed documents with a **Retry** button, and **Activity → Maintenance → Requeue failed documents** does the same as Requeue.

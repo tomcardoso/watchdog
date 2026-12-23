@@ -3740,3 +3740,10 @@ Tradeoff: a backend that exits on its own, or a status of `stopped` after a clea
 Anthropic's Resumable Messages beta was considered instead and can't be used: a request with an output format gets a resumption token only directly after a server tool call, and every pipeline call sets a format and uses no server tools. Dropping the format to qualify would bring back malformed JSON (`benchmarks/2026-11-10-enforced-json-replay-results.md`). No migration: nothing stored changes.
 
 Tradeoff: a cut-off answer's output is paid for and thrown away. Shown with stubbed responses only, not a live cut-off call.
+
+
+### D450 — A set-aside file is reported once, by the reading that set it aside
+
+*2026-12-23.* The pause before sending listed everything in `incoming/failed/` and `incoming/skipped/`, which nothing empties on its own, so one duplicate was announced again on every later run. The `chew` operation now returns the files it set aside and the pause names only those. The folders are still listed on the Documents screen, where **Remove** now also covers `incoming/skipped/`, through the system trash as D363 does for unreadable files. Watchdog does not delete a duplicate by itself: the folder also holds files with no readable text, which the reporter may want to check. A different file set aside under a name already there gets a number instead of replacing it, and a duplicate's sidecar goes with it rather than staying in `incoming/`, where the next file of that name would have taken its details.
+
+Tradeoff: Remove clears the whole folder, duplicates and files with no text together. A reading that is stopped names nothing it set aside; the Documents screen does. No migration: files already set aside stay listed there and are no longer announced.
