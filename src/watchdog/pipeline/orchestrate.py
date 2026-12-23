@@ -75,10 +75,10 @@ class _RunState:
     # The label of the key a batch run submits or collects with (#690): batch-collected items are
     # recorded without a ModelResult to carry it.
     batch_key_label: "str | None" = None
-    # Admission control's in-flight reservations (#563): sha -> estimated tokens for a document
-    # admitted but whose real usage hasn't landed yet. `run()` dispatches every document at once,
-    # so each one's first `_admit` check runs before any call completes; reserving eagerly lets a
-    # later document see the earlier ones. Released in `_guarded`'s `finally`.
+    # Admission control's in-flight reservations (#563): sha -> estimated tokens of the next call of
+    # a document admitted but not finished. Made by `_admit` as it admits, so a document in the same
+    # burst sees the ones before it and never one still waiting (D449). Released in `_guarded`'s
+    # `finally`.
     admission_reserved: "dict[str, int]" = field(default_factory=dict)
     # The investigation the run records spend for, and the spend already recorded before this
     # run began, keyed by the reset time it was counted from (D324). None outside a run.
@@ -452,7 +452,7 @@ def _shared_subscription_slots(extract_backend: str | None) -> bool:
     return chosen == "claude-agent-sdk" and auth_mode == "subscription"
 
 
-async def _admit(sha: str, est_tokens: int, budget: int | None, cancelled: asyncio.Event) -> None:
+async def _admit(sha: str, est_tokens: int, budget, cancelled: asyncio.Event) -> None:
     """Block dispatching `sha` (estimated at `est_tokens`) until the run's recent tokens/min
     (`_recent_token_rate`) plus every *other* currently in-flight document's reservation
     (`_run.admission_reserved`, excluding `sha` itself) plus this document's own estimate would stay
@@ -460,11 +460,13 @@ async def _admit(sha: str, est_tokens: int, budget: int | None, cancelled: async
     matters because `run()` fires every queued document's dispatch at once: `_run.usage` alone only
     reflects *completed* calls, and every document's first admission check happens before any of
     them has completed one — checking `_run.usage` alone would let an entire concurrent burst through
-    regardless of budget, each one seeing the others as if they didn't exist. The caller (`run()`'s
-    `_guarded`) is responsible for adding/removing `sha`'s own entry in `_run.admission_reserved`; this
-    function only reads it.
+    regardless of budget, each one seeing the others as if they didn't exist. `sha`'s own entry is
+    made here, in the same step that admits it; the caller (`run()`'s `_guarded`) removes it.
 
-    A no-op — returns immediately — when `budget` is `None` (nothing known yet) or when
+    `budget` is a function, asked again at every check (D449): the provider's limit is only known
+    once a call has come back, so a limit read before the first call would never apply.
+
+    Admits at once when `budget()` is `None` (nothing known yet) or when
     `est_tokens` alone already exceeds the margin (nothing to wait for; the reactive
     `RateLimitError` stop is still the backstop for a single oversized document). Also returns
     immediately once `cancelled` is set, so a batch stop elsewhere doesn't leave a waiting
@@ -474,25 +476,25 @@ async def _admit(sha: str, est_tokens: int, budget: int | None, cancelled: async
     window only advances when a new call lands in `_run.usage`, so if every in-flight document were
     ever simultaneously waiting here, nothing would ever produce that new record — an otherwise
     real possibility of stalling forever that this cap forecloses."""
-    if budget is None:
-        return
-    ceiling = budget * _ADMISSION_SAFETY_MARGIN
-    if est_tokens >= ceiling:
-        return
     told = False
     started = time.monotonic()
     while not cancelled.is_set():
+        limit = budget()
+        ceiling = None if limit is None else limit * _ADMISSION_SAFETY_MARGIN
+        if ceiling is None or est_tokens >= ceiling:
+            break
         reserved = sum(v for k, v in _run.admission_reserved.items() if k != sha)
         if _recent_token_rate(_run.usage or [], now=time.time()) + reserved + est_tokens <= ceiling:
-            return
+            break
         if time.monotonic() - started >= _ADMISSION_MAX_WAIT_S:
             _say(f"Proceeding past the token budget after "
                  f"{_ADMISSION_MAX_WAIT_S:.0f}s waiting for headroom.")
-            return
+            break
         if not told:
             told = True
             _say("Holding new documents — near the token budget, waiting for headroom…")
         await asyncio.sleep(_ADMISSION_POLL_INTERVAL_S)
+    _run.admission_reserved[sha] = est_tokens
 
 
 def _usage_totals(records: list[dict]) -> dict:
@@ -3928,9 +3930,10 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         # per-document token estimate `_admit` gates on (`section.est_tokens_from_pages`, the same
         # heuristic the estimate already uses), and the already-extracted/already-staged skip
         # check, so a resumed run's free "nothing to do" documents are never held up waiting for
-        # budget they don't need. `budget` is resolved once for the whole run, not per document —
-        # `_current_token_budget` already falls back to whatever `rate_limit` the most recent call
-        # reported, so it naturally sharpens as the run itself makes calls.
+        # budget they don't need. A document counts as its next call, not its whole length (D449): a
+        # long one is sent a section at a time, and its finished sections are already in the
+        # measured rate. `_admit` reads the budget at every check, since the provider's limit
+        # is only known once a call has come back.
         # Only the estimate and the skip flags are kept: page text is dropped as each document is
         # sized and read again when it is extracted, so a large queue is never all in memory at
         # once. The registry is parsed once for the whole queue — nothing commits during `run()`
@@ -3939,15 +3942,17 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         pf_by_sha: dict[str, dict] = {}
         est_by_sha: dict[str, int] = {}
 
+        sizes = section.sizing(extract_model, extract_backend, vault)
+
         def _size(s: str) -> None:
             pf = preflight.run(vault, s, registry=registry_ctx)
             if not pf.get("error"):
-                est_by_sha[s] = section.est_tokens_from_pages(pf.get("pages", []))
+                est = section.est_tokens_from_pages(pf.get("pages", []))
+                est_by_sha[s] = est if est <= sizes["threshold"] else min(est, sizes["budget"])
             pf_by_sha[s] = {k: v for k, v in pf.items() if k != "pages"}
 
         for s in shas:
             _size(s)
-        budget = _current_token_budget(extract_token_budget)
         sem = asyncio.Semaphore(max(1, concurrency))
         # On a Claude subscription every investigation's run draws on one account (D136), so a
         # document also takes one of this computer's shared slots while it extracts (D421).
@@ -4023,6 +4028,12 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                 _request_stop(spending_limit=msg)
             return {"sha256": sha, "filename": "", "status": "cancelled"}
 
+        @contextlib.asynccontextmanager
+        async def _admitted(sha: str):
+            await _admit(sha, est_by_sha.get(sha, 0),
+                         lambda: _current_token_budget(extract_token_budget), cancelled)
+            yield
+
         async def _guarded(sha: str) -> dict:
             if cancelled.is_set():                   # never started — leave queue file for resume
                 return {"sha256": sha, "filename": "", "status": "cancelled"}
@@ -4037,19 +4048,12 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                                                classify_pages, pinned_skill, extract_effort,
                                                extract_backend, classify_backend, classify_effort,
                                                force=force, verify_pass=verify, pf=pf)
-            # Reserved *before* calling `_admit` — and before this document has even been checked
-            # for admission — so a sibling document dispatched in the same burst (every queued
-            # document starts at once; see `_run.admission_reserved`'s own comment) sees this one
-            # accounted for the moment its own turn comes, not only once real usage lands.
-            _run.admission_reserved[sha] = est_by_sha.get(sha, 0)
             try:
-                try:
-                    await _admit(sha, est_by_sha.get(sha, 0), budget, cancelled)
-                except asyncio.CancelledError:       # a Stop while waiting for token headroom
-                    return {"sha256": sha, "filename": "", "status": "cancelled"}
-                if cancelled.is_set():
-                    return {"sha256": sha, "filename": "", "status": "cancelled"}
-                async with sem, _call_slot():
+                # Admitted once it has one of the run's slots, not when it is queued (D449): by
+                # then the calls before it have told the run the provider's limit. This
+                # computer's shared slot comes after, so a document waiting for headroom never
+                # keeps another investigation's run waiting.
+                async with sem, _admitted(sha), _call_slot():
                     if cancelled.is_set():
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
                     under_way.add(asyncio.current_task())
@@ -4126,7 +4130,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
                     except Exception as e:               # one bad doc must not sink the batch
                         return _fail(vault, sha, "", f"unexpected error: {e}")
-            except asyncio.CancelledError:       # stopped while waiting for a call slot
+            except asyncio.CancelledError:       # stopped while waiting for a slot or for headroom
                 return {"sha256": sha, "filename": "", "status": "cancelled"}
             finally:
                 _run.admission_reserved.pop(sha, None)
