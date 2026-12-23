@@ -3754,13 +3754,14 @@ Tradeoff: none of the three new models has been benchmarked, so the Sonnet and G
 
 Tradeoff: the migration treats a range as lost only when no timeline record has the same two ends, so a range lost while another document's identical range survived stays missing. One the model had folded into a single-date event comes back as a near-duplicate line until the next deduplication looks at it.
 
-### D446 — A document's sidecar goes to every section of a long document
-
-*2026-12-23.* The sidecar (source, date obtained and the reporter's notes, D121) was in the whole-document extraction prompt but in none of the section prompts, so notes on a document long enough to be split reached only the closing summary call. The docs promise the notes to the extraction model whatever the length. Every section's prompt now carries it, in the same words and place as the whole-document prompt, and the size reserved for each section counts it.
-
-Tradeoff: the notes are paid for once per section, and a very long note leaves slightly less room for the document in each. An extraction-prompt change, unmeasured, but only for sectioned documents that have a sidecar. No migration: a document already extracted without its notes needs processing again to use them.
 ### D444 — A provider outage or spending cap stops the run; it never fails the documents
 
 *2026-12-23.* Every model error that was not a 429 or an auth failure counted as the document's own: with the connection down, or Anthropic answering 529, each queued document was tried whole, tried again in sections, and moved to `_failed/`. The same happened at a spending cap set in the Claude Console, which arrives as an HTTP 400. `ProviderUnavailableError` now covers an outage (no connection, 502, 503, 529, an `overloaded_error` partway through a streamed answer, and Claude Code's wording for them). It is a subclass of `RateLimitError`, so every place that keeps documents queued for a rate limit keeps them for an outage, with its own waits. Both of Anthropic's caps (the Console's, and the monthly one of the account's tier, a 429) are read as billing errors, since waiting does not clear them. An answer that breaks off partway for a passing reason is asked for again up to twice, because the SDK retries only a request that fails to start.
 
 Tradeoff: HTTP 500, 504, a read timeout and a connection dropped partway through three tries stay the document's own failure, since one request can cause them and must not hold up the queue; an outage that shows only as those still quarantines documents. Retrying a broken-off answer can pay twice for the part already written. The caps are recognized by Anthropic's documented wording, so a change of wording would bring the old behaviour back for them.
+
+### D446 — A document's sidecar goes to every section of a long document
+
+*2026-12-23.* The sidecar (source, date obtained and the reporter's notes, D121) was in the whole-document extraction prompt but in none of the section prompts, so notes on a document long enough to be split reached only the closing summary call. The docs promise the notes to the extraction model whatever the length. Every section's prompt now carries it, in the same words and place as the whole-document prompt, and the size reserved for each section counts it.
+
+Tradeoff: the notes are paid for once per section, and a very long note leaves slightly less room for the document in each. An extraction-prompt change, unmeasured, but only for sectioned documents that have a sidecar. No migration: a document already extracted without its notes needs processing again to use them.
