@@ -3754,13 +3754,14 @@ Tradeoff: none of the three new models has been benchmarked, so the Sonnet and G
 
 Tradeoff: the migration treats a range as lost only when no timeline record has the same two ends, so a range lost while another document's identical range survived stays missing. One the model had folded into a single-date event comes back as a near-duplicate line until the next deduplication looks at it.
 
-### D445 — A long document's saved sections are reused only with the settings that made them
-
-*2026-12-23.* A section's checkpoint (D157) was trusted on its boundaries alone. After a failed or stopped run, a retry on another model, effort, record skill or brief replayed the earlier sections, and the finished document was stamped with the retry's model and skill, so its provenance was wrong. Each checkpoint now keeps what the extraction depended on (`orchestrate._section_basis`: model, effort, whether it was verified, and hashes of the skill, brief and sidecar), and a mismatch extracts the section again.
-
-Tradeoff: editing the brief or the document's details between a stop and a retry now pays for the finished sections again. Checkpoints written by an earlier version carry no settings and are not reused, so one interrupted document may be read again once after updating. No migration: a committed document records only the retry's settings, so past mismatches cannot be told apart.
 ### D444 — A provider outage or spending cap stops the run; it never fails the documents
 
 *2026-12-23.* Every model error that was not a 429 or an auth failure counted as the document's own: with the connection down, or Anthropic answering 529, each queued document was tried whole, tried again in sections, and moved to `_failed/`. The same happened at a spending cap set in the Claude Console, which arrives as an HTTP 400. `ProviderUnavailableError` now covers an outage (no connection, 502, 503, 529, an `overloaded_error` partway through a streamed answer, and Claude Code's wording for them). It is a subclass of `RateLimitError`, so every place that keeps documents queued for a rate limit keeps them for an outage, with its own waits. Both of Anthropic's caps (the Console's, and the monthly one of the account's tier, a 429) are read as billing errors, since waiting does not clear them. An answer that breaks off partway for a passing reason is asked for again up to twice, because the SDK retries only a request that fails to start.
 
 Tradeoff: HTTP 500, 504, a read timeout and a connection dropped partway through three tries stay the document's own failure, since one request can cause them and must not hold up the queue; an outage that shows only as those still quarantines documents. Retrying a broken-off answer can pay twice for the part already written. The caps are recognized by Anthropic's documented wording, so a change of wording would bring the old behaviour back for them.
+
+### D445 — A long document's saved sections are reused only with the settings that made them
+
+*2026-12-23.* A section's checkpoint (D157) was trusted on its boundaries alone. After a failed or stopped run, a retry on another model, effort, record skill or brief replayed the earlier sections, and the finished document was stamped with the retry's model and skill, so its provenance was wrong. Each checkpoint now keeps what the extraction depended on (`orchestrate._section_basis`: model, effort, whether it was verified, and hashes of the skill, brief and sidecar), and a mismatch extracts the section again.
+
+Tradeoff: editing the brief or the document's details between a stop and a retry now pays for the finished sections again. Checkpoints written by an earlier version carry no settings and are not reused, so one interrupted document may be read again once after updating. No migration: a committed document records only the retry's settings, so past mismatches cannot be told apart.
