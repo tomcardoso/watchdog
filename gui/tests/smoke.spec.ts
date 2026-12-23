@@ -350,7 +350,7 @@ test('every screen renders against the demo investigation', async () => {
       return docs.find((d: { filename: string }) => d.filename.startsWith('foi-response')).sha as string
     }, slug)
     await page.evaluate((sha) => (window as any).__watchdogApp.getState().navigate({ view: 'document', sha }), foi)
-    // Opened on its own, a document starts with its summary, shown once; at a page, with its facts (D483).
+    // Opened on its own, a document starts with its summary, shown once; at a page, with its facts (D484).
     const openTab = page.locator('.docv-pane-right [role="tab"][aria-selected="true"]')
     await expect(openTab).toHaveText(/^Summary/)
     await expect(page.locator('.docv-right-body')).not.toContainText('Key facts')

@@ -3952,7 +3952,7 @@ Tradeoff: the word list is closed, so an unlisted role can still pass as a name,
 
 Tradeoff: no frosted look. Measured on one Mac in two clean runs against a flash in every recent run before, so likely rather than proven; adding a blur back should be checked against a long reading run on a Mac.
 
-### D483 — A document opens on its summary, and a long document's summary knows what is inferred
+### D484 — A document opens on its summary, and a long document's summary knows what is inferred
 
 *2026-12-23.* Every document already had a stored summary, but the screen opened on its list of facts, and the Summary tab repeated the summary, the facts and the entities from the note. A document opened on its own now starts with the summary, shown once; one opened at a page, from a citation or a search result, still starts with its facts. A document read in sections has its summary written from its facts alone, and that call was not told which were inferred, so it stated them as findings. They are now marked, the prompt says to word them as inferences or leave them out, and the copied-facts fallback skips them.
 

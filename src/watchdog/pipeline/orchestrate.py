@@ -877,7 +877,7 @@ async def _classify(doc_excerpt: str, model: str, backend: str | None = None,
 def _briefing_facts(doc: dict) -> list[dict]:
     """Project key_facts down to what the briefing needs — the fact text, its date when the fact is
     a datable occurrence (for chronology), and `inferred` when the document does not say it
-    outright, so prose written from these never states an inference as a finding (D483). Drops
+    outright, so prose written from these never states an inference as a finding (D484). Drops
     page/entities/quote, which are noise for narrative briefing. This is what now supplies the briefing its figures and timeline,
     in place of the scratchpad's hand-retyped 'Key figures'/'Chronological' sections (#150). The
     briefing call itself replaces these with citable lines read from the stored extractions
@@ -1125,7 +1125,7 @@ def _stitch_digest(doc: dict, page_count: int | None) -> str:
     """Deterministic fallback when the digest call fails or returns empty: an orientation line
     from title/type/page_count, then the first few facts as plain sentences. Degraded but
     valid — never worth a retry loop (#279). Inferred facts are left out: nothing here can word
-    them as inferences (D483)."""
+    them as inferences (D484)."""
     head = doc.get("title") or "Untitled document"
     dtype = doc.get("document_type") or ""
     line = f"{head} — {dtype}" if dtype else head

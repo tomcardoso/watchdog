@@ -355,7 +355,7 @@ def test_briefing_facts_projects_fact_and_date_only():
 
 
 def test_an_inferred_fact_is_marked_for_the_summary_and_kept_out_of_the_fallback():
-    """D483: a long document's summary is written from its facts, so it has to know which of them
+    """D484: a long document's summary is written from its facts, so it has to know which of them
     the document does not state; the fallback, which copies facts, leaves those out."""
     doc = {"title": "Lease", "key_facts": [
         {"fact": "Rent was unpaid from March", "basis": "inferred"},

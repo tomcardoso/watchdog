@@ -24,7 +24,7 @@ type Jump = (t: Omit<JumpTarget, 'nonce'>) => void
 // ── Summary ──────────────────────────────────────────────────────────────────
 
 // The note's own Summary, Key facts and Entities mentioned repeat this screen's tabs, so only
-// what is left of it, such as a section the reporter added, is shown under the summary (D483).
+// what is left of it, such as a section the reporter added, is shown under the summary (D484).
 export function SummaryTab({ d }: { d: DocumentDetail }) {
   const { rest } = useMemo(() => splitNotes(d.body ?? ''), [d.body])
   const body = useMemo(() => withoutGenerated(rest), [rest])
