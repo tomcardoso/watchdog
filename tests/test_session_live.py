@@ -196,7 +196,7 @@ def test_a_write_tool_allowed_for_the_conversation_is_not_asked_again(live, monk
         finally:
             await client.disconnect()
 
-    script = [["mcp__watchdog__write_entity", {"entity_id": eid, "summary": "Refreshed.", "timeline_events": []}]
+    script = [["mcp__watchdog__write_entity", {"entity_id": eid, "summary": "Refreshed."}]
               for eid in ("acme", "port")]
     with MockAPI(script) as api:
         asyncio.run(asyncio.wait_for(run(api), 180))
