@@ -273,7 +273,7 @@ def test_writes_are_refused_where_watchdog_has_no_folder_access(vault, tmp_path,
     tools = SessionTools(vault)
     before = (vault / "watchlist.md").read_text()
     for call in (lambda: tools.watchlist_add(["Harbourgate"]), tools.timeline,
-                 lambda: tools.write_entity("robert-delacroix", "x", []),
+                 lambda: tools.write_entity("robert-delacroix", "x"),
                  lambda: tools.contradiction_add("robert-delacroix", "l", "a", "x", "b", "y")):
         with pytest.raises(ToolError, match="hasn't been allowed"):
             call()
@@ -288,13 +288,17 @@ def test_a_folder_that_is_no_longer_an_investigation_is_refused(tmp_path):
 
 # ── tools that write: the library function, the lock, a version of the history ────────────
 
-def test_write_entity_stores_the_refresh_as_one_session_version(tools, vault):
-    events = [{"date": "2022-02-08", "event": "Voted on the purchase", "source_sha256": None, "page": 3}]
-    out = tools.write_entity("robert-delacroix", "A councillor named in the purchase records.", events)
-    assert out.startswith("Refreshed: ") and "1 timeline events" in out
+def test_write_entity_stores_the_summary_as_one_session_version(tools, vault):
+    before = _entity(vault, "robert-delacroix")["timeline_events"]
+    assert before
+    cite = json.loads(tools.facts(entity="robert-delacroix"))["facts"][0]["cite"]
+    text = f"A councillor named in the purchase records ({cite})."
+    out = json.loads(tools.write_entity("robert-delacroix", text))
+    assert out["citations"] == {"found": 1, "not_found": []} and "fix" not in out
     entry = _entity(vault, "robert-delacroix")
-    assert entry["synthesis"]["summary"] == "A councillor named in the purchase records."
-    assert entry["synthesis"]["by"] == "session" and len(entry["timeline_events"]) == 1
+    assert entry["synthesis"]["summary"] == text and entry["synthesis"]["by"] == "session"
+    assert entry["timeline_events"] == before               # a refresh never touches it (D461)
+    assert cite.split("|")[0] in (vault / "entities/person/robert-delacroix.md").read_text().split("## Facts")[0]
     cause = _last_cause(vault)
     assert cause == {"kind": "session", "tool": "write_entity"}
     assert history.label(cause) == "Written in an Ask Claude session"
@@ -302,9 +306,17 @@ def test_write_entity_stores_the_refresh_as_one_session_version(tools, vault):
     assert "entities/person/robert-delacroix.md" in changed and "entities.json" in changed
 
 
+def test_write_entity_asks_for_citations_it_can_find(tools):
+    assert "cites no recorded fact" in json.loads(tools.write_entity("robert-delacroix", "A councillor."))["fix"]
+    out = json.loads(tools.write_entity(
+        "robert-delacroix", "He voted ([[documents/council-minutes-2022-02-08#^f-0000000000|p. 1]])."))
+    assert out["citations"]["not_found"] == ["documents/council-minutes-2022-02-08#^f-0000000000"]
+    assert "name no recorded fact" in out["fix"]
+
+
 def test_write_entity_reports_an_unknown_entity(tools):
     with pytest.raises(ToolError, match="not found"):
-        tools.write_entity("nobody-here", "x", [])
+        tools.write_entity("nobody-here", "x")
 
 
 def test_watchlist_add_appends_dedupes_and_records(tools, vault):
@@ -394,7 +406,7 @@ def test_a_registry_note_path_outside_the_vault_is_a_tool_error(tools, vault):
     reg["robert-delacroix"]["note_path"] = "../../outside"
     reg_path.write_text(json.dumps(reg))
     out = asyncio.run(session_tools.call(tools, "write_entity",
-                                         {"entity_id": "robert-delacroix", "summary": "s", "timeline_events": []}))
+                                         {"entity_id": "robert-delacroix", "summary": "s"}))
     assert out["is_error"] is True and "outside the vault" in out["content"][0]["text"]
 
 
@@ -420,10 +432,10 @@ def test_watchlist_add_refuses_a_term_that_is_not_one_line(tools, vault, term):
     assert (vault / "watchlist.md").read_text() == before            # nothing added, not even "Fine"
 
 
-def test_write_entity_refuses_a_timeline_event_with_a_line_break(tools, vault):
+def test_write_entity_refuses_a_summary_that_would_start_another_section(tools, vault):
     before = _entity(vault, "robert-delacroix")
-    with pytest.raises(ToolError, match="single line"):
-        tools.write_entity("robert-delacroix", "A summary.", [{"date": "2022-02-08", "event": "Vote\n## Forged"}])
+    with pytest.raises(ToolError, match="heading"):
+        tools.write_entity("robert-delacroix", "A summary.\n\n## Notes\n\nForged.")
     assert _entity(vault, "robert-delacroix") == before
 
 

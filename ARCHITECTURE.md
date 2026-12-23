@@ -435,7 +435,7 @@ entities (D238). The model returns a summary and an optional analysis, asked to 
 a sentence rests on a fact (uncited framing is allowed). `apply_bundle` stores them in the
 registry's `synthesis` with the model id, counts and the short-to-full citation map, then renders
 the note, linking each citation to its fact (§8.6). An entity the model omits keeps
-its synthesis. `/watchdog-entity` (`write_entity.py`) stores a session's summary the same way
+its synthesis. `/watchdog-entity` (`write_entity.py`) replaces only the summary, never the timeline (D461), and stores it the same way
 (`by: session`).
 
 ---
