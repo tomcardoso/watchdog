@@ -249,23 +249,29 @@ def former_ids(vault: Path | None) -> dict[str, set[str]]:
 
 
 def open_candidates(vault: Path, entities: dict | None = None,
-                    resolved: frozenset[str] | None = None, data: dict | None = None) -> list[dict]:
+                    resolved: frozenset[str] | None = None, data: dict | None = None,
+                    include_background: bool = False) -> list[dict]:
     """Candidates still waiting on the reporter: open, not dismissed, both records still exist
-    as separate entities (a merge by any route closes them), and neither removed from the
-    investigation (D326; bringing it back reopens the pair)."""
-    from watchdog.pipeline import hidden, resolutions
+    as separate entities (a merge by any route closes them), neither removed from the
+    investigation (D326; bringing it back reopens the pair), and, unless `include_background`, at
+    least one named in a document that isn't kept as background (D488)."""
+    from watchdog.pipeline import background, hidden, resolutions
     from watchdog.pipeline.json_io import _read_json_or
     data = data if data is not None else load(vault)
     if entities is None:
         entities = _read_json_or(Path(vault) / ".watchdog" / "registry" / "entities.json", {})
     resolved = resolved if resolved is not None else resolutions.resolved_ids(vault)
     removed = hidden.hidden_ids(vault)
+    marked = frozenset() if include_background else background.shas(vault)
     out = []
     for cid, c in data.get("candidates", {}).items():
         a, b = (c.get("a") or {}).get("id"), (c.get("b") or {}).get("id")
         if c.get("status") != "open" or cid in resolved or a in removed or b in removed:
             continue
         if a not in entities or b not in entities or a == b:
+            continue
+        if background.rests_on_background([*(entities[a].get("appears_in") or []),
+                                           *(entities[b].get("appears_in") or [])], marked):
             continue
         out.append(c)
     order = {"low": 0, "medium": 1, "high": 2}

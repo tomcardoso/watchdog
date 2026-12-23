@@ -1347,3 +1347,29 @@ mark.find-hit.current {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+
+/* Choosing documents to keep as background (D488) */
+.docs-card[aria-pressed='true'] .doc-thumb {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.docs-list-row[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+.docs-pickbar {
+  position: sticky;
+  bottom: 22px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 18px auto 0;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs-sm);
+}

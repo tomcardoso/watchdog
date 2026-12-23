@@ -3299,7 +3299,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
     progress.emit("stage", stage="requests", done=None, total=None)
     requests_relpath = requests.write_requests(vault)
     if requests_relpath:
-        n = len(requests.open_requests(vault))
+        n = len(requests.review_requests(vault))
         out["requests"] = requests_relpath
         # Same reasoning as the leads line above — a routine pointer, not a warning.
         _say(f"{n} open document request"

@@ -160,7 +160,7 @@ def gather(vault: Path) -> dict:
         "leads": by_kind.get("leads", []),
         "gaps": by_kind.get("gaps", []),
         "merges": by_kind.get("merges", []),
-        "requests": requests.open_requests(vault),
+        "requests": requests.review_requests(vault),
         "disputed": disputed,
         "briefings": _briefings(vault),
     }

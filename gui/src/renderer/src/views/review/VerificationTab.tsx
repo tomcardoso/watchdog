@@ -17,8 +17,9 @@ type Filter = 'disputed' | 'worth' | 'unverifiable' | 'verified' | 'all' | 'chan
 const FILTERS: Filter[] = ['disputed', 'worth', 'unverifiable', 'verified', 'all', 'changed']
 
 /** Not yet marked, and something about it says read the page: the model inferred it, a figure in
- * it is nowhere in the document, or no passage on its page matches it. */
-const worthChecking = (f: LedgerFact) => f.basis === 'inferred' || f.figures_unverified.length > 0 || f.passage_method === 'unlocated'
+ * it is nowhere in the document, or no passage on its page matches it. A fact from a document kept
+ * as background is left out (D488). */
+const worthChecking = (f: LedgerFact) => !f.background && (f.basis === 'inferred' || f.figures_unverified.length > 0 || f.passage_method === 'unlocated')
 const LIMIT = 300
 
 export function VerificationTab() {

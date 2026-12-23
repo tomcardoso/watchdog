@@ -43,7 +43,7 @@ def test_items_on_an_empty_vault(tmp_path):
     r = call("review.items", vault=V(make_vault(tmp_path)))
     assert r == {"items": [], "counts": {"contradictions": 0, "leads": 0, "alerts": 0, "duplicates": 0, "merges": 0,
                                           "gaps": 0},
-                 "start_here": []}
+                 "set_aside": 0, "start_here": []}
 
 
 def test_resolve_writes_the_store_and_leaves_the_briefing_alone(rich_vault):

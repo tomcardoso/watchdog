@@ -160,6 +160,15 @@ def open_requests(vault: Path) -> list[dict]:
     return items
 
 
+def review_requests(vault: Path) -> list[dict]:
+    """The open requests Review shows: every one some document that isn't kept as background makes
+    (D488). What the model compares when it merges requests stays `open_requests`."""
+    from watchdog.pipeline import background
+    marked = background.shas(vault)
+    return [r for r in open_requests(vault) if not background.rests_on_background(
+        [s.get("sha256") for s in r.get("sources") or [] if isinstance(s, dict)], marked)]
+
+
 # ── Working the list in Review (D328) ────────────────────────────────────────────
 
 # Where the model's free-text `likely_source` stops naming the holder and starts saying how to ask:
@@ -272,7 +281,7 @@ def write_requests(vault: Path) -> str | None:
     """Render the vault's still-open document requests into ``requests.md`` (overwrite — a
     current-state view, not an event log). Removes any existing file and returns ``None`` when
     there is nothing open."""
-    open_ = open_requests(vault)
+    open_ = review_requests(vault)
     path = vault / "requests.md"
     if not open_:
         path.unlink(missing_ok=True)
