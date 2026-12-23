@@ -3945,3 +3945,9 @@ Tradeoff: more pairs go to the model where one investigation really has one Lot 
 Merges already made this way are found by reading the merge log (`merge_doubts.find`), with the later ones that filed the same wrongly joined name under the same survivor, and listed in Review → Merges with **Undo merge** and **Keep merged**. They are not undone automatically: two records can share a role and still be one company, and a split leaves the reporter's notes and summary on the survivor. Nothing stored changes, so there is no migration.
 
 Tradeoff: the word list is closed, so an unlisted role can still pass as a name, and a body really called only "The Company" is matched by the model or by hand. A merge the model made after comparing facts is not listed. A company whose joined records are split one by one can come back as two records, which the next run compares as any same-name pair.
+
+### D482 — No backdrop blur in the app
+
+*2026-12-23.* On a Mac, the window sometimes drew one or two frames without its blurred layers while documents were read: the dialog, its scrim, the job card above them and the top bar vanished and came straight back. Moving reading off the GPU and going back to an older Electron did not stop it. Turning off Chromium's GPU drawing (`--disable-gpu`) did, and so did removing every `backdrop-filter`. So the dialog scrim, the top bar, the command palette, the drop overlay, the Documents toolbar and badges, and the network panel use plain, slightly more solid backgrounds, and the scrim is a little darker to keep a dialog standing out.
+
+Tradeoff: no frosted look. Measured on one Mac in two clean runs against a flash in every recent run before, so likely rather than proven; adding a blur back should be checked against a long reading run on a Mac.
