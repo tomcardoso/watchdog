@@ -131,6 +131,22 @@ def test_fetch_links_with_an_empty_file_stops(vault):
         research_op.fetch_links(CollectingReporter(), vault, targets=[str(vault / "empty.txt")])
 
 
+def test_a_download_keeps_sources_queued_while_it_ran(vault, wdg_home, monkeypatch):
+    """D460: the list is not rewritten from what the download read at its start."""
+    from watchdog.pipeline import research
+    from watchdog.pipeline.research import Deposit
+    research.queue_sources(vault, [{"url": "https://a.com"}, {"url": "https://b.com"}])
+
+    def fake(v, entries, **kw):
+        research.queue_sources(v, [{"url": "https://later.com"}])
+        return [Deposit("https://a.com", v / "incoming" / "x.html"), Deposit("https://b.com", None, "HTTP 403")]
+    monkeypatch.setattr("watchdog.pipeline.research.deposit_many", fake)
+    assert research_op.research_fetch(CollectingReporter(), vault) == {"downloaded": 1, "failed": 1}
+    left = [e["url"] for e in research.parse_worklist(research.read_queue_text(vault))]
+    assert left == ["https://b.com", "https://later.com"]
+    assert set(research.read_failures(vault)) == {"https://b.com"}
+
+
 def test_fetch_links_archives_when_wayback_is_set_up(vault, wdg_home, monkeypatch):
     (wdg_home / "config.json").write_text(json.dumps(
         {"wayback_save": True, "wayback_access_key": "a", "wayback_secret_key": "s"}))

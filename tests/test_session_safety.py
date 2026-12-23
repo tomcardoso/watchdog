@@ -32,8 +32,7 @@ def test_vault_settings_preapprove_only_the_read_tools_and_run_no_commands():
 def test_the_edit_rules_are_exactly_the_paths_a_session_may_write():
     allow = claude_settings()["permissions"]["allow"]
     assert [r for r in allow if r.startswith("Edit(")] == [
-        "Edit(queries/**)", "Edit(wiki/**)", "Edit(briefings/**)", "Edit(context.md)",
-        "Edit(.watchdog/research/**)"]
+        "Edit(queries/**)", "Edit(wiki/**)", "Edit(briefings/**)", "Edit(context.md)"]
 
 
 def test_the_apps_session_settings_switch_off_every_hook_and_project_server():
@@ -47,7 +46,7 @@ def test_the_apps_session_settings_switch_off_every_hook_and_project_server():
 
 @pytest.mark.parametrize("rel,ok", [
     ("queries/who-owns-lot-14.md", True), ("wiki/thread.md", True), ("briefings/research-2026.md", True),
-    ("context.md", True), (".watchdog/research/queue.tsv", True),
+    ("context.md", True), (".watchdog/research/queue.tsv", False),
     (".claude/settings.json", False), (".claude/settings.local.json", False),
     (".claude/commands/x.md", False), (".mcp.json", False), (".watchdog/settings.json", False),
     (".watchdog/registry/entities.json", False), (".watchdog/queue/a.json", False),
