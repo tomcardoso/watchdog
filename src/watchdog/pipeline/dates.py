@@ -18,6 +18,12 @@ The extraction prompt transcribes a fact's date as printed (TRANSCRIBE, DON'T CO
   shows its order (D397): a printed format label ("DD/MM/YYYY") or another date in it that can be
   read only one way (25/04/2021). A year-first date (2010/03/02, 2010.03.02) is never ambiguous:
   it is year-month-day (D395).
+- A two-digit year that would land in the future ("3-Mar-65") has two readings, 1965 and 2065, and
+  goes to the pass the same way (D471). A date in ISO shape that is not on the calendar is not a
+  date: the fact keeps the wording and gets none.
+
+The document's own date is read by the same rules, with no pass: what code cannot settle stays as
+printed, and readers place it through `placed` (D472).
 
 Everything else (ranges, quarters, dates in words, relative dates) is left for the pass: the
 fact keeps its printed wording in `date_text` and is marked `date_pending`. The pass
@@ -39,7 +45,9 @@ from watchdog.pipeline.json_io import write_text_atomic
 ISO_SHAPE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
 
 PENDING_AMBIGUOUS = "ambiguous"     # a numeric day/month pair with two real readings
+PENDING_CENTURY = "century"         # a two-digit year that could be 19xx or 20xx (D471)
 PENDING_UNRESOLVED = "unresolved"   # anything else code could not read
+_TWO_READINGS = (PENDING_AMBIGUOUS, PENDING_CENTURY)   # the pass may answer only one of `readings`
 
 _YEAR4 = re.compile(r"(?<!\d)(\d{4})(?!\d)")
 _NUMERIC_ONLY = re.compile(r"^[\d\s./-]+$")
@@ -62,14 +70,19 @@ _TIME = re.compile(r"(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)")
 # of them silently, so a wording holding one goes to the pass. The common languages only; a word
 # missed here in another language is read as the date it names, which is the pre-D329 risk.
 _QUALIFIERS = frozenset("""
-before after by until till since from around about approximately approx circa ca early mid late
+before after by until till since from around about approximately approx circa ca c early mid late
 end beginning start between and or to through
 avant après apres depuis vers environ jusqu jusqu'au début debut fin mi entre et ou au
 antes después despues desde hasta hacia aproximadamente principios finales mediados y o
 prima dopo entro fino verso inizio fine metà meta tra fra e oppure al dal
 vor nach seit bis ab etwa ungefähr anfang ende mitte zwischen und oder
 """.split())
-_TWO_DIGIT_YEAR_FORM =re.compile(r"^\d{1,2}(?:st|nd|rd|th)?[-\s.]+[^\W\d_]+\.?[-\s.]+(\d{2})$")
+# A decade ("1990s", "the 1990's", "années 1990"): ten years, never its first one (D471).
+_DECADE = re.compile(r"(?<!\d)\d{3}0\s?['’]?s\b|\b(?:ann[ée]es|decade|décennie)\b", re.IGNORECASE)
+# A date in figures whose year has two digits ("12/05/61", "21-03-15"), and "June '98".
+_TWO_DIGIT_NUMERIC = re.compile(r"^(\d{1,2})\s*([./-])\s*\d{1,2}\s*\2\s*(\d{2})$")
+_APOSTROPHE_YEAR = re.compile(r"['’](\d{2})$")
+_TWO_DIGIT_YEAR_FORM = re.compile(r"^\d{1,2}(?:st|nd|rd|th)?[-\s.]+[^\W\d_]+\.?[-\s.]+(\d{2})$")
 
 _SEP = r"\s*([./-])\s*"
 _Y_M = re.compile(rf"^(\d{{4}}){_SEP}(\d{{1,2}})$")
@@ -164,7 +177,8 @@ def _parser(base: datetime):
 def _words(text: str) -> Reading:
     """A date with words in it, read by dateparser under the guards in the module docstring."""
     text = _TIME.sub(" ", text).strip(" ,")
-    if _NUMERIC_PAIR.search(text) or _SPAN.search(text) or _ISO_WEEK.search(text):
+    if (_NUMERIC_PAIR.search(text) or _SPAN.search(text) or _ISO_WEEK.search(text)
+            or _DECADE.search(text)):
         return Reading(pending=PENDING_UNRESOLVED)
     if {w.casefold() for w in re.findall(r"[^\W\d_]+", text)} & _QUALIFIERS:
         return Reading(pending=PENDING_UNRESOLVED)
@@ -200,26 +214,62 @@ def _words(text: str) -> Reading:
     if any(int(n) not in used for n in re.findall(r"\d+", text)):
         return Reading(pending=PENDING_UNRESOLVED)
     iso = _iso(year, a.month if precision > 1 else None, a.day if precision > 2 else None)
+    if iso and not years and year > _date.today().year:
+        # "3-Mar-65" is 1965 as easily as 2065, and nothing in the wording says which (D471).
+        # A past or current year keeps dateparser's reading ("3-Mar-21" is 2021).
+        earlier = _iso(year - 100, a.month if precision > 1 else None, a.day if precision > 2 else None)
+        return (Reading("", PENDING_CENTURY, (earlier, iso)) if earlier
+                else Reading(pending=PENDING_UNRESOLVED))
     return Reading(iso) if iso else Reading(pending=PENDING_UNRESOLVED)
 
 
 def read(raw) -> Reading:
-    """Read one printed date. ISO shapes pass through untouched (shape only, as before D329)."""
+    """Read one printed date. An ISO shape that is a real date passes through untouched; one that
+    is not ("2021-02-30") has no date and nothing for the pass to settle (D471)."""
     if not isinstance(raw, str) or not raw.strip():
         return Reading()
     text = raw.strip()
     if ISO_SHAPE.match(text):
-        return Reading(text)
+        return Reading(text if valid_iso(text) else "")
     # Punctuation carried over from the sentence the date was lifted out of.
     text = re.sub(r"\s+", " ", text).rstrip(",.;:").strip()
     if ISO_SHAPE.match(text):
-        return Reading(text)
+        return Reading(text if valid_iso(text) else "")
     if _NUMERIC_ONLY.match(text):
         return _numeric(text)
     if m := _CJK.match(text):
         iso = _iso(int(m[1]), int(m[2]), int(m[3]) if m[3] else None)
         return Reading(iso) if iso else Reading(pending=PENDING_UNRESOLVED)
     return _words(text)
+
+
+def comparable(raw) -> str:
+    """A printed date in the form two printings of it share: its ISO reading where code settles it,
+    else its folded wording. "" for none."""
+    if not isinstance(raw, str) or not raw.strip():
+        return ""
+    r = read(raw)
+    return r.date if r.date and not r.pending else re.sub(r"\s+", " ", raw).strip().casefold()
+
+
+def placed(raw) -> str:
+    """The ISO date code can place a stored document date at, for sorting, filtering and comparing:
+    its reading, or only the year when its day and month could be either way round. "" when it
+    cannot be placed. Applied when a date is read back, so records stored as printed before D472
+    are placed too."""
+    return read(raw).date
+
+
+def document_date(raw, order: str | None = None) -> str | None:
+    """A document's own date as it is stored (D472): ISO where code settles it, taking the
+    document's own day/month `order` for an ambiguous one, else exactly as printed. It gets no
+    model pass, and an unsettled one is shown as printed rather than guessed."""
+    if not isinstance(raw, str) or not raw.strip():
+        return raw
+    r = read(raw)
+    if r.pending == PENDING_AMBIGUOUS and order:
+        return r.readings[0] if order == DAY_FIRST else r.readings[1]
+    return r.date if r.date and not r.pending else raw.strip()
 
 
 # ── a date lost before D329, read back from its fact (D336) ───────────────────────────────
@@ -303,18 +353,27 @@ def sanitize(extraction: dict, page_texts: dict | None = None) -> list[str]:
     settles them (an ambiguous numeric date keeps its year meanwhile). An ambiguous numeric date
     is settled here instead when the document shows its order (`document_order` over its pages and
     its facts' printed dates, D397), and marked `date_basis: "inferred"`, as the pass's answers are.
-    Returns no warnings: what the pass cannot settle is reported once, by finalize."""
-    facts = (extraction.get("document") or {}).get("key_facts") or []
+    The document's own date is read the same way (`document_date`, D472), its printed wording kept
+    in `date_of_document_text` when that changes it.
+    Returns a warning for each date in ISO shape that is not on the calendar ("2021-02-30"), which
+    keeps its wording in `date_text` and no date; what the pass cannot settle is reported once, by
+    finalize."""
+    doc = extraction.get("document") or {}
+    facts = doc.get("key_facts") or []
+    warnings: list[str] = []
     for fact in facts:
         if not isinstance(fact, dict):
             continue
         raw = fact.get("date")
         if not isinstance(raw, str) or not raw.strip():
             continue
-        if ISO_SHAPE.match(raw.strip()):
+        if valid_iso(raw.strip()):
             fact["date"] = raw.strip()
             continue
         r = read(raw)
+        if not r.date and not r.pending:
+            warnings.append(f"the date {raw.strip()!r} is not a real calendar date — the fact is "
+                            "kept as printed, off the timeline")
         fact["date_text"] = raw.strip()
         fact["date"] = r.date
         if r.pending:
@@ -323,16 +382,23 @@ def sanitize(extraction: dict, page_texts: dict | None = None) -> list[str]:
             fact["date_readings"] = list(r.readings)
     ambiguous = [f for f in facts if isinstance(f, dict)
                  and f.get("date_pending") == PENDING_AMBIGUOUS and len(f.get("date_readings") or []) == 2]
-    if ambiguous:
+    printed = doc.get("date_of_document")
+    order = None
+    if ambiguous or read(printed).pending == PENDING_AMBIGUOUS:
         order = document_order([*(page_texts or {}).values(),
                                 *(f.get("date_text") for f in facts if isinstance(f, dict))])
+    stored = document_date(printed, order)
+    if stored != printed:
+        doc["date_of_document"] = stored
+        doc["date_of_document_text"] = printed.strip()
+    if ambiguous:
         if order:
             for f in ambiguous:
                 day_first, month_first = f.pop("date_readings")
                 f["date"] = day_first if order == DAY_FIRST else month_first
                 f.pop("date_pending", None)
                 f["date_basis"] = "inferred"
-    return []
+    return warnings
 
 
 # ── the model pass (D330) ────────────────────────────────────────────────────────────────
@@ -343,20 +409,31 @@ def _sort_key(d: str) -> str:
 
 def _anchor_years(item: dict) -> set[int]:
     years = {int(y) for y in _YEAR4.findall(item.get("fact") or "")}
-    doc_year = str(item.get("doc_date") or "")[:4]
+    doc_year = placed(str(item.get("doc_date") or ""))[:4]
     if valid_iso(doc_year):
         years.add(int(doc_year))
     return years
+
+
+def _short_years(text: str) -> set[int]:
+    """The two-digit years a wording may name: the last figure of a date in figures, or the first
+    when the date may be year-first, or the figure after an apostrophe or a day and month."""
+    if m := _TWO_DIGIT_NUMERIC.match(text):
+        first, last = int(m[1]), int(m[3])
+        return {last, first} if len(m[1]) == 2 else {last}
+    m = _APOSTROPHE_YEAR.search(text) or _TWO_DIGIT_YEAR_FORM.match(text)
+    return {int(m[1])} if m else set()
 
 
 def validate(item: dict, answer: dict):
     """Code's check on one answer: ``{"start", "end"}`` (end may be ""), ``{}`` when the model
     gave no date, or None to reject. A start (and end) must be a real ISO calendar date, the end
     after the start and within a century of it. An ambiguous numeric date may only become one of
-    its two readings. When the printed wording names years, every answered year must lie between
-    them; when it names none (a relative date), the answer must lie within a year of a year the
-    fact's text or the document's own date gives, and with neither there is nothing to anchor it
-    and the answer is rejected."""
+    its two readings, and so may a two-digit year of either century. When the printed wording names
+    years, every answered year must lie between them, or within the decade it names ("1990s"); a
+    year printed with two digits ("12/05/61") must end in them; when it names none (a relative
+    date), the answer must lie within a year of a year the fact's text or the document's own date
+    gives, and with neither there is nothing to anchor it and the answer is rejected."""
     start = (answer.get("start") or "").strip() if isinstance(answer.get("start"), str) else None
     end = (answer.get("end") or "").strip() if isinstance(answer.get("end"), (str, type(None))) else None
     if start is None or end is None:
@@ -369,12 +446,18 @@ def validate(item: dict, answer: dict):
         end = ""
     if end and (_sort_key(end) <= _sort_key(start) or int(end[:4]) - int(start[:4]) > 100):
         return None
-    if item.get("pending") == PENDING_AMBIGUOUS:
+    if item.get("pending") in _TWO_READINGS:
         return {"start": start, "end": ""} if start in (item.get("readings") or []) and not end else None
-    years = [int(y) for y in _YEAR4.findall(item.get("text") or "")]
+    text = (item.get("text") or "").strip()
+    years = [int(y) for y in _YEAR4.findall(text)]
     answered = [int(start[:4])] + ([int(end[:4])] if end else [])
+    short = _short_years(text) if not years else set()
     if years:
-        if not all(min(years) <= y <= max(years) for y in answered):
+        last = max(years) + (9 if _DECADE.search(text) and max(years) % 10 == 0 else 0)
+        if not all(min(years) <= y <= last for y in answered):
+            return None
+    elif short:
+        if not all(1900 <= y <= 2099 and y % 100 in short for y in answered):
             return None
     else:
         anchors = _anchor_years(item)
@@ -392,7 +475,7 @@ def build_prompt(items: list[dict]) -> str:
         line = (f"{n}. printed date: {printed}\n"
                 f"   fact: {json.dumps(it.get('fact') or '', ensure_ascii=False)}\n"
                 f"   document dated: {it.get('doc_date') or 'undated'}")
-        if it.get("pending") == PENDING_AMBIGUOUS:
+        if it.get("pending") in _TWO_READINGS:
             a, b = (it.get("readings") or ["", ""])[:2]
             line += f"\n   the figures can be read as {a} or {b}; answer one of these, or nothing"
         lines.append(line)

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from watchdog.pipeline import contradiction, identity, merge_entities, merge_log
 from watchdog.pipeline.chunking import json_size, pack
-from watchdog.pipeline.entity_norm import normalize_entity_name
+from watchdog.pipeline.entity_norm import normalize_entity_name, unhyphenated
 from watchdog.pipeline.entity_type import canonical_type
 from watchdog.pipeline.json_io import _read_json, _read_json_or, write_text_atomic
 from watchdog.pipeline.timeline import remap_entity_ids
@@ -37,7 +37,7 @@ _STOPWORDS = {"the", "of", "and", "a", "an", "de", "du", "la", "le"}
 # A legal form spelled out and abbreviated is one word to the comparison, so "Acme Limited" and
 # "Acme Ltd." have the same tokens and reach the model as a pair (D394).
 _LEGAL_FOLD = {"limited": "ltd", "incorporated": "inc", "corporation": "corp", "company": "co",
-               "limitee": "ltee", "limitée": "ltée"}
+               "limitee": "ltee"}
 
 # Tokens common across a type's records carry little identity: in a live run a region's name, a
 # city's, "ltd" and "corporation" sat in most of the records of their type, and pairs sharing only
@@ -91,8 +91,10 @@ _MIN_DOCS = 2
 
 def _surfaces(entry: dict) -> list[str]:
     """Every name this entity is known by — canonical plus aliases. A duplicate often announces
-    itself through an alias rather than the canonical name, so blocking compares all of them."""
-    return [entry.get("name", ""), *entry.get("aliases", [])]
+    itself through an alias rather than the canonical name, so blocking compares all of them. A
+    hyphenated name is also compared as one word, so "Wal-Mart" meets "Walmart" (D478)."""
+    names = [entry.get("name", ""), *entry.get("aliases", [])]
+    return names + [joined for n in names if (joined := unhyphenated(n))]
 
 
 def _tokens(name: str) -> frozenset[str]:
@@ -363,6 +365,52 @@ def _person_pairs(entities_reg: dict, touched: set[str], known: set[tuple[str, s
     return out
 
 
+def _identifier_pairs(vault: Path, entities_reg: dict, staged: dict[str, dict],
+                      known: set[tuple[str, str]], every: bool = False) -> list[dict]:
+    """Organizations and people given the same number under names blocking never compares: a
+    renamed company, a married name (D479). A number this batch's documents gave is looked for in
+    every stored extraction, which is read only when the batch gave one; with `every`, all the
+    stored numbers are compared with each other."""
+    types = {eid: t for eid, e in entities_reg.items()
+             if (t := canonical_type(e.get("type", ""))) in ("organization", "person")}
+    holders: dict[tuple[str, str, str], set[str]] = {}
+    wanted: set[tuple[str, str, str]] = set()
+
+    def add(artifact: dict, new: bool) -> None:
+        for eid, found in identity.numbers_by_entity(artifact, types).items():
+            for scheme, values in found.items():
+                for value in values:
+                    key = (types[eid], scheme.split(":")[0], value)
+                    holders.setdefault(key, set()).add(eid)
+                    if new or every:
+                        wanted.add(key)
+
+    for artifact in staged.values():
+        add(artifact, True)
+    if wanted or every:
+        for path in sorted((vault / ".watchdog" / "extracted").glob("*.json")):
+            if path.stem not in staged:
+                try:
+                    artifact = _read_json(path)
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if isinstance(artifact, dict):
+                    add(artifact, False)
+    out, seen = [], set(known)
+    for key in sorted(wanted):
+        ids = sorted(holders[key])
+        for i, a_id in enumerate(ids):
+            for b_id in ids[i + 1:]:
+                if (a_id, b_id) in seen:
+                    continue
+                seen.add((a_id, b_id))
+                a, b = entities_reg[a_id], entities_reg[b_id]
+                out.append({side: {"id": eid, "name": e.get("name", ""), "type": e.get("type", ""),
+                                   "aliases": e.get("aliases", [])}
+                            for side, eid, e in (("a", a_id, a), ("b", b_id, b))})
+    return out
+
+
 def _roles_digest(roles: list[dict]) -> list[dict]:
     """The comparison-relevant fields of an entity's relationships — a role a document asserts is
     as contradictable as a claim it states ("sole director" vs "resigned as director")."""
@@ -546,6 +594,8 @@ def build_bundle(vault: Path, shas: list[str], only: set[str] | None = None) -> 
     initialled = _person_pairs(working, block, {(p["a"]["id"], p["b"]["id"]) for p in ranked})
     blocked += initialled[:_MAX_PAIRS]
     over += initialled[_MAX_PAIRS:]
+    blocked += _identifier_pairs(vault, working, staged,
+                                 {(p["a"]["id"], p["b"]["id"]) for p in ranked + initialled})[:_MAX_PAIRS]
 
     # Route each blocked pair by its confidence tier (D279): high merges in code, medium goes to the
     # model with both records' facts, low becomes a "possible same" item for the reporter, and a
@@ -625,10 +675,79 @@ def build_group_bundle(vault: Path) -> dict:
             "records": len(grouped), "name_sets": len(same_key)}
 
 
+def _key_before(name: str) -> str:
+    """The comparison key a name had before D478: accents kept, hyphens dropped."""
+    s = re.sub(r"[^\w\s]", "", (name or "").lower().replace("&", "and"))
+    return re.sub(r"\s+", " ", s).strip().removeprefix("the ")
+
+
+def build_rules_bundle(vault: Path) -> dict:
+    """What the matching rules of D478 to D480 decide differently about committed records, for
+    "Bring this investigation up to date": merges code can now make, new "possible same" pairs,
+    and, for pairs the model should see, records carried to the next run (`carry_pairs`; `fresh`
+    counts them), so nothing is sent now. Looks at records whose names are one name only under
+    the new spelling rules, records of one name kept apart by an identifier, and organizations
+    and people given one number under different names. Pairs already in the merge log are left."""
+    working = {eid: e for eid, e in
+               _read_json_or(vault / ".watchdog" / "registry" / "entities.json", {}).items()
+               if isinstance(e, dict) and not e.get("merged_into")}
+    evidence = identity.Evidence(vault, working, staged={})
+    logged = set(merge_log.load(vault).get("candidates") or {})
+    profiles: dict[str, identity.Profile] = {}
+
+    def _profile(eid: str) -> identity.Profile:
+        if eid not in profiles:
+            profiles[eid] = evidence.registry_profile(eid, working[eid])
+        return profiles[eid]
+
+    # Records that answer to one key, under any of their names' spellings; a person's titles and
+    # letters are dropped first ("John Smith, Q.C.").
+    by_key: dict[tuple[str, str], set[str]] = {}
+    for eid, e in working.items():
+        etype = canonical_type(e.get("type", ""))
+        for name in [e.get("name", ""), *e.get("aliases", [])]:
+            keys = identity.name_keys(name)
+            if etype == "person":
+                given, surname, suffix = identity.person_parts(name)
+                keys = [" ".join([*given, surname, suffix]).replace("-", " ").strip()] if given else []
+            for key in keys:
+                if key:
+                    by_key.setdefault((etype, key), set()).add(eid)
+    pairs = {(a, b) for ids in by_key.values() for i, a in enumerate(sorted(ids)) for b in sorted(ids)[i + 1:]}
+    pairs |= {(p["a"]["id"], p["b"]["id"]) for p in _identifier_pairs(vault, working, {}, pairs, every=True)}
+
+    rule_merges, candidates, carry = [], [], set()
+    numbered = (identity.DIFFERENT_IDENTIFIER, "same-identifier-other-name")
+    for a, b in sorted(pairs):
+        verdict = identity.classify(_profile(a), _profile(b), evidence.dismissed())
+        if verdict is None:
+            continue
+        respelled = not ({_key_before(n) for n in _profile(a).surfaces}
+                         & {_key_before(n) for n in _profile(b).surfaces})
+        if verdict["tier"] == "high":
+            rule_merges.append({"a": a, "b": b, "verdict": verdict})
+        elif verdict["tier"] == "low":
+            if (respelled or verdict["rule"] in numbered) and identity.pair_id(a, b) not in logged:
+                candidates.append({"a": a, "b": b, "verdict": verdict})
+        elif respelled and identity.pair_id(a, b) not in logged:
+            carry.update((a, b))
+    already = merge_log.carried_ids(vault)
+    return {"entities": [], "pairs": [], "pairs_dropped": 0, "pair_verdicts": [],
+            "rule_merges": rule_merges, "candidates": candidates, "profiles": profiles, "groups": [],
+            "carry_pairs": sorted(already | carry), "carried_in": sorted(already), "fresh": len(carry - already)}
+
+
 def _group_key(entry: dict) -> tuple[str, str]:
     """What makes two records "the same name" for group judging: canonical type and the name's
     comparison key (`identity.name_key`, a leading "the" dropped)."""
     return canonical_type(entry.get("type", "")), identity.name_key(entry.get("name", ""))
+
+
+def _barred(verdict: dict | None) -> bool:
+    """Whether a pair may never be joined by a run, directly or through a third record: not a
+    candidate pair at all, or two different numbers of the same kind, which only the reporter
+    can settle (D479)."""
+    return verdict is None or verdict["rule"] == identity.DIFFERENT_IDENTIFIER
 
 
 def _doc_order(profiles, ids) -> list[str]:
@@ -665,19 +784,26 @@ def _name_groups(same_key: dict, working: dict, profile, dismissed, rule_merges:
 
         members: set[str] = set()
         low: list[tuple[str, str, dict]] = []
+        conflicts = []       # every pair with different numbers is its own question (D479)
         for i, a in enumerate(ids):
             for b in ids[i + 1:]:
                 v = verdicts[frozenset((a, b))]
                 if v is None:
                     continue
+                if v["rule"] == identity.DIFFERENT_IDENTIFIER:
+                    conflicts.append({"a": a, "b": b, "verdict": v})
+                    continue
                 if v["tier"] == "low":
                     low.append((a, b, v))
                     continue
                 members.update((a, b))
-                if v["tier"] == "high" and find(a) != find(b):
+                if v["tier"] == "high" and find(a) != find(b) and not any(
+                        _barred(verdicts[frozenset((x, y))])
+                        for x in ids if find(x) == find(a) for y in ids if find(y) == find(b)):
                     parent[find(b)] = find(a)
                     rule_merges.append({"a": a, "b": b, "verdict": v})
         anchor = next((a for a, _, _ in low), None)
+        candidates.extend(conflicts)
         for a, b, v in low:
             if a == anchor:
                 candidates.append({"a": a, "b": b, "verdict": v})
@@ -879,7 +1005,7 @@ class NameGroups:
                 roots = [self._find(part[m]) for m in members]
                 target = self._find(part[keep])
                 joined = sorted({eid for r in set(roots) for eid in clusters[r]})
-                if any(self._verdict(gi, a, b) is None
+                if any(_barred(self._verdict(gi, a, b))
                        for i, a in enumerate(joined) for b in joined[i + 1:]):
                     warn(f"reconcile: a merge in same-name group {si} ({name}) would join records "
                          f"that cannot be the same (a different identifier, or marked “Not the "
@@ -906,7 +1032,7 @@ class NameGroups:
             if ka == kb or pair in seen:
                 continue
             verdict = self._verdict(gi, ka, kb)
-            if verdict is None:
+            if _barred(verdict):      # a different number is already a question of its own
                 continue
             seen.add(pair)
             unsure.append((ka, kb, verdict))
@@ -1264,7 +1390,10 @@ def apply_merges(vault: Path, shas: list[str], parsed: dict, bundle: dict, warn,
 
     # Every original id now inside each surviving record, so a chain of merges (a→b, then c→b)
     # can never join two records the reporter marked "Not the same".
-    dismissed = identity.Evidence(vault, {}).dismissed()
+    # The same for two records given different numbers (D479): that pair is the reporter's.
+    dismissed = identity.Evidence(vault, {}).dismissed() | {
+        identity.pair_id(c["a"], c["b"]) for c in bundle.get("candidates") or []
+        if c["verdict"]["rule"] == identity.DIFFERENT_IDENTIFIER}
     members: dict[str, set[str]] = {}
 
     def _blocked(x: str, y: str) -> bool:

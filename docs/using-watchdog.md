@@ -49,13 +49,15 @@ Quitting Watchdog stops every run in every investigation, so if anything is runn
 
 | Format | Extensions | Notes |
 |--------|-----------|-------|
-| PDF | `.pdf` | Text-based, scanned, or a mix; OCR applied page by page wherever the text layer is missing or garbled |
+| PDF | `.pdf` | Text-based, scanned, or a mix; OCR applied page by page wherever the text layer is missing or garbled, or is only a stamp typed over a scan |
 | Word | `.docx` | Tables and formatting preserved |
 | Excel | `.xlsx` | |
 | PowerPoint | `.pptx` | |
 | Image | `.jpg`, `.jpeg`, `.png`, `.tiff`, `.tif`, `.bmp`, `.webp` | OCR applied automatically |
 | Web page | `.html`, `.htm` | |
-| Plain text | `.txt`, `.csv`, `.md` | |
+| Plain text | `.txt`, `.csv`, `.md` | Accents are read correctly whether the file was saved on Windows, on a Mac or as Unicode |
+| Rich text | `.rtf` | |
+| Email | `.eml`, `.msg` | The message only: add its attachments as separate files |
 | Audio | `.mp3`, `.m4a`, `.wav`, `.aac`, `.ogg`, `.oga`, `.opus`, `.flac` | Transcribed on your computer |
 | Video | `.mp4`, `.m4v`, `.mov`, `.webm`, `.mkv`, `.avi` | The sound track is transcribed; a video with no sound cannot be added |
 
@@ -371,6 +373,7 @@ Watchdog keeps improving how it reads documents, but most improvements apply as 
 - **Date ranges missing from the timeline.** Earlier versions could drop an event covering a range of dates from the timeline when they matched a month-only event to an exact day in the same month. Watchdog puts those events back from the facts it saved, which were never affected. No AI model is used.
 - **Broken links to original files.** In earlier versions, retrying a document's extraction could leave Watchdog looking for the original file in the wrong folder. Watchdog finds the file by its name and contents and corrects its record. No AI model is used.
 - **Dates lost by the old date reader.** Before October 2026, a date the date reader could not read was erased. Watchdog reads it back from the fact's own words when they state exactly one full date; the AI model reads the others that name a year, and its dates are marked inferred, as on any fact. A fact whose words name no year stays undated: only processing its document again could recover a date that was printed there.
+- **Newer rules for matching records.** Merges records whose names differ only by an accent or a hyphen, and adds to **Possible same entities** those that share a name but not a registration number, or a number but not a name. Each merge is recorded under [Merges](#merges) and can be undone. No AI model is used; the few records a model should compare wait for the next time you add documents.
 - **Records with the same name.** Compares every group of records that share a name and type, as processing now does for the groups a new batch touches. Each merge is recorded under [Merges](#merges) and can be undone; records the model cannot tell apart go to **Possible same entities**.
 - **Housekeeping over every document.** Matches fact tags and relationships that name no entity to the entity meant, and [groups the places document requests can be got from](#requests), over every document rather than only the latest batch. What the model matched is marked inferred.
 

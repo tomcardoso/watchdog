@@ -584,6 +584,30 @@ async def _groups_apply(ctx: Context) -> dict:
             "carried": carried, "summary": summary + "."}
 
 
+# The newer matching rules (D478 to D480) ───────────────────────────────────────────────
+
+def _rules_estimate(ctx: Context) -> dict:
+    from watchdog.pipeline import reconcile
+    b = reconcile.build_rules_bundle(ctx.vault)
+    n, c = len(b["rule_merges"]), len(b["candidates"])
+    return {"items": n + c + b["fresh"], "calls": 0, "est_tokens": 0,
+            "detail": f"{_plural(n, 'merge')}, {_plural(c, 'possible same entity', 'possible same entities')} "
+                      f"for Review, {_plural(b['fresh'], 'record')} to compare the next time documents are added"}
+
+
+async def _rules_apply(ctx: Context) -> dict:
+    from watchdog.pipeline import reconcile
+    bundle = reconcile.build_rules_bundle(ctx.vault)
+    result = reconcile.apply_merges(ctx.vault, [], {}, bundle, ctx.warn)
+    merged, found = len(result["merged"]), result["candidates"]
+    summary = (f"{_plural(merged, 'record')} merged, "
+               f"{_plural(found, 'possible same entity', 'possible same entities')} left for you in Review")
+    if bundle["fresh"]:
+        summary += f", {_plural(bundle['fresh'], 'record')} to compare the next time you add documents"
+    return {"complete": True, "merged": merged, "candidates": found, "carried": bundle["fresh"],
+            "summary": summary + "."}
+
+
 # 4. Housekeeping over every document ─────────────────────────────────────────────────────
 
 def _housekeeping_estimate(ctx: Context) -> dict:
@@ -782,6 +806,11 @@ MIGRATIONS: list[Migration] = [
               "back from the fact's own text when the text states exactly one full date; the AI "
               "model reads the rest, and its answers are checked and marked inferred.",
               True, "timeline", _dates_estimate, _dates_apply),
+    Migration("2026-12-matching-rules", "Newer rules for matching records",
+              "Merges records whose names differ only by an accent or a hyphen, and offers in Review "
+              "records that share a name but not a registration number, or a number but not a name. "
+              "Merges are recorded and can be undone. No AI model is used.",
+              False, None, _rules_estimate, _rules_apply),
     Migration("2026-10-same-name-groups", "Records with the same name",
               "Compares every group of records that share a name and type, as processing now does "
               "for the groups a new batch touches. Merges are recorded and can be undone; records it "

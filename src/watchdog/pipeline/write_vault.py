@@ -53,7 +53,7 @@ from pathlib import Path
 
 import yaml
 
-from watchdog.pipeline.entity_norm import normalize_entity_name
+from watchdog.pipeline.entity_norm import name_variants
 from watchdog.pipeline.entity_type import canonical_type
 from watchdog.pipeline.json_io import _read_json_or, write_records, write_text_atomic
 from watchdog.vault_paths import full_text_path, incoming_dir
@@ -264,13 +264,13 @@ class NameIndex:
 
     @staticmethod
     def keys(name: str, etype: str) -> list[tuple[str, str]]:
-        """The keys one name is indexed under: its normalized form and, for a place whose name
+        """The keys one name is indexed under: its normalized forms (`name_variants`) and, for a place whose name
         reads as a street address, the address's street key (D388), so "1200 Example Ave NW" finds
         "1200 Example Avenue Northwest". A shared key is a lookup, not a verdict: the judge
         decides."""
         from watchdog.pipeline.identity import address_key
         etype = canonical_type(etype)
-        keys = [(normalize_entity_name(name), etype)]
+        keys = [(variant, etype) for variant in name_variants(name)]
         street = address_key(name, etype)
         if street:
             keys.append(("address:" + street, etype))

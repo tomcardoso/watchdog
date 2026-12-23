@@ -84,8 +84,11 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   the workers start), recordings transcribe one at a time, and the per-file timeout scales with
   length. The subprocess reports progress on stderr, forwarded by `preprocess_one`.
 - **Page-scoped OCR (D189, D192).** Every PDF page is scored by three signals (character ratio,
-  word shape, font CMap; two must agree). Pages without a usable text layer are force-OCR'd; the
-  rest keep theirs. Pages are grouped by verdict into at most two classes, split at `chunk_size`
+  word shape, font CMap; two must agree). Letters that are words in no language (a shifted or
+  shuffled font) are decisive alone, and on a page that is mostly a picture so are words with
+  digits for letters, a poor embedded OCR (D476). A scan with only a stamp typed over it counts as
+  having no text layer (D475). Pages without a usable text layer are force-OCR'd; the
+  rest keep theirs. An image file is read by the same configured engine (D477). Pages are grouped by verdict into at most two classes, split at `chunk_size`
   (default 40), converted in parallel subprocesses and spliced back by page number.
   A forced-OCR conversion renders its pages at the OCR's own scale rather than Docling's 72 DPI
   default, which OCR would otherwise read enlarged and blurred (D352), and that scale is the
@@ -137,6 +140,13 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   saved, carried through sliced conversion and renumbered like the pages, then written by
   `preprocess_batch` to `.watchdog/text-positions/<sha>.json` and never queued. Line granularity
   (RapidOCR and Apple Vision both report lines). No second OCR pass; the original is untouched.
+- **Plain text (D473, `pipeline/text_encoding.py`).** `.txt`, `.csv`, `.md` and any unknown file
+  that is text are decoded by byte-order mark, UTF-16's zero bytes, strict UTF-8, then cp1252 or
+  Mac Roman by which puts accents inside words (`metadata.text_encoding`). `.rtf`, `.eml` and
+  `.msg` go to Docling, and a failure there is reported, never replaced by the file's raw codes.
+- **Pages that gave nothing (D474).** `metadata.pages_without_text` lists a file's pages with no
+  text, and `ocr_unsure_pages` those whose OCR'd lines average under 0.5 confidence. Both are
+  carried onto the stored extraction for the document's details; `page_count` is the file's own.
 - **What read the text (D372).** The queue descriptor's `metadata` names the OCR engine a
   conversion actually used (`ocr_engine`, read from the OCR model Docling built, so `auto` is
   resolved; `none` for a file's own text; joined with `+` when slices differed), the setting as
@@ -281,8 +291,10 @@ concurrently under `extract_concurrency`. Run state lives in one `_RunState` obj
    the document has no identifiable subject); reads each fact's printed date (`pipeline/dates.py`, D329:
    `dateparser`, all its languages, absolute dates only, a printed year required, only the
    precision the wording gives; a numeric day/month pair with two real readings keeps its year and
-   both readings; anything else keeps its wording in `date_text` and is marked `date_pending` for
-   finalize's date pass, D330); points a fact tag that is a near miss of a defined id at it, and
+   both readings, and so does a two-digit year that could be either century, D471; anything else
+   keeps its wording in `date_text` and is marked `date_pending` for finalize's date pass, D330) and
+   the document's own date by the same rules but with no pass, an unsettled one staying as printed
+   (`date_of_document`, D472); points a fact tag that is a near miss of a defined id at it, and
    on a one-page text (a `.txt`, `.csv` or `.md`) cites page 1 for every fact (#757); resolves each
    `quote_locator` to the full sentence on the
    cited page, correcting `page` when the locator resolves uniquely elsewhere (D75, D177); checks
@@ -467,9 +479,13 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   name), or, where any side is unmarked, a name the
   word lists call specific) merges in code; **medium** (a person's same full name alone; a name a
   document used as a stand-in, or an unmarked short or generic name; reordered or similar names)
-  goes to the model with both sides' facts and roles; **low** (initialled or partial person names) is never merged and becomes a "possible
-  same" item; a conflicting identifier, different people's names or a pair the reporter dismissed
-  is no pair. A place name that reads as a street address is compared by its parts
+  goes to the model with both sides' facts and roles; **low** (initialled or partial person names; one name with two different numbers
+  of a kind; one number under unlike names, D479) is never merged and becomes a "possible
+  same" item; different people's names or a pair the reporter dismissed
+  is no pair. Names are compared with accents folded and hyphens as spaces or closed up
+  (`entity_norm`, D478); a proper name many things share ("Lot 12", "100 Main Street", D480) is
+  medium. Identifiers are kept by kind (business against corporation number, driver's licence
+  against another) and normalized to what the register means (D479). A place name that reads as a street address is compared by its parts
   (`parse_address`/`same_address`, D388: unit, civic number, street, type, direction, with the
   town and postal code only able to rule a match out), both as a place's name and as a person's
   shared address. The fold (`_batch_exact_fold`, D127) folds only high matches, finding them
@@ -480,7 +496,7 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   common across the type are discounted (IDF-style; identical token sets exempt), for places a
   street address paired only through what identifies an address (a shared house or street number
   with another address, a street-part word with any other place), plus a surname index for
-  initialled names, at least one side touched this run (or carried from the last run), then routes
+  initialled names and organizations and people given one number (`_identifier_pairs`), at least one side touched this run (or carried from the last run), then routes
   each by tier (D394). **Same-name groups (D325):** records sharing a type and `identity.name_key` are not sent as
   pairs. Every pair inside the set is classified in code: high pairs merge as rule merges, low ones
   become "possible same" items each paired with the set's most-documented record, and records
@@ -494,7 +510,7 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   staged as the merge log's `carry` and blocked again by the next run; the run's output and log
   give the counts. `apply_merges` applies rule and model merges by what is already committed (D128): a staged-only
   loser is an id rewrite, two committed sides get `merge_entities.run`, a committed side always
-  survives, and no chain of merges joins a dismissed pair. Merges apply **before** the commit
+  survives, and no chain of merges joins a dismissed pair or two records with different numbers. Merges apply **before** the commit
   pass; merged survivors get one contradiction-only follow-up call over their joined record.
   Every merge and candidate is staged on an extraction's `identity` block and written to
   `registry/merges.json` at commit (§12).
@@ -725,7 +741,10 @@ re-extracted, and no step does more to a document than the same step would on a 
   looked-at fact records `date_recovery`. (4) Same-name groups: `reconcile.build_group_bundle`
   gives every committed same-name set to `_reconcile_pre_commit` with no batch, so D325's tiers,
   rounds, caps and carry apply and merges go through `merge_entities.run`. (5) The housekeeping
-  chores (fact tags, relationship targets, request sources) over every committed document.
+  chores (fact tags, relationship targets, request sources) over every committed document. Before
+  (4), the newer matching rules (D478 to D480, `reconcile.build_rules_bundle`): the merges code can
+  now make, new "possible same" pairs, and records the model should compare left as the merge log's
+  `carry`, so the step calls no model.
 
 ## 10. Near-duplicate detection
 
@@ -1396,8 +1415,9 @@ noted as such.
   person is never merged on a name alone, and initialled or partial names are never merged
   automatically. Every merge is written to `registry/merges.json` with who decided and the
   evidence, including a fold inside one document read in sections, and a pair the reporter marked
-  "Not the same" (or whose merge was undone) is never merged automatically.
-  *History: D127, D279, D281, D282, D325.*
+  "Not the same" (or whose merge was undone), or whose records carry two different numbers of one
+  kind, is never merged automatically.
+  *History: D127, D279, D281, D282, D325, D479.*
 - **I13 — Entity notes are views of stored facts; model prose never replaces a fact.** An entity
   note's facts are rendered by code from the stored extractions on every write, and the note can be
   rebuilt from stored data with no model call. Model prose is stored separately (the registry's

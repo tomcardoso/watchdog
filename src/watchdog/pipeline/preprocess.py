@@ -64,6 +64,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from watchdog import config as user_config
 from watchdog.pipeline import language as _language
+from watchdog.pipeline import text_encoding as _text_encoding
 from watchdog.pipeline import text_positions as _text_positions
 from watchdog.pipeline import transcribe as _transcribe
 
@@ -75,6 +76,16 @@ from watchdog.pipeline import transcribe as _transcribe
 GARBLED_THRESHOLD = 0.6
 WORD_SHAPE_THRESHOLD = 0.3  # fraction of tokens that must look word-like, below which text reads as garbled
 PAGE_GARBLE_VOTES_REQUIRED = 2  # of the signals in page_garble_signals(), how many must fire
+# A page that is a picture with only a stamp or a running header typed over it (D475): images over
+# this share of the page, and no more text than this many words.
+SCAN_IMAGE_SHARE = 0.7
+STAMP_MAX_WORDS = 40
+# An embedded OCR layer of poor quality (D476): this share of a scanned page's words, and at least
+# this many, with a digit standing in for a letter ("c0ntractor", "0f").
+POOR_OCR_SHARE = 0.03
+POOR_OCR_MIN = 4
+# Docling's own "poor" grade: the OCR engine's mean confidence in a page's lines below this (D474).
+OCR_UNSURE_BELOW = 0.5
 CHUNK_SIZE = 40             # pages per chunk when splitting large PDFs
 CHUNK_TIMEOUT = 300         # seconds per chunk subprocess
 # A page Watchdog OCRs is rendered at the resolution of the image on it (D364): never below
@@ -165,13 +176,17 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp", ".webp"}
 
 DOCLING_SUFFIXES = {
     ".pdf", ".docx", ".pptx", ".xlsx",
-    ".html", ".xhtml",
+    ".html", ".htm", ".xhtml",
     ".xml",
     ".asciidoc", ".adoc",
     ".tex",
     ".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp", ".webp",
     ".vtt",
 }
+
+# Formats Docling reads whose raw text is codes, so a failed conversion is never read as plain text
+# instead: what to tell the reporter when it does fail (D473).
+CONVERT_OR_REFUSE = {".rtf": "Rich Text (.rtf)", ".eml": "email (.eml)", ".msg": "Outlook email (.msg)"}
 
 # Audio and video are transcribed locally by pipeline/transcribe.py, not Docling (D273).
 MEDIA_SUFFIXES = _transcribe.MEDIA_SUFFIXES
@@ -342,6 +357,46 @@ class PageSample:
     """
     text: str
     missing_font_cmap: bool
+    image_share: float = 0.0   # how much of the page its images cover, 0 to 1 (D475)
+
+
+def is_coded_text(text: str) -> bool:
+    """True for a page of letters that are words in no language: a font whose codes were shifted
+    or shuffled ("Wkh frpsdqb sdlg"), which every shape-based signal passes (D476). The language
+    detector has a class for text in no language. Only whole words of letters are shown to it, and
+    they must be most of the page, so a page of part numbers, tickers or figures is not judged."""
+    tokens = [t.strip(_TOKEN_EDGE_PUNCT) for t in text.split()]
+    tokens = [t for t in tokens if t]
+    words = [t for t in tokens if len(t) > 1 and t.isalpha()]
+    if len(words) < _language.MIN_WORDS or len(words) * 2 < len(tokens):
+        return False
+    try:
+        return _language.is_no_language(words)
+    except ImportError:   # an engine installed before py3langid
+        return False
+
+
+# A digit read for a letter: inside a lower-case word ("c0ntractor", "appr0ved"), or a zero before
+# one ("0f", "0n"). Real words with digits ("1st", "2x4", "A4", "Q3", "covid19") do not match.
+_OCR_DIGIT_RE = re.compile(r"^(?:[^\W\d_]*[a-zà-ÿ][01][a-zà-ÿ]+|0[a-zà-ÿ]+)$")
+
+
+def is_poor_ocr(sample: PageSample) -> bool:
+    """True for a scan whose embedded text is a poor OCR of it (D476): enough of its words have a
+    digit where a letter belongs. Only judged on a page that is mostly a picture, where there is
+    something to read again."""
+    if sample.image_share < SCAN_IMAGE_SHARE:
+        return False
+    tokens = [t for t in (t.strip(_TOKEN_EDGE_PUNCT) for t in sample.text.split()) if t]
+    bad = sum(1 for t in tokens if _OCR_DIGIT_RE.match(t))
+    return bad >= POOR_OCR_MIN and bad >= POOR_OCR_SHARE * len(tokens)
+
+
+def is_stamped_scan(sample: PageSample) -> bool:
+    """True for a scan with a stamp or running header typed over it (D475): images cover most of
+    the page and its text layer holds a line or two. A searchable scan's layer holds the page."""
+    return (sample.image_share >= SCAN_IMAGE_SHARE
+            and len(sample.text.split()) <= STAMP_MAX_WORDS)
 
 
 def page_garble_signals(sample: PageSample) -> dict:
@@ -356,8 +411,9 @@ def page_garble_signals(sample: PageSample) -> dict:
 
 
 def is_page_garbled(sample: PageSample) -> bool:
-    """Ensemble verdict for one page: garbled only if at least
-    PAGE_GARBLE_VOTES_REQUIRED of the independent signals agree.
+    """Verdict for one page: garbled if at least PAGE_GARBLE_VOTES_REQUIRED of the independent
+    signals agree, or if its text is letters in no language (`is_coded_text`), which is decisive
+    on its own because no real page reads that way (D476).
 
     Requiring agreement (not any-signal-fires) is deliberate: a false positive
     here is silently destructive — #580 showed OCR flattening a clean
@@ -367,7 +423,7 @@ def is_page_garbled(sample: PageSample) -> bool:
     output rather than silently destroying something that was fine. See D189.
     """
     signals = page_garble_signals(sample)
-    return sum(signals.values()) >= PAGE_GARBLE_VOTES_REQUIRED
+    return sum(signals.values()) >= PAGE_GARBLE_VOTES_REQUIRED or is_coded_text(sample.text)
 
 
 def pdf_page_count(path: Path) -> int:
@@ -408,7 +464,9 @@ def pdf_page_samples(path: Path) -> list[PageSample]:
             except Exception:
                 text = ""
             samples.append(
-                PageSample(text=text, missing_font_cmap=pdf_page_missing_font_cmap(page))
+                PageSample(text=text, missing_font_cmap=pdf_page_missing_font_cmap(page),
+                           # Only a page with text needs measuring: one without is OCR'd anyway.
+                           image_share=_page_image_share(page, reader) if text.strip() else 0.0)
             )
         return samples
     except Exception:
@@ -439,9 +497,12 @@ def pdf_extract_pages(src: Path, indices: list[int]) -> Path:
     return tmp
 
 
-def process_direct_text(path: Path, encoding_errors: str = "replace") -> dict:
-    text = path.read_text(encoding="utf-8", errors=encoding_errors)
-    return {
+def process_direct_text(path: Path) -> dict:
+    """A plain-text file as one page, read in the encoding it was saved in (D473), which is
+    recorded as `text_encoding` when it is not UTF-8."""
+    text, encoding = _text_encoding.decode(path.read_bytes())
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    out = {
         "filename": path.name,
         "sha256": sha256_file(path),
         "page_count": 1,
@@ -449,6 +510,9 @@ def process_direct_text(path: Path, encoding_errors: str = "replace") -> dict:
         "metadata": {"ocr_used": False, "garbled_detected": False,
                      "source_type": "direct_text", "chunked": False, "ocr_engine": "none"},
     }
+    if encoding != "utf-8":
+        out["metadata"]["text_encoding"] = encoding
+    return out
 
 
 def pdf_preprocess(src: Path) -> "Path | None":
@@ -879,10 +943,28 @@ def pdf_page_ocr_scales(path: Path) -> list[float]:
 
 def _page_image_scale(page, reader) -> float | None:
     """Pixels per point of the largest image drawn on a pypdf page (the one covering the most of
-    it), from the transformation in force where it is drawn. The drawing operations are walked
+    it). None for a page that draws no image."""
+    images = _page_images(page, reader)
+    return max(images)[1] if images else None
+
+
+def _page_image_share(page, reader) -> float:
+    """The share of a pypdf page its images cover, 0 to 1. Their areas are added up, since some
+    scanners store a page as strips. 0 for a page with no image or one that can't be measured."""
+    try:
+        box = page.cropbox
+        area = abs(float(box.width) * float(box.height))
+        return min(1.0, sum(a for a, _ in _page_images(page, reader)) / area) if area else 0.0
+    except Exception:  # noqa: BLE001 — an unmeasured page keeps its text layer, as before
+        return 0.0
+
+
+def _page_images(page, reader) -> list[tuple[float, float]]:
+    """(area in points, pixels per point) of each image drawn on a pypdf page, from the
+    transformation in force where it is drawn. The drawing operations are walked
     rather than the text extracted: text extraction starts each form XObject from an identity
     matrix, and decodes fonts it does not need. Each form applies its own /Matrix and resolves
-    names in its own resources. None for a page that draws no image."""
+    names in its own resources."""
     import math
     from pypdf.generic import ContentStream
 
@@ -892,7 +974,7 @@ def _page_image_scale(page, reader) -> float | None:
         return (a * A + b * C, a * B + b * D, c * A + d * C, c * B + d * D,
                 e * A + f * C + E, e * B + f * D + F)
 
-    best: list[tuple[float, float]] = []
+    found: list[tuple[float, float]] = []
 
     def walk(content, resources, ctm, depth):
         xobjects = (resources or {}).get("/XObject")
@@ -912,7 +994,7 @@ def _page_image_scale(page, reader) -> float | None:
                     # of the matrix's two rows.
                     area = math.hypot(ctm[0], ctm[1]) * math.hypot(ctm[2], ctm[3])
                     if area > 0:
-                        best.append((area, math.sqrt(int(obj["/Width"]) * int(obj["/Height"]) / area)))
+                        found.append((area, math.sqrt(int(obj["/Width"]) * int(obj["/Height"]) / area)))
                 elif obj.get("/Subtype") == "/Form" and depth < 8:
                     matrix = tuple(float(x) for x in obj.get("/Matrix", (1, 0, 0, 1, 0, 0)))
                     walk(ContentStream(obj, reader), obj.get("/Resources") or resources,
@@ -920,10 +1002,10 @@ def _page_image_scale(page, reader) -> float | None:
 
     content = page.get_contents()
     if content is None:
-        return None
+        return found
     walk(content if isinstance(content, ContentStream) else ContentStream(content, reader),
          page.get("/Resources"), (1.0, 0.0, 0.0, 1.0, 0.0, 0.0), 0)
-    return max(best)[1] if best else None
+    return found
 
 
 def _ocr_render_scale(format_option_cls, scale: float) -> dict:
@@ -1018,9 +1100,9 @@ def ocr_provenance(engine: str) -> dict:
 
 
 def build_image_converter(ocr_lang: list[str] | None = None):
-    """The converter for an image file: Docling's defaults, plus the parsed pages kept so the
-    OCR'd lines' positions can be read (D289). With `ocr_lang` (an image read again in its
-    language, D383), the configured engine reads it, given those codes."""
+    """The converter for an image file: the configured OCR engine, as for a scanned PDF page
+    (D477), plus the parsed pages kept so the OCR'd lines' positions can be read (D289). With
+    `ocr_lang` (an image read again in its language, D383), the engine is given those codes."""
     from docling.document_converter import DocumentConverter
     from docling.datamodel.base_models import InputFormat
     converter = None
@@ -1028,17 +1110,17 @@ def build_image_converter(ocr_lang: list[str] | None = None):
         from docling.document_converter import ImageFormatOption
         from docling.datamodel.pipeline_options import PdfPipelineOptions
         keep = _keep_parsed_pages(PdfPipelineOptions)
-        extra = {}
-        if ocr_lang:
-            pdf = build_converter(True, load_models=False, ocr_lang=ocr_lang)
-            extra["ocr_options"] = pdf.format_to_options[InputFormat.PDF].pipeline_options.ocr_options
-        if keep or extra:
-            converter = DocumentConverter(format_options={
-                InputFormat.IMAGE: ImageFormatOption(pipeline_options=PdfPipelineOptions(**keep, **extra))})
-    except Exception:
+    except ImportError:   # an older Docling: its own defaults read the image
         if ocr_lang:
             raise
-        converter = None
+    else:
+        # Outside the fallback: an engine the reporter chose that isn't installed stops the file
+        # with its message, as it does a PDF, rather than another engine reading it.
+        pdf = build_converter(True, load_models=False, ocr_lang=ocr_lang)
+        ocr = pdf.format_to_options[InputFormat.PDF].pipeline_options.ocr_options
+        converter = DocumentConverter(format_options={
+            InputFormat.IMAGE: ImageFormatOption(
+                pipeline_options=PdfPipelineOptions(ocr_options=ocr, **keep))})
     converter = converter or DocumentConverter()
     _load_models(converter, InputFormat.IMAGE)
     return converter
@@ -1084,6 +1166,9 @@ def _run_slice_subprocess(slice_path: Path, page_numbers: list[int], force_ocr: 
             if not 0 <= index < len(page_numbers):
                 return {"error": f"Slice returned page {page['page']} of {len(page_numbers)}"}
             page["page"] = page_numbers[index] + 1
+        meta = result.get("metadata") or {}
+        result["ocr_unsure"] = [page_numbers[n - 1] + 1 for n in meta.get("ocr_unsure_pages") or []
+                                if 0 < n <= len(page_numbers)]
         return result
     except subprocess.TimeoutExpired:
         timeout = _config_get("chunk_timeout", CHUNK_TIMEOUT)
@@ -1130,12 +1215,14 @@ def process_pdf_slices(path: Path, slices: list[tuple[list[int], bool]],
     engine = None
     engines: set[str] = set()
     devices: set[str] = set()
+    unsure: list[int] = []
     for n, (pages, _force) in enumerate(slices):
         r = results[n]
         if "error" in r:
             failed.append(f"pages {_page_range(pages)}: {r['error']}")
             continue
         all_pages.extend(r.get("pages", []))
+        unsure.extend(r.get("ocr_unsure") or [])
         used = (r.get("metadata") or {}).get("ocr_engine")
         if used and used not in ("none", "unknown"):
             engines.add(used)
@@ -1153,6 +1240,8 @@ def process_pdf_slices(path: Path, slices: list[tuple[list[int], bool]],
     # pages interleave in the original document.
     out = {"pages": sorted(all_pages, key=lambda p: p["page"]),
            "ocr_engine": "+".join(sorted(engines)) or "unknown"}
+    if unsure:
+        out["ocr_unsure"] = sorted(unsure)
     if devices:
         out["docling_device"] = "+".join(sorted(devices))
     block = _text_positions.block(positions, engine or "unknown")
@@ -1173,7 +1262,8 @@ def _page_range(pages: list[int]) -> str:
 def _docling_result(path: Path, pages: list[dict], page_count: int, *,
                     ocr_used: bool, garbled: bool, ocr_pages: list[int] | None = None,
                     chunk_count: int | None = None, text_positions: dict | None = None,
-                    ocr_engine: str = "unknown", docling_device: str | None = None) -> dict:
+                    ocr_engine: str = "unknown", docling_device: str | None = None,
+                    ocr_unsure: list[int] | None = None) -> dict:
     metadata = {
         "ocr_used": ocr_used,
         "garbled_detected": garbled,
@@ -1190,6 +1280,13 @@ def _docling_result(path: Path, pages: list[dict], page_count: int, *,
     # two scanned inserts" from "OCR'd all 202 pages".
     if ocr_pages:
         metadata["ocr_pages"] = [i + 1 for i in ocr_pages]
+    # Pages of the file that gave no text (blank, a photograph, or missed), so a gap is stated
+    # rather than left for the reader to notice (D474).
+    have = {p["page"] for p in pages if (p.get("markdown") or "").strip()}
+    if have and (missing := [n for n in range(1, page_count + 1) if n not in have]):
+        metadata["pages_without_text"] = missing
+    if ocr_unsure:
+        metadata["ocr_unsure_pages"] = sorted(ocr_unsure)
     out = {
         "filename": path.name,
         "sha256": sha256_file(path),
@@ -1200,6 +1297,16 @@ def _docling_result(path: Path, pages: list[dict], page_count: int, *,
     if text_positions:
         out["text_positions"] = text_positions
     return out
+
+
+def _ocr_unsure_pages(conversion) -> list[int]:
+    """The 1-indexed pages whose OCR'd lines the engine was unsure of on average (D474), from
+    Docling's per-page confidence; none where this Docling reports no such score."""
+    try:
+        scores = {n: float(p.ocr_score) for n, p in conversion.confidence.pages.items()}
+    except Exception:  # noqa: BLE001 — a missing score is nothing to report
+        return []
+    return sorted(n for n, score in scores.items() if score < OCR_UNSURE_BELOW)   # NaN: no OCR
 
 
 _PAGE_BREAK = "\n\n<!-- page-break -->\n\n"
@@ -1263,7 +1370,9 @@ def pdf_ocr_plan(path: Path, total_pages: int) -> tuple[list[int], list[int]]:
 
     `is_page_garbled()` turns several signals into one page's verdict; this turns the per-page
     verdicts into the document's plan. A page is forced when it has no text layer, or when its text
-    layer reads garbled; only the second counts as `garbled_detected`. Forcing a page with no text
+    layer reads garbled or is a poor OCR of the scan (D476); only the second counts as
+    `garbled_detected`. A scan with just a stamp typed over it is forced too (D475): its own few
+    words would otherwise pass for the page's text layer. Forcing a page with no text
     layer costs nothing — Docling's full-page OCR only destroys an existing text layer — and catches
     content Docling's own OCR skips (text drawn as vector paths, a small scanned annotation). If the
     text layer can't be read at all, every page is forced."""
@@ -1275,9 +1384,11 @@ def pdf_ocr_plan(path: Path, total_pages: int) -> tuple[list[int], list[int]]:
     for i, sample in enumerate(samples):
         if not sample.text.strip():
             force_pages.append(i)
-        elif is_page_garbled(sample):
+        elif is_page_garbled(sample) or is_poor_ocr(sample):
             force_pages.append(i)
             garbled_pages.append(i)
+        elif is_stamped_scan(sample):
+            force_pages.append(i)
     return force_pages, garbled_pages
 
 
@@ -1416,6 +1527,7 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
             text_positions=result.get("text_positions"),
             ocr_engine=result.get("ocr_engine") or "unknown",
             docling_device=result.get("docling_device"),
+            ocr_unsure=result.get("ocr_unsure"),
         )
 
     # Small PDFs and all other formats: single Docling conversion
@@ -1438,8 +1550,11 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
         except Exception as e:
             return {"error": f"Failed to build converter: {e}"}
     elif path.suffix.lower() in IMAGE_SUFFIXES:
-        with _timed("models"):
-            converter = _cached_converter(("image",), build_image_converter)
+        try:
+            with _timed("models"):
+                converter = _cached_converter(("image",), build_image_converter)
+        except Exception as e:
+            return {"error": f"Failed to build converter: {e}"}
     else:
         converter = _cached_converter(("other",), DocumentConverter)
 
@@ -1481,7 +1596,8 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
     _add_docling_timings(result)
     doc = result.document
     pages = _markdown_pages(doc)
-    page_count = max(p["page"] for p in pages)
+    # The file's own count: a last page with no text still counts (D474).
+    page_count = max(total_pages, *(p["page"] for p in pages))
 
     # Positions only where the page's text is the OCR's (D289): a PDF converted with full-page
     # OCR (every page of this conversion), or an image. A page that kept its own text layer is
@@ -1489,11 +1605,12 @@ def process_with_docling(path: Path, force_ocr: bool = False, detect: bool = Tru
     positions = None
     if (is_pdf and force_ocr) or path.suffix.lower() in IMAGE_SUFFIXES:
         positions = _text_positions.block(_text_positions.from_conversion(result),
-                                          _ocr_engine_name(converter) if is_pdf else "auto")
+                                          _ocr_engine_name(converter))
 
     out = _docling_result(path, pages, page_count,
                           ocr_used=force_ocr, garbled=bool(garbled_pages),
-                          text_positions=positions, ocr_engine=ocr_engine_used(converter))
+                          text_positions=positions, ocr_engine=ocr_engine_used(converter),
+                          ocr_unsure=_ocr_unsure_pages(result))
     if device:
         out["metadata"]["docling_device"] = device
     return out
@@ -1567,6 +1684,9 @@ def _merge_reading(result: dict, fresh: dict) -> None:
     pages = [new.get(p["page"], p) for p in result.get("pages") or []]
     pages += [p for n, p in new.items() if n not in have]
     result["pages"] = sorted(pages, key=lambda p: p["page"])
+    meta = result.get("metadata") or {}
+    if missing := [n for n in meta.pop("pages_without_text", None) or [] if n not in new]:
+        meta["pages_without_text"] = missing
     tp = fresh.get("text_positions")
     if isinstance(tp, dict) and tp.get("pages"):
         old = result.get("text_positions") or tp
@@ -1693,19 +1813,26 @@ def convert_file(path: Path, *, force_ocr: bool = False, no_force_ocr: bool = Fa
         _transcribe.os_environ_quiet()
         with _timed("transcribe"):
             result = _transcribe.process_media(path, emit=_transcribe.stderr_emitter)
+    elif suffix in CONVERT_OR_REFUSE:
+        result = process_with_docling(path)
+        if "error" in result:
+            return {"error": f"This {CONVERT_OR_REFUSE[suffix]} file could not be read. Open it in "
+                             f"the program it came from, save it as a PDF, and add that copy."}
     elif suffix in DOCLING_SUFFIXES:
         _enable_docling_timings()
         result = process_with_docling(path, force_ocr=force_ocr,
                                       detect=not no_force_ocr, ocr_lang=ocr_lang)
     else:
-        try:
-            result = process_direct_text(path, encoding_errors="strict")
-            if is_garbled(result["pages"][0]["markdown"]):
-                result["metadata"]["garbled_detected"] = True
-        except UnicodeDecodeError:
+        # An unknown suffix is read as text when it is text, whatever its encoding; anything else
+        # is Docling's to recognize or refuse.
+        result = process_direct_text(path)
+        text = result["pages"][0]["markdown"]
+        if _text_encoding.is_binary(text):
             _enable_docling_timings()
             result = process_with_docling(path, force_ocr=force_ocr,
                                           detect=not no_force_ocr)
+        elif is_garbled(text):
+            result["metadata"]["garbled_detected"] = True
 
     if "error" in result:
         return result

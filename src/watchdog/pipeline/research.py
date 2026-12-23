@@ -59,7 +59,7 @@ _TIMEOUT = 30
 _USER_AGENT = "watchdog-research/1.0 (+https://github.com/tomcardoso/watchdog)"
 
 _SUPPORTED_SUFFIXES = DIRECT_TEXT_SUFFIXES | DOCLING_SUFFIXES | MEDIA_SUFFIXES
-_HTML_EXTS = {".html", ".xhtml"}
+_HTML_EXTS = {".html", ".htm", ".xhtml"}
 
 # Content-Type → extension, restricted to suffixes chew already understands (preprocess.py).
 _CONTENT_TYPE_EXT = {

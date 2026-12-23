@@ -457,3 +457,71 @@ def test_postflight_settles_the_order_from_the_document_pages(tmp_path):
     staged = json.loads((vault / ".watchdog" / "extracted" / f"{sha}.json").read_text())
     fact = staged["document"]["key_facts"][0]
     assert fact["date"] == "2021-04-03" and fact["date_basis"] == "inferred"
+
+
+# ── two-digit years, decades, impossible dates (D471); a document's own date (D472) ──────
+
+def test_a_two_digit_year_that_could_be_either_century_is_not_guessed():
+    r = dates.read("3-Mar-65")
+    assert (r.date, r.pending, r.readings) == ("", dates.PENDING_CENTURY, ("1965-03-03", "2065-03-03"))
+    assert dates.read("3-Mar-21").date == "2021-03-03"
+    assert dates.read("3-Mar-99").date == "1999-03-03"
+    item = {"text": "3-Mar-65", "pending": r.pending, "readings": list(r.readings)}
+    assert dates.validate(item, {"start": "1965-03-03", "end": ""}) == {"start": "1965-03-03", "end": ""}
+    assert dates.validate(item, {"start": "1964-03-03", "end": ""}) is None
+    assert "1965-03-03 or 2065-03-03" in dates.build_prompt([item])
+
+
+def test_the_documents_day_month_order_does_not_pick_a_century():
+    ext = {"document": {"key_facts": [{"fact": "Born.", "date": "3-Mar-65"}]}}
+    dates.sanitize(ext, {1: "Filed 25/04/2021"})
+    assert ext["document"]["key_facts"][0]["date_pending"] == dates.PENDING_CENTURY
+
+
+@pytest.mark.parametrize("text,start,ok", [
+    ("12/05/61", "1961-05-12", True), ("12/05/61", "1962-05-12", False),
+    ("June '98", "1998-06", True), ("21-03-15", "2021-03-15", True),
+    ("April 12", "2012-04", False),     # a day, not a year
+])
+def test_a_year_printed_with_two_digits_checks_the_answer(text, start, ok):
+    item = {"text": text, "fact": "He was born.", "doc_date": "2023-01-01"}
+    assert bool(dates.validate(item, {"start": start, "end": ""})) is ok
+
+
+def test_a_decade_is_not_its_first_year():
+    for text in ("1990s", "the 1990's", "années 1990", "c. 1987"):
+        assert dates.read(text).pending == dates.PENDING_UNRESOLVED, text
+    assert dates.validate({"text": "the 1990s"}, {"start": "1990", "end": "1999"})
+    assert dates.validate({"text": "the 1990s"}, {"start": "1990", "end": "2001"}) is None
+
+
+def test_an_impossible_iso_date_is_kept_as_printed_and_warned_about():
+    ext = {"document": {"key_facts": [{"fact": "Signed.", "date": "2021-02-30"}]}}
+    (warning,) = dates.sanitize(ext)
+    fact = ext["document"]["key_facts"][0]
+    assert "2021-02-30" in warning
+    assert (fact["date"], fact["date_text"], fact.get("date_pending")) == ("", "2021-02-30", None)
+
+
+@pytest.mark.parametrize("printed,pages,stored", [
+    ("March 3, 2019", {}, "2019-03-03"), ("3 mars 2019", {}, "2019-03-03"),
+    ("03/04/2019", {}, "03/04/2019"), ("03/04/2019", {1: "Filed 25/04/2019"}, "2019-04-03"),
+    ("spring 2019", {}, "spring 2019"), ("2019-03-03", {}, "2019-03-03"), (None, {}, None),
+])
+def test_a_documents_own_date_is_read_or_kept_as_printed(printed, pages, stored):
+    doc = {"date_of_document": printed, "key_facts": []}
+    dates.sanitize({"document": doc}, pages)
+    assert doc["date_of_document"] == stored
+    assert doc.get("date_of_document_text") == (printed if stored != printed else None)
+
+
+def test_a_date_stored_as_printed_is_placed_when_read_back():
+    assert dates.placed("March 3, 2019") == "2019-03-03"
+    assert dates.placed("03/04/2019") == "2019"
+    from watchdog.pipeline.entity_facts import _date_key
+    from watchdog.session_lookup import _date_ok
+    assert _date_key("March 3, 2019") == "2019-03-03" and _date_key("undated") == "9999-99-99"
+    assert _date_ok("3 mars 2019", "2019-01", "2019-06") and not _date_ok("undated", "2019", None)
+    # A relative date is placed from it.
+    assert dates.validate({"text": "the following Tuesday", "fact": "Met.", "doc_date": "March 3, 2019"},
+                          {"start": "2019-03-05", "end": ""})

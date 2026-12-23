@@ -269,6 +269,10 @@ def document(vault: str, sha: str) -> dict:
     metadata = queue.get("metadata") if isinstance(queue, dict) else None
     # Read in which language (D383): kept in the registry once committed, in the queue until then.
     language = rec.get("language") or (metadata or {}).get("language")
+    # Pages with no text, and scanned pages that were hard to read (D474): the queue's until commit.
+    def page_list(key: str) -> list[int]:
+        return [p for p in ex_doc.get(key) or (metadata or {}).get(key) or [] if isinstance(p, int)]
+
     file_metadata = rec.get("file_metadata") or ex_doc.get("file_metadata") or {}
 
     return {
@@ -283,6 +287,8 @@ def document(vault: str, sha: str) -> dict:
         "metadata": vaultio.plain(metadata) if isinstance(metadata, dict) else None,
         "media": vaultio.media_info(rec),
         "language": vaultio.plain(language) if isinstance(language, dict) else None,
+        "pages_without_text": page_list("pages_without_text"),
+        "ocr_unsure_pages": page_list("ocr_unsure_pages"),
         "extract_model": rec.get("extract_model") or None,
         "extract_effort": rec.get("extract_effort") or None,
         "record_skill_hash": rec.get("record_skill_hash") or None,

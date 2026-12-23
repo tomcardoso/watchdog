@@ -254,6 +254,9 @@ test('every screen renders against the demo investigation', async () => {
     {
       await tipped.hover()
       const tip = page.getByRole('tooltip')
+      // The viewer scrolls its pages into place as they load, which must not take away a tooltip
+      // outside them.
+      await page.locator('.pdf-scroll').evaluate((el) => el.dispatchEvent(new Event('scroll')))
       await expect(tip).toBeVisible({ timeout: 3000 })
       const box = (await tip.boundingBox())!
       const view = page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })))

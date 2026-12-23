@@ -104,8 +104,10 @@ def clear_cache() -> None:
 
 
 def _date_key(date: str | None) -> str:
-    """A sortable form of YYYY, YYYY-MM or YYYY-MM-DD; anything else sorts after every date."""
-    d = (date or "").strip()
+    """A sortable form of a date, a document's stored as printed included (`dates.placed`);
+    one that cannot be placed sorts after every date."""
+    from watchdog.pipeline.dates import placed
+    d = placed(str(date or ""))
     if len(d) == 4 and d.isdigit():
         return d + "-00-00"
     if len(d) == 7 and d[:4].isdigit():

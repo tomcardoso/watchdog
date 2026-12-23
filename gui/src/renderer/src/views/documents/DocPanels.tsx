@@ -12,7 +12,7 @@ import { TYPE_META, typeMeta } from '@renderer/lib/entityTypes'
 import { fmtDate, fmtDateTime, plural } from '@renderer/lib/format'
 import { navigate, useVault } from '@renderer/lib/store'
 import { fmtDuration, pageLabel } from '@renderer/lib/media'
-import { readIn } from '@renderer/lib/readIn'
+import { pageRanges, readIn } from '@renderer/lib/readIn'
 import { readWith } from '@renderer/lib/readWith'
 import type { DocumentDetail, MediaInfo } from '@shared/api'
 import type { JumpTarget } from './PdfViewer'
@@ -170,6 +170,8 @@ export function DetailsTab({ d }: { d: DocumentDetail }) {
                 ] as [string, ReactNode][])
               : ([
                   ['Text read with', readWith(d.metadata) ?? '—'],
+                  ...(d.pages_without_text.length ? [['No text on', `${pageRanges(d.pages_without_text)}: blank, a picture, or missed`]] : []),
+                  ...(d.ocr_unsure_pages.length ? [['Hard to read', `${pageRanges(d.ocr_unsure_pages)}: check names and figures against the page`]] : []),
                   ['Language', d.language ? [`${readIn(d.language)}.`, ...(d.language.notes ?? [])].join(' ') : '—']
                 ] as [string, ReactNode][])),
             [

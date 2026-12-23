@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Copy, FileText, LayoutGrid, List as ListIcon, Rotat
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DocThumb } from '@renderer/components/DocThumb'
 import { Button, Callout, Empty, ErrorNote, Segmented, Skeleton, useDebounced } from '@renderer/components/ui'
-import { fmtDate, fmtNum, plural } from '@renderer/lib/format'
+import { docDateKey, fmtDate, fmtNum, plural } from '@renderer/lib/format'
 import { fmtDuration } from '@renderer/lib/media'
 import { useRpc } from '@renderer/lib/rpc'
 import { useJobRunningIn } from '@renderer/lib/jobs'
@@ -45,7 +45,7 @@ function compare(a: DocumentRow, b: DocumentRow, key: SortKey, dir: 1 | -1): num
   let x: string | number | null, y: string | number | null
   switch (key) {
     case 'ingested': x = a.ingested_at; y = b.ingested_at; break
-    case 'docdate': x = a.date_of_document; y = b.date_of_document; break
+    case 'docdate': x = docDateKey(a.date_of_document); y = docDateKey(b.date_of_document); break
     case 'pages': x = a.page_count; y = b.page_count; break
     case 'entities': x = a.entity_count; y = b.entity_count; break
     default: return titleOf(a).localeCompare(titleOf(b), 'en-CA', { sensitivity: 'base', numeric: true }) * dir

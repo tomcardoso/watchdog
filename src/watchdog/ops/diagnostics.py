@@ -32,8 +32,8 @@ FORMAT_VERSION = 1
 # ── fixed vocabularies: a value outside one is counted as "other", never printed ─────────────────
 
 _FILE_TYPES = frozenset({
-    "pdf", "docx", "pptx", "xlsx", "html", "xhtml", "xml", "asciidoc", "adoc", "tex", "vtt",
-    "txt", "csv", "md", "jpg", "jpeg", "png", "tiff", "tif", "bmp", "webp",
+    "pdf", "docx", "pptx", "xlsx", "html", "htm", "xhtml", "xml", "asciidoc", "adoc", "tex", "vtt",
+    "txt", "csv", "md", "rtf", "eml", "msg", "jpg", "jpeg", "png", "tiff", "tif", "bmp", "webp",
     "mp3", "wav", "m4a", "mp4", "mov", "mkv", "webm", "flac", "ogg", "aac",
 })
 _ENTITY_TYPES = frozenset({"person", "organization", "public-body", "place", "asset", "proceeding"})
@@ -42,7 +42,8 @@ _TIERS = frozenset({"high", "medium", "low"})
 _DECIDED_BY = frozenset({"rule", "model", "reporter"})
 # The rule names `pipeline.identity` and the reconciler give a verdict: code's own words.
 _RULES = frozenset({
-    "same-identifier", "same-name-shared-attribute", "same-name", "same-partial-name",
+    "same-identifier", "same-identifier-other-name", "different-identifier",
+    "same-name-shared-attribute", "same-name", "same-partial-name",
     "partial-name", "distinctive-name", "generic-name", "reordered-name", "similar-name",
 })
 _CANDIDATE_STATUS = frozenset({"open", "merged", "dismissed"})
