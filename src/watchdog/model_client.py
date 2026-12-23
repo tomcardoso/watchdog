@@ -124,10 +124,7 @@ _SYSTEM_PROMPT = (
 # Sent on Claude models that ship thinking off by default (`catalog_needs_thinking_param`, #635,
 # D206) — `adaptive` lets the model decide per-call whether/how deeply to think rather than
 # forcing a fixed budget, and `summarized` display keeps the (billed) thinking output bounded to
-# a summary rather than the full trace. Never sent on a continuation retry (I4-adjacent): Anthropic
-# rejects an assistant-turn prefill while thinking is on, and `_api_complete_async`'s pagination
-# path prefills the truncated partial to resume it — see that function's `prefix is not None`
-# branch, which omits this deliberately.
+# a summary rather than the full trace.
 _THINKING_ADAPTIVE = {"type": "adaptive", "display": "summarized"}
 
 # Saving model reasoning (D368): set for the duration of one `acomplete_json` call when its caller
@@ -1094,14 +1091,13 @@ def _anthropic_client(anthropic_mod, api_key: str):
 
 async def _api_complete_async(prompt: str | list[dict], model_id: str, schema: dict,
                               api_key: str | None, max_tokens: int,
-                              effort: str | None = None, prefix: str | None = None) -> dict:
+                              effort: str | None = None) -> dict:
     """Claude Messages API backend with structured output. `prompt` may be a string or content blocks
     carrying a `cache_control` breakpoint.
 
-    `prefix` continues a truncated response by prefilling it as the assistant turn; structured-output
-    enforcement and `thinking` are dropped on that call (constrained decoding can't resume
-    mid-object, and Anthropic rejects prefill with thinking on), and the shell validates the joined
-    result. `finish_reason` mirrors `stop_reason`.
+    A truncated response is never continued: Claude 4.6 and later reject a prefilled assistant turn,
+    and Anthropic's resumption tokens aren't given to a request with an output format (D441).
+    `finish_reason` mirrors `stop_reason`.
 
     Uses streaming: the SDK refuses a non-streaming request once `max_tokens` exceeds about 21,333,
     well under the catalogued envelope, and a long silent non-streaming connection is what
@@ -1110,22 +1106,14 @@ async def _api_complete_async(prompt: str | list[dict], model_id: str, schema: d
     import anthropic
 
     messages = [{"role": "user", "content": prompt}]
-    kwargs: dict = {}
-    if prefix is None:
-        # `effort` composes with the structured-output `format` inside the one output_config dict.
-        output_config = {"format": {"type": "json_schema", "schema": _claude_wire_schema(schema)}}
-        if effort:
-            output_config["effort"] = effort
-        kwargs["output_config"] = output_config
-        thinking = _claude_thinking_param(model_id)
-        if thinking:
-            kwargs["thinking"] = thinking
-    else:
-        # Continuation: prefill the partial (Anthropic rejects a trailing-whitespace assistant
-        # turn, so rstrip — JSON ignores inter-token whitespace, so the concatenation is intact).
-        messages.append({"role": "assistant", "content": prefix.rstrip()})
-        if effort:
-            kwargs["output_config"] = {"effort": effort}
+    # `effort` composes with the structured-output `format` inside the one output_config dict.
+    output_config = {"format": {"type": "json_schema", "schema": _claude_wire_schema(schema)}}
+    if effort:
+        output_config["effort"] = effort
+    kwargs: dict = {"output_config": output_config}
+    thinking = _claude_thinking_param(model_id)
+    if thinking:
+        kwargs["thinking"] = thinking
     try:
         # `.messages.stream(...)` (#598, superseding `.with_raw_response.create(...)` — see the
         # streaming note above) issues the actual HTTP request inside `__aenter__`, so the
@@ -1536,7 +1524,7 @@ class _BackendMeta:
 # or Settings → Models & keys) rather than one of the fixed URLs above — `dynamic_base_url` marks them so
 # `acomplete_json` partial-applies the resolved URL per call instead of at import time.
 _BACKEND_META: dict[str, _BackendMeta] = {
-    "claude-api":       _BackendMeta(provider="anthropic", supports_continuation=True),
+    "claude-api":       _BackendMeta(provider="anthropic"),
     "claude-agent-sdk": _BackendMeta(provider="anthropic"),
     # claude-batch/openai-batch are real, selectable backends (settings validation, auth resolution)
     # but are never dispatched through the single-call acomplete_json path — each provider's
@@ -1654,12 +1642,12 @@ def _resolve_backend_auth(requested: str | None) -> tuple[str, str, str | None, 
 # inferring it from a parse failure, which would silently accept a truncated-but-parseable
 # response — and (b) for backends that support prefill continuation, re-issues the call with
 # the partial output prefilled and concatenates the halves until the model stops naturally.
-# Backends that can't continue (openai/gemini return a new message, not a continuation; the
-# agent SDK has no cap to hit) never paginate; a truncated result from them is rejected so the
+# Backends that can't continue (openai/gemini return a new message, not a continuation; claude-api
+# rejects a prefill, D441; the agent SDK has no cap to hit) never paginate; a truncated result from them is rejected so the
 # orchestrator falls back to bounded-output sectioning.
 
-# Which backends support continuation (Claude assistant prefill; DeepSeek chat-prefix-completion
-# beta) is recorded per-backend in `_BackendMeta.supports_continuation` above.
+# Which backends support continuation (only DeepSeek, through its chat-prefix-completion beta) is
+# recorded per-backend in `_BackendMeta.supports_continuation` above.
 # Hard cap on continuation rounds so a pathological run can't loop forever; hitting it leaves the
 # result flagged truncated → the orchestrator sections instead.
 _MAX_CONTINUATIONS = 8
@@ -1746,8 +1734,7 @@ async def _complete_with_pagination(backend_fn, backend: str, prompt, model_id: 
         cost += out.get("cost_usd") or 0.0
         reasoning.append(out.get("reasoning"))
     if backend == "claude-api":
-        # The request asked for every property, null where there is no value (D400); a continued
-        # answer is only whole JSON once joined, so the nulls are dropped here, not per call.
+        # The request asked for every property, null where there is no value (D400).
         text = _denormalize_strict_json(text, schema)
     return {"text": text, "usage": usage, "cost_usd": cost,
             "truncated": _is_truncated(out.get("finish_reason")),
@@ -1858,7 +1845,8 @@ async def _acomplete_json(*, task: str, prompt: str | list[dict], schema: dict, 
             # much text made it out — say so rather than blaming the document's density.
             usage = out.get("usage") or {}
             reasoning = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0
-            visible = (usage.get("completion_tokens") or 0) - reasoning
+            # Claude reports its total, thinking included, as `output_tokens` (D441).
+            visible = (usage.get("completion_tokens") or usage.get("output_tokens") or 0) - reasoning
             if not out.get("text"):
                 budget = f"{reasoning:,}-token " if reasoning else ""
                 last_err = (f"the model used its entire {budget}output budget on internal "
