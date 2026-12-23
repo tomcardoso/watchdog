@@ -108,16 +108,109 @@ def build_json(query: str, passages: list[dict], notes: list[dict],
     }
 
 
+# Everyday short forms of given names, as groups that can stand for each other in a search (D490).
+# Only a search uses them, to offer a name for the reporter to judge: they never join two records.
+_SHORT_FORMS = [frozenset(g.split()) for g in """
+alexander alexandre alex
+alexandra alex
+andrew andy drew
+anthony tony
+benjamin ben
+catherine katherine kathryn cathy kathy kate katie
+charles charlie chuck
+christopher chris
+christine christina chris
+daniel dan danny
+david dave
+deborah debra deb debbie
+donald don
+edward ed eddie ted
+elizabeth liz beth betty
+francis frank
+frederick fred
+gerald gerry jerry
+gregory greg
+james jim jimmy jamie
+jeffrey geoffrey jeff geoff
+jennifer jen jenny
+john jack johnny
+jonathan jon
+joseph joe
+joshua josh
+kenneth ken
+lawrence laurence larry
+margaret maggie peggy meg
+matthew matt
+michael mike
+nicholas nicolas nick
+patricia pat patty tricia
+patrick pat
+peter pete
+philip phillip phil
+raymond ray
+rebecca becky
+richard rick dick rich
+robert bob rob bobby
+ronald ron
+samantha sam
+samuel sam
+stephen steven steve
+susan sue suzanne
+theodore ted
+thomas tom tommy
+timothy tim
+victoria vicky
+vincent vince
+walter walt
+william bill will billy
+""".strip().splitlines()]
+
+
+def _similar_person(term: str, name: str) -> bool:
+    """Whether two spellings could be one person: the same surname, and given names that agree in
+    full, as an initial, or as a short form. A surname alone never counts, nor do two different
+    generational suffixes."""
+    from watchdog.pipeline.identity import person_parts, person_relation
+    (ga, sa, xa), (gb, sb, xb) = person_parts(term), person_parts(name)
+    if not ga or not gb or not sa:
+        return False
+    if person_relation(term, name):
+        return True
+    return sa == sb and not (xa and xb and xa != xb) and any(
+        ga[0] in g and gb[0] in g for g in _SHORT_FORMS)
+
+
+def similar_name(entry: dict, term: str) -> str | None:
+    """The spelling of entity `entry` that `term` resembles without containing the same text, or
+    None (D490). A person by `_similar_person`; when the record holds a full name, only its full
+    names are compared, so "John Roe" does not meet Jane Roe through her alias "J. Roe". Anything
+    else when the words are the same once accents, punctuation, "the" and the legal ending are
+    set aside ("Acme Holdings Ltd." and "Acme Holdings Limited")."""
+    from watchdog.pipeline import identity
+    from watchdog.pipeline.role_labels import is_role_label
+    names = [n for n in [entry.get("name"), *(entry.get("aliases") or [])]
+             if isinstance(n, str) and n.strip() and not is_role_label(n)]
+    if entry.get("type") == "person":
+        full = [n for n in names if identity.is_full_person_name(n)]
+        return next((n for n in full or names if _similar_person(term, n)), None)
+    want = identity.core_words(term)
+    return next((n for n in names if want and identity.core_words(n) == want), None)
+
+
 def manifest_matches(manifest: dict, term: str) -> list[dict]:
-    """Entities whose name or any alias contains `term` (case-insensitive substring)."""
+    """Entities whose name or any alias contains `term` (case-insensitive substring), then those
+    with only a similar name, each of which carries the spelling as `similar` (D490)."""
     t = term.lower()
-    hits = []
+    hits, similar = [], []
     for eid, entry in manifest.items():
         names = [entry.get("name", ""), *entry.get("aliases", [])]
         if any(t in n.lower() for n in names if n):
             hits.append({"id": eid, "name": entry.get("name"), "type": entry.get("type"),
                         "note_path": entry.get("note_path")})
-    return hits
+        elif spelling := similar_name(entry, term):
+            similar.append({"id": eid, "name": entry.get("name"), "type": entry.get("type"),
+                            "note_path": entry.get("note_path"), "similar": spelling})
+    return hits + similar
 
 
 def batch_report(vault: Path, terms: list[str], limit: int) -> tuple[list[dict], int]:
@@ -170,7 +263,8 @@ def everywhere_report(all_projects: dict, terms: list[str], limit: int) -> tuple
         error = None
         for term in terms:
             for e in manifest_matches(manifest, term):
-                entities_by_id[e["id"]] = e
+                if e["id"] not in entities_by_id or "similar" not in e:
+                    entities_by_id[e["id"]] = e
             try:
                 hits.extend(fulltext.search(vault, term, limit=limit))
             except Exception as e:

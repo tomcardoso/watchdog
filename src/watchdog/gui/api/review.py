@@ -151,7 +151,8 @@ def _watch_recording(v, what: str):
 @method("review.watchlist")
 def watchlist(vault: str) -> dict:
     """The watchlist's terms, each with how many hits are still open for it (the watchlist-hit
-    items in Review) and whether it is a `/regex/`."""
+    items in Review), whether it is a `/regex/`, and `shared`: it is watched in every
+    investigation (D490)."""
     from watchdog.review import open_items
     from watchdog.pipeline import watchlist as _watchlist
 
@@ -160,13 +161,15 @@ def watchlist(vault: str) -> dict:
     for item in open_items(v, ("alerts",)):
         hits[item.get("term") or ""] = hits.get(item.get("term") or "", 0) + 1
     return {"terms": [{"term": t["term"], "regex": t["term"].startswith("/") and t["term"].endswith("/")
-                       and len(t["term"]) >= 2, "hits": hits.get(t["term"], 0)}
+                       and len(t["term"]) >= 2, "hits": hits.get(t["term"], 0),
+                       "shared": t["shared"]}
                       for t in _watchlist.load_terms(v)]}
 
 
 @method("review.watchlistAdd")
-def watchlist_add(vault: str, term: str) -> dict:
-    """Add one term to `watchlist.md` (the file a session's `watchlist_add` tool appends to). Blank,
+def watchlist_add(vault: str, term: str, shared: bool = False) -> dict:
+    """Add one term to `watchlist.md` (the file a session's `watchlist_add` tool appends to), or
+    with `shared` to the list for every investigation, which has no history. Blank,
     duplicate and malformed terms are refused with a plain message."""
     from watchdog.pipeline import watchlist as _watchlist
 
@@ -174,23 +177,29 @@ def watchlist_add(vault: str, term: str) -> dict:
     if not isinstance(term, str):
         raise RpcError("The term must be text.", code="bad_params")
     try:
-        clean = _watchlist.check_term(v, term)
+        clean = _watchlist.check_term(v, term, bool(shared))
     except ValueError as e:
         raise RpcError(str(e), code="bad_params") from None
+    if shared:
+        added = _watchlist.add_terms(v, [clean], shared=True)
+        return {"added": added[0] if added else None}
     with _watch_recording(v, "add"):
         added = _watchlist.add_terms(v, [clean])
     return {"added": added[0] if added else None}
 
 
 @method("review.watchlistRemove")
-def watchlist_remove(vault: str, term: str) -> dict:
+def watchlist_remove(vault: str, term: str, shared: bool = False) -> dict:
     from watchdog.pipeline import watchlist as _watchlist
 
     v = require_vault(vault)
     if not isinstance(term, str) or not term.strip():
         raise RpcError("No term was given.", code="bad_params")
-    with _watch_recording(v, "remove"):
-        removed = _watchlist.remove_term(v, term)
+    if shared:
+        removed = _watchlist.remove_term(v, term, shared=True)
+    else:
+        with _watch_recording(v, "remove"):
+            removed = _watchlist.remove_term(v, term)
     if not removed:
         raise RpcError("That term isn't on the list.", code="not_found")
     return {"removed": term.strip()}

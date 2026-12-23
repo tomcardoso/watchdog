@@ -164,7 +164,8 @@ def _term_hits(index: _DocIndex, report_row: dict, vault_name: str | None = None
     for e in report_row["entities"]:
         hits.append({"kind": "entity", "title": e.get("name"), "note": e.get("note_path"),
                      "page": None, "text": None, "path": e.get("note_path"), "sha": None,
-                     "type": e.get("type")})
+                     "type": e.get("type"),
+                     **({"similar": e["similar"]} if e.get("similar") else {})})
     for h in report_row["hits"]:
         item = _exact_hit(index, h)
         hits.append({k: item[k] for k in ("kind", "title", "note", "page", "text", "path", "sha")})
@@ -231,6 +232,41 @@ def everywhere(query: str, top: int = 5) -> dict:
             "error": r["error"],
         })
     return {"vaults": vaults, "skipped": [{"slug": slug, "reason": reason} for slug, reason in skipped]}
+
+
+@method("search.everywhereMeaning")
+def everywhere_meaning(query: str, top: int = 3) -> dict:
+    """The passages closest in meaning to `query` in each investigation (D490), best first within
+    one. They are not reranked, which would take a model pass per investigation. An investigation
+    with no index yet, or whose index could not be read, is in `skipped` with why."""
+    from watchdog.pipeline import embed
+    from watchdog.projects import check_health
+
+    if not isinstance(query, str) or not query.strip():
+        raise RpcError("Type something to search for.", code="bad_params")
+    n = _top(top)
+    if not engine_setup.engine_ready():
+        return {"pending": True, "vaults": [], "skipped": []}
+    vaults, skipped = [], []
+    projects = {k: p for k, p in vaultio.registered_projects().items() if not p.get("archived")}
+    for slug, info in sorted(projects.items(), key=lambda x: x[1]["name"]):
+        problem = check_health(info)
+        path = Path(info["path"])
+        if not problem and not embed.index_stats(path)["passages"]:
+            problem = "nothing indexed for search yet"
+        if not problem:
+            try:
+                rows = embed.search(path, query.strip(), top_n=n, min_score=-1.0, scope="corpus", rerank=False)
+            except Exception as e:  # noqa: BLE001 — one unreadable index must not hide the others
+                problem = f"{type(e).__name__}: {e}"
+        if problem:
+            skipped.append({"slug": slug, "reason": problem})
+            continue
+        index = _DocIndex(path)
+        vaults.append({"slug": slug, "name": info["name"], "passages": [
+            {"filename": r.get("filename"), "page": r.get("page"), "text": r.get("text"),
+             "score": round(float(r["score"]), 4), **index.refs(index.passage_sha(r))} for r in rows]})
+    return {"pending": False, "vaults": vaults, "skipped": skipped}
 
 
 @method("search.status")
