@@ -1034,11 +1034,11 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   JSON mode plus the schema in the prompt (D98). `local`/`openrouter` take a configured base URL;
   `local` takes an optional `local_context_window` (D139). A failed call retries on the same model
   and effort (I4). Auth and billing failures raise `ProviderAuthError` (D242).
-- **Catalogue (D142, D217, D249, D250, D310).** `model_catalog.yaml` single-sources ids, pricing
+- **Catalogue (D142, D217, D249, D250, D310, D442).** `model_catalog.yaml` single-sources ids, pricing
   (including time-of-day, optionally weekday-only, `price_periods`), context windows, output caps,
-  tokenizer ratios and capability flags. It holds each provider's current frontier models: a
-  superseded or retired model is removed, with no alias (D300, D310), unless something still needs
-  it. A price that changes on a calendar date is changed by hand on the day.
+  tokenizer ratios and capability flags. It holds each provider's newest models at about
+  the level of Claude's Haiku and Sonnet, nothing larger: a superseded or retired model is removed,
+  and a saved setting naming it reads as its replacement (`defaults.REPLACED_MODELS`, D442). A price that changes on a calendar date is changed by hand on the day.
 - **Cost (D217, D366).** Providers return token counts, not prices, so `model_client` prices every
   call: `_api_cost`/`_batch_cost` (Claude) and `_openai_cost`/`_openai_batch_cost` (every other
   provider) measure the prompt by the provider's own definition and take the rate card

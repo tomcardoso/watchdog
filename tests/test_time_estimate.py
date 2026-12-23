@@ -55,7 +55,7 @@ def test_the_estimate_scales_this_investigation_s_pace_by_the_batch(tmp_path):
 
 def test_another_model_s_runs_do_not_count_and_the_store_is_the_fallback(tmp_path, monkeypatch):
     from watchdog import telemetry_db
-    _write_runs(tmp_path, [_run(model="claude-sonnet-5-5")])
+    _write_runs(tmp_path, [_run(model="claude-sonnet-5-6")])
     monkeypatch.setattr(telemetry_db, "enabled", lambda: True)
     monkeypatch.setattr(telemetry_db, "recent_run_calls", lambda m, b, n: [_run(docs=2, extract_s=100, post_s=0)])
     est = te.estimate(tmp_path, 2, "claude-haiku-5-5", "anthropic")
@@ -77,7 +77,7 @@ def test_recent_run_calls_reads_whole_runs_of_the_model_newest_first(tmp_path, m
     from watchdog import config, telemetry_db
     monkeypatch.setattr(config, "HOME", tmp_path / ".watchdog")
     vault = tmp_path / "v"
-    for run_id, model in (("r1", "claude-haiku-5-5"), ("r2", "claude-sonnet-5-5"), ("r3", "claude-haiku-5-5")):
+    for run_id, model in (("r1", "claude-haiku-5-5"), ("r2", "claude-sonnet-5-6"), ("r3", "claude-haiku-5-5")):
         for task in ("extract", "reconcile"):
             telemetry_db.record_call({"task": task, "model": model, "backend": "anthropic", "filename": "a.pdf",
                                       "input_tokens": 1, "output_tokens": 1, "cache_read_tokens": 0,

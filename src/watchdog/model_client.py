@@ -163,7 +163,7 @@ def _join_reasoning(parts) -> str | None:
 # Reasoning-effort levels for the per-stage `effort` knob (D36) — an abstract intent the
 # pipeline passes down. `model_catalog.yaml`'s `effort_levels` is the single source of truth for
 # which of these a given model actually accepts (#518, D161) — real per-model coverage, not a
-# per-provider flag: it varies across providers (Gemini stops at `high`) and has varied within
+# per-provider flag: it varies across providers (Gemini has no `max`) and has varied within
 # one. `_resolve_effort` below rejects an unsupported request loudly
 # rather than silently dropping it or sending a request the API would reject.
 _EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
@@ -1276,7 +1276,7 @@ def _openai_cost(model_id: str, usage: dict | None) -> float | None:
     which is how DeepSeek states it and the only shape `price_periods` allows.
 
     The rate card is chosen by `prompt_tokens`, which on this API already includes the cached
-    part (D366): a GPT-6 Luna or GPT-5.6 Luna request over 272,000 prompt tokens is billed
+    part (D366): a GPT-6 Luna or GPT-6.1 Terra request over 272,000 prompt tokens is billed
     entirely at the long-prompt card. Reasoning tokens are inside `completion_tokens` (Gemini's
     are folded in first by `_fold_in_hidden_reasoning`) and billed as output."""
     if not usage or model_id not in _OPENAI_PRICING:

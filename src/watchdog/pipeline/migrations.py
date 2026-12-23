@@ -614,7 +614,7 @@ async def _long_prompt_apply(ctx: Context) -> dict:
 MIGRATIONS: list[Migration] = [
     Migration("2026-10-long-prompt-cost", "Cost of past long prompts",
               "In earlier versions a model call whose prompt was over the model's long-prompt line "
-              "(100,000 tokens on Claude Haiku 5.5, 272,000 on GPT-6 Luna and GPT-5.6 Luna) was "
+              "(100,000 tokens on Claude Haiku 5.5, 272,000 on GPT-6 Luna) was "
               "recorded at the lower rate, though the provider billed all of it at the higher one. "
               "Prices those calls again from their stored token counts, so Usage matches the bill; "
               "a key's spending limit keeps the amount it had counted. No AI model is used.",

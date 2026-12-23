@@ -139,7 +139,7 @@ def test_document_detail(rich_vault):
     assert d["sidecar"] == {"source": "Registry", "title": "Filing"}
     assert d["metadata"] is None
     assert (d["extract_model"], d["extract_effort"], d["record_skill_hash"]) == (
-        "claude-sonnet-5-5", "medium", "abc123def456")
+        "claude-sonnet-5-6", "medium", "abc123def456")
     assert [x["sha"] for x in d["duplicates"]] == [SHA3]
 
 

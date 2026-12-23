@@ -15,7 +15,7 @@ def V(vault):
 
 
 def call_rec(task, *, filename="a.pdf", detail=None, cost=0.1, inp=1000, out=200, backend="claude-agent-sdk",
-             auth="subscription", model="claude-sonnet-5-5", latency=2.0, end=None, **extra):
+             auth="subscription", model="claude-sonnet-5-6", latency=2.0, end=None, **extra):
     rec = {"task": task, "filename": filename, "detail": detail, "model": model, "backend": backend,
            "auth_mode": auth, "input_tokens": inp, "output_tokens": out, "cache_read_tokens": 10,
            "cache_write_tokens": 5, "cost_usd": cost, "latency_s": latency, "attempts": 1,
@@ -83,7 +83,7 @@ def test_run_breakdown_by_stage(used):
     assert r["ts"] == "20260301T100000Z"
     assert [s["stage"] for s in r["stages"]] == ["classifier", "extractor", "finalizer"]
     ext = r["stages"][1]
-    assert ext["model"] == "Claude Sonnet 5.5" and ext["backend"] == "claude-agent-sdk (subscription)"
+    assert ext["model"] == "Claude Sonnet 5.6" and ext["backend"] == "claude-agent-sdk (subscription)"
     assert [c["cost_usd"] for c in ext["calls"]] == [0.5, 0.3]            # highest cost first
     first = ext["calls"][0]
     assert first["filename"] == "a.pdf" and first["detail"] == "pages 1–10"

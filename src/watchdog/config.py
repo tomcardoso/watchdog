@@ -17,6 +17,8 @@ import json
 import sys
 from pathlib import Path
 
+from watchdog import defaults
+
 # Set to a folder to use it instead of `~/.watchdog` (tests). Resolved at call time, so a changed
 # HOME is honoured.
 HOME: Path | None = None
@@ -39,9 +41,9 @@ _LEGACY_FINALIZER_KEYS = {
 
 
 def _upgrade(data: dict) -> dict:
-    """Settings saved before D339 read as their replacement: an old per-stage override becomes
-    its group's override unless that is already set, and the old key is dropped, so the next save
-    writes only the new keys."""
+    """Settings saved by an earlier version, read as their replacement. Before D339: an old
+    per-stage override becomes its group's override unless that is already set, and the old key is
+    dropped, so the next save writes only the new keys."""
     data.pop("default_spending_limit", None)     # replaced by per-key limits (D347)
     for gone in ("research_max_rounds", "research_max_fetches"):   # never read by anything (D398)
         data.pop(gone, None)
@@ -49,6 +51,12 @@ def _upgrade(data: dict) -> dict:
         values = [data.pop(old) for old in olds if old in data]
         if new not in data and any(values):
             data[new] = next(v for v in values if v)
+    for key, value in data.items():              # a model since replaced by a newer one (D442)
+        if key.endswith("_model") and isinstance(value, str):
+            backend, model = defaults.split_backend_model(value)
+            if model in defaults.REPLACED_MODELS and backend not in ("local", "openrouter"):
+                new_model = defaults.REPLACED_MODELS[model]
+                data[key] = f"{backend}:{new_model}" if backend else new_model
     return data
 
 
