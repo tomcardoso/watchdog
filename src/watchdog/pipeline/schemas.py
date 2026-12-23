@@ -322,37 +322,29 @@ RECONCILE = _obj(
     ["merges", "contradictions"],
 )
 
-# Post-ingest briefing prose (Python writes the files from this).
+# The briefing written at the end of a run (D484). Python writes the page from this: the headline is
+# its title, and the lines about Review and the documents' own summaries are added in code.
 BRIEFING = _obj(
     {
-        "investigation_status": {"type": "string",
-                                  "description": "one sentence summarizing where the investigation "
-                                                  "stands after this batch"},
-        "what_was_ingested": {"type": "array", "items": {"type": "string"},
-                               "description": "one line per file describing what it is and its "
-                                               "document type"},
-        "new_entities": {"type": "array", "items": {"type": "string"},
-                          "description": "human-readable display names of entities first seen in "
-                                          "this batch — never internal ids/slugs"},
-        "connections": {"type": "array", "items": {"type": "string"},
-                         "description": "connections this batch draws to existing vault entities, "
-                                         "by display name, with what the connection is and why it "
-                                         "matters"},
-        "leads": {"type": "array", "items": {"type": "string"},
-                  "description": "actionable follow-up ideas: open questions, contacts, missing "
-                                  "documents, FOI ideas"},
-        "anomalies": {"type": "array", "items": {"type": "string"},
-                      "description": "things worth a closer look: shared addresses, unexpected "
-                                      "roles, disproportionate transactions, highly-connected "
-                                      "entities with no documented relationships"},
-        "emerging_patterns": {"type": "array", "items": {"type": "string"},
-                               "description": "patterns emerging across documents in this batch or "
-                                               "against the existing vault"},
-        "open_questions": {"type": "array", "items": {"type": "string"},
-                            "description": "unresolved questions the investigation should pursue "
-                                            "next"},
+        "headline": {"type": "string",
+                     "description": "the most important thing the documents show, in one plain "
+                                    "sentence of at most 20 words"},
+        "account": {
+            "type": "array",
+            "items": _obj(
+                {"heading": {**_NULLABLE_STR,
+                             "description": "null for the opening part; otherwise a few words"},
+                 "text": {"type": "string", "description": "one or more short paragraphs"}},
+                ["heading", "text"],
+            ),
+            "description": "what the documents show, by subject",
+        },
+        "not_shown": {"type": "array", "items": {"type": "string"},
+                      "description": "what the documents leave unanswered that matters, at most three"},
+        "next_steps": {"type": "array", "items": {"type": "string"},
+                       "description": "what to do next and what it would settle, at most three"},
     },
-    ["investigation_status", "what_was_ingested"],
+    ["headline", "account", "not_shown", "next_steps"],
 )
 
 # Semantic dedup of one date's colliding timeline events. The model returns `groups` — one

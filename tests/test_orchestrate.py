@@ -64,9 +64,8 @@ def _mock(monkeypatch, *, extraction):
             "extract": extraction,
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "Early days.",
-                         "what_was_ingested": ["test-doc.pdf — Annual Report"],
-                         "new_entities": ["Acme Corp"]},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, extraction)
         return model_client.ModelResult(parsed=parsed, text="", model="m",
                                          backend="claude-agent-sdk", auth_mode="subscription", cost_usd=0.01)
@@ -403,70 +402,6 @@ def test_compact_result_carries_est_input_tokens_when_given():
     assert r["est_input_tokens"] == 250
 
 
-def test_write_briefing_resolves_entity_ids_to_display_names(tmp_path):
-    """#342: on backends that echo the internal id rather than the display name for a new
-    entity, the briefing must still show the display name — resolved deterministically
-    against the registry manifest for this batch, rather than trusting the model."""
-    vault = make_vault(tmp_path)
-    (vault / ".watchdog" / "registry" / "manifest.json").write_text(json.dumps({
-        "andrew-hanrahan": {"name": "Andrew Hanrahan", "type": "person", "aliases": [],
-                            "note_path": "entities/person/andrew-hanrahan"},
-        "fsra": {"name": "Financial Services Regulatory Authority", "type": "public-body",
-                 "aliases": [], "note_path": "entities/public-body/fsra"},
-    }))
-    b = {
-        "investigation_status": "Early days.",
-        "what_was_ingested": ["doc.pdf — Annual Report"],
-        "new_entities": ["andrew-hanrahan", "fsra"],
-    }
-    slug_path = orchestrate._write_briefing(vault, b, [], [], [])
-
-    briefing_text = (vault / slug_path).read_text(encoding="utf-8")
-    assert not (vault / "hot.md").exists()                # retired (D285)
-    for text in (briefing_text,):
-        assert "Andrew Hanrahan" in text
-        assert "Financial Services Regulatory Authority" in text
-        assert "andrew-hanrahan" not in text
-        assert "fsra" not in text
-
-
-def test_write_briefing_leaves_unmatched_items_unchanged(tmp_path):
-    """Prose sentences and unknown slugs are not exact matches against the manifest, so they
-    pass through unchanged — the resolver only fires on a whole-item match (#342); it must not
-    rewrite substrings inside prose, which risks corrupting legitimate text."""
-    vault = make_vault(tmp_path)
-    (vault / ".watchdog" / "registry" / "manifest.json").write_text(json.dumps({
-        "andrew-hanrahan": {"name": "Andrew Hanrahan", "type": "person", "aliases": [],
-                            "note_path": "entities/person/andrew-hanrahan"},
-    }))
-    b = {
-        "investigation_status": "Early days.",
-        "what_was_ingested": ["doc.pdf — Annual Report"],
-        "new_entities": ["some-unknown-slug"],
-        "connections": ["Mentions andrew-hanrahan in passing alongside a numbered company."],
-    }
-    slug_path = orchestrate._write_briefing(vault, b, [], [], [])
-
-    briefing_text = (vault / slug_path).read_text(encoding="utf-8")
-    assert "some-unknown-slug" in briefing_text                    # unknown id: untouched
-    assert "Mentions andrew-hanrahan in passing" in briefing_text  # id inside prose: untouched
-
-
-def test_write_briefing_handles_missing_manifest(tmp_path):
-    """No manifest.json yet (a vault's very first ingest) must not crash the briefing — items
-    just pass through unresolved (#342)."""
-    vault = make_vault(tmp_path)
-    assert not (vault / ".watchdog" / "registry" / "manifest.json").exists()
-    b = {
-        "investigation_status": "Early days.",
-        "what_was_ingested": ["doc.pdf — Annual Report"],
-        "new_entities": ["acme-corp"],
-    }
-    slug_path = orchestrate._write_briefing(vault, b, [], [], [])   # must not raise
-
-    assert "acme-corp" in (vault / slug_path).read_text(encoding="utf-8")
-
-
 def _briefing_vault(tmp_path):
     """A vault with one committed document and two stored facts, the second disputed."""
     from watchdog.pipeline import verification
@@ -503,26 +438,69 @@ def test_write_briefing_links_its_citations_and_stores_the_ref_map(tmp_path):
     from watchdog.pipeline import citations
     vault, sha, ids = _briefing_vault(tmp_path)
     refs = {"f:aaaa": ids[0], "f:bbbb": ids[1], "f:cccc": "fact:1:" + sha[:12] + ":0000000000"}
-    b = {"investigation_status": "The price outran the appraisal [f:aaaa][f:bbbb].",
-         "what_was_ingested": ["reg.pdf - Payment register"],
-         "anomalies": ["Paid four times the appraisal [f:aaaa]. Unsupported [f:cccc]. Invented [f:dddd]."],
-         "open_questions": ["Who gained? An uncited question."]}
+    b = {"headline": "The price outran the appraisal [f:aaaa].",
+         "account": [{"heading": None, "text": "The City bought the land [f:aaaa][f:bbbb]."},
+                     {"heading": "What it cost", "text": "Paid four times the appraisal [f:aaaa]. "
+                                                         "Unsupported [f:cccc]. Invented [f:dddd]."}],
+         "not_shown": ["Who gained."], "next_steps": ["One.", "Two.", "Three.", "Four."]}
     slug_path = orchestrate._write_briefing(vault, b, [], [], [], fact_refs=refs)
     text = (vault / slug_path).read_text(encoding="utf-8")
     paid = f"[[documents/reg#^{citations.block_id(ids[0])}|p. 4]]"
     disputed = f"[[documents/reg#^{citations.block_id(ids[1])}|p. 2, disputed]]"
-    assert f"- Paid four times the appraisal ({paid}). Unsupported. Invented.\n" in text
-    assert "[f:" not in text
-    # What hot.md carried now stays in the briefing (D285), and the status in its sidecar too.
-    assert not (vault / "hot.md").exists()
-    assert (f"## Where things stand\n\nThe price outran the appraisal ({paid}; {disputed}).\n"
-            in text)
-    assert "## Open questions\n\n- Who gained? An uncited question.\n" in text
+    assert (f"\n# The price outran the appraisal\n\nThe City bought the land ({paid}; {disputed}).\n\n"
+            f"## What it cost\n\nPaid four times the appraisal ({paid}). Unsupported. Invented.\n\n"
+            "## What the documents don't say\n\n- Who gained.\n\n"
+            "## What to do next\n\n1. One.\n2. Two.\n3. Three.\n") in text
+    assert "[f:" not in text and "Four." not in text
     side = json.loads((vault / ".watchdog" / "briefings" /
                        (Path(slug_path).stem + ".json")).read_text(encoding="utf-8"))
     assert side["fact_refs"] == refs and side["briefing"] == slug_path
-    assert side["status"] == f"The price outran the appraisal ({paid}; {disputed})."
+    assert side["status"] == "The price outran the appraisal"
     assert side["citations"] == {"cited": 5, "linked": 3, "unknown": 1, "missing": 1, "disputed": 1}
+
+
+def test_a_briefing_lists_its_documents_with_their_summaries_and_counts_what_is_in_review(tmp_path):
+    """D484: what came in and what waits in Review are written by code, never by the model."""
+    vault, sha, _ = _briefing_vault(tmp_path)
+    path = vault / ".watchdog" / "extracted" / f"{sha}.json"
+    stored = json.loads(path.read_text())
+    stored["document"]["summary"] = "A payment register.\n\nIt names [[entities/x]] nine times."
+    path.write_text(json.dumps(stored))
+    b = {"headline": "", "account": [{"heading": "## Odd: heading", "text": "See [[documents/forged]]."}],
+         "not_shown": [], "next_steps": []}
+    rel = orchestrate._write_briefing(
+        vault, b, [{"sha256": sha, "filename": "reg.pdf", "document_type": "Register",
+                    "date": "2022-10-14", "new_entities": ["acme", "bolt"]}],
+        [{"filename": "reg.pdf", "similarity": 0.9}],
+        [{"entity": "Acme", "label": "x"}, {"entity": "Acme", "label": "y"}], 1)
+    text = (vault / rel).read_text(encoding="utf-8")
+    assert "title: 1 document added\n" in text and "new_entities: 2\n" in text
+    assert "## Odd: heading\n\nSee [ [documents/forged] ]." in text       # no forged links
+    assert "- 2 places where documents disagree, about Acme\n" in text
+    assert "- 1 possible duplicate of an earlier document: reg.pdf\n" in text
+    assert ("> [!summary]- [[documents/reg|Register]] · Register · 2022-10-14\n>\n"
+            "> A payment register.\n>\n> It names [ [entities/x] ] nine times.\n") in text
+
+
+def test_the_briefing_reads_summaries_and_knows_which_documents_were_already_here(tmp_path):
+    vault, sha, _ = _briefing_vault(tmp_path)
+    reg = vault / ".watchdog" / "registry"
+    docs = json.loads((reg / "documents.json").read_text())
+    docs |= {"c" * 64: {"title": "Unrelated memo", "filename": "m.pdf"},
+             "d" * 64: {"title": "Deed", "filename": "d.pdf", "document_type": "Transfer"}}
+    (reg / "documents.json").write_text(json.dumps(docs))
+    (reg / "entities.json").write_text(json.dumps({"acme": {"name": "Acme", "appears_in": [sha, "d" * 64]}}))
+    path = vault / ".watchdog" / "extracted" / f"{sha}.json"
+    stored = json.loads(path.read_text())
+    stored["document"]["summary"] = "A payment register."
+    path.write_text(json.dumps(stored))
+    rows = orchestrate._briefing_rows(vault, [{"sha256": sha, "filename": "reg.pdf", "cost_usd": 1.0,
+                                               "updated_entities": ["acme"], "key_facts": ["k"]}])
+    assert rows == [{"title": "Register", "filename": "reg.pdf", "document_type": None, "date": None,
+                     "summary": "A payment register.", "updated_entities": ["acme"], "key_facts": ["k"]}]
+    # Documents sharing entities with the batch come first; the batch itself is never listed.
+    assert orchestrate._earlier_documents(vault, {sha}, 10_000) == ["Deed (Transfer)", "Unrelated memo"]
+    assert orchestrate._earlier_documents(vault, {sha}, 3) == []
 
 
 def test_select_kept_keeps_survivors_in_original_order():
@@ -838,8 +816,8 @@ def test_extraction_prompt_is_invariant_to_vault_entity_state(tmp_path, monkeypa
             parsed={"classify": {"skill": "general-records.md"},
                     "extract": _extraction()}.get(task, {"entity_syntheses": [], "groups": [],
                                                          "merges": [], "contradictions": [],
-                                                         "investigation_status": "x",
-                                                         "what_was_ingested": []}),
+                                                         "headline": "x", "account": [],
+                                                         "not_shown": [], "next_steps": []}),
             text="", model="m", backend="claude-agent-sdk", auth_mode="subscription", cost_usd=0.0)
     monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
 
@@ -912,7 +890,7 @@ def test_cross_document_contradiction_caught_and_fed_to_briefing(tmp_path, monke
             parsed = {"groups": []}
         elif task == "briefing":
             briefing_prompts.append(flat)
-            parsed = {"investigation_status": "x", "what_was_ingested": []}
+            parsed = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
         else:
             parsed = {}
         return model_client.ModelResult(parsed=parsed, text="", model="m",
@@ -987,7 +965,7 @@ def test_reconcile_failure_leaves_batch_finalizable(tmp_path, monkeypatch):
         elif task == "timeline-dedup":
             parsed = {"groups": []}
         elif task == "briefing":
-            parsed = {"investigation_status": "x", "what_was_ingested": []}
+            parsed = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
         else:
             parsed = {}
         return model_client.ModelResult(parsed=parsed, text="", model="m",
@@ -1055,7 +1033,8 @@ def test_simple_extract_repairs_empty_key_facts_on_substantive_document(tmp_path
             "classify": {"skill": "general-records.md"},
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": [], "new_entities": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task)
         if parsed is None:
             calls["extract"] += 1
@@ -1106,7 +1085,8 @@ def test_orchestrator_threads_configured_models(tmp_path, monkeypatch):
             "extract": _extraction(),
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, _extraction())
         return model_client.ModelResult(parsed=parsed, text="", model=model or "?",
                                         backend="b", auth_mode="subscription", cost_usd=0.0)
@@ -1132,7 +1112,8 @@ def test_orchestrator_threads_configured_efforts(tmp_path, monkeypatch):
             "extract": _extraction(),
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, _extraction())
         return model_client.ModelResult(parsed=parsed, text="", model=model or "?",
                                         backend="b", auth_mode="subscription", cost_usd=0.0)
@@ -1158,7 +1139,8 @@ def test_orchestrator_threads_configured_backends(tmp_path, monkeypatch):
             "extract": _extraction(),
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, _extraction())
         return model_client.ModelResult(parsed=parsed, text="", model=model or "?",
                                         backend=backend or "b", auth_mode="api-key", cost_usd=0.0)
@@ -1249,7 +1231,8 @@ def test_post_ingest_stage_overrides_route_synthesis_timeline_briefing(tmp_path,
         parsed = {
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": [{"keep": 0, "duplicates": [1]}]},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {})
         return model_client.ModelResult(parsed=parsed, text="", model=model or "?",
                                         backend=backend or "b", auth_mode="subscription", cost_usd=0.0)
@@ -1273,7 +1256,8 @@ def _fake_model(seen, extra_parsed=None):
     async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
         seen.append((task, model, backend))
         parsed = {
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
             **(extra_parsed or {}),
         }.get(task, {})
         return model_client.ModelResult(parsed=parsed, text="", model=model or "?",
@@ -1407,7 +1391,8 @@ def test_classifier_sees_only_first_n_pages(tmp_path, monkeypatch):
             "classify": {"skill": "general-records.md"},
             "extract": _extraction(),
             "entity-synthesis": {"entity_syntheses": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {"events": []})
         return model_client.ModelResult(parsed=parsed, text="", model="m",
                                         backend="b", auth_mode="subscription", cost_usd=0.0)
@@ -1440,7 +1425,8 @@ def test_classifier_sees_the_sidecar(tmp_path, monkeypatch):
             "classify": {"skill": "general-records.md"},
             "extract": _extraction(),
             "entity-synthesis": {"entity_syntheses": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {"events": []})
         return model_client.ModelResult(parsed=parsed, text="", model="m",
                                         backend="b", auth_mode="subscription", cost_usd=0.0)
@@ -1475,7 +1461,8 @@ def test_extractor_sees_file_metadata_and_processing_facts(tmp_path, monkeypatch
             "classify": {"skill": "general-records.md"},
             "extract": _extraction(),
             "entity-synthesis": {"entity_syntheses": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {"events": []})
         return model_client.ModelResult(parsed=parsed, text="", model="m",
                                         backend="b", auth_mode="subscription", cost_usd=0.0)
@@ -1525,7 +1512,7 @@ def test_whole_doc_failure_falls_back_to_sectioning(tmp_path, monkeypatch):
             calls["section"] += 1
             parsed = sec_first if "This is SECTION 1" in _flat(prompt) else sec_later
         elif task == "briefing":
-            parsed = {"investigation_status": "x", "what_was_ingested": []}
+            parsed = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
         else:
             parsed = {"entity_syntheses": []} if task == "entity-synthesis" else {"events": []}
         return model_client.ModelResult(parsed=parsed, text="", model="m",
@@ -1580,7 +1567,7 @@ def test_sectioned_document_with_no_subject_is_filed_under_no_subject(tmp_path, 
                 calls["later"] += 1
                 parsed = sec_later
         elif task == "briefing":
-            parsed = {"investigation_status": "x", "what_was_ingested": []}
+            parsed = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
         else:
             parsed = {"entity_syntheses": []} if task == "entity-synthesis" else {"events": []}
         return model_client.ModelResult(parsed=parsed, text="", model="m",
@@ -1638,7 +1625,7 @@ def test_sectioned_extraction_falls_back_when_morgue_entity_id_missing(tmp_path,
                 calls["later"] += 1
                 parsed = sec_later
         elif task == "briefing":
-            parsed = {"investigation_status": "x", "what_was_ingested": []}
+            parsed = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
         else:
             parsed = {"entity_syntheses": []} if task == "entity-synthesis" else {"events": []}
         return model_client.ModelResult(parsed=parsed, text="", model="m",
@@ -1697,7 +1684,7 @@ def test_large_single_page_failure_falls_back_to_char_sectioning(tmp_path, monke
             calls["section"] += 1
             parsed = sec_first if "This is SECTION 1" in _flat(prompt) else sec_later
         elif task == "briefing":
-            parsed = {"investigation_status": "x", "what_was_ingested": []}
+            parsed = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
         else:
             parsed = {"entity_syntheses": []} if task == "entity-synthesis" else {"events": []}
         return model_client.ModelResult(parsed=parsed, text="", model="m",
@@ -2204,7 +2191,8 @@ def test_run_end_to_end_recovers_a_truncated_section_via_orchestrate_run(tmp_pat
             "digest": {"summary": "digest text"},
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {})
         return model_client.ModelResult(parsed=parsed, text="", model="m", backend="b",
                                         auth_mode="subscription", cost_usd=0.0)
@@ -2313,7 +2301,8 @@ def test_starved_whole_doc_extraction_retries_at_lower_effort_and_succeeds(tmp_p
         parsed = {"classify": {"skill": "general-records.md"},
                  "entity-synthesis": {"entity_syntheses": []},
                  "timeline-dedup": {"groups": []},
-                 "briefing": {"investigation_status": "x", "what_was_ingested": []}}.get(task, {})
+                 "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []}}.get(task, {})
         return model_client.ModelResult(parsed=parsed, text="", model="m", backend="b",
                                         auth_mode="subscription", cost_usd=0.0)
     monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
@@ -2399,7 +2388,7 @@ def test_ingest_retry_resumes_sectioned_extraction_after_a_crash(tmp_path, monke
         elif task == "digest":
             parsed = {"summary": "digest text"}
         elif task == "briefing":
-            parsed = {"investigation_status": "x", "what_was_ingested": []}
+            parsed = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
         else:
             parsed = {"entity_syntheses": []} if task == "entity-synthesis" else {"events": []}
         return model_client.ModelResult(parsed=parsed, text="", model="m",
@@ -2421,7 +2410,8 @@ def test_pinned_skill_skips_classification(tmp_path, monkeypatch):
         parsed = {
             "extract": _extraction(),
             "entity-synthesis": {"entity_syntheses": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {"events": []})
         return model_client.ModelResult(parsed=parsed, text="", model="m", backend="b",
                                         auth_mode="subscription", cost_usd=0.0)
@@ -2446,7 +2436,8 @@ def test_pinned_skill_is_injected_into_extraction(tmp_path, monkeypatch):
         parsed = {
             "extract": _extraction(),
             "entity-synthesis": {"entity_syntheses": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {"events": []})
         return model_client.ModelResult(parsed=parsed, text="", model="m", backend="b",
                                         auth_mode="subscription", cost_usd=0.0)
@@ -2471,7 +2462,8 @@ def test_sidecar_skill_pins_per_document_without_global_flag(tmp_path, monkeypat
             "extract": _extraction(sha="aaa", filename="a.pdf"),
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {})
         return model_client.ModelResult(parsed=parsed, text="", model="m",
                                         backend="b", auth_mode="subscription", cost_usd=0.0)
@@ -2556,7 +2548,8 @@ def test_skill_pin_nudge_silent_when_run_was_pinned(tmp_path, monkeypatch, capsy
             "extract": _extraction(sha="aaa", filename="a.pdf"),
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {})
         return model_client.ModelResult(parsed=parsed, text="", model="m",
                                         backend="b", auth_mode="subscription", cost_usd=0.0)
@@ -2578,7 +2571,8 @@ def test_usage_telemetry_persisted_after_ingest(tmp_path, monkeypatch):
         parsed = {
             "classify": {"skill": "general-records.md"},
             "extract": _extraction(),
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {"entity_syntheses": []} if task == "entity-synthesis" else {"groups": []})
         return model_client.ModelResult(
             parsed=parsed, text="", model="claude-sonnet-5-6", backend="claude-api",
@@ -3220,7 +3214,8 @@ def test_log_md_ingest_entry_includes_usage_line(tmp_path, monkeypatch):
         parsed = {
             "classify": {"skill": "general-records.md"},
             "extract": _extraction(),
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {"entity_syntheses": []} if task == "entity-synthesis" else {"groups": []})
         return model_client.ModelResult(
             parsed=parsed, text="", model="claude-sonnet-5-6", backend="claude-api",
@@ -3770,7 +3765,7 @@ def test_finalize_completes_an_interrupted_run(tmp_path, monkeypatch):
             return res({"entity_syntheses": [{"entity_id": "acme-corp", "summary": "Synthesized prose.", "analysis": ""}]})
         if task == "timeline-dedup":
             return res({"groups": []})
-        return res({"investigation_status": "x", "what_was_ingested": ["a.pdf", "b.pdf"]})
+        return res({"headline": "x", "account": [], "not_shown": [], "next_steps": []})
     monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
 
     # Phase 1: ingest extracts both docs but the rate limit interrupts synthesis.
@@ -3859,7 +3854,7 @@ def test_finalize_after_skip_finalize_consumes_staged_inputs(tmp_path, monkeypat
         elif task == "timeline-dedup":
             parsed = {"groups": []}
         elif task == "briefing":
-            parsed = {"investigation_status": "x", "what_was_ingested": ["doc-one.pdf", "doc-two.pdf"]}
+            parsed = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
         else:
             parsed = {}
         return model_client.ModelResult(parsed=parsed, text="", model="m",
@@ -4022,7 +4017,7 @@ def test_orchestrator_sectioned_path(tmp_path, monkeypatch):
             parsed = sec1 if "This is SECTION 1" in _flat(prompt) else sec2
         elif task == "briefing":
             captured["briefing_prompt"] = prompt
-            parsed = {"investigation_status": "x", "what_was_ingested": ["test-doc.pdf"]}
+            parsed = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
         else:
             parsed = {"entity_syntheses": []} if task == "entity-synthesis" else {"events": []}
         return model_client.ModelResult(parsed=parsed, text="", model="m",
@@ -4217,7 +4212,8 @@ def test_run_sectioned_path_composes_digest_on_extractor_tier(tmp_path, monkeypa
             "digest": {"summary": "digest text"},
             "entity-synthesis": {"entity_syntheses": []},
             "timeline-dedup": {"groups": []},
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {})
         return model_client.ModelResult(parsed=parsed, text="", model=model or "m",
                                         backend=backend or "b", auth_mode="subscription", cost_usd=0.0)
@@ -5182,8 +5178,8 @@ def _verify_mock(monkeypatch, *, extraction, missing_facts, fail_verify=None, ca
                 "classify": {"skill": "general-records.md"},
                 "entity-synthesis": {"entity_syntheses": []},
                 "timeline-dedup": {"groups": []},
-                "briefing": {"investigation_status": "x", "what_was_ingested": [],
-                             "new_entities": []},
+                "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
             }.get(task, extraction)
         return model_client.ModelResult(parsed=parsed, text="", model="m", backend="b",
                                         auth_mode="subscription", cost_usd=0.01)
@@ -5521,7 +5517,8 @@ def test_exact_fold_remaps_staged_timeline_ids(tmp_path, monkeypatch):
                   "timeline-dedup": {"groups": [{"keep": 0, "duplicates": []},
                                                 {"keep": 1, "duplicates": []}]},
                   "reconcile": {"merges": [], "contradictions": []},
-                  "briefing": {"investigation_status": "x", "what_was_ingested": []}}.get(task)
+                  "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []}}.get(task)
         return model_client.ModelResult(parsed=parsed or ext_for(prompt), text="", model="m",
                                          backend="claude-api", auth_mode="api-key")
     monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)
@@ -5533,7 +5530,7 @@ def test_exact_fold_remaps_staged_timeline_ids(tmp_path, monkeypatch):
 
 def test_briefing_in_the_same_minute_does_not_overwrite(tmp_path):
     vault = make_vault(tmp_path)
-    b = {"investigation_status": "x", "what_was_ingested": []}
+    b = {"headline": "x", "account": [], "not_shown": [], "next_steps": []}
     first = orchestrate._write_briefing(vault, b, [], [], [])
     second = orchestrate._write_briefing(vault, b, [], [], [])
     third = orchestrate._write_briefing(vault, b, [], [], [])
@@ -5672,9 +5669,8 @@ def test_withhold_brief_keeps_context_md_out_of_extraction_only(tmp_path, monkey
         prompts_by_task.setdefault(task, []).append(_flat(prompt) if isinstance(prompt, list) else prompt)
         parsed = {"classify": {"skill": "general-records.md"}, "extract": ext,
                   "entity-synthesis": {"entity_syntheses": []}, "timeline-dedup": {"groups": []},
-                  "briefing": {"investigation_status": "Early days.",
-                               "what_was_ingested": ["test-doc.pdf — Annual Report"],
-                               "new_entities": ["Acme Corp"]}}.get(task, ext)
+                  "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []}}.get(task, ext)
         return model_client.ModelResult(parsed=parsed, text="", model="m", backend="claude-agent-sdk",
                                         auth_mode="subscription", cost_usd=0.01)
     monkeypatch.setattr(orchestrate.model_client, "acomplete_json", fake)

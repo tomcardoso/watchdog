@@ -440,3 +440,11 @@ def test_briefing_prompt_tells_the_model_its_view_is_partial():
     plain = prompts.build_briefing_prompt(brief=None, results=[], scratchpads=[], neardup_alerts=[],
                                           contradiction_flags=[])
     assert "partial view" not in plain
+
+
+def test_briefing_length_follows_the_size_of_the_batch():
+    def limit(n):
+        p = prompts.build_briefing_prompt(brief=None, results=[], scratchpads=[], neardup_alerts=[],
+                                          contradiction_flags=[], documents=n)
+        return int(p.split("LENGTH: at most ")[1].split()[0])
+    assert [limit(n) for n in (1, 2, 5, 63)] == [200, 250, 400, 400]

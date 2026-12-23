@@ -69,6 +69,7 @@ def _fixed_note_specs(vault: Path) -> list[tuple[Path, str, str]]:
     briefings, run log, and the human-authored investigation context (#109: the
     full-text index covers everything a journalist might grep for, not just entity/document
     notes)."""
+    from watchdog.overview import _BRIEFING_NAME
     specs: list[tuple[Path, str, str]] = []
     if (vault / "timeline.md").exists():
         specs.append((vault / "timeline.md", "timeline", "Timeline"))
@@ -78,7 +79,12 @@ def _fixed_note_specs(vault: Path) -> list[tuple[Path, str, str]]:
         specs.append((vault / "context.md", "context", "Context"))
     if (vault / "briefings").is_dir():
         for md_path in sorted((vault / "briefings").glob("*.md")):
-            specs.append((md_path, "briefing", f"Briefing {md_path.stem}"))
+            title = f"Briefing {md_path.stem}"
+            if _BRIEFING_NAME.match(md_path.name):
+                # A run briefing is headed by its headline (D484); an older one only by its date.
+                own = _title_from_note(md_path.read_text(encoding="utf-8", errors="replace"))
+                title = own if own and not own.startswith("Briefing —") else title
+            specs.append((md_path, "briefing", title))
     return specs
 
 

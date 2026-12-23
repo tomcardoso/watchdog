@@ -177,7 +177,10 @@ function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: {
   }, [path])
 
   const text = q.data?.text ?? ''
-  const body = stripFrontmatter(text)
+  // A briefing's heading is its title (D484), which the bar above it already shows.
+  const whole = stripFrontmatter(text)
+  const heading = /^\s*# (.*)\n?/.exec(whole)
+  const body = heading && row?.title && heading[1].trim() === row.title.trim() ? whole.slice(heading[0].length) : whole
   // A saved page's Notes section is the reporter's, edited here as in the note view (D288).
   const split = note && !isPrimer ? splitNotes(body) : null
   const hasChecks = /^\s*- \[[ xX]\]/m.test(body)

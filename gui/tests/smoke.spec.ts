@@ -200,6 +200,12 @@ test('every screen renders against the demo investigation', async () => {
       return [entry?.status, entry?.history?.at(-1)?.status]
     }, { timeout: 45_000 }).toEqual([null, 'unverifiable'])
 
+    // A briefing is listed and headed by its headline, and folds each document on its summary (D484).
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'briefings' }))
+    await expect(page.locator('.bf-reader-title')).toContainText('Meridian was on both sides', { timeout: 10_000 })
+    const listed = page.locator('.bf-article details.md-callout')
+    await expect(listed).toHaveCount(10)
+    await expect(listed.first().locator('p').last()).toBeHidden()
     // Briefings → Current state is written for the reporter: no instructions for Claude, no
     // command lines. What Claude is given (the session primer) is one click away.
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'briefings', path: 'session-primer' }))

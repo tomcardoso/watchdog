@@ -457,14 +457,16 @@ class CannedModel:
 
     def briefing(self, text: str) -> dict:
         from watchdog.gui import demo_story
-        rows_text = text.split("RESULTS:\n", 1)[1].split("\n\nNEAR-DUP ALERTS:", 1)[0]
+        rows_text = text.split("RESULTS:\n", 1)[1].split("\n\nEARLIER DOCUMENTS:", 1)[0]
         which = ("waiting" if any(d["file"] in rows_text for d in waiting_docs())
                  else "main" if "council-minutes" in text else "early")
         canned = demo_story.BRIEFINGS[which]
-        rows = json.loads(text.split("RESULTS:\n", 1)[1].split("\n\nNEAR-DUP ALERTS:", 1)[0])
+        rows = json.loads(text.split("RESULTS:\n", 1)[1].split("\n\nEARLIER DOCUMENTS:", 1)[0])
         lines = [ln for r in rows for ln in r.get("key_facts") or [] if isinstance(ln, str)]
-        return {k: cite(v, lines) if isinstance(v, str) else [cite(x, lines) for x in v]
-                for k, v in canned.items()}
+        return {"headline": canned["headline"],
+                "account": [{"heading": h, "text": cite(t, lines)} for h, t in canned["account"]],
+                "not_shown": [cite(x, lines) for x in canned["not_shown"]],
+                "next_steps": canned["next_steps"]}
 
     def relationship_labels(self, text: str) -> dict:
         from watchdog.gui import demo_story

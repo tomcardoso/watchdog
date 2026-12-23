@@ -82,9 +82,9 @@ By default every step runs on Claude Haiku, Claude's fast, inexpensive model, so
 
 ## Read the briefing
 
-When the run finishes, the **Overview** shows the headline from the latest briefing, with a button to read the whole thing. The briefing summarizes what was found, how it connects to entities already in the investigation, and anything worth following up. Read it carefully: the connections section is often where the story is.
+When the run finishes, the **Overview** shows the latest briefing under its headline, with a button to read the whole thing. It is a short account, a page at most, of what the documents show, what they don't say and up to three things to do next. Page numbers in it open the source. At the end, **Documents added** lists each document in the batch; click one to read its own summary.
 
-![The Overview of the sample investigation: counts of documents, entities and checked facts, a paragraph on where things stand, the latest briefing and what is waiting on you.](images/app-overview.png)
+![The Overview of the sample investigation: counts of documents, entities and checked facts, the latest briefing and what is waiting on you.](images/app-overview.png)
 
 The Overview also opens with **Start here**, a short list of the items most worth checking first, and shows what needs your judgement, what is left to tidy up and what is in progress, with each item linking to the screen that deals with it ([the Overview](using-watchdog.md#finding-your-way-around) explains each part). Every briefing Watchdog writes is kept under **Reports**.
 

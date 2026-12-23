@@ -96,7 +96,7 @@ The sample is built by the `sample-create` job (see [operations](#operations)). 
 ```
 Summary = {               // overview.summary(), made JSON-safe
   name, path,
-  briefing: {path, name, date}|null,
+  briefing: {path, name, date, title|null}|null,   // title: its headline, null before D484
   headline|null,         // the latest briefing's status line, Markdown with fact links, from its sidecar (D285)
   contradictions, leads, gaps, near_duplicates, possible_same, alerts, requests, // waiting on you
   incoming, awaiting_dig, awaiting_bark, pending_finalize: bool,

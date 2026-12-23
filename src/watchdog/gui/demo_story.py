@@ -290,146 +290,85 @@ SYNTHESIS_LATER = {
 
 # Two briefings, one per ingest batch: the early run covers four documents from the City's side of
 # the story; the main run adds the registry, lobbying, audit and court records that connect them.
+# Each `account` part is (heading or None, text), as `schemas.BRIEFING` has it.
 BRIEFINGS = {
     "early": {
-        "investigation_status": (
-            "The first four documents show the City paying $29,739,000 on the Harbourfront program in nine "
-            "months and a Pier 9 contract priced above what Council approved, with Meridian's name in the "
-            "contract but not in the City's announcement."),
-        "what_was_ingested": [
-            "news-release-pier-9-award.pdf - News Release: the City announces the no-tender Pier 9 award as "
-            "'competitive'",
-            "capital-payment-register-2022.pdf - Payment Register: nine payments, $29,739,000, all approved by one "
-            "official",
-            "foi-response-lot-14-appraisal.pdf - Access to Information Response: the appraisal came in at $1,420,000",
-            "contract-c-2022-041-pier-9-servicing.pdf - Procurement Contract: $52,340,000, Northgate owned by Meridian",
+        "headline": "The City paid far more for 14 Dockside Road than its own appraisal said the land was worth",
+        "account": [
+            (None,
+             "These four documents are the City's own record of two waterfront deals: buying the lot at "
+             "14 Dockside Road, and hiring Northgate Civil Works to service Pier 9.\n\n"
+             "An appraisal released under access to information put the lot's market value at $1,420,000 "
+             "{{market value of 14 Dockside Road at $1,420,000}}. The City's payment register shows it paid "
+             "$4,350,000 {{City paid $4,350,000 to 7714882}}.\n\n"
+             "The Pier 9 contract is priced at $52,340,000 {{Total Contract Price is $52,340,000}}, which is "
+             "$3,740,000 more than the City announced. It also names Northgate's owner, Meridian Shoreline "
+             "Developments. The announcement does not."),
         ],
-        "new_entities": [
-            "Northgate Civil Works Ltd.", "Meridian Shoreline Developments Inc.", "City of Port Calder",
-            "Leonard Pike", "Pier 9", "14 Dockside Road", "Tideway Marine Services Ltd.",
-            "Macaskill & Rowe Appraisals Ltd.",
+        "not_shown": [
+            "Who owns the numbered company that sold the lot.",
+            "Whether Council knew Northgate belonged to Meridian when it approved the contract.",
         ],
-        "connections": [
-            "Northgate Civil Works Ltd. is a wholly owned subsidiary of Meridian Shoreline Developments Inc. "
-            "(contract p. 1), and Meridian's chief executive witnessed Northgate's signature.",
-        ],
-        "leads": [
-            "Ask for the second valuation of 14 Dockside Road that the City says it cannot find.",
-            "Ask why the City paid Tideway Marine Services directly when Tideway is Northgate's subcontractor.",
-        ],
-        "anomalies": [
-            "The City paid $4,350,000 for 14 Dockside Road {{City paid $4,350,000 to 7714882}} against a $1,420,000 "
-            "appraisal {{market value of 14 Dockside Road at $1,420,000}}.",
-            "The contract price is $3,740,000 above the figure in the City's announcement "
-            "{{Total Contract Price is $52,340,000}}.",
-        ],
-        "emerging_patterns": [
-            "Every payment in the register was approved by the Director of Procurement and Real Property under "
-            "delegated authority.",
-        ],
-        "open_questions": [
-            "Who owns the company that sold the City 14 Dockside Road?",
-            "Did Council know Northgate belonged to Meridian when it voted?",
+        "next_steps": [
+            "Get the seller's corporate profile and the lot's title history, which would show who gained from the price.",
+            "Ask the City for the second valuation of the lot, which it says it cannot find.",
+            "Ask why the City paid Tideway Marine Services directly when Tideway works for Northgate.",
         ],
     },
     # The sample's waiting files, once the reporter adds them (D307).
     "waiting": {
-        "investigation_status": (
-            "Two more records from the Pier 9 works: a third change order that adds $1,180,000 on the "
-            "Procurement Director's signature alone, and site meeting notes that treat paying Tideway "
-            "directly as an open question a month after the City had already done it."),
-        "what_was_ingested": [
-            "pier-9-change-order-3.pdf - Change Order: $1,180,000 more for quay-wall piling, approved by "
-            "Leonard Pike",
-            "site-meeting-notes-2022-09-14.docx - Meeting Notes: Tideway asks to be paid by the City directly",
+        "headline": "The City paid a Pier 9 subcontractor directly a month before anyone confirmed it could",
+        "account": [
+            (None,
+             "These are two working records from the Pier 9 job: a third change order, and notes from a site "
+             "meeting on September 14, 2022.\n\n"
+             "At the meeting, Tideway Marine Services, which dredges for Northgate, asked to send its next "
+             "invoice to the City instead {{asked that its next invoice}}. The Contract Administrator was "
+             "still to confirm whether that is allowed {{whether direct payment of Tideway}}. The payment "
+             "register already in this investigation shows the City had paid Tideway $1,640,000 directly on "
+             "August 15.\n\n"
+             "The change order adds $1,180,000 for quay-wall piling. Leonard Pike, the City's procurement "
+             "director, approved it {{approved Change Order 3}}, and no other approval appears on it."),
         ],
-        "new_entities": [],
-        "connections": [
-            "Tideway Marine Services, Northgate's dredging subcontractor, asked to send its invoices to the "
-            "City instead {{asked that its next invoice}}.",
+        "not_shown": [
+            "How much of the contract's $3,740,000 contingency allowance is left after three change orders.",
         ],
-        "leads": [
-            "Ask the City for Change Orders 1 and 2 to Contract C-2022-041 and the running total charged "
-            "against the $3,740,000 allowance.",
-            "Ask Harbourline Engineering whether it confirmed that paying Tideway directly is permitted, "
-            "and when.",
-        ],
-        "anomalies": [
-            "On September 14, 2022 the Contract Administrator had still to confirm whether the City may pay "
-            "Tideway directly {{whether direct payment of Tideway}}; the payment register shows the City paid "
-            "it $1,640,000 that way on August 15.",
-        ],
-        "emerging_patterns": [
-            "More money keeps reaching the Pier 9 works on one official's signature: Leonard Pike approved "
-            "Change Order 3 alone {{approved Change Order 3}}.",
-        ],
-        "open_questions": [
-            "How much of the $3,740,000 mobilization and contingency allowance is left after three change "
-            "orders?",
+        "next_steps": [
+            "Ask the City for Change Orders 1 and 2 and the running total against the allowance.",
+            "Ask Harbourline Engineering whether it ever confirmed that Tideway could be paid directly, and when.",
         ],
     },
     "main": {
-        "investigation_status": (
-            "Fourteen documents now document two linked City transactions, the February 2022 purchase of 14 "
-            "Dockside Road and the April 2022 Pier 9 contract, both steered by the same Meridian-connected "
-            "circle and both found by the City Auditor and a court to have departed from the procurement "
-            "by-law."),
-        "what_was_ingested": [
-            "council-minutes-2022-02-08.pdf - Council Minutes: the 8 to 3 vote to buy 14 Dockside Road for $3,900,000",
-            "council-minutes-2022-04-26.pdf - Council Minutes: the 7 to 3 no-tender award of the Pier 9 contract",
-            "7714882-holdings-corporate-profile.pdf - Corporate Registry Filing: Teague out, Meridian's CEO in",
-            "parcel-register-14-dockside-road.pdf - Land Title Parcel Register: the $1,150,000 to $4,350,000 flip",
-            "lobbyist-registration-lr-2021-0377.pdf - Lobbyist Registration: Strathmore for Meridian since "
-            "October 2021",
-            "harbour-authority-annual-report-2022.pdf - Annual Report: berth permits renewed to 2025",
-            "news-release-pier-9-award-revised.pdf - News Release: near-duplicate of the May 2 release, name corrected",
-            "city-auditor-procurement-review-ar-2023-04.pdf - Audit Report: five findings against the procurement",
-            "whitcombe-letter-to-integrity-commissioner.png - Letter (scan): Whitcombe's account of her disclosure",
-            "citizens-v-city-reasons-for-judgment.pdf - Court Judgment: award set aside as to unperformed work",
+        "headline": "Meridian was on both sides of the City's land purchase and its Pier 9 contract",
+        "account": [
+            (None,
+             "These ten records connect the two deals. Meridian Shoreline Developments owns Northgate, which won "
+             "the Pier 9 contract without a tender. Meridian's chief executive, Tomasz Wieczorek, also became "
+             "the director of 7714882 Holdings, which sold the City 14 Dockside Road, weeks before the sale "
+             "{{records Marcus Teague's resignation}}."),
+            ("The councillor",
+             "The director Wieczorek replaced, Marcus Teague, is Councillor Dana Whitcombe's brother-in-law "
+             "{{is her brother-in-law}}. Whitcombe moved both motions, which passed 8 to 3 and 7 to 3 "
+             "{{voted 8 to 3}}{{voted 7 to 3}}. In a letter to the Integrity Commissioner, Whitcombe says she "
+             "told the Clerk about the connection. The minutes of the two meetings record no disclosure."),
+            ("What Council was told",
+             "Council approved $3,900,000 for the lot, and the City paid $450,000 more "
+             "{{could not reconcile the Land Registry}}. Staff said the Pier 9 berth permits were about to "
+             "expire {{berth permits expire on September 30, 2022}}. They had been renewed to 2025 seven weeks "
+             "before the vote {{renewed the Pier 9 berth permits}}."),
+            ("How it ended",
+             "The City Auditor made five findings against the procurement. In November 2023 a court set the "
+             "Pier 9 award aside for the work not yet done."),
         ],
-        "new_entities": [
-            "Dana Whitcombe", "Marcus Teague", "Tomasz Wieczorek", "7714882 Holdings Ltd.",
-            "Strathmore Public Affairs Inc.", "Helen Okafor-Reyes", "410 Wharf Street",
-            "Calder Citizens for Open Government v. City of Port Calder",
+        "not_shown": [
+            "Who owns 7714882 Holdings: the registry does not record it {{does not record the beneficial owners}}.",
+            "Whether the City appealed the court's decision.",
         ],
-        "connections": [
-            "Meridian Shoreline Developments Inc. owns Northgate Civil Works Ltd., and its chief executive "
-            "Tomasz Wieczorek replaced Marcus Teague as director of 7714882 Holdings Ltd. on January 15, 2022, "
-            "so Meridian sat on both sides of the City's purchase and its Pier 9 award {{records Marcus Teague's resignation}}.",
-            "Marcus Teague, 7714882's director until January 2022, is Councillor Dana Whitcombe's brother-in-law; "
-            "Whitcombe chaired the committee and moved both motions {{is her brother-in-law}}{{voted 8 to 3}}{{voted 7 to 3}}.",
-            "410 Wharf Street is the address of Meridian, Northgate and, from January 2022, 7714882 Holdings.",
-        ],
-        "leads": [
-            "Get the City Clerk's record of the April 11, 2022 disclosure Whitcombe says she made - it would "
-            "settle the contradiction between her letter and the April 26 minutes.",
-            "Find out who owns 7714882 Holdings Ltd. The registry records no beneficial owner, but its address "
-            "and director both moved to Meridian before the sale {{does not record the beneficial owners}}.",
-            "Check whether the City filed a notice of appeal from the November 30, 2023 reasons.",
-            "Ask for the Integrity Commissioner's notice of inquiry IC-2022-07 and any published decision.",
-        ],
-        "anomalies": [
-            "The City paid 7714882 Holdings $4,350,000 on March 4, 2022, $450,000 more than the $3,900,000 "
-            "Council approved {{could not reconcile the Land Registry}}.",
-            "Teague signed the February 28, 2022 transfer as Director six weeks after his registered "
-            "resignation {{executed for 7714882 Holdings Ltd. by Marcus Teague}}.",
-            "The Pier 9 berth permits that staff said would expire on September 30, 2022 had been renewed to "
-            "December 31, 2025 on March 3, 2022 {{berth permits expire on September 30, 2022}}"
-            "{{renewed the Pier 9 berth permits}}.",
-        ],
-        "emerging_patterns": [
-            "Both transactions went to Council on urgency arguments that later records undercut: a vendor "
-            "'entertaining other offers' and berth permits that had already been renewed.",
-            "Every figure Council saw was lower than the figure the City paid: $3,900,000 against $4,350,000, "
-            "and $48,600,000 against $52,340,000.",
-        ],
-        "open_questions": [
-            "Who benefited from the roughly $3,200,000 gap between what 7714882 paid for Lot 14 and what the "
-            "City paid it?",
-            "Did Councillor Whitcombe's disclosure reach the Clerk, and why do neither meeting's minutes record "
-            "one?",
-            "How much of the $52,340,000 has the City now paid, and is the unperformed work covered by the "
-            "court's order?",
+        "next_steps": [
+            "Get the Clerk's record of the April 11, 2022 disclosure Whitcombe describes, which would settle the "
+            "conflict between the letter and the minutes.",
+            "Ask the City how the land transfer came to be signed by Teague as a director, six weeks after his resignation.",
+            "Check the court file for a notice of appeal.",
         ],
     },
 }

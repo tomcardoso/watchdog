@@ -37,8 +37,8 @@ def _registry(vault: Path) -> Path:
 
 def _slim(artifact: dict | None) -> dict | None:
     """The parts of an extraction an entity's facts need: the document's facts (empty ones dropped,
-    as `verification.document_facts` drops them, so ids number duplicates the same way) and the
-    entity records' ids."""
+    as `verification.document_facts` drops them, so ids number duplicates the same way), its
+    summary and the entity records' ids."""
     if not isinstance(artifact, dict):
         return None
     doc = artifact.get("document")
@@ -67,6 +67,7 @@ def _slim(artifact: dict | None) -> dict | None:
              and r["relationship"].strip() and isinstance(r.get("target_id"), str)]
     return {"facts": facts,
             "date": doc.get("date_of_document"),
+            "summary": doc.get("summary") if isinstance(doc.get("summary"), str) else None,
             "entities": [e.get("id") for e in artifact.get("entities") or [] if isinstance(e, dict)],
             "roles": roles}
 

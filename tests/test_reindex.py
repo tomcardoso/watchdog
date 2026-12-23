@@ -53,7 +53,8 @@ def _ingest_one_doc(vault, monkeypatch):
         parsed = {
             "classify": {"skill": "general-records.md"},
             "extract": _extraction(),
-            "briefing": {"investigation_status": "x", "what_was_ingested": []},
+            "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
+                         "not_shown": [], "next_steps": []},
         }.get(task, {"entity_syntheses": []} if task == "entity-synthesis" else {"groups": []})
         return model_client.ModelResult(parsed=parsed, text="", model="m", backend="b",
                                         auth_mode="subscription", cost_usd=0.0)
