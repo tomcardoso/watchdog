@@ -43,7 +43,6 @@ and the entity graph:
 
 import hashlib
 import json
-import os
 import re
 import shutil
 import sys
@@ -56,8 +55,8 @@ import yaml
 
 from watchdog.pipeline.entity_norm import normalize_entity_name
 from watchdog.pipeline.entity_type import canonical_type
-from watchdog.pipeline.json_io import _read_json_or
-from watchdog.vault_paths import incoming_dir
+from watchdog.pipeline.json_io import _read_json_or, write_records, write_text_atomic
+from watchdog.vault_paths import full_text_path, incoming_dir
 
 try:
     from fcntl import flock as _flock, LOCK_EX as _LOCK_EX, LOCK_UN as _LOCK_UN
@@ -141,20 +140,69 @@ def _file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def find_original(vault_path: Path, filename: str, sha256: str) -> str | None:
+    """Where in `morgue/` the original with these bytes is, vault-relative, or None. Looks only at
+    files under the names `_unique_morgue_path` gives `filename`."""
+    p = Path(filename)
+    names = {filename, f"{p.stem}-{sha256[:6]}{p.suffix}"}
+    for f in sorted((vault_path / "morgue").rglob("*")):
+        if f.name in names and f.is_file() and _file_sha256(f) == sha256:
+            return f.relative_to(vault_path).as_posix()
+    return None
+
+
 def _unique_morgue_path(vault_path: Path, morgue_dir: str, filename: str, sha256: str,
-                        documents_reg: dict) -> str:
-    """`<morgue_dir>/<filename>`, or `<stem>-<sha6><suffix>` there when another document already
-    holds that path — the original is moved, not copied, so a clash would replace another
-    document's only copy of its source file (D241)."""
+                        documents_reg: dict, arriving: bool = True) -> str:
+    """Where a document's original is, or goes. One already filed stays where it is, whatever
+    subject or type a new extraction gives it (D451): the file is moved only once, and every link
+    to its pages names that place. A new one goes to `<morgue_dir>/<filename>`, or
+    `<stem>-<sha6><suffix>` there when another document already holds that path — the original is
+    moved, not copied, so a clash would replace another document's only copy of its source file
+    (D241). `arriving` is False when the original is no longer waiting to be filed."""
+    placed = (documents_reg.get(sha256) or {}).get("morgue_path")
+    if placed and (vault_path / placed).is_file():
+        return placed
+    if not arriving:
+        found = find_original(vault_path, filename, sha256)
+        if found or placed:
+            return found or placed
     relative = f"{morgue_dir}/{filename}"
-    if (documents_reg.get(sha256) or {}).get("morgue_path") == relative:
-        return relative
-    taken = {e.get("morgue_path") for s, e in documents_reg.items() if s != sha256}
+    taken = {p for s, e in documents_reg.items() if s != sha256
+             for p in (e.get("morgue_path"), full_text_path(e))}
     existing = vault_path / relative
     if relative in taken or (existing.is_file() and _file_sha256(existing) != sha256):
         p = Path(filename)
         relative = f"{morgue_dir}/{p.stem}-{sha256[:6]}{p.suffix}"
     return relative
+
+
+def _text_path(vault_path: Path, morgue_relative: str, sha256: str, text: str | None,
+               documents_reg: dict) -> str | None:
+    """Where the document's full text goes beside its original: `<stem>.md`, or `<stem>-text.md`
+    when that is the original itself or belongs to another document (`order.pdf` and `order.docx`
+    in one folder, D451). None when there is neither text to write nor any written before."""
+    rec = documents_reg.get(sha256) or {}
+    own = full_text_path(rec) if rec.get("morgue_path") == morgue_relative else None
+    others = {p for s, e in documents_reg.items() if s != sha256
+              for p in (e.get("morgue_path"), full_text_path(e))}
+    if own and own != morgue_relative and own not in others:
+        return own
+    if text is None:
+        return rec.get("text_path")
+    p = Path(morgue_relative)
+
+    def free(candidate: str) -> bool:
+        if candidate == morgue_relative or candidate in others:
+            return False
+        try:       # a file no record names is left alone, unless it is this very text
+            return (vault_path / candidate).read_text(encoding="utf-8") == text
+        except FileNotFoundError:
+            return True
+        except (OSError, ValueError):
+            return False
+    names = (f"{p.stem}.md", f"{p.stem}-text.md", f"{p.stem}-text-{sha256[:6]}.md")
+    return next((c for c in (p.with_name(n).as_posix() for n in names) if free(c)),
+                p.with_name(names[-1]).as_posix())
 
 
 def _defang(text: str) -> str:
@@ -171,8 +219,10 @@ def _defang(text: str) -> str:
 def _defang_links(text: str) -> str:
     """`_defang` without its whitespace collapse — for multi-line bodies (a document summary)
     whose paragraph breaks must survive. Breaks `[[`/`]]` so model- or document-supplied text can
-    never forge a wikilink."""
-    return (text or "").replace("[[", "[ [").replace("]]", "] ]")
+    never forge a wikilink. A line reading "## Notes" is demoted: everything after the first one in
+    a note is taken for the journalist's own section and kept."""
+    text = (text or "").replace("[[", "[ [").replace("]]", "] ]")
+    return re.sub(r"^## (Notes[ \t]*)$", r"### \1", text, flags=re.MULTILINE)
 
 
 def _assert_in_vault(path: Path, vault_path: Path, label: str) -> Path:
@@ -477,9 +527,8 @@ def _try_registry_lock(registry_dir: Path, name: str = ".write-lock"):
 
 
 def _write_json_atomic(path: Path, data) -> None:
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)   # rename() fails on Windows when the target exists
+    """Write one of the registry's record files whole, never over a damaged one (`write_records`)."""
+    write_records(path, data)
 
 
 class RegistryBatch:
@@ -655,10 +704,8 @@ def _update_manifest(vault_path: Path, entities_reg: dict) -> None:
         for eid, entry in entities_reg.items()
     }
     manifest_path = vault_path / ".watchdog" / "registry" / "manifest.json"
-    manifest_path.write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    write_text_atomic(manifest_path, json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+                      durable=False)
 
 
 # ── Relationship helpers ──────────────────────────────────────────────────────
@@ -774,26 +821,114 @@ def _add_reverse_role(
     modified.add(target_id)
 
 
+def _retraction_ids(entities_reg: dict, doc_sha256: str) -> set[str]:
+    """The entities holding anything recorded from `doc_sha256`."""
+    return {eid for eid, e in entities_reg.items() if doc_sha256 in (e.get("appears_in") or [])
+            or any(r.get("source_sha256") == doc_sha256 for r in e.get("roles") or [])
+            or any(ev.get("source_sha256") == doc_sha256 for ev in e.get("timeline_events") or [])}
+
+
+def _retract_document(entities_reg: dict, ids: set[str], doc_sha256: str) -> dict[str, dict]:
+    """Take what an earlier extraction of a document gave these entities back out, before a new one
+    of the same document is written (Retry extraction, D451); left in, what the new one no longer
+    says would stay. Returns what each entity lost, for `_restore_shared`."""
+    lost: dict[str, dict] = {}
+    for eid in ids:
+        entry = entities_reg[eid]
+        gone = {"roles": [], "events": []}
+        for field, key in (("roles", "roles"), ("timeline_events", "events")):
+            items = entry.get(field) or []
+            gone[key] = [i for i in items if i.get("source_sha256") == doc_sha256]
+            entry[field] = [i for i in items if i.get("source_sha256") != doc_sha256]
+        entry["appears_in"] = [s for s in entry.get("appears_in") or [] if s != doc_sha256]
+        lost[eid] = gone
+    return lost
+
+
+def _restore_shared(vault_path: Path, entities_reg: dict, documents_reg: dict, lost: dict[str, dict],
+                    doc_sha256: str) -> None:
+    """Give back what another document also says. A relationship or a dated event stated by several
+    documents is stored once, under the first of them, so taking that one's out must not lose it."""
+    from watchdog.pipeline import entity_facts
+    from watchdog.pipeline.merge_undo import _load_artifact
+    index = None
+    for eid, gone in lost.items():
+        entry = entities_reg[eid]
+        have = {((r.get("relationship") or "").lower(), r.get("target_id")) for r in entry.get("roles") or []}
+        want = {((r.get("relationship") or "").lower(), r.get("target_id")) for r in gone["roles"]
+                if not r.get("is_reverse")} - have
+        events = {_timeline_dedup_key(e) for e in gone["events"]} \
+            - {_timeline_dedup_key(e) for e in entry.get("timeline_events") or []}
+        others = [s for s in entry.get("appears_in") or [] if s != doc_sha256]
+        if not others or not (want or events):
+            continue
+        index = index or entity_facts.FactIndex(vault_path, entities_reg, documents_reg)
+        for sha in others if want else ():
+            for e in (_load_artifact(vault_path, sha) or {}).get("entities") or []:
+                if not isinstance(e, dict) or index.resolve(sha, e.get("id") or "") != eid:
+                    continue
+                for r in e.get("roles") or []:
+                    target = index.resolve(sha, r.get("target_id") or "") or r.get("target_id")
+                    key = ((r.get("relationship") or "").lower(), target)
+                    if key not in want:
+                        continue
+                    want.discard(key)
+                    t = entities_reg.get(target) or {}
+                    entry.setdefault("roles", []).append(
+                        {**r, "target_id": target,
+                         "target_name": t.get("name") or r.get("target_name") or target,
+                         "target_type": t.get("type") or r.get("target_type") or "Unknown",
+                         "source_sha256": sha, "is_reverse": False})
+        for f in index.facts_for(eid, others) if events else ():
+            event = {k: f[k] for k in ("date", "date_end", "date_text", "date_basis", "page") if f.get(k)}
+            event |= {"event": (f.get("fact") or "").strip(), "basis": f.get("basis") or "stated"}
+            if f.get("date") and _timeline_dedup_key(event) in events:
+                entry["timeline_events"] = _merge_timeline_events(entry["timeline_events"], [event], f["sha"])
+    # A reverse relationship follows the forward one it mirrors, if that is still stated.
+    for eid, gone in lost.items():
+        for r in gone["roles"]:
+            source = entities_reg.get(r.get("target_id") or "") if r.get("is_reverse") else None
+            for fwd in (source or {}).get("roles") or []:
+                if (not fwd.get("is_reverse") and fwd.get("target_id") == eid
+                        and (fwd.get("relationship") or "").lower() == (r.get("relationship") or "").lower()):
+                    _add_reverse_role(entities_reg, source, fwd, fwd.get("source_sha256"), set())
+
+
+def _drop_unsupported(vault_path: Path, entities_reg: dict, ids: set[str]) -> set[str]:
+    """Remove the entities a new extraction of their only document no longer names: no document,
+    relationship, event or contradiction left, and nothing the journalist wrote in the note. The
+    note stays in version history. Returns the ids removed."""
+    from watchdog.pipeline import own_text
+    keeper = own_text.Keeper(vault_path)
+    dropped = set()
+    for eid in ids:
+        entry = entities_reg[eid]
+        if any(entry.get(k) for k in ("appears_in", "roles", "timeline_events", "contradictions")):
+            continue
+        note = _assert_in_vault(vault_path / f"{entry['note_path']}.md", vault_path, "entity note_path")
+        old = note.read_text(encoding="utf-8") if note.exists() else None
+        notes, moved = keeper.carried(f"{entry['note_path']}.md", old,
+                                      ours=lambda fm, eid=eid: fm.get("id") == eid)
+        if moved or own_text.written(notes):
+            continue
+        del entities_reg[eid]
+        note.unlink(missing_ok=True)
+        dropped.add(eid)
+    return dropped
+
+
 # ── Note builders ─────────────────────────────────────────────────────────────
 
-def _write_morgue_markdown(vault_path: Path, sha256: str, morgue_dir: Path, stem: str) -> None:
-    """Write the Docling per-page markdown next to the original in the morgue (#140).
-
-    Best-effort: the page markdown lives in the chew-time queue descriptor, which is present during
-    ingest but gone on a re-run from disk (post-processing (`bark`)); skip silently if unavailable.
-    Pages are joined with `<!-- PAGE N -->` markers so the file is both greppable and page-aligned.
-    """
+def _page_markdown(vault_path: Path, sha256: str) -> str | None:
+    """The document's text as one Markdown file, its pages joined with `<!-- PAGE N -->` markers so
+    it is both greppable and page-aligned (#140), or None when there is none to write: the text is
+    in the chew-time queue descriptor, present during ingest but gone on a re-run from disk."""
     queue_file = vault_path / ".watchdog" / "queue" / f"{sha256}.json"
     pages = _read_json_or(queue_file, {}).get("pages", [])
     if not pages:
-        return
-    body = "\n\n".join(
-        f"<!-- PAGE {p.get('page')} -->\n\n{p.get('markdown', '')}".rstrip() for p in pages
-    )
-    try:
-        (morgue_dir / f"{stem}.md").write_text(body + "\n", encoding="utf-8")
-    except OSError:
-        pass
+        return None
+    return "\n\n".join(
+        f"<!-- PAGE {p.get('page')} -->\n\n{p.get('markdown', '')}".rstrip() for p in pages) + "\n"
 
 
 def _index_corpus_passages(vault_path: Path, doc: dict, entity_entries: list[dict],
@@ -891,13 +1026,12 @@ DISPUTED_LABEL = " · ✗ disputed"
 
 
 def _build_document_note(doc: dict, entity_entries: list[dict], morgue_path: str | None = None,
-                         rec: dict | None = None, old: str | None = None,
-                         sha: str | None = None, marks: dict | None = None) -> str:
-    """A document note from its extraction. `rec` (the registry entry) supplies the ingestion date,
-    so a rebuild gives the same note; `old` (the note on disk) supplies the journalist's Notes,
-    which are carried over unchanged (D280). With the document's `sha`, each fact line ends in its
-    block id (`^f-<hash>`), the target of every fact citation (D283), and, given the verification
-    ledger's `marks`, a fact the reporter disputes is labelled "disputed" (D285)."""
+                         rec: dict | None = None, sha: str | None = None, marks: dict | None = None) -> str:
+    """A document note from its extraction, with an empty Notes section; its writers put the
+    journalist's own in (`own_text.Keeper.finish`, D453). `rec` (the registry entry) supplies the
+    ingestion date, so a rebuild gives the same note. With the document's `sha`, each fact line
+    ends in its block id (`^f-<hash>`), the target of every fact citation (D283), and, given the
+    verification ledger's `marks`, a fact the reporter disputes is labelled "disputed" (D285)."""
     ingested = ((rec or {}).get("ingested_at") or "")[:10] or _today()
     fm = _frontmatter({
         "title":            doc.get("title", doc["filename"]),
@@ -923,8 +1057,9 @@ def _build_document_note(doc: dict, entity_entries: list[dict], morgue_path: str
     body = ""
     if morgue_path:
         body += f"\n**Source file:** [[{morgue_path}]]\n"
-        md_path = str(Path(morgue_path).with_suffix(".md"))
-        body += f"\n**Full text:** [[{md_path}]]\n"
+        md_path = full_text_path({**(rec or {}), "morgue_path": morgue_path})
+        if md_path and md_path != morgue_path:
+            body += f"\n**Full text:** [[{md_path}]]\n"
 
     body += f"\n## Summary\n\n{_defang_links(doc.get('summary', ''))}\n"
 
@@ -958,12 +1093,7 @@ def _build_document_note(doc: dict, entity_entries: list[dict], morgue_path: str
         for e in entity_entries:
             body += f"- [[entities/{_type_dir(e['type'])}/{e['id']}|{_defang(e['name'])}]]\n"
 
-    from watchdog.pipeline.entity_notes import _NOTES_RE
-    m = _NOTES_RE.search(old or "")
-    if m:
-        body += "\n" + old[m.start():]
-    else:
-        body += "\n## Notes\n\n<!-- Reserved for journalist annotations — never overwritten by ingestion. -->\n"
+    body += "\n## Notes\n\n<!-- Reserved for journalist annotations — never overwritten by ingestion. -->\n"
 
     return fm + body
 
@@ -985,7 +1115,7 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
     stored = vault_path / ".watchdog" / "extracted" / f"{doc.get('sha256')}.json"
     if doc.get("sha256") and extraction_path.resolve() != stored.resolve():
         stored.parent.mkdir(parents=True, exist_ok=True)
-        stored.write_text(raw, encoding="utf-8")
+        write_text_atomic(stored, raw)
     incoming_entities = extraction.get("entities", [])
     # Collapse each entity's model-invented type onto the closed vocabulary (#335) before it
     # becomes load-bearing — the stored registry type, the `entities/<type>/` folder, the note
@@ -1026,7 +1156,10 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
             f"morgue/{extraction.get('morgue_entity_id') or NO_SUBJECT_DIR}"
             f"/{extraction.get('morgue_document_type', 'document')}",
             doc["filename"], doc_sha256, documents_reg,
+            arriving=(vault_path / doc.get("original_path", f"incoming/{doc['filename']}")).exists(),
         )
+        text = _page_markdown(vault_path, doc_sha256)
+        text_relative = _text_path(vault_path, morgue_relative, doc_sha256, text, documents_reg)
 
         # ── 1. Update entity registry ─────────────────────────────────────────
 
@@ -1035,15 +1168,18 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
         # ran over the staged extraction JSON before any commit began.
         # Roles arrive as target_id only; re-inflate target_name/target_type deterministically.
         _resolve_role_targets(incoming_entities, entities_reg)
+        # A document committed before (Retry extraction) replaces what it said then (D451).
+        earlier = _retraction_ids(entities_reg, doc_sha256) if doc_sha256 in documents_reg else set()
         if batch is not None:
             batch.begin(
-                {e["id"] for e in incoming_entities}
+                {e["id"] for e in incoming_entities} | earlier
                 | {r["target_id"] for e in incoming_entities for r in e.get("roles", [])
                    if r.get("target_id")},
                 doc_sha256,
             )
 
-        modified: set[str] = set()
+        lost = _retract_document(entities_reg, earlier, doc_sha256)
+        modified: set[str] = set(earlier)
         # Which entities this document *introduced* vs. added to — decided here, where it is
         # simply a fact about the registry, and reported back for the briefing (#381/D118). This
         # used to be read off the extractor's `match_id`, i.e. the model's belief about what it
@@ -1065,6 +1201,15 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
             reg_entry = entities_reg[entity["id"]]
             for role in entity.get("roles", []):
                 _add_reverse_role(entities_reg, reg_entry, role, doc_sha256, modified)
+
+        if earlier:
+            _restore_shared(vault_path, entities_reg, documents_reg, lost, doc_sha256)
+            incoming_ids = {e["id"] for e in incoming_entities}
+            modified -= _drop_unsupported(vault_path, entities_reg, earlier - incoming_ids)
+            # The others' summaries are written again in this run; these would wait for the next.
+            for eid in (earlier - incoming_ids) & modified:
+                if isinstance(entities_reg[eid].get("synthesis"), dict):
+                    entities_reg[eid]["synthesis"]["stale"] = "retry"
 
         # ── 2. Update document registry ──────────────────────────────────────
 
@@ -1101,6 +1246,8 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
             "minhash":          sig,
             "morgue_path":      morgue_relative,
         }
+        if text_relative:
+            documents_reg[doc_sha256]["text_path"] = text_relative
         if isinstance(doc.get("media"), dict):
             documents_reg[doc_sha256]["media"] = doc["media"]   # audio/video only (D273)
         if isinstance(doc.get("language"), dict):
@@ -1111,6 +1258,8 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
         # The model authors what/why/likely_source in the extraction; Python stamps the rid and
         # source provenance (§I1) — the same code/model split as the registries above. `record`
         # dedups by rid, so a repair retry of this document converges instead of duplicating.
+        if earlier:
+            requests.retract(vault_path, doc_sha256, extraction.get("document_requests") or [])
         requests.record(
             vault_path, extraction.get("document_requests") or [],
             sha256=doc_sha256, filename=doc["filename"],
@@ -1145,11 +1294,15 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
         doc_note_path.parent.mkdir(parents=True, exist_ok=True)
         entity_entries_for_note = [entities_reg[e["id"]] for e in incoming_entities if e["id"] in entities_reg]
         old_doc_note = doc_note_path.read_text(encoding="utf-8") if doc_note_path.exists() else None
+        from watchdog.pipeline import own_text
         from watchdog.pipeline.verification import marks as _ledger_marks
-        doc_note_content = _build_document_note(doc, entity_entries_for_note, morgue_relative,
-                                                rec=documents_reg[doc_sha256], old=old_doc_note,
-                                                sha=doc_sha256, marks=_ledger_marks(vault_path))
-        doc_note_path.write_text(doc_note_content, encoding="utf-8")
+        doc_note_content = own_text.Keeper(vault_path).finish(
+            f"documents/{slug}.md", old_doc_note,
+            _build_document_note(doc, entity_entries_for_note, morgue_relative,
+                                 rec=documents_reg[doc_sha256], sha=doc_sha256,
+                                 marks=_ledger_marks(vault_path)),
+            ours=lambda fm: fm.get("type") == "Document")
+        own_text.write(vault_path, doc_note_path, doc_note_content)
         note_index_jobs.append((f"documents/{slug}", "document", doc_title, doc_note_content))
 
         # ── 5. Persist registries (atomic temp-then-rename) ──────────────────
@@ -1203,6 +1356,12 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
         except Exception as e:
             print(f"  Warning: corpus index update failed for {doc['filename']}: {e}", file=sys.stderr)
 
+        if earlier:
+            from watchdog.pipeline import entity_facts, timeline
+            timeline.replace_document(
+                vault_path, extraction, [s for s in documents_reg if s != doc_sha256],
+                entity_facts.FactIndex(vault_path, entities_reg, documents_reg, marks={}))
+
     # The global timeline is no longer rebuilt per document (#237): it is rendered
     # exclusively from the cross-document-deduped canonical NDJSON, which only exists after
     # `_post_ingest` runs the dedup pass at the end of a batch. A standalone write-vault
@@ -1225,9 +1384,6 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
         sidecar_text = doc.get("sidecar")
         if sidecar_text:
             (morgue_dir / f"{morgue_name}.yml").write_text(sidecar_text, encoding="utf-8")
-        # Preserve the Docling text alongside the original so the full document stays greppable in
-        # the vault — extraction now indexes this substrate rather than restating it (#140).
-        _write_morgue_markdown(vault_path, doc_sha256, morgue_dir, Path(morgue_name).stem)
 
         incoming_root = incoming_dir(vault_path)
         parent = source.parent
@@ -1244,6 +1400,15 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
                 parent.rmdir()
             except OSError:
                 pass
+
+    # Preserve the Docling text alongside the original so the full document stays greppable in the
+    # vault — extraction now indexes this substrate rather than restating it (#140). Best effort.
+    if text is not None and text_relative:
+        try:
+            write_text_atomic(_assert_in_vault(vault_path / text_relative, vault_path, "full text"),
+                              text, durable=False)
+        except OSError:
+            pass
 
     if not quiet:
         print(

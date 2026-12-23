@@ -1487,7 +1487,7 @@ def test_repair_retry_converges_after_crash_before_registry_persist(tmp_path, mo
     (vault / "incoming" / "test-doc.pdf").write_text("dummy")
     ex = _real_sha_extraction(tmp_path)
 
-    import watchdog.pipeline.write_vault as wv_mod
+    import watchdog.pipeline.json_io as wv_mod
     real_replace = wv_mod.os.replace
     crashed = {"done": False}
 

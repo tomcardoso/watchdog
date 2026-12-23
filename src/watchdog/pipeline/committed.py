@@ -30,7 +30,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
 _FACT_FIELDS = ("fact", "page", "date", "date_end", "date_text", "date_basis", "basis", "entities")
 
@@ -45,7 +45,7 @@ def load(vault: Path, sha: str) -> dict | None:
 
 
 def save(vault: Path, sha: str, art: dict) -> None:
-    _path(vault, sha).write_text(json.dumps(art, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_text_atomic(_path(vault, sha), json.dumps(art, ensure_ascii=False, indent=2))
 
 
 def _facts(art: dict) -> list:

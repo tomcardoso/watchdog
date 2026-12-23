@@ -47,6 +47,8 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from watchdog.pipeline.json_io import write_records
+
 _SCHEMA_VERSION = 1
 ID_SCHEME = 1
 NOTE_FORMAT = 1
@@ -223,9 +225,7 @@ def marks(vault: Path) -> dict[str, dict]:
 def _save(vault: Path, data: dict) -> None:
     path = _path(vault)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    write_records(path, data)
 
 
 def parse_status(value: str | None) -> str | None:

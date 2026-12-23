@@ -18,6 +18,7 @@ import json
 import sys
 from pathlib import Path
 
+from watchdog.pipeline.json_io import write_records
 from watchdog.pipeline.write_vault import (
     _update_manifest,
     _today,
@@ -84,9 +85,7 @@ def run(extraction_path: Path, vault_path: Path) -> None:
     if not apply_one(entity_id, new_summary, new_analysis, vault_path, entities_reg, documents_reg):
         sys.exit(f"Error: entity '{entity_id}' not found in entities.json")
 
-    entities_path.write_text(
-        json.dumps(entities_reg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    write_records(entities_path, entities_reg)
     _update_manifest(vault_path, entities_reg)
 
     print(f"OK  {entity_id}  summary+analysis synthesized")

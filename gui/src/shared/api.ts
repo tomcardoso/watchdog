@@ -63,7 +63,7 @@ export interface ProjectStatus {
   pending_finalization: { docs: number; entities: number } | null
   size_bytes: number
 }
-export interface DoctorIssue { slug: string; name: string; path: string; problem: string; suggestion: string }
+export interface DoctorIssue { kind: 'missing' | 'corrupt_registry' | 'damaged_records'; slug: string; name: string; path: string; problem: string; suggestion: string }
 
 // ── vault ────────────────────────────────────────────────────────────────────
 export interface DocumentRow {
@@ -777,6 +777,7 @@ export interface OpParams {
   migrate: NoParams
   'rebuild-timeline': NoParams
   'rebuild-notes': NoParams
+  'repair-records': NoParams
   'lead-sweep': NoParams
   'watchlist-check': NoParams
   'refresh-claude-setup': NoParams
@@ -1048,7 +1049,7 @@ export interface ChatMessage {
 export interface ChatSessionRow { session: string; mode: ChatMode; title: string; started: string; updated: string; model: string | null }
 
 // ── version history (D286) ───────────────────────────────────────────────────
-export type HistoryCauseKind = 'run' | 'merge' | 'undo_merge' | 'mark' | 'rebuild' | 'notes' | 'edit' | 'review' | 'session' | 'restore' | 'cleared' | 'found'
+export type HistoryCauseKind = 'run' | 'merge' | 'undo_merge' | 'mark' | 'rebuild' | 'notes' | 'edit' | 'review' | 'session' | 'restore' | 'repair' | 'cleared' | 'found'
 export interface HistoryCause { kind: HistoryCauseKind; first?: boolean; incomplete?: boolean; [k: string]: unknown }
 // `removed`: how many of this version's file changes were removed from the history (D288).
 export interface HistoryVersion { version: number; at: string | null; cause: HistoryCause; label: string; files: number; removed: number }
@@ -1109,7 +1110,7 @@ export interface Methods {
   'vault.requestSourceSplit': [{ vault: string; group: string }, { group: string; status: string; by: string | null; at: string | null }]
   'vault.timeline': [{ vault: string }, { events: TimelineEvent[] }]
   'vault.note': [{ vault: string; path: string }, Note]
-  'vault.saveNotes': [{ vault: string; path: string; text: string }, { ok: boolean }]
+  'vault.saveNotes': [{ vault: string; path: string; text: string; bases?: string[] }, { ok: boolean }]
   'vault.resolveLink': [{ vault: string; target: string }, ResolvedLink]
   'vault.citations': [{ vault: string; links: string[] }, Record<string, CitationStatus>]
   'vault.checkCitations': [{ vault: string }, CitationReport]
@@ -1123,7 +1124,7 @@ export interface Methods {
   'vault.readFile': [{ vault: string; path: string }, { text: string; exists: boolean }]
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
   'vault.currentState': [{ vault: string }, { text: string }]
-  'vault.writeFile': [{ vault: string; path: string; text: string }, { ok: boolean }]
+  'vault.writeFile': [{ vault: string; path: string; text: string; base?: string }, { ok: boolean }]
   'vault.requests': [{ vault: string }, { open: DocumentRequest[]; groups: RequestGroup[]; resolved_count: number }]
   'vault.contextFiles': [{ vault: string }, { name: string; size: number; modified: string }[]]
   'vault.addContextFiles': [{ vault: string; paths: string[] }, { added: string[]; skipped: string[] }]

@@ -29,7 +29,7 @@ import json
 from pathlib import Path
 
 from watchdog.pipeline import housekeeping
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
 DOC_ENTITIES_MAX = 60
 EXAMPLE_FACTS = 3
@@ -195,5 +195,5 @@ def apply(vault: Path, items: list[dict], result: "housekeeping.ChoreResult", *,
             explode_key_facts(art)
             if restage:
                 timeline.restage_document(vault, art)
-        path.write_text(json.dumps(art, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_text_atomic(path, json.dumps(art, ensure_ascii=False, indent=2))
     return {"retagged": retagged, "facts": changed_facts, "unmatched": unmatched}

@@ -16,7 +16,8 @@ from collections import defaultdict
 from pathlib import Path
 
 from watchdog.pipeline import resolutions
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.vault_paths import full_text_path
+from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
 _CONTEXT_CHARS = 80          # context shown on each side of a match in the snippet
 _MAX_HITS_PER_DOC = 50       # bound a pathological term (e.g. a too-broad regex) per document
@@ -79,7 +80,7 @@ def add_terms(vault: Path, terms: list[str]) -> list[str]:
     prefix = path.read_text(encoding="utf-8") if path.exists() else ""
     if prefix and not prefix.endswith("\n"):
         prefix += "\n"
-    path.write_text(prefix + "\n".join(to_add) + "\n", encoding="utf-8")
+    write_text_atomic(path, prefix + "\n".join(to_add) + "\n")
     return to_add
 
 
@@ -122,7 +123,7 @@ def remove_term(vault: Path, term: str) -> bool:
             continue
         kept.append(raw)
     if removed:
-        path.write_text("".join(kept), encoding="utf-8")
+        write_text_atomic(path, "".join(kept))
     return removed
 
 
@@ -183,10 +184,10 @@ def scan(vault: Path, results: list[dict]) -> list[dict]:
             continue
         sha256 = r.get("sha256")
         doc = docs_reg.get(sha256, {})
-        morgue_path = doc.get("morgue_path")
-        if not morgue_path:
+        text_path = full_text_path(doc)
+        if not text_path:
             continue
-        md = vault / Path(morgue_path).with_suffix(".md")
+        md = vault / text_path
         if not md.exists():
             continue
         text = md.read_text(encoding="utf-8", errors="replace")
@@ -269,9 +270,8 @@ def write_alerts(vault: Path, hits: list[dict]) -> tuple[str, int, int] | None:
         with open(path, "a", encoding="utf-8") as f:
             f.write(run)
     else:
-        path.write_text(
-            f"# Watch-word alerts — {now:%Y-%m-%d}\n\n"
+        write_text_atomic(
+            path, f"# Watch-word alerts — {now:%Y-%m-%d}\n\n"
             f"*Deterministic scan of newly-ingested documents against `watchlist.md`.*\n"
-            f"*Handled in Watchdog: Review → Alerts. This file is a read-only summary.*\n" + run,
-            encoding="utf-8")
+            f"*Handled in Watchdog: Review → Alerts. This file is a read-only summary.*\n" + run)
     return relpath, len({h["term"] for h in hits}), len({h["filename"] for h in hits})

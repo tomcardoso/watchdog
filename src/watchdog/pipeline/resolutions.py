@@ -29,11 +29,10 @@ The app's Review screen marks an item handled (``resolve``) or reopens it (``unr
 import datetime
 import hashlib
 import json
-import os
 import re
 from pathlib import Path
 
-from watchdog.pipeline.json_io import _read_json
+from watchdog.pipeline.json_io import _read_json, write_records
 
 _SCHEMA_VERSION = 1
 
@@ -142,9 +141,7 @@ def resolved_ids(vault: Path) -> frozenset[str]:
 def save(vault: Path, data: dict) -> None:
     path = _path(vault)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)   # rename() fails on Windows when the target exists
+    write_records(path, data)
 
 
 def resolve(vault: Path, rids, label: str = "") -> list[str]:

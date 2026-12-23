@@ -36,7 +36,7 @@ import json
 from pathlib import Path
 
 from watchdog.pipeline import entity_facts, merge_log
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
 
 class UndoRefused(ValueError):
@@ -140,8 +140,8 @@ def _retag(vault: Path, change: dict, keep: str, merged: str, new: str) -> dict:
         facts[i]["entities"] = list(dict.fromkeys(out))
     for i, j in change.get("roles") or []:
         ents[i]["roles"][j]["target_id"] = new
-    _artifact_path(vault, change["sha"]).write_text(json.dumps(art, ensure_ascii=False, indent=2),
-                                                    encoding="utf-8")
+    write_text_atomic(_artifact_path(vault, change["sha"]),
+                      json.dumps(art, ensure_ascii=False, indent=2))
     return art
 
 
@@ -307,7 +307,7 @@ def _retag_timeline(vault: Path, arts: dict[str, dict], keep: str, new: str) -> 
                     touched = True
             lines.append(json.dumps(rec, ensure_ascii=False))
         if touched:
-            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            write_text_atomic(path, "\n".join(lines) + "\n")
 
 
 def _undo_unlocked(vault: Path, merge_id: str, by: str | None) -> dict:

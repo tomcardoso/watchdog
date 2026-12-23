@@ -560,6 +560,8 @@ def label(cause: dict | None) -> str:
         day = _day(when)
         part = " (your notes)" if c.get("part") == "notes" else ""
         text = f"Restored by you{part}" + (f", from the version of {day}" if day else "")
+    elif kind == "repair":
+        text = "Damaged records put back from the last good version (by you)"
     elif kind == "cleared":
         text = "History cleared; the current version was kept"
     elif kind == "found":

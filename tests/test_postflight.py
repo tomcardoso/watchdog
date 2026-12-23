@@ -461,7 +461,7 @@ def test_postflight_run_drops_malformed_date_before_timeline_write(tmp_path, cap
 
 def test_postflight_does_not_write_morgue_and_leaves_queue_file_in_place(tmp_path):
     """Post-flight no longer calls write_vault (#403 phase 1): the morgue directory is not
-    created and the queue file (needed at commit time by write_vault._write_morgue_markdown and
+    created and the queue file (needed at commit time by write_vault._page_markdown and
     the corpus indexer) is left untouched. See tests/test_orchestrate.py for the commit pass
     actually writing the morgue markdown from this same queue file."""
     vault = _full_vault(tmp_path)

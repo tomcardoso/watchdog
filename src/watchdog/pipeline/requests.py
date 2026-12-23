@@ -17,12 +17,11 @@ are folded by the finalize-time dedup call. Resolution is manual (in the app's R
 
 import datetime
 import json
-import os
 import re
 from pathlib import Path
 
 from watchdog.pipeline import resolutions
-from watchdog.pipeline.json_io import _read_json
+from watchdog.pipeline.json_io import _read_json, write_records
 
 _SCHEMA_VERSION = 2
 
@@ -45,9 +44,7 @@ def load(vault: Path) -> dict:
 def _save(vault: Path, data: dict) -> None:
     path = _path(vault)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)   # rename() fails on Windows when the target exists
+    write_records(path, data)
 
 
 def record(vault: Path, items: list, *, sha256: str, filename: str, document_note: str) -> list[str]:
@@ -92,6 +89,29 @@ def record(vault: Path, items: list, *, sha256: str, filename: str, document_not
     if changed:
         _save(vault, data)
     return added
+
+
+def retract(vault: Path, sha256: str, items: list) -> int:
+    """Take a document off the requests its new extraction (`items`) no longer makes (D451), and
+    drop a request no other document makes. Returns the number it was taken off."""
+    keep = {resolutions.request_id(i["what"].strip()) for i in items or []
+            if isinstance(i, dict) and isinstance(i.get("what"), str) and i["what"].strip()}
+    data = load(vault)
+    stored = data.get("requests", {})
+    n = 0
+    for rid in [r for r in stored if r not in keep]:
+        sources = stored[rid].get("sources") or []
+        left = [s for s in sources if s.get("sha256") != sha256]
+        if len(left) == len(sources):
+            continue
+        n += 1
+        if left:
+            stored[rid]["sources"] = left
+        else:
+            del stored[rid]
+    if n:
+        _save(vault, data)
+    return n
 
 
 def merge_duplicates(vault: Path, keep_rid: str, dup_rids: list[str]) -> int:

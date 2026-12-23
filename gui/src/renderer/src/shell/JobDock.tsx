@@ -24,6 +24,7 @@ export const STAGE_LABELS: Record<string, string> = {
   recheck: 'Re-checking contradictions',
   migrate: 'Bringing the investigation up to date',
   'rebuild-notes': 'Rebuilding notes',
+  'repair-records': 'Repairing records',
   'fact-tags': 'Matching fact tags',
   'role-targets': 'Matching relationship targets',
   'request-sources': 'Grouping request sources',

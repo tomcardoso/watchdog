@@ -1,5 +1,6 @@
 // Skills, appearance, vault check, setup and about.
 
+import { RepairRecords } from '@renderer/components/RepairRecords'
 import { BookOpen, CheckCircle2, ExternalLink, FolderOpen, MinusCircle, Monitor, Moon, RefreshCw, Search, Sun, Wrench, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { BackendStatus, SetupModels } from '@shared/api'
@@ -123,6 +124,7 @@ export function DoctorPanel() {
               <div className="mono faint selectable" style={{ fontSize: 11.5, margin: '2px 0 8px' }}>{it.path}</div>
               <div style={{ color: 'var(--danger)' }}>{it.problem}</div>
               <div className="muted" style={{ marginTop: 4 }}>{it.suggestion}</div>
+              <RepairRecords issue={it} />
             </div>
           ))}
         </div>

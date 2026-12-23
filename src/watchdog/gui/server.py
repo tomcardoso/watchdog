@@ -63,6 +63,9 @@ def handle(request: dict) -> dict | None:
         return {"id": rid, "error": {"message": f"{name}: {e}", "code": "bad_params", "data": None}}
     except Exception as e:  # noqa: BLE001 — every failure must reach the app as a response
         from watchdog.auth import KeyChoiceError
+        from watchdog.pipeline.json_io import RecordsDamaged
+        if isinstance(e, RecordsDamaged):
+            return {"id": rid, "error": {"message": str(e), "code": "records_damaged", "data": None}}
         if isinstance(e, KeyChoiceError):
             # A key the investigation chose isn't here, or the app couldn't decrypt it (D290,
             # D295): a reason for the reader, not a bug. Nothing was sent.

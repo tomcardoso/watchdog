@@ -164,12 +164,16 @@ def test_an_old_investigation_without_documents_is_stamped_at_its_first_commit(t
     assert migrations.stamp_path(vault).exists() and migrations.pending(vault) == []
 
 
+# Nothing is missing from the fixture's timeline (D443) and its originals are where the records say
+# (D451), so these steps settle themselves.
+SETTLED = {"2026-12-timeline-ranges", "2026-12-misplaced-originals"}
+
+
 def test_an_old_investigation_has_every_step_pending_and_a_banner(tmp_path):
     vault = old_vault(tmp_path)
     st = migrations.status(vault)
-    # Nothing is missing from this timeline, so that step settles itself (D443).
     assert [s["id"] for s in st["pending"]] == [m.id for m in migrations.MIGRATIONS
-                                                if m.id != "2026-12-timeline-ranges"]
+                                                if m.id not in SETTLED]
     assert st["banner"] is True
     migrations.dismiss_banner(vault)
     st = migrations.status(vault)
@@ -311,12 +315,12 @@ def test_a_spending_stop_leaves_the_later_steps_pending_and_resumes(tmp_path, fa
     monkeypatch.setattr(orchestrate, "_spending_stop", stop)
     out = _run(vault)
     # The free steps ran; the first model step stopped before it started.
-    assert out["applied"] == 3 and out["spending_limit"]   # the three free steps
+    assert out["applied"] == 4 and out["spending_limit"]   # the four free steps
     assert [m.id for m in migrations.pending(vault)][0] == "2026-10-erased-dates"
     assert history.versions(vault, limit=1)["versions"][0]["cause"].get("incomplete") is True
     assert "spending limit" in migrations.summary(out)
     out = _run(vault)
-    assert out["applied"] == len(migrations.MIGRATIONS) - 3 and migrations.pending(vault) == []
+    assert out["applied"] == len(migrations.MIGRATIONS) - 4 and migrations.pending(vault) == []
 
 
 def test_a_failed_call_keeps_the_step_pending(tmp_path, fake, monkeypatch):
@@ -328,7 +332,7 @@ def test_a_failed_call_keeps_the_step_pending(tmp_path, fake, monkeypatch):
         return await fake(**kw)
     monkeypatch.setattr(model_client, "acomplete_json", failing)
     out = _run(vault)
-    assert out["applied"] == 3                         # the three free steps
+    assert out["applied"] == 4                         # the four free steps
     a = _art(vault, "sha-a")["document"]["key_facts"]
     assert a[0]["date_recovery"] == "code"            # code's dates are kept
     assert "date_recovery" not in a[1]                # the model's is asked again next time
@@ -379,7 +383,7 @@ def test_the_app_shows_the_estimate_and_starts_the_job(tmp_path, fake, monkeypat
     est = call("migrations.estimate", vault=str(vault))
     assert est["calls"] >= 3 and est["auth"]["ok"] and est["cost_high"] >= est["cost_low"] > 0
     assert [s["id"] for s in est["steps"]] == [m.id for m in migrations.MIGRATIONS
-                                               if m.id != "2026-12-timeline-ranges"]
+                                               if m.id not in SETTLED]
     started = []
     monkeypatch.setattr(jobs.MANAGER, "start", lambda v, op, params, label, kind=None: (
         started.append((op, params, label)) or type("J", (), {"to_dict": lambda self: {"id": "j"}})()))

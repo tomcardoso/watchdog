@@ -91,3 +91,22 @@
 .notes-owner {
   color: var(--text-3);
 }
+
+.notes-conflict {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--warning, var(--border));
+  border-radius: 8px;
+}
+.notes-conflict > svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.notes-conflict p { margin: 0 0 8px; }
+.notes-conflict pre {
+  margin: 0 0 10px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  color: var(--text-2);
+}
