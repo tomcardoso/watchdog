@@ -3976,6 +3976,12 @@ Tradeoff: entity lists and minor findings no longer appear in a briefing; they a
 
 Tradeoff: a minor detail that only the shorter wording carried is lost with it, and a repeat reworded past what shared words can show is still kept twice. No migration: the section answers are not stored, so documents already extracted keep what they have until they are extracted again.
 
+### D487 — The second read's notes about its own checking are dropped in code; its prompt and threshold stay
+
+*2026-12-23.* The second read sometimes returned a remark about its own check as a fact ("extracted facts already cover this, so no addition"), and it reached the reporter's records. `verify._sanitize` now drops a candidate that uses those phrases. A rewritten prompt meant to stop such notes, repeats and trivia was tried on the same extractions as the current one, three runs: it cut neither repeats nor trivia, so it was not adopted. `_CONTAINMENT_SUPPRESS` stays at 0.6 (#670): 0.5 would drop four more poor additions in three runs, and useful facts are lost by 0.4.
+
+Tradeoff: the phrase list is closed, so a note worded another way still gets through (one of five did). No migration: notes already stored are few, and a reporter can remove one.
+
 ### D488 — A reporter can keep documents as background, and Review sets aside what rests on them alone
 
 *2026-12-23.* A large investigation holds documents kept just in case, and each added its leads, contradictions, requests and gaps to Review beside the ones the story rests on (#844). Ranking them by a guess at relevance could bury the wrong item, so the reporter says which documents are background, several at a time. An item is set aside only when every document it rests on is background; one other document keeps it. Watchlist alerts always stay, since the reporter named the term, and an item whose documents can't all be told stays too. Review says how many items were set aside and shows them on request. As with a removed entity (D326), it is a view over the records: facts, Search and every model input are unchanged.

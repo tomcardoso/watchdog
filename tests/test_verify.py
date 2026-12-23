@@ -5,6 +5,8 @@ a candidate fact is allowed to assert and what counts as a restatement of a fact
 already had.
 """
 
+import pytest
+
 from watchdog.pipeline import verify
 
 
@@ -59,6 +61,25 @@ def test_unusable_candidates_are_dropped_and_counted_as_suppressed():
 
     assert stats == {"added": 1, "suppressed": 4}
     assert len(_facts(ext)) == 2
+
+
+@pytest.mark.parametrize("note", [
+    "Acme's lease ends in 2026; the extracted facts already cover this.",
+    "The loan matures in January, which is captured already, so no addition.",
+    "The two dates differ, a discrepancy the first pass noted only in part.",
+])
+def test_a_note_about_the_check_itself_is_not_a_fact(note):
+    ext = _extraction([{"fact": "Acme filed its annual report in 2024."}])
+
+    assert verify.merge_candidates(ext, [{"fact": note}]) == {"added": 0, "suppressed": 1}
+    assert len(_facts(ext)) == 1
+
+
+def test_a_documents_own_first_pass_is_kept():
+    ext = _extraction([{"fact": "Acme filed its annual report in 2024."}])
+    fact = "The inspector's first pass of the bridge found cracks in two girders."
+
+    assert verify.merge_candidates(ext, [{"fact": fact}])["added"] == 1
 
 
 def test_page_is_kept_only_when_it_is_a_real_page_number():
