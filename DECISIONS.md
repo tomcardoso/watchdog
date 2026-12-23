@@ -3938,7 +3938,7 @@ Tradeoff: a trial and its appeal, or two suits with the same parties, are now as
 
 Tradeoff: more pairs go to the model where one investigation really has one Lot 12. The word lists are judgement, in English with a little French.
 
-### D481 — No backdrop blur in the app
+### D482 — No backdrop blur in the app
 
 *2026-12-23.* On a Mac, the window sometimes drew one or two frames without its blurred layers while documents were read: the dialog, its scrim, the job card above them and the top bar vanished and came straight back. Moving reading off the GPU and going back to an older Electron did not stop it. Turning off Chromium's GPU drawing (`--disable-gpu`) did, and so did removing every `backdrop-filter`. So the dialog scrim, the top bar, the command palette, the drop overlay, the Documents toolbar and badges, and the network panel use plain, slightly more solid backgrounds, and the scrim is a little darker to keep a dialog standing out.
 

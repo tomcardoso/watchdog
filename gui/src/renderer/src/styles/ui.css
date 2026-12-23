@@ -544,7 +544,7 @@
 .scrim {
   position: fixed;
   inset: 0;
-  /* No backdrop blur anywhere in the app (D481): it made the window drop its top layers for a
+  /* No backdrop blur anywhere in the app (D482): it made the window drop its top layers for a
      frame on macOS. A slightly darker scrim keeps the dialog standing out instead. */
   background: var(--scrim);
   display: grid;
