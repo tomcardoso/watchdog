@@ -53,7 +53,9 @@ def items(vault: str, kinds: list[str] | None = None, since: str | None = None,
     """The open items of the given kinds, with the Start here slice (D327). With `since` (the
     time Review was last opened, as `review.opened` returned it), each item a batch added after
     then carries `new: true`. Items resting only on background documents (D488) are left out and
-    counted in `set_aside`, requests included, unless `include_background`."""
+    counted in the answer's `set_aside`, requests included, unless `include_background`. An item
+    the sorting pass set aside (D492) carries why as its own `set_aside` and is not in its kind's
+    count; `worth` is the reporter's list."""
     from watchdog import triage
     from watchdog.pipeline import background, requests
     from watchdog.review import KINDS, open_items
@@ -73,12 +75,35 @@ def items(vault: str, kinds: list[str] | None = None, since: str | None = None,
         set_aside = (sum(1 for i in every if i["rid"] not in shown)
                      + len(requests.open_requests(v)) - len(requests.review_requests(v)))
     added = triage.added_since(v, since) or set()
+    aside = triage.set_aside(v)
     for i in found:
         i["new"] = i["rid"] in added
+        i["set_aside"] = (aside.get(i["rid"]) or {}).get("place")
     return {"items": found,
-            "counts": {k: sum(1 for i in found if i["kind"] == k) for k in KINDS if k in wanted},
+            "counts": {k: sum(1 for i in found if i["kind"] == k and not i["set_aside"]) for k in KINDS if k in wanted},
             "set_aside": set_aside,
-            "start_here": triage.start_here(v, [i for i in found if i["kind"] in triage.JUDGEMENT])}
+            "start_here": triage.start_here(v, [i for i in found if i["kind"] in triage.JUDGEMENT]),
+            "worth": triage.worth_your_time(v, found if not kinds and not include_background else None)}
+
+
+@method("review.place")
+def place(vault: str, rids: list[str], where: str) -> dict:
+    """Put items on Worth your time ("worth"), or take them off it or back from what was set aside
+    ("other") (D492). The reporter's placing stands: no later run changes it."""
+    from watchdog.pipeline import history, worth
+
+    v = require_vault(vault)
+    ids = _rids(rids)
+    if where not in (worth.WORTH, worth.OTHER):
+        raise RpcError(f"Unknown place: {where}. Choose from worth, other.", code="bad_params")
+    if not all(_rid_kind(r) in worth.KINDS for r in ids):
+        raise RpcError("Only contradictions, inferred links and document requests can be moved.", code="bad_params")
+    try:
+        with history.recording(v, {"kind": "review", "count": len(ids), "placed": where},
+                               [f".watchdog/registry/{worth.STATE_FILE}"]):
+            return {"placed": worth.place(v, ids, where)}
+    except ValueError as e:
+        raise RpcError(str(e), code="too_new") from None
 
 
 @method("review.opened")

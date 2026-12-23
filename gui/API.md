@@ -98,7 +98,8 @@ Summary = {               // overview.summary(), made JSON-safe
   name, path,
   briefing: {path, name, date, title|null}|null,   // title: its headline, null before D485
   headline|null,         // the latest briefing's status line, Markdown with fact links, from its sidecar (D285)
-  contradictions, leads, gaps, near_duplicates, possible_same, alerts, requests, // waiting on you
+  contradictions, leads, gaps, near_duplicates, possible_same, alerts, requests, // waiting on you, not counting set_aside
+  set_aside,             // contradictions and requests set aside with a reason (D492)
   incoming, awaiting_dig, awaiting_bark, pending_finalize: bool,
   failed, research_urls, context_unseeded: bool,               // in progress
   has_work: bool,                                              // overview.has_work()
@@ -107,12 +108,15 @@ Summary = {               // overview.summary(), made JSON-safe
   verification: VerificationSummary,   // verification.summary() over every committed fact (D271)
   recent_documents: DocumentRow[],   // newest 8 by ingested_at
   top_entities: EntityRow[],         // 8 with the most documents, none removed (D326)
-  judgement, tidy_up,    // contradictions + leads + alerts + disputed facts; near_duplicates + possible_same + requests + gaps (D327, D328, D399)
+  judgement, tidy_up,    // contradictions + leads + alerts + disputed facts; near_duplicates + possible_same + requests + gaps + set_aside (D327, D328, D399)
+  worth: WorthList,      // Worth your time (D492); start_here is shown until judged
   start_here: StartHereItem[],       // triage.rank: up to 7 judgement items, best first, none of a removed entity
   batch: {briefing, at, added: {[kind]: n}}|null,      // what the latest briefing's batch added to Review
   since_review: {since, added: {[kind]: n}}|null,      // open items batches added since Review was last opened
   summary_line: {kind: "since"|"batch", at, added: {[kind]: n}}|null  // triage.summary_line: the Overview's one line (D328)
 }
+
+WorthList = {judged: bool, items: [{rid, rids, kind: "contradictions"|"leads"|"requests", title, reason, note|null, name|null, detail: string[], by: "model"|"reporter", new}]}  // judged: a run has sorted Review
 
 StartHereItem = {rid, rids, kind, title, note|null, reason,   // reason: one line on why it is there
                  term?, documents?}  // an alert item is a whole watchlist term: every hit's id in rids, the documents by name (D328)
@@ -168,7 +172,7 @@ EntityRow = {
 | `vault.sessionPrimer` | `{vault}` | `{text, chars, budget}` — the primer every Ask Claude session starts with, built now from the vault's records exactly as the app appends it to a session's system prompt (`primer.build`, D285, D299). Briefings → Current state shows it under **What Claude is given**. Read-only, no model |
 | `vault.currentState` | `{vault}` | `{text}` — the same records as the primer (`primer.gather`), rendered for the reporter: no citation instructions or command lines, the app's names for where things live (Review → Leads, Review → Gaps), no length budget (`gui/current_state.py`). Briefings → Current state shows it. Read-only, no model |
 | `vault.writeFile` | `{vault, path, text, base?}` | `{ok}` — only `context.md` and `watchlist.md`. With `base` (the text the editor loaded), a file changed since is refused with code `changed`, its text in `data.current` (D454). Recorded as a version of the file's history (D286) |
-| `vault.requests` | `{vault, include_background?}` | `{open: [{rid, type\|null, what, why\|null, likely_source\|null, cited_in: [{sha, filename, note}], added\|null, cite_count, source_key}], groups: [{key, label, count, documents, grouped_by: "model"\|null, wordings: string[]}], resolved_count}` — most-cited first; `groups` by the holder `likely_source` names (`requests.worklist`, D328), `key` "" for none, last; a group the model joined across wordings (`request_sources.mapping`, D334) has a `src:` key, the model's label, `grouped_by: "model"` and the wordings it joined |
+| `vault.requests` | `{vault, include_background?}` | `{open: [{rid, type\|null, what, why\|null, likely_source\|null, cited_in: [{sha, filename, note}], added\|null, cite_count, source_key, set_aside: "have"\|null, held: [{sha, title}]}], groups: [{key, label, count, documents, grouped_by: "model"\|null, wordings: string[]}], resolved_count}` — most-cited first; `groups` by the holder `likely_source` names (`requests.worklist`, D328), `key` "" for none, last; a group the model joined across wordings (`request_sources.mapping`, D334) has a `src:` key, the model's label, `grouped_by: "model"` and the wordings it joined |
 | `vault.requestSourceSplit` | `{vault, group}` | `{group, status: "split", by, at}` — shows a grouping of request sources apart again (`request_sources.split`, D334): recorded in `registry/request_sources.json` and the vault's history; later runs never regroup those sources. Errors `not_found` (no such active grouping), `bad_params`, `log_too_new` |
 | `vault.contextFiles` | `{vault}` | `[{name, size, modified}]` in `context/` |
 | `vault.addContextFiles` | `{vault, paths: string[]}` | `{added: string[], skipped: string[]}` — copies the chosen files into `context/` (D342); the originals stay where they are, a name already taken gets a number, and folders and hidden files are skipped. `bad_params` unless `paths` is a list of strings |
@@ -493,7 +497,8 @@ afterwards. Merging it is the existing `merge-entities` job (I10), which closes 
 
 | Method | Params | Result |
 |---|---|---|
-| `review.items` | `{vault, kinds?: string[], since?, include_background?}` | `{items: ReviewItem[], counts: {[kind]: n}, set_aside: n, start_here: StartHereItem[]}` (`set_aside`: items and requests resting only on background documents, D488) — `review.open_items`, plus the ranked Start here slice (`triage.rank`, D327); with `since`, an item a batch added after that time carries `new: true` |
+| `review.items` | `{vault, kinds?: string[], since?, include_background?}` | `{items: ReviewItem[], counts: {[kind]: n}, set_aside: n, start_here: StartHereItem[], worth: WorthList}` (`set_aside`: items and requests resting only on background documents, D488) — `review.open_items`, plus the ranked Start here slice (`triage.rank`, D327); with `since`, an item a batch added after that time carries `new: true`; an item's own `set_aside` is `"sides"`, `"slip"`, `"repeat"` or null, and an item set aside is not in `counts` (D492) |
+| `review.place` | `{vault, rids, where: "worth"\|"other"}` | `{placed: string[]}` — puts contradictions, inferred links or requests on Worth your time, or takes them off it or back from set aside (D492); recorded in history; no later run changes it |
 | `review.opened` | `{vault}` | `{opened_at, previous}` — records that Review was opened now in `.watchdog/review-seen.json` (D327); `previous` is the time to pass as `since` |
 | `review.resolve` | `{vault, rids, label?}` | `{resolved: string[]}` — `resolutions.resolve(label=…)`, "review" by default; a possible duplicate takes "copies" or "different" (D328); report files are not edited (D294) |
 | `review.unresolve` | `{vault, rids}` | `{unresolved: string[]}` |

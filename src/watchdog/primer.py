@@ -138,6 +138,12 @@ def gather(vault: Path) -> dict:
     for it in items:
         by_kind.setdefault(it["kind"], []).append(it)
 
+    from watchdog import triage
+    open_requests = requests.review_requests(vault)
+    listed = triage.worth_your_time(vault, items, open_requests) if ents else {"items": []}
+    aside = triage.set_aside(vault)
+    by_kind["contradictions"] = [i for i in by_kind.get("contradictions", []) if i["rid"] not in aside]
+
     disputed = []
     if progress and progress.get("disputed"):
         index = entity_facts.FactIndex(vault, documents=docs)
@@ -160,7 +166,8 @@ def gather(vault: Path) -> dict:
         "leads": by_kind.get("leads", []),
         "gaps": by_kind.get("gaps", []),
         "merges": by_kind.get("merges", []),
-        "requests": requests.review_requests(vault),
+        "requests": [r for r in open_requests if r["rid"] not in aside],
+        "worth": listed["items"],
         "disputed": disputed,
         "briefings": _briefings(vault),
     }
@@ -243,9 +250,11 @@ def render(data: dict, per_list: int = _LIST_LEVELS[0]) -> str:
         lines.append("")
 
     waiting: list[str] = []
+    waiting += _list("Worth the reporter's time", [_safe(f"{i['title']}: {i['reason']}" if i["reason"] else i["title"])
+                                                   for i in data.get("worth") or []], per_list, "app: Review")
     waiting += _list("Open contradictions", [_safe(i["title"]) for i in data["contradictions"]],
                      per_list, "app: Review")
-    waiting += _list("Open leads", [_safe(i["title"]) for i in data["leads"]], per_list,
+    waiting += _list("Inferred links", [_safe(i["title"]) for i in data["leads"]], per_list,
                      "the `mcp__watchdog__leads` tool")
     waiting += _list("Gaps in the record", [_safe(i["title"]) for i in data["gaps"]], per_list,
                      "the `mcp__watchdog__leads` tool")

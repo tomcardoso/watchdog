@@ -16,7 +16,7 @@ export type Route =
   | { view: 'graph'; focus?: string }
   | { view: 'timeline'; entity?: string }
   | { view: 'search'; query?: string }
-  | { view: 'review'; kind?: ReviewKind | 'handled' | 'requests' | 'verification'; filter?: string; focus?: string }
+  | { view: 'review'; kind?: ReviewKind | 'handled' | 'requests' | 'verification' | 'worth' | 'aside'; filter?: string; focus?: string }
   | { view: 'watchlist' }
   | { view: 'briefings'; path?: string }
   | { view: 'note'; path: string }

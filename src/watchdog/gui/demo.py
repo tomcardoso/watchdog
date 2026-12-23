@@ -499,6 +499,18 @@ class CannedModel:
             answers.append({"item": int(m.group(1)), "label": label})
         return {"answers": answers}
 
+    def review_worth(self, text: str) -> dict:
+        from watchdog.gui import demo_story
+        answers = []
+        for block in re.split(r"\n\n(?=\d+\. )", text.split("ITEMS:\n\n", 1)[1]):
+            answer = {"item": int(block.split(".", 1)[0]), "place": "other", "held": "", "title": "", "why": ""}
+            for phrases, place, title, why in demo_story.REVIEW_PLACES:
+                if all(p in block.lower() for p in phrases):
+                    answer.update(place=place, title=title, why=why, held="a" if place == "have" else "")
+                    break
+            answers.append(answer)
+        return {"answers": answers}
+
     def role_targets(self, text: str) -> dict:
         # The sample's relationship targets without a record (a surety, a council committee) are
         # leads by design: nothing in the investigation is them, so a careful model matches none.
@@ -518,7 +530,8 @@ class CannedModel:
                     "role-targets": self.role_targets,
                     # Every fact in the sample tags an entity its document defines (`check_story`).
                     "fact-tags": lambda text: {"answers": []},
-                    "request-sources": self.request_sources}
+                    "request-sources": self.request_sources,
+                    "review-worth": self.review_worth}
         handler = handlers.get(task)
         if handler is None:
             raise RuntimeError(f"demo: no canned answer for task {task!r}")

@@ -9,7 +9,7 @@
 // "These are copies", "Different documents" and "Mark handled" write the resolutions store, as
 // every other queue does.
 
-import { ArrowUpRight, Check, CheckCircle2, CircleDashed, Copy, Files, GitCompare, GitMerge, ListTree, MessageCircle, RefreshCw, Undo2, X } from 'lucide-react'
+import { ArrowUpRight, Check, CheckCircle2, CircleDashed, Copy, Files, GitCompare, GitMerge, ListChecks, ListTree, MessageCircle, RefreshCw, Undo2, X } from 'lucide-react'
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { DocumentRow, MergeGroupResult, MergePairsResult, RequestGroup, SameNameGroup, SamePair } from '@shared/api'
 import { Button, Callout, Empty, ErrorNote, Kbd, Segmented, Skeleton, cx } from '@renderer/components/ui'
@@ -137,12 +137,12 @@ export async function startLeadSweep(): Promise<void> {
 
 /** Leads or gaps as a table: HTML for an email or a spreadsheet, tab-separated text for anything
  * else (the same clipboard pair as Copy requests). */
-export async function copyLeads(items: QItem[], noun = 'lead') {
+export async function copyLeads(items: QItem[], noun = 'inferred link') {
   const rows = items.map((it) => {
     const [name, ...what] = it.title.split(' — ')
     return [name.replace(/`/g, ''), what.join(' — '), it.detail.join('; '), (it.cited ?? []).map((c) => c.filename).join('; ')]
   })
-  const head = [noun === 'gap' ? 'Gap' : 'Lead', 'Why', 'Detail', 'Documents']
+  const head = [noun === 'gap' ? 'Gap' : 'Inferred link', 'Why', 'Detail', 'Documents']
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const html = `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`
   const text = [head, ...rows].map((r) => r.map((c) => c.replace(/[\t\n]/g, ' ')).join('\t')).join('\n')
@@ -574,7 +574,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
           <tr className="rv-tt-detail">
             <td />
             <td colSpan={cols - 1}>
-              <Detail item={it} kind={kind} docs={docs.data} onMerge={it.pair ? () => setMergeFor((() => { const s = survivor(it.pair!); return { keep: s.keep.id, merge: s.merge.id } })()) : undefined} onPrimary={() => resolve([it.rid], kind === 'duplicates' ? 'copies' : undefined)} onDifferent={() => resolve([it.rid], 'different')} onKeep={() => (move(1), say('Kept open'))} />
+              <Detail item={it} kind={kind} docs={docs.data} onMerge={it.pair ? () => setMergeFor((() => { const s = survivor(it.pair!); return { keep: s.keep.id, merge: s.merge.id } })()) : undefined} onPrimary={() => resolve([it.rid], kind === 'duplicates' ? 'copies' : undefined)} onDifferent={() => resolve([it.rid], 'different')} onKeep={() => (move(1), say('Kept open'))} onWorth={kind === 'requests' ? () => void triage.place([it.rid], 'worth').then((ok) => ok && say('Put on Worth your time')) : undefined} />
             </td>
           </tr>
         )}
@@ -786,7 +786,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
   )
 }
 
-function Detail({ item, kind, docs, onMerge, onPrimary, onDifferent, onKeep }: { item: QItem; kind: TidyKind; docs?: DocumentRow[]; onMerge?: () => void; onPrimary: () => void; onDifferent: () => void; onKeep: () => void }) {
+function Detail({ item, kind, docs, onMerge, onPrimary, onDifferent, onKeep, onWorth }: { item: QItem; kind: TidyKind; docs?: DocumentRow[]; onMerge?: () => void; onPrimary: () => void; onDifferent: () => void; onKeep: () => void; onWorth?: () => void }) {
   const openLink = useOpenWikilink()
   const r = item.request
   return (
@@ -854,6 +854,11 @@ function Detail({ item, kind, docs, onMerge, onPrimary, onDifferent, onKeep }: {
         <Button size="sm" onClick={onKeep}>
           Keep open
         </Button>
+        {onWorth && (
+          <Button size="sm" icon={ListChecks} onClick={onWorth} tip="Adds it to Worth your time, where it stays until you handle it">
+            Worth my time
+          </Button>
+        )}
         {kind === 'gaps' && item.note && (
           <Button size="sm" iconRight={ArrowUpRight} onClick={() => void openLink(stripMd(item.note!))}>
             Open <Kbd>O</Kbd>

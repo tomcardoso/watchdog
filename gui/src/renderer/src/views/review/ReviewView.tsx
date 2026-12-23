@@ -1,15 +1,15 @@
-// Review: the queues (contradictions, leads, watchlist hits, possible duplicates, possible same
-// entities, gaps in the record), what has been handled, the watchlist itself, open document
-// requests and the merge log. Built for triage by keyboard: J/K to move, H to mark handled, O to
+// Review, in three groups (D492): Worth your time, the short list; Everything else, the queues of
+// contradictions, inferred links, document requests and watchlist hits; and Housekeeping (possible
+// duplicates, possible same entities, gaps in the record, what was set aside). What has been
+// handled and the verification ledger sit in the header. Built for triage by keyboard: J/K to move, H to mark handled, O to
 // open, U to undo. The tidy-up queues (possible duplicates, possible same entities, requests, gaps
 // in the record) are tables worked in bulk, in TidyTab.tsx (D328, D399).
 
 import {
+  Archive,
   ArrowUpRight,
   Bell,
-  ChevronDown,
   CircleDashed,
-  ChevronRight,
   Check,
   CheckCheck,
   CheckCircle2,
@@ -18,37 +18,61 @@ import {
   GitCompare,
   GitMerge,
   Lightbulb,
+  ListChecks,
   MessageCircle,
   RefreshCw,
   ScanSearch,
   ShieldCheck,
   Swords,
-  Undo2
+  Undo2,
+  X
 } from 'lucide-react'
 import { Fragment, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DocumentRequest, ReviewItem, ReviewKind, StartHereItem } from '@shared/api'
-import { Button, Empty, ErrorNote, Kbd, Skeleton, Tabs, cx } from '@renderer/components/ui'
+import { Button, Empty, ErrorNote, Kbd, Segmented, Skeleton, Tabs, cx } from '@renderer/components/ui'
 import { Markdown, useOpenWikilink } from '@renderer/components/Markdown'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
 import { fmtRelative, plural } from '@renderer/lib/format'
-import { StartHereList } from '@renderer/components/StartHere'
+import { StartHereList, WORTH_LABEL } from '@renderer/components/StartHere'
+import { SetAsideTab } from './SetAsideTab'
 import { VerificationTab } from './VerificationTab'
 import { Key, TidyTab, copyLeads, leadPrompt, startLeadSweep, type TidyKind } from './TidyTab'
 import '../documents/documents.css'
 import './review.css'
 
-type Tab = ReviewKind | 'handled' | 'requests' | 'verification'
-type QueueKind = ReviewKind | 'requests'
+type Tab = ReviewKind | 'handled' | 'requests' | 'verification' | 'worth' | 'aside'
+type QueueKind = ReviewKind | 'requests' | 'worth' | 'aside'
 
-// The queues are tabs; these three views about the queues sit apart, in the page header, so the
+// The queues are tabs; these views about the queues sit apart, in the page header, so the
 // tab row stays short enough to read at a glance (it still wraps on a narrow window).
 const TOOLS: { value: Tab; label: string; icon: typeof Swords; tip: string }[] = [
   { value: 'verification', label: 'Verification', icon: ShieldCheck, tip: 'Every fact, and whether you have checked it against its source' },
   { value: 'handled', label: 'Handled', icon: CheckCheck, tip: 'Items you have already dealt with' }
 ]
 
+// Three groups (D492): the short list, the queues behind it, and tidying.
+type Group = 'worth' | 'else' | 'house'
+const GROUPS: Record<Group, QueueKind[]> = {
+  worth: ['worth'],
+  else: ['contradictions', 'leads', 'requests', 'alerts'],
+  house: ['duplicates', 'merges', 'gaps', 'aside']
+}
+const groupOf = (t: Tab): Group | null => (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as Tab[]).includes(t)) ?? null
+
 const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: ReactNode; empty: string }> = {
+  worth: {
+    label: 'Worth your time',
+    icon: ListChecks,
+    blurb: 'The few open items that could change what you believe or what you do next. The AI model picks them after each batch, and an item stays here until you mark it handled or take it off.',
+    empty: 'Nothing open looks likely to change what you believe or do next. Everything else is one tab over, and you can put anything there on this list.'
+  },
+  aside: {
+    label: 'Set aside',
+    icon: Archive,
+    blurb: '',
+    empty: ''
+  },
   contradictions: {
     label: 'Contradictions',
     icon: Swords,
@@ -56,10 +80,10 @@ const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: 
     empty: 'No open contradictions. New ones appear here when processing finds documents that disagree.'
   },
   leads: {
-    label: 'Leads',
+    label: 'Inferred links',
     icon: Lightbulb,
-    blurb: 'Relationships the model inferred rather than read in a document. Each is a suggestion for reporting, not a finding: open the entity, read the documents it cites and decide whether the link holds. Facts worth checking, such as inferred ones or figures not found in their document, are under Verification. Entities named but never profiled, and entities that recur with no relationships, are under Gaps.',
-    empty: 'No open leads. A full sweep reads every entity note again and lists anything left unexamined.'
+    blurb: 'Relationships the model inferred rather than read in a document. Each is a suggestion, not a finding: open the entity, read the documents it cites and decide whether the link holds.',
+    empty: 'No inferred links are waiting. A full sweep reads every entity note again and lists anything left unexamined.'
   },
   alerts: {
     label: 'Alerts',
@@ -93,13 +117,17 @@ const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: 
   }
 }
 
+const SHORT: Partial<Record<QueueKind, string>> = { duplicates: 'Duplicates', merges: 'Merges', gaps: 'Gaps', requests: 'Requests' }
+
 export interface QItem extends ReviewItem {
   kind: ReviewKind
   request?: DocumentRequest
+  /** On Worth your time: the item's own title, and why it is on the list (D492). */
+  why?: string
 }
 
-// The queues in the order the tabs show them: judgement first, then tidy-up.
-const QUEUE_ORDER: QueueKind[] = ['contradictions', 'leads', 'alerts', 'duplicates', 'merges', 'requests', 'gaps']
+// The queues in the order the tabs show them.
+const QUEUE_ORDER: QueueKind[] = [...GROUPS.worth, ...GROUPS.else, ...GROUPS.house]
 
 const nameFromTitle = (t: string) => t.split(' — ')[0].replace(/`/g, '')
 const stripMd = (p: string) => p.replace(/\.md$/, '')
@@ -150,7 +178,22 @@ function useTriage(vault: string) {
     }
   }, [vault, undoStack])
 
-  return { hidden, resolve, undo, lastUndo: undoStack[undoStack.length - 1] ?? null, canUndo: undoStack.length > 0 }
+  /** Put an item on Worth your time, or take it off or back from what was set aside (D492). */
+  const place = useCallback(
+    async (rids: string[], where: 'worth' | 'other') => {
+      try {
+        await call('review.place', { vault, rids, where })
+        invalidate('review.', 'vault.summary', 'vault.requests')
+        return true
+      } catch (e) {
+        toast({ kind: 'error', title: 'Could not move it', body: errorMessage(e) })
+        return false
+      }
+    },
+    [vault]
+  )
+
+  return { hidden, resolve, place, undo, lastUndo: undoStack[undoStack.length - 1] ?? null, canUndo: undoStack.length > 0 }
 }
 export type Triage = ReturnType<typeof useTriage>
 
@@ -184,14 +227,6 @@ function useLastOpened(vault: string): string | null | undefined {
   return since
 }
 
-function readOpen(): boolean {
-  try {
-    return localStorage.getItem('wd.review.startHere') !== 'closed'
-  } catch {
-    return true
-  }
-}
-
 export default function ReviewView() {
   const vault = useVault()
   const route = useApp((s) => s.route)
@@ -207,52 +242,79 @@ export default function ReviewView() {
   const requests = useRpc('vault.requests', vault ? { vault, include_background: withBackground } : null, { staleTime: 5_000 })
   const setAside = items.data?.set_aside ?? 0
 
-  const counts = useMemo(() => {
-    const c: Record<QueueKind, number> = { contradictions: 0, leads: 0, alerts: 0, duplicates: 0, merges: 0, gaps: 0, requests: 0 }
-    items.data?.items.forEach((i) => !triage.hidden.has(i.rid) && c[i.kind]++)
-    requests.data?.open.forEach((r) => !triage.hidden.has(r.rid) && c.requests++)
-    return c
-  }, [items.data, requests.data, triage.hidden])
+  const judged = !!items.data?.worth?.judged
+  // Every open item once, in the one queue it belongs to: the list, what was set aside, or its kind.
+  const queues = useMemo(() => {
+    const q: Record<QueueKind, QItem[]> = { worth: [], contradictions: [], leads: [], alerts: [], requests: [], duplicates: [], merges: [], gaps: [], aside: [] }
+    const all: { queue: QueueKind; item: QItem }[] = [
+      ...(items.data?.items ?? []).map((i) => ({ queue: i.kind as QueueKind, item: i as QItem })),
+      ...(requests.data?.open ?? []).map((r) => ({
+        queue: 'requests' as QueueKind,
+        item: {
+          kind: 'leads' as ReviewKind,
+          rid: r.rid,
+          title: r.what,
+          detail: [r.why, r.likely_source ? `Likely source: ${r.likely_source}` : ''].filter(Boolean) as string[],
+          note: null,
+          request: r,
+          set_aside: r.set_aside
+        }
+      }))
+    ]
+    const byRid = new Map(all.map((x) => [x.item.rid, x.item]))
+    const onList = new Set((items.data?.worth?.items ?? []).map((w) => w.rid))
+    items.data?.worth?.items.forEach((w) => {
+      const own = byRid.get(w.rid)
+      if (own) q.worth.push({ ...own, title: w.title, why: w.reason, new: w.new, detail: [...(w.title !== own.title ? [own.title] : []), ...own.detail] })
+    })
+    all.forEach(({ queue, item }) => {
+      if (onList.has(item.rid)) return
+      q[item.set_aside ? 'aside' : queue].push(item)
+    })
+    return q
+  }, [items.data, requests.data])
+  const counts = useMemo(
+    () => Object.fromEntries(QUEUE_ORDER.map((k) => [k, queues[k].filter((i) => !triage.hidden.has(i.rid)).length])) as Record<QueueKind, number>,
+    [queues, triage.hidden]
+  )
 
-  // Default tab: the first queue with something in it.
-  const defaultTab: Tab = QUEUE_ORDER.find((k) => counts[k] > 0) ?? 'contradictions'
+  // Review opens on the list, which says so when it is empty; before the first sort it holds Start here.
+  const defaultTab: Tab = 'worth'
   const [tab, setTab] = useState<Tab>(routeKind ?? defaultTab)
-  const chosen = useRef(!!routeKind)
   useEffect(() => {
     if (routeKind) {
       setTab(routeKind)
-      chosen.current = true
     }
   }, [routeKind])
-  useEffect(() => {
-    if (!chosen.current && items.data) setTab(defaultTab)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.data && requests.data])
 
   const go = (t: Tab) => {
-    chosen.current = true
     setTab(t)
     navigate({ view: 'review', kind: t }, { replace: true })
   }
 
   // Disputed facts need judgement too (D327); they are listed under Verification, not a queue.
   const summary = useRpc('vault.summary', vault ? { vault } : null, { staleTime: 20_000 })
-  const judgement = counts.contradictions + counts.leads + counts.alerts + (summary.data?.verification?.disputed ?? 0)
-  const tidy = counts.duplicates + counts.merges + counts.requests + counts.gaps
-  const total = judgement + tidy
+  const sum = (g: Group) => GROUPS[g].reduce((n, k) => n + counts[k], 0)
+  const rest = sum('else') + (summary.data?.verification?.disputed ?? 0)
+  const house = sum('house')
   const startHere = (items.data?.start_here ?? []).filter((i) => !(i.rids?.length ? i.rids : [i.rid]).every((r) => triage.hidden.has(r)))
   const [focusReq, setFocusReq] = useState<{ rid: string; n: number } | null>(focusRid ? { rid: focusRid, n: 0 } : null)
   useEffect(() => {
     if (focusRid) setFocusReq((f) => ({ rid: focusRid, n: (f?.n ?? 0) + 1 }))
   }, [focusRid])
+  // A link to an item opens the queue that holds it now: it may be on the list, or set aside.
+  const holder = focusRid ? QUEUE_ORDER.find((k) => queues[k].some((i) => i.rid === focusRid)) : undefined
+  useEffect(() => {
+    if (holder) setTab(holder)
+  }, [holder, focusRid])
   const pick = (it: StartHereItem) => {
-    chosen.current = true
     setTab(it.kind)
     setFocusReq((f) => ({ rid: it.rid, n: (f?.n ?? 0) + 1 }))
     // A watchlist term's item opens Alerts showing that term's hits (D328).
     navigate(it.kind === 'alerts' && it.term ? { view: 'review', kind: 'alerts', filter: it.term } : { view: 'review', kind: it.kind }, { replace: true })
   }
-  const queueTab = tab !== 'verification' && tab !== 'handled'
+  const group = groupOf(tab)
+  const goGroup = (g: Group) => go(GROUPS[g].find((k) => counts[k] > 0) ?? GROUPS[g][0])
 
   return (
     <div className="page">
@@ -261,18 +323,23 @@ export default function ReviewView() {
           <div className="grow">
             <h1 className="page-title">Review</h1>
             <div className="page-sub">
-              {items.data
-                ? total
-                  ? `${judgement === 1 ? '1 item needs' : `${plural(judgement, 'item')} need`} your judgement${tidy ? `, and ${plural(tidy, 'tidy-up item')} ${tidy === 1 ? 'is' : 'are'} waiting` : ''}.`
-                  : 'Nothing is waiting on you.'
-                : 'Loading what is waiting on you…'}{' '}
-              Handled items stop appearing in briefings and on the overview.
+              {!items.data
+                ? 'Loading what is waiting on you…'
+                : judged
+                  ? counts.worth
+                    ? `${counts.worth === 1 ? '1 item is' : `${plural(counts.worth, 'item')} are`} worth your time. The rest can wait.`
+                    : rest + house
+                      ? 'Nothing is on your list. The rest can wait.'
+                      : 'Nothing is waiting on you.'
+                  : rest + house
+                    ? `${plural(rest + house, 'item')} open.`
+                    : 'Nothing is waiting on you.'}
               {setAside > 0 && (
                 <>
                   {' '}
                   {withBackground ? `${plural(setAside, 'item')} from background documents ${setAside === 1 ? 'is' : 'are'} shown too.` : `${plural(setAside, 'item')} ${setAside === 1 ? 'rests' : 'rest'} only on background documents.`}{' '}
                   <button className="linklike" onClick={() => setWithBackground(!withBackground)}>
-                    {withBackground ? 'Set them aside' : 'Show them'}
+                    {withBackground ? 'Hide them' : 'Show them'}
                   </button>
                 </>
               )}
@@ -288,27 +355,50 @@ export default function ReviewView() {
           </div>
         </div>
 
-        {queueTab && startHere.length > 0 && <StartHerePanel items={startHere} onPick={pick} />}
-
-        <Tabs<Tab>
-          value={tab}
-          onChange={go}
+        <Tabs<Group | 'none'>
+          value={group ?? 'none'}
+          onChange={(g) => g !== 'none' && goGroup(g)}
           wrap
           tabs={[
-            { value: 'contradictions', label: 'Contradictions', icon: Swords, count: counts.contradictions },
-            { value: 'leads', label: 'Leads', icon: Lightbulb, count: counts.leads },
-            { value: 'alerts', label: 'Alerts', icon: Bell, count: counts.alerts },
-            { value: 'duplicates', label: 'Duplicates', icon: GitCompare, count: counts.duplicates },
-            { value: 'merges', label: 'Merges', icon: GitMerge, count: counts.merges },
-            { value: 'requests', label: 'Requests', icon: FileQuestion, count: counts.requests },
-            { value: 'gaps', label: 'Gaps', icon: CircleDashed, count: counts.gaps }
+            { value: 'worth', label: judged || !items.data ? 'Worth your time' : 'Start here', icon: ListChecks, count: judged ? counts.worth : startHere.length },
+            { value: 'else', label: 'Everything else', count: sum('else') },
+            { value: 'house', label: 'Housekeeping', count: house }
           ]}
         />
+        {group && group !== 'worth' && (
+          <div className="rv-kinds">
+            <Segmented<QueueKind>
+              value={tab as QueueKind}
+              onChange={go}
+              options={GROUPS[group].map((k) => ({
+                value: k,
+                icon: KIND_META[k].icon,
+                label: (
+                  <>
+                    {SHORT[k] ?? KIND_META[k].label}
+                    {counts[k] > 0 && <span className="rv-kind-n tnum">{counts[k]}</span>}
+                  </>
+                )
+              }))}
+            />
+          </div>
+        )}
 
         {tab === 'verification' ? (
           <VerificationTab />
         ) : tab === 'handled' ? (
           <HandledTab vault={vault} />
+        ) : tab === 'worth' && items.data && !judged ? (
+          <NotSorted items={startHere} onPick={pick} />
+        ) : tab === 'aside' ? (
+          <SetAsideTab
+            items={queues.aside.filter((i) => !triage.hidden.has(i.rid))}
+            loading={items.isLoading || requests.isLoading}
+            error={items.error ?? requests.error}
+            retry={() => { void items.refetch(); void requests.refetch() }}
+            onBack={(rid) => triage.place([rid], 'other')}
+            onHandle={(rid) => void triage.resolve([rid], 'handled')}
+          />
         ) : (
           <>
             {tab === 'alerts' && (
@@ -340,18 +430,7 @@ export default function ReviewView() {
               error={tab === 'requests' ? requests.error : items.error}
               retry={() => void (tab === 'requests' ? requests.refetch() : items.refetch())}
               onEmpty={<GoNext kind={tab as QueueKind} counts={counts} go={go} />}
-              items={
-                tab === 'requests'
-                  ? (requests.data?.open ?? []).map<QItem>((r) => ({
-                      kind: 'leads',
-                      rid: r.rid,
-                      title: r.what,
-                      detail: [r.why, r.likely_source ? `Likely source: ${r.likely_source}` : ''].filter(Boolean) as string[],
-                      note: null,
-                      request: r
-                    }))
-                  : (items.data?.items ?? []).filter((i) => i.kind === tab)
-              }
+              items={queues[tab as TidyKind]}
             />
           ) : (
             <QueueTab
@@ -361,10 +440,10 @@ export default function ReviewView() {
               triage={triage}
               counts={counts}
               go={go}
-              loading={items.isLoading}
-              error={items.error}
+              loading={items.isLoading || (tab === 'worth' && requests.isLoading)}
+              error={items.error ?? (tab === 'worth' ? requests.error : null)}
               retry={() => void items.refetch()}
-              items={(items.data?.items ?? []).filter((i) => i.kind === tab && (tab !== 'alerts' || !termFilter || i.term === termFilter))}
+              items={queues[tab as QueueKind].filter((i) => tab !== 'alerts' || !termFilter || i.term === termFilter)}
             />
           )}
           </>
@@ -375,25 +454,23 @@ export default function ReviewView() {
 }
 
 // ── queue ────────────────────────────────────────────────────────────────────────────────────
-function StartHerePanel({ items, onPick }: { items: StartHereItem[]; onPick: (it: StartHereItem) => void }) {
-  const [open, setOpen] = useState(readOpen)
-  const toggle = () => {
-    setOpen(!open)
-    try {
-      localStorage.setItem('wd.review.startHere', open ? 'closed' : 'open')
-    } catch {
-      /* a remembered choice is a convenience only */
-    }
-  }
+/** What the first tab holds until a run has sorted Review (D492): the ranked Start here slice. */
+function NotSorted({ items, onPick }: { items: StartHereItem[]; onPick: (it: StartHereItem) => void }) {
   return (
-    <section className="rv-start card">
-      <button type="button" className="rv-start-head" aria-expanded={open} onClick={toggle}>
-        {open ? <ChevronDown /> : <ChevronRight />}
-        <span className="grow">Start here</span>
-        <span className="faint">{open ? 'Ranked from the watchlist, the most connected entities and how many documents are involved' : plural(items.length, 'item')}</span>
-      </button>
-      {open && <StartHereList items={items} onPick={onPick} compact />}
-    </section>
+    <div className="rv-queue">
+      <div className="rv-blurb">
+        <ListChecks />
+        <p>
+          The next batch you add will pick the items worth your time and list them here. To have it done now, use Bring up to date under{' '}
+          <button className="srch-link" onClick={() => navigate({ view: 'activity', tab: 'maintenance' })}>Maintenance</button>. Until then, these are ranked by your watchlist and the most connected entities.
+        </p>
+      </div>
+      {items.length > 0 && (
+        <section className="rv-start card">
+          <StartHereList items={items} onPick={onPick} compact />
+        </section>
+      )}
+    </div>
   )
 }
 
@@ -446,6 +523,13 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
         return n
       })
     }, 170)
+  }
+
+  const place = async (it: QItem) => {
+    const off = kind === 'worth'
+    setFocus(nextAfter([it.rid]))
+    if (await triage.place([it.rid], off ? 'other' : 'worth'))
+      say(off ? `Taken off the list. It is still under Everything else, in ${it.request ? 'Requests' : KIND_META[it.kind].label}.` : 'Put on Worth your time')
   }
 
   const undo = async () => {
@@ -541,7 +625,7 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
             tip="Copy as a table to paste into an email or a spreadsheet"
             onClick={() => void copyLeads(selected.size ? liveItems.filter((i) => selected.has(i.rid)) : liveItems)}
           >
-            {selected.size ? `Copy ${selected.size} selected` : 'Copy leads'}
+            {selected.size ? `Copy ${selected.size} selected` : 'Copy links'}
           </Button>
           <Button size="sm" icon={RefreshCw} loading={sweeping} onClick={() => void sweep()}>
             Run full lead sweep
@@ -593,6 +677,7 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
                 say('Kept open')
               }}
               onOpen={() => openItem(it)}
+              onPlace={kind === 'alerts' ? undefined : () => void place(it)}
             />
           ))}
         </div>
@@ -645,7 +730,7 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
 /** The way on from an emptied queue: the first other queue with something in it. */
 function GoNext({ kind, counts, go }: { kind: QueueKind; counts: Record<QueueKind, number>; go: (t: Tab) => void }) {
   const next = QUEUE_ORDER.find((k) => k !== kind && counts[k] > 0)
-  if (!next) return null
+  if (!next || kind === 'worth') return null
   return (
     <Button variant="primary" iconRight={ArrowUpRight} onClick={() => go(next)}>
       Go to {KIND_META[next].label.toLowerCase()} ({counts[next]})
@@ -666,7 +751,7 @@ function renderTitle(title: string): ReactNode {
   )
 }
 
-function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHandle, onKeep, onOpen }: {
+function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHandle, onKeep, onOpen, onPlace }: {
   item: QItem
   kind: QueueKind
   focused: boolean
@@ -677,10 +762,11 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
   onHandle: () => void
   onKeep: () => void
   onOpen: () => void
+  onPlace?: () => void
 }) {
   const openLink = useOpenWikilink()
-  const name = nameFromTitle(item.title)
-  const showAsk = (kind === 'leads' || kind === 'contradictions') && !item.request
+  const listed = kind === 'worth'
+  const showAsk = kind !== 'alerts'
   const cited = item.request?.cited_in ?? item.cited ?? []
   return (
     <div
@@ -694,14 +780,16 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
       <div className="rv-body">
         <div className="rv-title">
           {item.new && <span className="rv-new" data-tip="Added by a batch since you last opened Review">New</span>}
-          {renderTitle(item.title)}
+          {listed ? <span className="rv-name">{item.title}</span> : renderTitle(item.title)}
         </div>
-        {item.detail.length > 0 && (
+        {item.why && <div className="rv-why">{item.why}</div>}
+        {item.detail.length > 0 && (!listed || focused) && (
           <div className={cx('rv-detail', !focused && 'clamped')}>
             {item.detail.length > 1 || /^\s*[-*]/.test(item.detail[0]) ? <Markdown compact text={item.detail.map((l) => (/^\s*([-*]|\d+\.)\s/.test(l) ? l : `- ${l}`)).join('\n')} /> : <Markdown compact text={item.detail[0]} />}
           </div>
         )}
-        {cited.length > 0 && (
+        {listed && !focused && <div className="faint rv-from">{item.request ? WORTH_LABEL.requests : WORTH_LABEL[item.kind as 'contradictions' | 'leads']}</div>}
+        {cited.length > 0 && (!listed || focused) && (
           <div className="rv-cited">
             <span className="faint">{item.request ? 'Cited in' : 'Named in'}</span>
             {cited.slice(0, focused ? 12 : 3).map((c, ci) => {
@@ -715,7 +803,7 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
             {!focused && cited.length > 3 && <span className="faint">+{cited.length - 3}</span>}
           </div>
         )}
-        {item.note && (
+        {item.note && (!listed || focused) && (
           <button
             className="rv-notelink"
             onClick={(e) => {
@@ -735,6 +823,11 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
             <Button size="sm" onClick={onKeep}>
               Keep open
             </Button>
+            {onPlace && (
+              <Button size="sm" icon={listed ? X : ListChecks} onClick={onPlace} tip={listed ? 'Takes it off this list and leaves it open under Everything else' : 'Adds it to Worth your time, where it stays until you handle it'}>
+                {listed ? 'Not worth my time' : 'Worth my time'}
+              </Button>
+            )}
             {item.note && (
               <Button size="sm" iconRight={ArrowUpRight} onClick={onOpen}>
                 Open <Kbd>O</Kbd>
@@ -749,9 +842,11 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
                   navigate({
                     view: 'ask',
                     prompt:
-                      kind === 'contradictions'
-                        ? `Look into the contradiction recorded for ${name}: ${item.detail[0] ?? item.title}. Which documents say what, and which is more reliable?`
-                        : leadPrompt(item)
+                      item.request
+                        ? `This investigation does not hold this document: ${item.request.what}. What do the documents say about it, who is likely to hold it, and how would I ask for it?`
+                        : item.kind === 'contradictions'
+                        ? `Look into the contradiction recorded for ${nameFromTitle(listed ? item.detail[0] ?? item.title : item.title)}: ${(listed ? item.detail.slice(1) : item.detail).join('; ') || item.title}. Which documents say what, and which is more reliable?`
+                        : leadPrompt(listed ? { ...item, title: item.detail[0] ?? item.title, detail: item.detail.slice(1) } : item)
                   })
                 }
               >

@@ -23,6 +23,8 @@ const ROUTES = [
   { view: 'timeline' },
   { view: 'search', query: 'contract' },
   { view: 'review' },
+  { view: 'review', kind: 'contradictions' },
+  { view: 'review', kind: 'aside' },
   { view: 'review', kind: 'merges' },
   { view: 'review', kind: 'gaps' },
   { view: 'briefings' },
@@ -470,9 +472,20 @@ test('every screen renders against the demo investigation', async () => {
       return out
     })
     expect(offscreen, 'Review tabs out of view at 1000 px').toEqual([])
-    expect(await page.getByRole('tab').count()).toBe(7)
+    // Three groups (D492): the short list first, the queues behind it.
+    expect(await page.getByRole('tab').count()).toBe(3)
+    await expect(page.getByRole('tab', { name: /Worth your time/ })).toHaveAttribute('aria-selected', 'true')
+    const cards = page.locator('.rv-card[data-rid]')
+    await expect(cards.first()).toBeVisible({ timeout: 10_000 })
+    const before = await cards.count()
+    const title = await page.locator('.rv-card.focused .rv-name').innerText()
+    await page.locator('.rv-card.focused button', { hasText: 'Not worth my time' }).click()
+    await expect(cards).toHaveCount(before - 1, { timeout: 10_000 })
+    await expect(page.locator('.rv-card', { hasText: title })).toHaveCount(0)
+    await page.getByRole('tab', { name: /Everything else/ }).click()
+    await expect(page.locator('.rv-card').first()).toBeVisible({ timeout: 10_000 })
     // The watchlist has its own screen under Work (D343); Alerts links to it.
-    await page.getByRole('tab', { name: /Alerts/ }).click()
+    await page.locator('.rv-kinds').getByRole('button', { name: /Alerts/ }).click()
     await page.getByRole('button', { name: 'Edit watchlist' }).click()
     await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible({ timeout: 10_000 })
     // The structured editor: add a term, see it listed, refuse a duplicate, remove it.

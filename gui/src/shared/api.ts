@@ -168,6 +168,10 @@ export interface Summary {
   judgement: number
   /** Tidy-up: possible duplicate documents, possible same entities, document requests and gaps in the record (D327, D328, D399). */
   tidy_up: number
+  /** What was set aside: what each side says, likely typos, repeats, documents already held (D492). */
+  set_aside: number
+  /** The reporter's list (D492). Until Review has been sorted (`judged`), Start here is shown instead. */
+  worth: WorthList
   /** The short ranked slice to start with (D327). */
   start_here: StartHereItem[]
   /** What the latest briefing's batch added to Review, or null when it has no record. */
@@ -182,6 +186,13 @@ export interface Summary {
 /** One Start here item (D327). A watchlist term's alerts are one item (D328): `term`, the
  * `documents` it was found in, and every hit's id in `rids`. */
 export interface StartHereItem { rid: string; rids: string[]; kind: ReviewKind; title: string; note: string | null; reason: string; term?: string | null; documents?: string[] }
+
+/** Worth your time (D492): the open items that could change what the reporter believes or does next.
+ * `title` and `reason` are the model's, or the item's own title when the reporter added it. */
+export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests'; title: string; reason: string; note: string | null; name: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
+export interface WorthList { judged: boolean; items: WorthItem[] }
+/** Why an item was set aside under Housekeeping (D492). */
+export type SetAside = 'sides' | 'slip' | 'repeat' | 'have'
 
 // The verification ledger (D271): a reporter's own check of a fact.
 export type VerifyStatus = 'verified' | 'disputed' | 'unverifiable'
@@ -498,6 +509,9 @@ export interface DocumentRequest {
   /** How many documents cite it, and the key of its likely source's group (D328). */
   cite_count: number
   source_key: string
+  /** Set aside because the investigation seems to hold it, and as which documents (D492). */
+  set_aside: SetAside | null
+  held: { sha: string; title: string }[]
 }
 
 /** Requests grouped by the holder their likely source names (D328); `key` is "" for no source. */
@@ -898,7 +912,7 @@ export interface EverywhereMeaning {
 // ── review ───────────────────────────────────────────────────────────────────
 export type ReviewKind = 'contradictions' | 'leads' | 'alerts' | 'duplicates' | 'merges' | 'gaps'
 export const REVIEW_KINDS: ReviewKind[] = ['contradictions', 'leads', 'alerts', 'duplicates', 'merges', 'gaps']
-export interface ReviewItem { kind: ReviewKind; rid: string; title: string; detail: string[]; note: string | null; pair?: SamePair; term?: string; cited?: { sha: string; filename: string; note: string | null }[]; entity?: string | null; related?: string[]; doc_count?: number; new?: boolean; document?: string }
+export interface ReviewItem { kind: ReviewKind; rid: string; title: string; detail: string[]; note: string | null; pair?: SamePair; term?: string; cited?: { sha: string; filename: string; note: string | null }[]; entity?: string | null; related?: string[]; doc_count?: number; new?: boolean; document?: string; set_aside?: SetAside | null }
 
 /** What `merge-entity-pairs` returns (D328): each pair merged, failed (with why) or already one. */
 export interface MergePairRow { keep: string; merge: string; keep_name: string; merge_name: string; error?: string }
@@ -1201,7 +1215,8 @@ export interface Methods {
   'search.everywhereMeaning': [{ query: string; top?: number }, EverywhereMeaning]
   'search.status': [{ vault: string }, { total: number; documents: number; notes: number }]
 
-  'review.items': [{ vault: string; kinds?: ReviewKind[]; since?: string | null; include_background?: boolean }, { items: ReviewItem[]; counts: Record<ReviewKind, number>; set_aside: number; start_here: StartHereItem[] }]
+  'review.items': [{ vault: string; kinds?: ReviewKind[]; since?: string | null; include_background?: boolean }, { items: ReviewItem[]; counts: Record<ReviewKind, number>; set_aside: number; start_here: StartHereItem[]; worth: WorthList }]
+  'review.place': [{ vault: string; rids: string[]; where: 'worth' | 'other' }, { placed: string[] }]
   'review.opened': [{ vault: string }, { opened_at: string; previous: string | null }]
   'review.resolve': [{ vault: string; rids: string[]; label?: 'review' | 'copies' | 'different' }, { resolved: string[] }]
   'review.unresolve': [{ vault: string; rids: string[] }, { unresolved: string[] }]

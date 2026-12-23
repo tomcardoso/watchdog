@@ -403,3 +403,27 @@ SOURCE_GROUPS = [("procurement and real property", "City Procurement and Real Pr
 # award and a payment); a partner and a senior partner, which the prompt now lets a model group,
 # are also left apart here so the demo shows one grouping.
 RELATIONSHIP_GROUPS = [("counsel for", "lawyer for")]
+
+
+# Which of Review's items are worth the reporter's time (D492): phrases that name one item, its
+# place, and for the list its title and reason. Every other item is `other`.
+REVIEW_PLACES: list[tuple] = [
+    (("conflict about", "how the pier 9 contract was procured"), "worth",
+     "Was the Pier 9 contract ever put out to competition, as the City said",
+     "The City's own audit found no competitive process and no justification on file, so the public statement may be false."),
+    (("conflict about", "permit expiry"), "worth",
+     "Council was told the Pier 9 permits were about to expire after they had been renewed",
+     "The expiry was the reason given for skipping a tender. Knowing who had the renewal would show whether staff misinformed Council."),
+    (("conflict about", "teague's authority"), "worth",
+     "Marcus Teague signed the Dockside Road transfer weeks after he is recorded as resigning",
+     "It would settle who controlled the company that sold the property to the City."),
+    (("conflict about", "purchase price of 14 dockside road"), "worth",
+     "The land register shows a higher price for 14 Dockside Road than Council approved",
+     "The gap is $450,000, and no document in hand explains who approved it."),
+    (("conflict about", "disclosure of the whitcombe-teague relationship"), "worth",
+     "Did Councillor Whitcombe disclose the family connection before the Pier 9 vote",
+     "She says she did in writing; the minutes show no declaration. The Clerk's records would settle it."),
+    (("document:", "behind the august 15, 2022 payment"), "worth",
+     "Get the approval behind the City's $1,640,000 payment to Northgate's subcontractor",
+     "A direct payment to a subcontractor needs an explanation, and the memo would name who approved it."),
+]

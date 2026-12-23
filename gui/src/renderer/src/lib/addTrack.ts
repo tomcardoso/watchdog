@@ -106,7 +106,7 @@ export function fmtTimeLeft(s: number, where = ''): string {
 }
 
 // Which section each post-processing stage is drawn in; any other stage of the plan is Write up.
-const BRIEF_STAGES = new Set(['briefing', 'leads', 'request-sources', 'requests'])
+const BRIEF_STAGES = new Set(['briefing', 'leads', 'request-sources', 'requests', 'review-worth'])
 
 const LABELS: Record<SectionKey, string> = {
   read: 'Read', confirm: 'Confirm', extract: 'Extract', write: 'Write up', brief: 'Brief'

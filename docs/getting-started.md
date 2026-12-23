@@ -86,7 +86,7 @@ When the run finishes, the **Overview** shows the latest briefing under its head
 
 ![The Overview of the sample investigation: counts of documents, entities and checked facts, the latest briefing and what is waiting on you.](images/app-overview.png)
 
-The Overview also opens with **Start here**, a short list of the items most worth checking first, and shows what needs your judgement, what is left to tidy up and what is in progress, with each item linking to the screen that deals with it ([the Overview](using-watchdog.md#finding-your-way-around) explains each part). Every briefing Watchdog writes is kept under **Reports**.
+The Overview also opens with **Worth your time**, a short list of the open items that could change what you believe or do next, and shows what else is open, what is housekeeping and what is in progress, with each item linking to the screen that deals with it ([the Overview](using-watchdog.md#finding-your-way-around) explains each part). Every briefing Watchdog writes is kept under **Reports**.
 
 ## Explore the results
 
@@ -102,7 +102,7 @@ If the same person or company shows up twice under different names, see [Duplica
 
 ## Review what needs a decision
 
-Choose **Review** to work through contradictions, leads, watchlist alerts, possible duplicates, possible same entities, document requests and gaps in the record, one tab each. A count beside Review in the sidebar shows how many items need your judgement; duplicates, possible same entities, requests and gaps are tidy-up, worked through in bulk. Mark an item handled and it stops appearing in briefings and on the Overview. Leads (relationships the model inferred), gaps (names never profiled, entities with no connections) and watchlist alerts are refreshed after every run.
+Choose **Review** for the items Watchdog flagged. It opens on **Worth your time**, the few that could change what you believe or do next, and the count beside Review in the sidebar is the number on that list. **Everything else** holds the other contradictions, inferred links (relationships the model reasoned to), document requests and watchlist alerts, and **Housekeeping** holds possible duplicates, possible same entities, gaps in the record and what Watchdog set aside; they can wait. Mark an item handled and it stops appearing in briefings and on the Overview. All of it is refreshed after every run.
 
 ## Ask Claude
 

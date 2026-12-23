@@ -59,6 +59,10 @@ def summary(vault: Path) -> dict:
 
     resolved = resolutions.resolved_ids(vault)
     found = leads.scan(vault)
+    from watchdog.triage import set_aside
+    aside = set_aside(vault)
+    conflicts = [c["rid"] for e in found["contradictions"] for c in e["callouts"]]
+    wanted = [r["rid"] for r in _requests.review_requests(vault)]
     ctx_dir = context_dir(vault)
     briefings = run_briefings(vault)
     latest = briefings[0] if briefings else None
@@ -66,7 +70,7 @@ def summary(vault: Path) -> dict:
         "vault": vault,
         "briefing": latest,
         "headline": briefing_status(vault, latest) if latest is not None else None,
-        "contradictions": sum(c["count"] for c in found["contradictions"]),
+        "contradictions": sum(rid not in aside for rid in conflicts),
         # Inferred relationships need judgement; the other two lead signals are gaps in the record,
         # counted with the tidy-up (D399).
         "leads": len(found["inferred"]),
@@ -74,7 +78,9 @@ def summary(vault: Path) -> dict:
         "near_duplicates": count_open_duplicates(vault),
         "possible_same": count_open_same_entities(vault, resolved),
         "alerts": _open_alerts(vault, resolved),
-        "requests": len(_requests.review_requests(vault)),
+        "requests": sum(rid not in aside for rid in wanted),
+        # Likely slips, each side's version of a dispute, and documents already held (D492).
+        "set_aside": sum(rid in aside for rid in conflicts + wanted),
         "incoming": count_incoming(vault),
         "awaiting_dig": count_awaiting_processing(vault),
         "awaiting_bark": count_awaiting_post(vault),

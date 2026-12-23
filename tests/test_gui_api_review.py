@@ -22,6 +22,7 @@ def test_items_match_the_terminal_review(rich_vault):
     r = call("review.items", vault=V(rich_vault))
     # Without `since`, nothing is new (D327); otherwise the items are the library's.
     assert [i.pop("new") for i in r["items"]] == [False] * len(r["items"])
+    assert [i.pop("set_aside") for i in r["items"]] == [None] * len(r["items"])      # nothing sorted yet (D492)
     assert r["items"] == open_items(rich_vault)
     assert r["counts"] == {"contradictions": 1, "leads": 1, "alerts": 1, "duplicates": 1, "merges": 0,
                            "gaps": 1}
@@ -43,7 +44,7 @@ def test_items_on_an_empty_vault(tmp_path):
     r = call("review.items", vault=V(make_vault(tmp_path)))
     assert r == {"items": [], "counts": {"contradictions": 0, "leads": 0, "alerts": 0, "duplicates": 0, "merges": 0,
                                           "gaps": 0},
-                 "set_aside": 0, "start_here": []}
+                 "set_aside": 0, "start_here": [], "worth": {"judged": False, "items": []}}
 
 
 def test_resolve_writes_the_store_and_leaves_the_briefing_alone(rich_vault):

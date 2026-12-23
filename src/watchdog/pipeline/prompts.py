@@ -404,6 +404,22 @@ def build_fact_tags_prompt(items_text: str) -> str:
     return f"{_render('fact_tags')}\n\nTags:\n\n{items_text}"
 
 
+def _review_prompt(name: str, brief: str | None, listed: str, items_text: str) -> str:
+    about = f"INVESTIGATION BRIEF:\n{brief}\n\n" if brief else ""
+    return f"{_render(name)}\n\n{about}{listed}\n\nITEMS:\n\n{items_text}"
+
+
+def build_review_worth_prompt(brief: str | None, listed: str, items_text: str) -> str:
+    # Which of Review's items deserve the reporter's time (D492): the numbered items
+    # `worth.chore` lays out. Code checks every answer (`worth.validate`).
+    return _review_prompt("review_worth", brief, listed, items_text)
+
+
+def build_review_shortlist_prompt(brief: str | None, listed: str, items_text: str) -> str:
+    # The second call, when the first proposed more than a short list holds (D492).
+    return _review_prompt("review_shortlist", brief, listed, items_text)
+
+
 def build_request_sources_prompt(items_text: str) -> str:
     # The request-source chore (D334): the numbered sources `request_sources.build_prompt` lays
     # out. Code checks every answer and forms the groups (`request_sources.apply`).

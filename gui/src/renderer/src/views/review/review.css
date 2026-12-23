@@ -137,10 +137,16 @@
 .rv-watch-filter code { background: var(--surface-sunken); padding: 0 4px; border-radius: 4px; }
 
 /* Start here and new items (D327) */
-.rv-start { margin-bottom: 14px; padding: 4px 6px 6px; }
-.rv-start-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 8px; border: none; background: none; color: var(--text); font: inherit; font-weight: 640; text-align: left; cursor: pointer; }
-.rv-start-head svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }
-.rv-start-head .faint { font-weight: 400; font-size: var(--fs-xs); text-align: right; }
+.rv-start { padding: 4px 6px 6px; }
+/* The kinds within Everything else and Housekeeping (D492). */
+.rv-kinds { margin: 0 0 16px; }
+.rv-kinds .segmented { flex-wrap: wrap; height: auto; }
+.rv-kind-n { margin-left: 6px; color: var(--text-3); font-weight: 500; }
+.rv-why { color: var(--text-2); line-height: 1.5; max-width: 75ch; }
+.rv-from { font-size: var(--fs-xs); }
+.rv-aside-what { margin: 2px 0 8px; font-size: var(--fs-sm); }
+.rv-aside-title { font-weight: 560; overflow-wrap: anywhere; }
+.rv-aside-detail { margin: 4px 0 0; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.5; }
 .rv-new { display: inline-block; margin-right: 8px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-xs); font-weight: 650; vertical-align: 2px; }
 
 /* Tidy-up tables (TidyTab.tsx, D328) */
