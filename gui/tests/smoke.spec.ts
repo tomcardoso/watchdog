@@ -457,6 +457,11 @@ test('every screen renders against the demo investigation', async () => {
     // inside the window at a small size.
     await page.setViewportSize({ width: 1000, height: 700 })
     await page.evaluate(() => (window as any).__watchdogApp.getState().setPalette(true))
+    // A question about Watchdog finds the guide, with the search and the question still first.
+    await page.locator('[cmdk-input]').fill('how do I verify a fact')
+    await expect(page.locator('[cmdk-item]', { hasText: 'Marking facts' })).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('[cmdk-item]').first()).toContainText('Search documents for')
+    if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'palette-guide.png') })
     await page.locator('[cmdk-input]').fill('port')
     await expect(page.locator('[cmdk-item]').nth(5)).toBeVisible({ timeout: 10_000 })
     {
