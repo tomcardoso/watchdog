@@ -1,5 +1,5 @@
 // First-run setup. A calm, full-window sequence: install the engine, choose where investigations live, connect a model provider,
-// answer the auto-approve question, then start. Progress is remembered (preferences 'onboarding'),
+// then start. Progress is remembered (preferences 'onboarding'),
 // so closing the app part-way and reopening returns to the right step.
 
 import { ArrowLeft, Check, CheckCircle2, Compass, FolderOpen, ShieldCheck, Sparkles } from 'lucide-react'
@@ -10,17 +10,16 @@ import { LogoMark } from '@renderer/components/Logo'
 import { ModelPicker, providerName } from '@renderer/components/ModelPicker'
 import { ClaudeSignIn } from '@renderer/components/ClaudeSignIn'
 import { call, errorMessage, useRpc } from '@renderer/lib/rpc'
-import { EngineActions, EngineProgressView, ENGINE_DISK_TEXT, ENGINE_DOWNLOAD_TEXT, ENGINE_FIRST_TEXT, useEngine } from './EngineInstall'
+import { EngineActions, EngineProgressView, ENGINE_DISK_TEXT, ENGINE_DOWNLOAD_TEXT, ENGINE_FIRST_TEXT, ENGINE_TIME_TEXT, useEngine } from './EngineInstall'
 import './onboarding.css'
 
-type Step = 'welcome' | 'engine' | 'folder' | 'provider' | 'approve' | 'done'
-const FIRST_RUN: Step[] = ['welcome', 'engine', 'folder', 'provider', 'approve', 'done']
+type Step = 'welcome' | 'engine' | 'folder' | 'provider' | 'done'
+const FIRST_RUN: Step[] = ['welcome', 'engine', 'folder', 'provider', 'done']
 const TITLES: Record<Step, string> = {
   welcome: 'Welcome',
   engine: 'Install',
   folder: 'Investigations',
   provider: 'Model',
-  approve: 'Approval',
   done: 'Ready'
 }
 
@@ -96,7 +95,7 @@ function Welcome({ next }: { next: () => void }) {
         Documents you add are sent to the model provider you choose so that they can be read. Add only records that are public. Watchdog
         asks you to confirm this before each run.
       </Callout>
-      <p className="onb-note">Setup takes a few minutes, most of it a one-time download. You will need an internet connection.</p>
+      <p className="onb-note">The steps here take a few minutes. A one-time download of {ENGINE_DOWNLOAD_TEXT} then carries on in the background; {ENGINE_TIME_TEXT}</p>
       <div className="onb-footer">
         <Button variant="primary" size="lg" onClick={next}>Continue</Button>
       </div>
@@ -164,7 +163,7 @@ function EngineStep({ backend, mode, next, back, onBackendAction }: { backend: B
             <li><strong>Name detection (GLiNER)</strong>, which finds people, organizations and places on your computer before any model is asked.</li>
             <li><strong>Search</strong>, an embedding model and a reranker that rank passages by meaning.</li>
           </ul>
-          <p className="onb-note">You can add documents once the background download has finished. A small bar at the bottom of the sidebar shows how far along it is.</p>
+          <p className="onb-note">You can add documents once the background download has finished; {ENGINE_TIME_TEXT} Until then you can explore the sample investigation. A small bar at the bottom of the sidebar shows how far along it is.</p>
           {broken && (
             <Callout tone="danger" title="The engine is installed but did not start">
               <span className="selectable" style={{ whiteSpace: 'pre-wrap' }}>{backend?.message}</span>
@@ -260,7 +259,7 @@ function FolderStep({ next, back }: { next: (dir: string) => void; back: () => v
 
 type Choose = 'subscription' | 'api-key' | 'other'
 
-function ProviderStep({ next, back }: { next: () => void; back: () => void }) {
+function ProviderStep({ next, back, finishing, finishError }: { next: () => void; back: () => void; finishing: boolean; finishError: string }) {
   const status = useRpc('auth.status', {}, { staleTime: 0 })
   const models = useRpc('settings.models', {})
   const [choice, setChoice] = useState<Choose | null>(null)
@@ -288,11 +287,12 @@ function ProviderStep({ next, back }: { next: () => void; back: () => void }) {
     setError('')
     setConnected(false)
   }
-  const wrap = async (fn: () => Promise<void>) => {
+  const [note, setNote] = useState<string | null>(null)
+  const wrap = async (fn: () => Promise<{ warning?: string | null } | void>) => {
     setBusy(true)
     setError('')
     try {
-      await fn()
+      setNote((await fn())?.warning ?? null)
       setConnected(true)
     } catch (e) {
       setError(errorMessage(e))
@@ -301,7 +301,7 @@ function ProviderStep({ next, back }: { next: () => void; back: () => void }) {
     }
   }
   const saveSubscription = () => wrap(async () => void (await call('auth.setAnthropicMode', { mode: 'subscription' })))
-  const saveKey = () => wrap(async () => void (await call('auth.setAnthropicMode', { mode: 'api-key', key: key.trim() })))
+  const saveKey = () => wrap(() => call('auth.setAnthropicMode', { mode: 'api-key', key: key.trim() }))
   // The recommended split (D318): documents on the key, Ask Claude and Research on the subscription.
   const askOnSubscription = async () => {
     setClaudeIn(true)
@@ -312,9 +312,9 @@ function ProviderStep({ next, back }: { next: () => void; back: () => void }) {
       let s: AuthStatus | null = null
       if (meta?.base_url_setting && url.trim()) s = await call('auth.setBaseUrl', { provider: provider as 'local' | 'openrouter', url: url.trim() })
       if (key.trim()) s = await call('auth.setKey', { provider, key: key.trim() })
-      void s
       const value = model.includes(':') ? model : `${provider}:${model.trim()}`
       await call('auth.routeIngestion', { provider, model: value })
+      return s ?? undefined
     })
 
   const needsUrl = provider === 'local'
@@ -335,11 +335,12 @@ function ProviderStep({ next, back }: { next: () => void; back: () => void }) {
               <input className="input" type="password" autoComplete="off" placeholder="sk-ant-…" value={key} onChange={(e) => { setKey(e.target.value); setConnected(false) }} />
             </Field>
             <div className="row">
-              <Button variant="primary" loading={busy} disabled={!key.trim()} onClick={() => void saveKey()}>Save key</Button>
+              <Button variant="primary" loading={busy} disabled={!key.trim()} onClick={() => void saveKey()}>{busy ? 'Checking the key' : 'Save key'}</Button>
               <Button variant="ghost" onClick={() => void window.watchdog.shell.openExternal('https://platform.claude.com/')}>Open the Console</Button>
-              {connected && <span className="onb-ok"><CheckCircle2 /> Key saved</span>}
+              {connected && <span className="onb-ok"><CheckCircle2 /> {note ? 'Key saved' : 'Key checked and saved'}</span>}
             </div>
             {error && <Callout tone="danger">{error}</Callout>}
+            {connected && note && <Callout tone="warning">{note}</Callout>}
             {connected && (
               <Callout tone="info" title="Ask Claude on your subscription">
                 If you have a Claude Pro or Max plan, sign in and Ask Claude and Research will run on it, with no charge per question. Without it, they bill
@@ -396,6 +397,7 @@ function ProviderStep({ next, back }: { next: () => void; back: () => void }) {
               {connected && <span className="onb-ok"><CheckCircle2 /> {providerName(provider)} is set up</span>}
             </div>
             {error && <Callout tone="danger">{error}</Callout>}
+            {connected && note && <Callout tone="warning">{note}</Callout>}
             <Callout tone="info" title="Ask Claude needs a Claude sign-in">
               The question-and-answer screens always use Claude. Sign in with your Claude account to use them. This is optional now and
               can be done later in Settings.
@@ -406,47 +408,18 @@ function ProviderStep({ next, back }: { next: () => void; back: () => void }) {
           </div>
         )}
       </div>
+      {finishError && <Callout tone="danger">{finishError}</Callout>}
       <div className="onb-footer">
         <Button variant="ghost" icon={ArrowLeft} onClick={back}>Back</Button>
         <span className="spacer" />
-        {!connected && <Button variant="ghost" onClick={next}>Set up later</Button>}
-        <Button variant="primary" size="lg" disabled={!connected} onClick={next}>Continue</Button>
+        {!connected && <Button variant="ghost" disabled={finishing} onClick={next}>Set up later</Button>}
+        <Button variant="primary" size="lg" loading={finishing && connected} disabled={!connected} onClick={next}>Finish setup</Button>
       </div>
     </>
   )
 }
 
-// ── e. auto-approve ──────────────────────────────────────────────────────────
-
-function ApproveStep({ next, back, busy, error }: { next: (autoApprove: boolean) => void; back: () => void; busy: boolean; error: string }) {
-  const [skip, setSkip] = useState(false)
-  return (
-    <>
-      <h1>Confirm what you send</h1>
-      <p className="onb-lead">
-        Before sending documents to a model, Watchdog pauses and asks you to confirm they are public records. You can skip that pause for runs where every
-        step uses your Claude subscription. Do this only if you already check that what you add is public record. A run that uses a paid API key for any
-        step always asks.
-      </p>
-      <div className="col gap-12" role="radiogroup" aria-label="Public-records pause">
-        <Choice on={!skip} onClick={() => setSkip(false)} title="Ask before every run" badge="Recommended">
-          Watchdog shows the public-records confirmation each time documents are about to be sent.
-        </Choice>
-        <Choice on={skip} onClick={() => setSkip(true)} title="Skip the pause for subscription runs">
-          Runs that use only your Claude subscription go ahead without asking, with a one-line notice.
-        </Choice>
-      </div>
-      {error && <Callout tone="danger">{error}</Callout>}
-      <div className="onb-footer">
-        <Button variant="ghost" icon={ArrowLeft} onClick={back}>Back</Button>
-        <span className="spacer" />
-        <Button variant="primary" size="lg" loading={busy} onClick={() => next(skip)}>Finish setup</Button>
-      </div>
-    </>
-  )
-}
-
-// ── f. done ──────────────────────────────────────────────────────────────────
+// ── e. done ──────────────────────────────────────────────────────────────────
 
 function DoneStep({ onDone }: { onDone: (next?: 'new' | 'sample') => void }) {
   const info = useRpc('app.info', {})
@@ -501,11 +474,11 @@ export default function OnboardingView({ backend, mode, forceStep, onDone, onBac
   }
   const move = (delta: number) => step && go(steps[Math.max(0, Math.min(steps.length - 1, steps.indexOf(step) + delta))])
 
-  const finish = async (autoApprove: boolean) => {
+  const finish = async () => {
     setFinishing(true)
     setFinishError('')
     try {
-      await call('setup.complete', { projects_dir: folder ?? undefined, auto_approve: autoApprove })
+      await call('setup.complete', { projects_dir: folder ?? undefined })
       go('done')
     } catch (e) {
       setFinishError(errorMessage(e))
@@ -522,8 +495,7 @@ export default function OnboardingView({ backend, mode, forceStep, onDone, onBac
         <EngineStep backend={backend} mode={mode} onBackendAction={onBackendAction} back={mode === 'first-run' ? () => move(-1) : undefined} next={() => (mode === 'first-run' ? move(1) : onDone())} />
       )}
       {step === 'folder' && <FolderStep back={() => move(-1)} next={(d) => { setFolder(d); move(1) }} />}
-      {step === 'provider' && <ProviderStep back={() => move(-1)} next={() => move(1)} />}
-      {step === 'approve' && <ApproveStep back={() => move(-1)} next={(a) => void finish(a)} busy={finishing} error={finishError} />}
+      {step === 'provider' && <ProviderStep back={() => move(-1)} next={() => void finish()} finishing={finishing} finishError={finishError} />}
       {step === 'done' && <DoneStep onDone={onDone} />}
     </Frame>
   )

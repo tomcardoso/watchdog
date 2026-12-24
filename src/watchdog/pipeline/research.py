@@ -609,11 +609,8 @@ def seen_urls(vault: Path) -> set[str]:
     incoming = incoming_dir(vault)
     if incoming.is_dir():
         for sidecar_path in incoming.rglob("*.yml"):
-            try:
-                data = yaml.safe_load(sidecar_path.read_text(encoding="utf-8"))
-            except (OSError, yaml.YAMLError):
-                continue
-            if isinstance(data, dict) and data.get("source"):
+            data = sidecar.parse(sidecar.read(sidecar_path))
+            if data.get("source"):
                 urls.add(str(data["source"]))
 
     queue_dir = vault / ".watchdog" / "queue"
