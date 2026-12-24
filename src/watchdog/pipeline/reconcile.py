@@ -1248,7 +1248,7 @@ def _rewrite_staged_ids(vault: Path, shas: list[str], merge_id: str, keep_id: st
 def _stage_on_owner(vault: Path, shas: list[str], ids: set[str], entry: dict) -> None:
     """Stage a merge-log entry on the first batch document that names one of `ids` (the first
     document of the batch if none does), so it is written when that document commits (I7)."""
-    from watchdog.pipeline.orchestrate import stage_identity_log
+    from watchdog.pipeline.saving import stage_identity_log
     extracted_dir = vault / ".watchdog" / "extracted"
     target = None
     for sha in shas:

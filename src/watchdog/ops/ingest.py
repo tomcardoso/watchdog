@@ -620,7 +620,7 @@ def exit_code_for(result) -> int:
         return 2
     if result.get("post_ingest_error") or (result.get("post_ingest") or {}).get("error"):
         return 2
-    if result.get("error") or result.get("briefing_error"):
+    if result.get("error") or result.get("briefing_error") or result.get("not_saved"):
         return 2
     return 0
 
@@ -669,6 +669,8 @@ def _run_finalize(vault: Path, post_model: str, post_effort: str | None = None,
         say("Nothing is lost. Run post-processing again once the cause above is fixed "
             "(for a rate limit, once it resets).")
         return out
+    for doc in out.get("not_saved") or []:
+        say(f"  ✗ {doc['filename']}  could not be saved: {doc['reason']}")
     n = out.get("synthesized", 0)
     parts = [f"{n} entit{'ies' if n != 1 else 'y'} synthesized"]
     if out.get("briefing"):
@@ -1304,6 +1306,8 @@ def _print_summary(summary: dict) -> None:
         headline = "Stopped."
     elif summary.get("batch_pending") and not summary["results"]:
         headline = "Batch extraction pending."
+    elif summary.get("not_saved"):
+        headline = "Finished, but not every document was saved."
     else:
         headline = "Done."
     say(f"{headline} {ext} extracted"
@@ -1323,6 +1327,11 @@ def _print_summary(summary: dict) -> None:
             say(f"  ✗ {name}  {r.get('reason', '')}")
     if summary.get("quarantined"):
         say(_quarantine_notice(summary["quarantined"]))
+    if summary.get("not_saved"):
+        n = len(summary["not_saved"])
+        say(f"{n} document{'s were' if n != 1 else ' was'} extracted but could not be saved, so "
+            f"{'they are' if n != 1 else 'it is'} not in the investigation or the briefing. What was "
+            f"extracted is kept; add documents again to try saving {'them' if n != 1 else 'it'} once more.")
     pi_error = summary.get("post_ingest_error") or (summary.get("post_ingest") or {}).get("error")
     if pi_error and (summary.get("post_ingest") or {}).get("spending_limit"):
         say("Post-processing stopped at the spending limit. Documents already committed are saved; "
