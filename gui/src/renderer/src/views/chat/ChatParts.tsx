@@ -1,5 +1,5 @@
 // Pieces of the conversation: tool-call rows, permission cards, the thinking indicator and the
-// slash-command catalogue shared by Ask and Research.
+// slash-command catalogue shared by Ask and Context.
 
 import { AlertTriangle, ChevronRight, FileText, Globe, Pencil, ShieldQuestion, Terminal, Wrench, Search as SearchIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -15,15 +15,19 @@ export interface SlashCommand {
   /** What it does, one line. */
   text: string
 }
-export const SLASH: SlashCommand[] = [
-  { name: '/watchdog-query', label: 'Answer a question', hint: '[question]', takesInput: true, text: 'Answer a question from the investigation, with a source for every claim.' },
-  { name: '/watchdog-surface', label: 'Find connections', hint: '', takesInput: false, text: 'Look across the whole investigation for connections and anomalies.' },
+/** Every command Claude knows, for showing a message by its job. Only `offered` ones are listed for
+ *  the reporter: asking needs no command, an entity is refreshed from its own page, and the context
+ *  has its own screen (D505). The last three are gone, but older conversations hold them; the engine
+ *  turns each into the question it stood for. */
+export const SLASH: (SlashCommand & { offered?: boolean })[] = [
+  { name: '/watchdog-surface', label: 'Find connections', hint: '', takesInput: false, offered: true, text: 'Look across the whole investigation for what connects and what stands out.' },
+  { name: '/watchdog-request', label: 'Draft a records request', hint: '[request]', takesInput: true, offered: true, text: 'Draft a request for a document the investigation needs, saved to Reports.' },
+  { name: '/watchdog-query', label: 'Answer a question', hint: '[question]', takesInput: true, text: 'Answer a question, with a source for every claim.' },
   { name: '/watchdog-entity', label: 'Refresh an entity', hint: '[id…]', takesInput: true, text: 'Rewrite an entity’s summary, with citations, from every fact recorded about it.' },
-  { name: '/watchdog-wiki', label: 'Write thread pages', hint: '', takesInput: false, text: 'Create or update pages that follow a line of inquiry, saved to Reports.' },
-  { name: '/watchdog-health', label: 'Check the investigation', hint: '', takesInput: false, text: 'Look for orphaned notes, broken links, record mismatches and open contradictions.' },
   { name: '/watchdog-context', label: 'Set the context', hint: '', takesInput: false, text: 'Write your brief from the background files you added in Context and a short interview.' },
-  { name: '/watchdog-request', label: 'Draft a records request', hint: '[request]', takesInput: true, text: 'Draft a request for a document the investigation needs, saved to Reports.' },
-  { name: '/watchdog-research', label: 'Research on the web', hint: '[question]', takesInput: true, text: 'Research open questions on the web, queuing sources for you to download.' }
+  { name: '/watchdog-wiki', label: 'Write a page', hint: '', takesInput: false, text: 'Bring a line of inquiry together on one page, saved to Reports.' },
+  { name: '/watchdog-health', label: 'Check the investigation', hint: '', takesInput: false, text: 'Look for missing notes, broken links and record mismatches.' },
+  { name: '/watchdog-research', label: 'Look on the web', hint: '[question]', takesInput: true, text: 'Look into a question on the web.' }
 ]
 
 /** A message as the reporter sees it: a leading command shown by its label. */
@@ -116,6 +120,8 @@ export interface PermissionRequest {
   scope?: string | null
   /** Asked about every time: no "Allow for this conversation" (recording a contradiction, D308). */
   once_only?: boolean
+  /** The answer that fits best is the one for the whole conversation (looking on the web, D505). */
+  for_conversation_first?: boolean
   /** What "for this conversation" covers, or why only once, and whether version history keeps the change. */
   note?: string | null
 }
@@ -130,14 +136,15 @@ export function PermissionCard({ req, onAnswer }: { req: PermissionRequest; onAn
       <div className="chat-perm-head">
         <ShieldQuestion />
         <div>
-          <div style={{ fontWeight: 620 }}>{req.tool.startsWith('mcp__watchdog__') && req.title ? `Claude wants to: ${req.title.charAt(0).toLowerCase()}${req.title.slice(1)}` : `Claude wants to use ${toolName(req.tool)}`}</div>
-          {req.description && <div className="muted" style={{ fontSize: 'var(--fs-sm)' }}>{req.description}</div>}
+          <div style={{ fontWeight: 620 }}>{req.title && req.title !== req.tool ? `Claude wants to: ${req.title.charAt(0).toLowerCase()}${req.title.slice(1)}` : `Claude wants to use ${toolName(req.tool)}`}</div>
+          {req.description && <div className="muted" style={{ fontSize: 'var(--fs-sm)', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{req.description}</div>}
         </div>
       </div>
-      <pre className="chat-perm-input selectable">{cut(typeof req.input === 'string' ? req.input : JSON.stringify(req.input, null, 2), 1200)}</pre>
+      {!req.for_conversation_first && <pre className="chat-perm-input selectable">{cut(typeof req.input === 'string' ? req.input : JSON.stringify(req.input, null, 2), 1200)}</pre>}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <Button size="sm" variant="primary" disabled={busy} onClick={() => answer(true)}>Allow once</Button>
-        {!req.once_only && (
+        {req.for_conversation_first && <Button size="sm" variant="primary" disabled={busy} onClick={() => answer(true, true)}>Allow for this conversation</Button>}
+        <Button size="sm" variant={req.for_conversation_first ? undefined : 'primary'} disabled={busy} onClick={() => answer(true)}>Allow once</Button>
+        {!req.once_only && !req.for_conversation_first && (
           <Button size="sm" disabled={busy} onClick={() => answer(true, true)}>Allow for this conversation</Button>
         )}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => answer(false)}>Deny</Button>

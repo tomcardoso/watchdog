@@ -622,3 +622,13 @@ The indexes are refreshed by the search that needs them, not by whatever wrote t
 No migration: nothing stored changes, and the first search indexes the pages already there.
 
 Tradeoff: a page about someone named in most documents nearly always shows newer documents, and the first search after a page changes is slightly slower.
+
+### D505 — Looking on the web is part of asking, and asks once
+
+Web research had its own screen, command, limit and rules. Reporters had to choose between two boxes before they knew which one their question needed, and Ask Claude had to refuse work the other could do. Now there is one conversation. It asks once before it looks on the web, keeps what it found there apart from the documents, and offers the sources it relied on to be kept. Kept sources still come in as documents (I5).
+
+One yes covers searching and opening addresses the conversation was given. An address Claude writes itself asks once for each site, because the address can carry a detail out of the investigation. Don't widen that yes to cover composed addresses, and don't approve web tools in advance.
+
+The commands to answer a question, write a thread page and research became one (`/watchdog-query`), and the integrity check became **Check the records** in Maintenance, in code and free. The US$10 research limit is gone: US$5 covers any conversation, since the separate figure had no conversation left to apply to. Old research conversations and memos stay readable, so nothing stored changes and no migration is needed.
+
+Tradeoff: how well one command decides when the documents are enough and when to offer the web has not been measured in a paid session.

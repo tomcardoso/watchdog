@@ -18,12 +18,27 @@ def test_install_skills_does_not_copy_records(tmp_path):
     assert not (tmp_path / "records").exists()
 
 
-def test_health_skill_covers_contradictions_and_near_dups(tmp_path):
+def test_the_commands_are_the_ones_left(tmp_path):
+    """D505: asking covers the web and saved pages; the integrity check is a Maintenance button."""
     install_skills(tmp_path)
-    health = (tmp_path / "watchdog-health.md").read_text()
-    # The checks added in #188 must survive, now done by the check_vault tool (D463).
-    assert "mcp__watchdog__check_vault" in health
-    assert "Open contradictions and possible duplicates" in health
+    assert {p.stem for p in tmp_path.glob("*.md")} == {
+        "watchdog-query", "watchdog-surface", "watchdog-request", "watchdog-entity", "watchdog-context"}
+
+
+def test_no_text_for_claude_names_a_command_that_is_gone(tmp_path):
+    from watchdog.vault import TEMPLATES_DIR
+    install_skills(tmp_path)
+    texts = {p.name: p.read_text() for p in tmp_path.glob("*.md")} | {"CLAUDE.md": (TEMPLATES_DIR / "CLAUDE.md").read_text()}
+    for name, text in texts.items():
+        for gone in ("/watchdog-wiki", "/watchdog-health", "/watchdog-research"):
+            assert gone not in text, (name, gone)
+
+
+def test_the_query_command_says_what_may_not_leave_the_computer(tmp_path):
+    install_skills(tmp_path)
+    text = (tmp_path / "watchdog-query.md").read_text()
+    assert "What you type leaves this computer" in text and "From the web" in text
+    assert "mcp__watchdog__research_queue" in text and "allowed-tools" not in text
 
 
 def test_installed_skills_have_frontmatter_descriptions(tmp_path):

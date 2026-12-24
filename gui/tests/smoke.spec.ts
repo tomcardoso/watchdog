@@ -29,7 +29,6 @@ const ROUTES = [
   { view: 'review', kind: 'gaps' },
   { view: 'briefings' },
   { view: 'ask' },
-  { view: 'research' },
   { view: 'activity' },
   { view: 'activity', tab: 'versions' },
   { view: 'settings' },
