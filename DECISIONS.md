@@ -612,7 +612,7 @@ No migration: a record from before this holds a whole path, which `locate` reads
 
 Tradeoff: a stop between the two steps shows one document both as waiting to be read and as ready until the next reading. A stranded file's sidecar was already gone, so its details are not brought back.
 
-### D504 — Code checks that a cited fact holds what the sentence says
+### D505 — Code checks that a cited fact holds what the sentence says
 
 *2026-12-24.* A citation proved only that a fact exists (D283). A summary could cite a real fact beside a figure, a date or a name found nowhere in it, and look as well sourced as any other, while the facts below it carried every warning. Code now compares each cited sentence of a summary or briefing with its cited facts and writes a short note after one that says more than they do. A note, not a removal: the sentence may rest on a fact it failed to cite, and only a reader can tell. A second model as the checker was rejected: it costs a call per summary and can be wrong in the same way, while a figure is either in the fact or not. Document summaries, which carry no citations, are linked to the document's facts by matching their words and figures when the page is opened. Warnings on a fact (inferred, figure or quotation not matched) come from one function and show wherever the fact does, and "matched passage" is now "closest passage", since matching never meant confirming.
 
