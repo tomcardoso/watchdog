@@ -924,12 +924,15 @@ def _sha256_of(path: Path) -> str | None:
     return h.hexdigest()
 
 
-def _failure_reasons(vault: Path, names: list[str]) -> dict[str, str]:
-    """The latest `FAILED <name>: <reason>` line in `processing.log` for each of `names`."""
+def _failure_reasons(vault: Path, names: list[str], mark: str = "FAILED") -> dict[str, str]:
+    """The latest `<mark> <name>: <reason>` line in `processing.log` for each of `names`. The mark is
+    `FAILED` for an extraction, `NOT SAVED` for a document extracted and not written (D506)."""
+    if not names:
+        return {}
     reasons: dict[str, str] = {}
     log = vaultio.read_text(processing_log(vault))
     for line in reversed(log.splitlines()):
-        _, sep, rest = line.partition("] FAILED ")
+        _, sep, rest = line.partition(f"] {mark} ")
         if not sep:
             continue
         for name in names:
@@ -971,6 +974,9 @@ def pipeline(vault: str) -> dict:
                "page_count": q["page_count"] or None, "est_tokens": q["est_tokens"] or None,
                "staged": (extracted_dir / f"{q['sha256']}.json").exists()}
               for q in scan_queue(v)]
+    unsaved = _failure_reasons(v, [q["filename"] for q in queued if q["staged"]], "NOT SAVED")
+    for q in queued:
+        q["reason"] = unsaved.get(q["filename"]) if q["staged"] else None
 
     failed_dir = v / ".watchdog" / "queue" / "_failed"
     failed = []
