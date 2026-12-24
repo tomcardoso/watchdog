@@ -637,3 +637,13 @@ No migration: the new file exists only between a save and the steps after it.
 No migration: each investigation's months are compared once more, then marked.
 
 Tradeoff: two accounts of one event with no name or figure in common both stay on the timeline. How the model does with many dates in one call has not been measured; the instructions still say to keep both when unsure, so the likely cost is a repeat, not a lost event.
+
+### D507 — Of a long record, new facts are checked against the 200 closest stored ones
+
+*2026-12-24.* Every stored fact of a recurring entity went back to the model whenever a document named it, so checking ten documents against a large investigation could cost more than reading them, and the cost grew with every document added. An entity with more than 200 stored facts now has the closest ones sent: up to 25 for each new fact, by shared words, figures, dates and entities, rare ones counting most, filled up to 200 with the next closest. The model is told how many are missing. **Re-check contradictions** still compares every fact.
+
+Sending only facts that share a date, figure or name, as first proposed, would lose real conflicts: two facts that contradict each other often share none. Of six planted in the sample investigation and mixed with 484 facts, five had their other half among the 25 closest. The sixth, a disclosure one document claims and another says was never made, was only in the closest 84. That is why the limit is 200 and not lower.
+
+No migration: nothing stored changes.
+
+Tradeoff: a conflict beyond the 200 closest is found only by a re-check. What this saves on a real investigation is not known; it needs an entity with more than 200 facts to save anything.
