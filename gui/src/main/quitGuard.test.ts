@@ -17,11 +17,19 @@ test('each running job is named with its investigation', () => {
   assert.equal(quitQuestion([job('a', 'running', null, 'Downloading a model')])!.message, 'Stop this run and quit?')
 })
 
+test('an answer Claude is still writing is named too', () => {
+  const chat = { session: 's', title: 'Who signed it?', vault: '/inv/Council' }
+  const alone = quitQuestion([], [chat])!
+  assert.equal(alone.message, 'Stop Claude and quit?')
+  assert.match(alone.detail, /^Claude is answering “Who signed it\?” \(Council\)/)
+  assert.match(quitQuestion([job('a', 'running')], [chat])!.detail, /Harbour contracts\)\nClaude is answering/)
+})
+
 test('declining keeps the app open and stops nothing', async () => {
   const calls: string[] = []
   const ok = await confirmQuit(async (m) => { calls.push(m); return [job('a', 'running')] }, async () => false)
   assert.equal(ok, false)
-  assert.deepEqual(calls, ['jobs.list'])
+  assert.deepEqual(calls, ['jobs.list', 'chat.working'])
 })
 
 test('going ahead stops each run and waits for it to end', async () => {

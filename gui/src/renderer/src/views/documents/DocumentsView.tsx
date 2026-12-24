@@ -375,7 +375,7 @@ export default function DocumentsView() {
                   ))}
                 </select>
                 <Button size="sm" variant="ghost" icon={dir === 1 ? ArrowUp : ArrowDown} tip={dir === 1 ? 'Ascending' : 'Descending'} onClick={() => setDir((d) => (d === 1 ? -1 : 1))} />
-                <button className="docs-toggle" aria-expanded={filtersOpen || narrowed > 0} aria-pressed={narrowed > 0} onClick={() => setFiltersOpen((v) => !v)} disabled={narrowed > 0}>
+                <button className="docs-toggle" aria-expanded={filtersOpen} aria-pressed={narrowed > 0} onClick={() => setFiltersOpen((v) => !v)}>
                   <ListFilter />
                   Filters{narrowed ? ` (${narrowed})` : ''}
                 </button>
@@ -383,6 +383,11 @@ export default function DocumentsView() {
                   <CheckSquare />
                   Select
                 </button>
+                {filtered && (
+                  <Button size="sm" variant="ghost" onClick={clear}>
+                    Clear filters
+                  </Button>
+                )}
                 <span className="spacer" />
                 <Segmented
                   value={layout}
@@ -393,7 +398,7 @@ export default function DocumentsView() {
                   ]}
                 />
               </div>
-              {(filtersOpen || narrowed > 0) && <div className="docs-facets">
+              {filtersOpen && <div className="docs-facets">
                 <select className={'select' + (type ? ' active' : '')} value={type} onChange={(e) => setType(e.target.value)} aria-label="Document type">
                   <option value="">All document types</option>
                   {facets.types.map((t) => (
@@ -429,11 +434,6 @@ export default function DocumentsView() {
                     <Archive />
                     Background only ({bgCount})
                   </button>
-                )}
-                {filtered && (
-                  <Button size="sm" variant="ghost" onClick={clear}>
-                    Clear filters
-                  </Button>
                 )}
               </div>}
             </div>

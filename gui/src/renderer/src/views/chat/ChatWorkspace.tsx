@@ -7,6 +7,7 @@ import type { ChatMessage, ChatMode, ChatSessionRow } from '@shared/api'
 import { Badge, Button, Callout, Segmented, Skeleton, cx } from '@renderer/components/ui'
 import { Markdown } from '@renderer/components/Markdown'
 import { call, errorMessage, invalidate, useEvent, useRpc, type RpcFailure } from '@renderer/lib/rpc'
+import { answered, useChats } from '@renderer/lib/chats'
 import { chatLinks, commandFromHref } from '@renderer/lib/chatLinks'
 import { fmtCost, fmtRelative } from '@renderer/lib/format'
 import { navigate, toast, useApp } from '@renderer/lib/store'
@@ -82,7 +83,7 @@ export default function ChatWorkspace(p: Props) {
   const [liveSample, setLiveSample] = useState(false)
   const demo = sampleAsk && !liveSample
   const off = !!project.sample && !sampleAsk
-  const auth = useRpc('auth.status', sampleAsk ? {} : null)
+  const auth = useRpc('auth.status', off ? null : {})
   const [setupNeeded, setSetupNeeded] = useState(false)
   const questions = useRpc('sample.questions', demo ? { vault } : null)
 
@@ -115,9 +116,12 @@ export default function ChatWorkspace(p: Props) {
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
 
+  const liveChats = useChats((s) => s.chats)
   const sessionRef = useRef<string | null>(null)
   const liveRef = useRef(false)
   const startingRef = useRef(false)
+  // Counts status events for the conversation shown, so a slow `chat.get` never undoes a newer one.
+  const statusSeen = useRef(0)
   const buf = useRef<{ kind: 'delta' | 'message' | 'permission' | 'status'; data: never }[]>([])
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -153,6 +157,7 @@ export default function ChatWorkspace(p: Props) {
     p.onMessage?.()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const applyStatus = useCallback((s: { state: 'thinking' | 'idle' | 'closed' | 'error'; detail: string | null; cost_usd: number | null; limit_usd?: number | null; turn_cost_usd?: number | null; reason?: string | null }) => {
+    statusSeen.current++
     setState(s.state)
     setDetail(s.detail)
     if (s.cost_usd !== null && s.cost_usd !== undefined) setCost(s.cost_usd)
@@ -178,7 +183,7 @@ export default function ChatWorkspace(p: Props) {
   )
   const playback = useSamplePlayback(vault, apply, {
     onStart: (session) => {
-      if (liveRef.current) void close()
+      leave()
       setLiveSample(false)
       setSetupNeeded(false)
       reset()
@@ -224,6 +229,19 @@ export default function ChatWorkspace(p: Props) {
       return 0
     }
   }, [])
+
+  /** Show something else: Claude finishes what it is doing, and the sidebar says when (D501). */
+  const leave = useCallback(() => {
+    const id = sessionRef.current
+    if (!id || !liveRef.current) return
+    liveRef.current = false
+    void call('chat.leave', { session: id })
+      .then((r) => {
+        invalidate('research.', 'chat.list')
+        if (r.research_queued && p.view === 'research') toast({ kind: 'info', title: `${r.research_queued} ${r.research_queued === 1 ? 'source' : 'sources'} queued`, body: 'Open Web research to download them.' })
+      })
+      .catch(() => undefined)
+  }, [p.view])
 
   const attach = (id: string, isLive: boolean) => {
     sessionRef.current = id
@@ -288,7 +306,7 @@ export default function ChatWorkspace(p: Props) {
   const openSaved = useCallback(
     async (id: string) => {
       if (id === sessionRef.current) return
-      void close()
+      leave()
       reset()
       sessionRef.current = id
       setActive(id)
@@ -298,23 +316,42 @@ export default function ChatWorkspace(p: Props) {
       setLiveSample(true)
       setLoading(true)
       try {
+        const seen = statusSeen.current
         const r = await call('chat.get', { session: id })
         if (sessionRef.current !== id) return
-        setMsgs(r.messages)
+        // What arrived while this loaded is newer than the copy: keep it.
+        setMsgs((now) => [
+          ...r.messages.map((m) => {
+            const n = now.find((x) => x.id === m.id)
+            return n && (m.role === 'tool' ? n.tool?.result != null : n.text.length > m.text.length) ? n : m
+          }),
+          ...now.filter((n) => !r.messages.some((m) => m.id === n.id))
+        ])
+        if (r.live) {
+          attach(id, true)
+          const asked = r.permissions ?? []
+          setPerms((ps) => [...ps, ...asked.filter((a) => !ps.some((x) => x.request_id === a.request_id))])
+          if (statusSeen.current === seen) {
+            setState(r.state ?? 'idle')
+            setCost(r.cost_usd ?? null)
+            setLimit(r.limit_usd ?? null)
+            setTurnCost(r.turn_cost_usd ?? null)
+          }
+        }
       } catch (e) {
         setFailure(errorMessage(e))
       } finally {
         setLoading(false)
       }
     },
-    [close]
+    [leave]
   )
 
   const fresh = () => {
     playback.stop()
     setLiveSample(false)
     setSetupNeeded(false)
-    void close()
+    leave()
     sessionRef.current = null
     setActive(null)
     setLive(false)
@@ -345,21 +382,20 @@ export default function ChatWorkspace(p: Props) {
       void begin('', p.autoStart)
     }
   }, [p.autoStart]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Leaving the screen ends the live session, which costs money while it is open.
-  useEffect(
-    () => () => {
-      const id = sessionRef.current
-      if (id && liveRef.current) {
-        void call('chat.close', { session: id })
-          .then((r) => {
-            invalidate('research.', 'chat.list')
-            if (r.research_queued) toast({ kind: 'info', title: `${r.research_queued} ${r.research_queued === 1 ? 'source' : 'sources'} queued`, body: 'Open Web research to download them.' })
-          })
-          .catch(() => undefined)
-      }
-    },
-    []
-  )
+  // Opened with nothing in particular to show while Claude is working, or has just answered, in a
+  // conversation of this kind: go back to it (D501).
+  useEffect(() => {
+    if (p.session || p.prompt || p.autoStart) return
+    const back = Object.values(useChats.getState().chats).filter((c) => c.vault === vault && p.modes.includes(c.mode)).pop()
+    if (back) navigate({ view: p.view, session: back.session }, { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving the screen never stops Claude: the answer is finished and saved (D501).
+  useEffect(() => leave, [leave])
+  // Which conversation is on screen, so its answers aren't announced.
+  useEffect(() => {
+    useChats.getState().show(active)
+    return () => useChats.getState().show(null)
+  }, [active])
 
   const answer = async (req: PermissionRequest, allow: boolean, forConversation?: boolean) => {
     if (demo) {
@@ -370,6 +406,7 @@ export default function ChatWorkspace(p: Props) {
     try {
       await call('chat.permission', { session: sessionRef.current!, request_id: req.request_id, allow, for_conversation: forConversation })
       setPerms((ps) => ps.filter((x) => x.request_id !== req.request_id))
+      answered(sessionRef.current!)
     } catch (e) {
       toast({ kind: 'error', title: 'Could not send your answer', body: errorMessage(e) })
     }
@@ -387,6 +424,7 @@ export default function ChatWorkspace(p: Props) {
     })
     if (!ok) return
     try {
+      useChats.getState().forget(row.session)
       await call('chat.delete', { session: row.session })
       if (row.session === sessionRef.current) fresh()
       invalidate('chat.list')
@@ -509,10 +547,10 @@ export default function ChatWorkspace(p: Props) {
 
   const rows = (sessions.data ?? []).filter((r) => p.modes.includes(r.mode))
   const cc = info.data?.claude_code
-  // A hint, not a gate: the sign-in check is best-effort (an API key in the environment, or the
-  // Agent SDK's bundled Claude Code, can work where it says no), and a session that really can't
-  // start reports why through chat.status.
-  const signinWarning = !demo && !off && cc && (!cc.installed || !cc.logged_in)
+  // A hint, not a gate: the check is best-effort, and a session that really can't start reports
+  // why through chat.status. Nothing is said until both answers are in.
+  const signinWarning = !demo && !off && !!cc && !!auth.data && (!cc.installed || !askReady(auth.data))
+  const authReason = auth.data?.claude.session_reason ?? auth.data?.claude.reason
   const conversation = msgs.length > 0 || !!active
   const thinking = state === 'thinking'
 
@@ -533,6 +571,9 @@ export default function ChatWorkspace(p: Props) {
                 <span className="chat-sess-title clamp-2">{r.title || 'Untitled conversation'}</span>
                 <span className="chat-sess-sub">
                   {r.mode === 'context' && <Badge>Context</Badge>}
+                  {r.session !== active && liveChats[r.session]?.state === 'working' && <><span className="spinner" style={{ width: 10, height: 10 }} />Working · </>}
+                  {r.session !== active && liveChats[r.session]?.state === 'waiting' && <Badge tone="warning">Needs your answer</Badge>}
+                  {r.session !== active && liveChats[r.session]?.state === 'done' && <Badge tone="accent">New answer</Badge>}
                   {fmtRelative(r.updated || r.started)}
                   {r.model ? ` · ${r.model}` : ''}
                 </span>
@@ -569,8 +610,8 @@ export default function ChatWorkspace(p: Props) {
         {active && rows.find((r) => r.session === active)?.model !== model && <div className="chat-model-note">The model applies to new conversations. This one keeps the model it started with.</div>}
 
         {signinWarning && (
-          <Callout tone="warning" title={!cc!.installed ? 'Claude is missing from the engine' : 'Claude is not signed in'} style={{ margin: '12px 20px 0' }} action={<Button size="sm" onClick={() => navigate({ view: 'settings', tab: 'auth' })}>Open settings</Button>}>
-            This screen runs Claude in your investigation, so {!cc!.installed ? 'the engine needs repairing (see Settings → Setup)' : 'Claude needs to be signed in (see Settings → Models & keys)'}. If a question fails to start, that is why.
+          <Callout tone="warning" title={!cc!.installed ? 'Claude is missing from the engine' : 'This screen has no way to reach Claude'} style={{ margin: '12px 20px 0' }} action={<Button size="sm" onClick={() => navigate({ view: 'settings', tab: 'auth' })}>Open settings</Button>}>
+            {!cc!.installed ? 'The engine needs repairing: see Settings → Setup.' : (authReason ?? 'Sign in to Claude, or add an Anthropic API key, under Settings → Models & keys.')}
           </Callout>
         )}
         {p.strip?.(api)}

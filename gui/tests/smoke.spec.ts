@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { removeTestFolder } from './cleanup'
+import { OFFLINE } from './sample'
 import { join, resolve } from 'node:path'
 
 const python = process.env.WATCHDOG_PYTHON ?? 'python3'
@@ -59,7 +60,7 @@ test('every screen renders against the demo investigation', async () => {
     // USERPROFILE as well as HOME: on Windows both Node and Python take the home folder from it.
     const app = await electron.launch({
       args: [resolve(__dirname, '..'), '--no-sandbox'],
-      env: { ...process.env, HOME: home, USERPROFILE: home, WATCHDOG_USER_DATA: join(home, 'user-data'), WATCHDOG_PYTHON: python, WATCHDOG_SRC: repoSrc }
+      env: { ...process.env, ...OFFLINE, HOME: home, USERPROFILE: home, WATCHDOG_USER_DATA: join(home, 'user-data'), WATCHDOG_PYTHON: python, WATCHDOG_SRC: repoSrc }
     })
     const page = await app.firstWindow()
     const errors: string[] = []
@@ -304,8 +305,11 @@ test('every screen renders against the demo investigation', async () => {
     await page.getByRole('button', { name: 'Select', exact: true }).click()
     await page.getByRole('button', { name: /^Select all \d+ shown$/ }).click()
     if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'bg-select.png') })
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
+    await expect(page.getByRole('button', { name: /^Background only/ })).toBeVisible()
     await page.getByRole('button', { name: 'Not background' }).click()
     await expect(page.getByRole('button', { name: /^Background only/ })).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByRole('button', { name: 'Not background' })).toHaveCount(0)
 
     // Tooltips (one layer for the app) stay inside the window, even for a control at the top edge of
     // a panel that hides its overflow, such as the document viewer's toolbar.

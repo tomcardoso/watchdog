@@ -1452,6 +1452,7 @@ mark.find-hit.current {
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   text-align: left;
   vertical-align: top;
+  overflow-wrap: break-word;
 }
 .sheet-table th {
   font-weight: 600;
