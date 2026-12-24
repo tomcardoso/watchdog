@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && node scripts/check-colours.mjs",
     "test:e2e": "playwright test",
     "screenshots": "playwright test -c playwright.screenshots.config.ts",
-    "test:unit": "node --experimental-strip-types --experimental-default-type=module --no-warnings --test src/renderer/src/lib/findText.test.ts src/renderer/src/lib/format.test.ts src/renderer/src/lib/dateSpan.test.ts src/renderer/src/lib/addTrack.test.ts src/renderer/src/lib/exportFolder.test.ts src/renderer/src/lib/readWith.test.ts src/renderer/src/lib/readIn.test.ts src/renderer/src/lib/chatLinks.test.ts src/renderer/src/lib/documentNote.test.ts src/main/keystore.test.ts src/main/engine.test.ts src/main/claude.test.ts src/main/childEnv.test.ts src/main/setAside.test.ts src/main/obsidian.test.ts src/main/quitGuard.test.ts src/renderer/src/lib/chatState.test.ts src/renderer/src/lib/askReady.test.ts src/renderer/src/lib/gateScreen.test.ts src/renderer/src/lib/costLine.test.ts",
+    "test:unit": "node --experimental-strip-types --experimental-default-type=module --no-warnings --test \"src/**/*.test.ts\"",
     "engine:prepare": "node scripts/prepare-engine.mjs",
     "engine:test": "node scripts/engine-cli.mjs",
     "engine:check": "node scripts/engine-check.mjs",
@@ -44,7 +44,7 @@
     "axe-core": "^4.14.1",
     "cmdk": "^1.1.1",
     "d3-force": "^3.0.0",
-    "electron": "^44.12.2",
+    "electron": "^44.13.3",
     "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
     "lucide-react": "^1.52.0",
@@ -55,12 +55,12 @@
     "react-resizable-panels": "^4.14.2",
     "remark-gfm": "^4.0.1",
     "typescript": "^7.0.2",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "zustand": "^5.0.15"
   },
   "dependencies": {
     "electron-log": "^5.4.4",
-    "electron-updater": "^6.8.9"
+    "electron-updater": "^6.8.11"
   },
   "repository": {
     "type": "git",
@@ -73,6 +73,8 @@
     "fast-uri": "^3.1.9",
     "undici@6": "^6.29.1",
     "undici@7": "^7.30.1",
-    "minimatch@>=7 <11.0.8": "^11.0.8"
+    "minimatch@>=7 <11.0.8": "^11.0.8",
+    "semver@6": "^6.3.2",
+    "semver@7": "^7.8.6"
   }
 }
