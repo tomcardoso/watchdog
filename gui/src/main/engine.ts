@@ -24,7 +24,7 @@
 //   backend has loaded; it never replaces one. Until phase 2 has finished the backend runs with
 //   WATCHDOG_ENGINE_PENDING=1, and it refuses to add documents (`engine_not_ready`).
 //
-// The version list (D503) is made and read-tested before a release (engine-versions/README.md), and
+// The version list (D504) is made and read-tested before a release (engine-versions/README.md), and
 // uv refuses a file whose fingerprint isn't in it. A computer no list covers (macOS 13 on Apple
 // silicon, or a development machine on another platform) works its versions out for itself with
 // `uv pip compile`, keeping those it has.

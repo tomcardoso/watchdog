@@ -107,16 +107,11 @@ def _waiting_file(vault: Path, path: str) -> Path:
 
 
 def _sidecar_file(f: Path) -> Path:
-    return f.with_name(f.name + ".yml")
+    return sidecar.beside(f)
 
 
 def read_waiting(vault: Path, path: str) -> dict[str, str]:
-    side = _sidecar_file(_waiting_file(vault, path))
-    try:
-        raw = side.read_text(encoding="utf-8") if side.exists() else None
-    except OSError:
-        raw = None
-    return editable(raw)
+    return editable(sidecar.read(_sidecar_file(_waiting_file(vault, path))))
 
 
 def set_waiting(vault: Path, path: str, values: dict) -> dict:
@@ -130,7 +125,7 @@ def set_waiting(vault: Path, path: str, values: dict) -> dict:
         raise DetailsError("Files are being read in this investigation. Wait for that to finish, "
                            "then change the details.")
     side = _sidecar_file(f)
-    raw = side.read_text(encoding="utf-8") if side.exists() else None
+    raw = sidecar.read(side)
     before = editable(raw)
     try:
         text = sidecar.edit(raw, values)
@@ -185,7 +180,7 @@ def _current_text(vault: Path, r: dict) -> str | None:
     if morgue:
         side = Path(vault) / f"{morgue}.yml"
         if side.is_file():
-            return sidecar.filter_and_render(side.read_text(encoding="utf-8"))[0]
+            return sidecar.filter_and_render(sidecar.read(side))[0]
     return None
 
 
@@ -256,7 +251,7 @@ def set_document(vault: Path, sha: str, values: dict) -> dict:
                     _write_json(r["extracted"], art)
             if rec.get("morgue_path"):
                 side = _assert_in_vault(vault / f"{rec['morgue_path']}.yml", vault, "morgue sidecar")
-                text = rewrite(side.read_text(encoding="utf-8") if side.exists() else None)
+                text = rewrite(sidecar.read(side))
                 if text is None:
                     side.unlink(missing_ok=True)
                 elif side.parent.is_dir():

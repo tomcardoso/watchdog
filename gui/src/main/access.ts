@@ -8,7 +8,7 @@
 import { BrowserWindow, dialog } from 'electron'
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 export interface Grant { path: string; label: string; granted: string }
 interface AccessFile { version: 1; folders: Grant[] }
@@ -89,7 +89,7 @@ export async function requestGrant(win: BrowserWindow | null, path: string, labe
   const opts = {
     type: 'question' as const,
     title: 'Allow access to this folder?',
-    message: `Allow Watchdog to read and change files in “${label}”?`,
+    message: `Allow Watchdog to read and change files in the folder “${basename(path)}”?`,
     detail: `${path}\n\n${why}\n\nWatchdog only changes files in folders you have allowed. You can review and remove access in Settings → Folder access.`,
     buttons: ['Allow', 'Don’t allow'],
     defaultId: 0,

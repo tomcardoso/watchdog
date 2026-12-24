@@ -7,11 +7,13 @@ import {
   ReactNode,
   forwardRef,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState
 } from 'react'
 import { createPortal } from 'react-dom'
+import { arrowTo, isTopDialog, useDialogFocus } from './layers'
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 export { cx }
@@ -97,17 +99,37 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
 
 // ── Tabs ─────────────────────────────────────────────────────────────────────
 // `wrap` lets a long row of tabs break onto a second line instead of scrolling sideways out of
-// sight. `value` may name no tab (a view reached another way), and then none is selected.
-export function Tabs<T extends string>({ value, onChange, tabs, style, wrap }: { value: T; onChange: (v: T) => void; tabs: { value: T; label: ReactNode; icon?: LucideIcon; count?: number }[]; style?: CSSProperties; wrap?: boolean }) {
+// sight. `value` may name no tab (a view reached another way), and then none is selected. One tab
+// is in the Tab order; the arrow keys move between them. `id` ties the tabs to their `TabPanel`.
+export function Tabs<T extends string>({ value, onChange, tabs, style, wrap, id }: { id?: string; value: T; onChange: (v: T) => void; tabs: { value: T; label: ReactNode; icon?: LucideIcon; count?: number }[]; style?: CSSProperties; wrap?: boolean }) {
   return (
-    <div className={cx('tabs', wrap && 'tabs-wrap')} role="tablist" style={style}>
-      {tabs.map((t) => (
-        <button key={t.value} role="tab" className="tab" aria-selected={t.value === value} onClick={() => onChange(t.value)}>
+    <div
+      className={cx('tabs', wrap && 'tabs-wrap')}
+      role="tablist"
+      style={style}
+      onKeyDown={(e) => {
+        const next = arrowTo(e.key, Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')), ['ArrowLeft', 'ArrowRight'])
+        if (!next) return
+        e.preventDefault()
+        next.click()
+      }}
+    >
+      {tabs.map((t, i) => (
+        <button key={t.value} type="button" role="tab" id={id && `${id}-${t.value}`} aria-controls={id && t.value === value ? `${id}-panel` : undefined} className="tab" aria-selected={t.value === value} tabIndex={t.value === value || (i === 0 && !tabs.some((x) => x.value === value)) ? 0 : -1} onClick={() => onChange(t.value)}>
           {t.icon && <t.icon />}
           {t.label}
           {t.count !== undefined && t.count > 0 && <span className={cx('count-pill', t.value !== value && 'quiet')}>{t.count}</span>}
         </button>
       ))}
+    </div>
+  )
+}
+
+/** What the selected tab of `Tabs` with the same `id` shows. */
+export function TabPanel({ id, value, className, children }: { id: string; value: string; className?: string; children: ReactNode }) {
+  return (
+    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${value}`} className={className}>
+      {children}
     </div>
   )
 }
@@ -202,22 +224,26 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
 
 // ── Modal ────────────────────────────────────────────────────────────────────
 export function Modal({ open, onClose, title, sub, children, footer, width, dismissable = true }: { open: boolean; onClose: () => void; title?: ReactNode; sub?: ReactNode; children?: ReactNode; footer?: ReactNode; width?: 'wide' | 'xwide'; dismissable?: boolean }) {
+  const scrim = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  useDialogFocus(open, scrim, panel)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && dismissable) onClose()
+      if (e.key === 'Escape' && dismissable && isTopDialog(scrim.current)) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose, dismissable])
   if (!open) return null
   return createPortal(
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}>
-      <div className={cx('modal', width)} role="dialog" aria-modal="true">
+    <div ref={scrim} className="scrim" onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}>
+      <div ref={panel} className={cx('modal', width)} role="dialog" aria-modal="true" aria-labelledby={title ? titleId : undefined} tabIndex={-1}>
         {title && (
           <div className="modal-header">
             <div className="grow">
-              <div className="modal-title">{title}</div>
+              <div className="modal-title" id={titleId}>{title}</div>
               {sub && <div className="modal-sub">{sub}</div>}
             </div>
             {dismissable && <Button variant="ghost" size="sm" icon={X} tip="Close" onClick={onClose} />}
@@ -244,10 +270,25 @@ export function Dropdown({ trigger, items, align = 'left' }: { trigger: (open: (
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const anchor = useRef<HTMLSpanElement>(null)
   const menu = useRef<HTMLDivElement>(null)
+  const button = () => anchor.current?.querySelector<HTMLElement>('button')
   const open = () => {
     const r = anchor.current?.getBoundingClientRect()
     if (r) setPos({ x: align === 'right' ? r.right : r.left, y: r.bottom + 4 })
   }
+  // The keyboard goes to the first item as the menu opens, and back to the button when it closes,
+  // before the chosen item acts, so a dialog the item opens knows where to return it.
+  const close = () => {
+    setPos(null)
+    button()?.focus({ preventScroll: true })
+  }
+  const rows = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('.menu-item:not(:disabled)') ?? [])
+  const isOpen = !!pos
+  useLayoutEffect(() => {
+    const b = button()
+    b?.setAttribute('aria-haspopup', 'menu')
+    b?.setAttribute('aria-expanded', String(isOpen))
+    if (isOpen) rows()[0]?.focus({ preventScroll: true })
+  }, [isOpen])
   useLayoutEffect(() => {
     if (!pos || !menu.current) return
     const m = menu.current.getBoundingClientRect()
@@ -260,18 +301,23 @@ export function Dropdown({ trigger, items, align = 'left' }: { trigger: (open: (
   }, [pos, align])
   useEffect(() => {
     if (!pos) return
-    const close = (e: MouseEvent) => {
+    const away = (e: MouseEvent) => {
       if (!menu.current?.contains(e.target as Node)) setPos(null)
     }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setPos(null)
+    // Taken before a dialog under the menu sees it: Escape closes one thing at a time.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      close()
+    }
     // Added after this click has finished; cleared with the rest, so a quick re-render cannot
     // leave a listener behind.
-    const t = setTimeout(() => window.addEventListener('mousedown', close))
-    window.addEventListener('keydown', esc)
+    const t = setTimeout(() => window.addEventListener('mousedown', away))
+    window.addEventListener('keydown', esc, true)
     return () => {
       clearTimeout(t)
-      window.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', esc)
+      window.removeEventListener('mousedown', away)
+      window.removeEventListener('keydown', esc, true)
     }
   }, [pos])
   return (
@@ -281,18 +327,31 @@ export function Dropdown({ trigger, items, align = 'left' }: { trigger: (open: (
       </span>
       {pos &&
         createPortal(
-          <div ref={menu} className="menu" style={{ left: -9999, top: -9999 }}>
+          <div
+            ref={menu}
+            className="menu"
+            role="menu"
+            style={{ left: -9999, top: -9999 }}
+            onKeyDown={(e) => {
+              if (e.key === 'Tab') close()
+              else if (!arrowTo(e.key, rows(), ['ArrowUp', 'ArrowDown'])) return
+              e.preventDefault()
+            }}
+          >
             {items.map((it, i) =>
               it.separator ? (
-                <div key={i} className="menu-sep" />
+                <div key={i} className="menu-sep" role="separator" />
               ) : (
                 <button
                   key={i}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
                   className={cx('menu-item', it.danger && 'danger')}
                   disabled={it.disabled}
                   style={it.disabled ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
                   onClick={() => {
-                    setPos(null)
+                    close()
                     it.onClick?.()
                   }}
                 >
@@ -310,15 +369,16 @@ export function Dropdown({ trigger, items, align = 'left' }: { trigger: (open: (
 
 // ── Stat ─────────────────────────────────────────────────────────────────────
 export function Stat({ label, value, sub, icon: Icon, tone, onClick }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: string; onClick?: () => void }) {
+  const Box = onClick ? 'button' : 'div'
   return (
-    <div className={cx('stat', onClick && 'interactive')} onClick={onClick} style={tone ? ({ '--stat-color': tone } as CSSProperties) : undefined}>
+    <Box {...(onClick ? { type: 'button' as const, onClick } : {})} className={cx('stat', onClick && 'interactive')} style={tone ? ({ '--stat-color': tone } as CSSProperties) : undefined}>
       <div className="stat-label">
         {Icon && <Icon />}
         {label}
       </div>
       <div className="stat-value tnum">{value}</div>
       {sub && <div className="stat-sub">{sub}</div>}
-    </div>
+    </Box>
   )
 }
 
