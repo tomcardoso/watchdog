@@ -250,7 +250,7 @@ def move(rep, *, slug: str, path: str) -> dict:
 @op("projects-delete", vault=False, kind="action")
 def delete(rep, *, slug: str, purge: bool = False) -> dict:
     """Remove an investigation from the list; with `purge`, delete its folder and everything kept
-    about it elsewhere (`watchdog.traces`, D501). The app asks for the confirmation (the name typed
+    about it elsewhere (`watchdog.traces`, D503). The app asks for the confirmation (the name typed
     out) before it starts this. With `purge` the result also holds `documents`, the ids the app
     clears its page pictures by, `forgotten`, the folder as jobs know it, and `left`, the files
     that could not be removed."""
@@ -301,7 +301,7 @@ def _report_forgotten(rep, gone: dict) -> None:
 
 @op("forget-leftovers", vault=False, kind="action")
 def forget_leftovers(rep, *, folders: list[str]) -> dict:
-    """Remove what is still kept about investigations deleted before (D501): the conversations and
+    """Remove what is still kept about investigations deleted before (D503): the conversations and
     job output `traces.leftovers` found. A folder it does not list now is left alone."""
     known = traces.leftovers()
     chosen = [f for f in folders if f in known]

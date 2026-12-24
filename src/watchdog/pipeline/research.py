@@ -60,7 +60,7 @@ _MAX_BYTES_DEFAULT = 20 * 1024 * 1024  # 20 MiB — caps both the network read a
 _MAX_REDIRECTS = 5
 _TIMEOUT = 30
 
-# What a website is told about who is asking (D502). By default an ordinary browser: a site being
+# What a website is told about who is asking (D504). By default an ordinary browser: a site being
 # looked into keeps a log, and a name of Watchdog's own there says an investigation is under way.
 # The reporter can choose to be named instead (`identify_downloads`).
 _NAMED_AGENT = "watchdog-research/1.0 (+https://github.com/tomcardoso/watchdog)"
@@ -227,7 +227,7 @@ def sanitize_html(text: str) -> str:
     produces it, so it never reaches this function.
 
     The address of every image goes too, or opening the saved page would ask the site for it and
-    show its owner that someone is looking again (D502)."""
+    show its owner that someone is looking again (D504)."""
     return nh3.clean(text, attribute_filter=lambda tag, attr, value: None if attr == "src" else value)
 
 
@@ -259,7 +259,7 @@ _IMAGE_TAG = re.compile(r"<(?=/?(?:img|image|picture|source|svg|iframe|embed|obj
 def no_images(text: str) -> str:
     """`text` with Markdown images turned into plain links and HTML that loads something broken up.
     Watchdog's own screens show no outside image, but Obsidian loads one as soon as a note is open:
-    a document could plant an address in a summary that reports back when it is read (D502)."""
+    a document could plant an address in a summary that reports back when it is read (D504)."""
     return _IMAGE_TAG.sub("< ", text.replace("![", "["))
 
 
