@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { buildTrack, stepList, type RunProgress, type TrackInput } from './addTrack.ts'
 
 const PLAN = ['fact-tags', 'fold', 'reconcile', 'role-targets', 'dates', 'commit', 'contradictions',
-  'relationships', 'synthesis', 'timeline', 'briefing', 'request-sources', 'requests', 'review-worth']
+  'synthesis', 'timeline', 'briefing', 'request-sources', 'requests', 'review-worth', 'story']
 
 const base: TrackInput = { phase: 'choose', read: null, confirm: null, run: null, runEnded: null, nothingToExtract: false }
 const run = (p: Partial<RunProgress>): RunProgress => ({ stage: null, done: null, total: null, docs: {}, ...p })
@@ -42,20 +42,20 @@ test('write-up counts steps from the plan, passing steps that had nothing to do'
   const t = buildTrack({ ...base, phase: 'running', confirm: 'asked', run: run({ stage: 'synthesis', done: 70, total: 140, plan: PLAN, seen: ['fold', 'reconcile', 'commit', 'synthesis'] }) },
     { synthesis: 'Writing entity summaries' })
   assert.equal(states(t), 'done done done now waiting')
-  // Step 9 of 10, half-way through it.
-  assert.equal(t.sections[3].where, 'Step 9 of 10')
-  assert.equal(t.sections[3].fraction, 0.85)
-  assert.equal(t.headline, 'Writing up · step 9 of 10')
+  // Step 8 of 9, half-way through it.
+  assert.equal(t.sections[3].where, 'Step 8 of 9')
+  assert.equal(t.sections[3].fraction, 7.5 / 9)
+  assert.equal(t.headline, 'Writing up · step 8 of 9')
   assert.equal(t.side, 'Writing entity summaries · 70 of 140')
   const steps = stepList(run({ stage: 'synthesis', plan: PLAN, seen: ['fold', 'reconcile', 'commit', 'synthesis'] }), 'write', null)
-  assert.deepEqual(steps.map((s) => s.state), ['passed', 'done', 'done', 'passed', 'passed', 'done', 'passed', 'passed', 'now', 'waiting'])
+  assert.deepEqual(steps.map((s) => s.state), ['passed', 'done', 'done', 'passed', 'passed', 'done', 'passed', 'now', 'waiting'])
 })
 
 test('the brief section follows write-up, and a skipped briefing is not counted', () => {
   const plan = PLAN.filter((s) => s !== 'briefing')
   const t = buildTrack({ ...base, phase: 'running', confirm: 'asked', run: run({ stage: 'requests', plan, seen: ['requests'] }) })
   assert.equal(states(t), 'done done done done now')
-  assert.equal(t.sections[4].where, 'Step 2 of 3')
+  assert.equal(t.sections[4].where, 'Step 2 of 4')
 })
 
 test('a finished run is full, and a stopped one marks where it stopped', () => {
@@ -68,7 +68,7 @@ test('a finished run is full, and a stopped one marks where it stopped', () => {
   // Past the plan's last event, the last step that started is where it stopped.
   const atTimeline = buildTrack({ ...base, phase: 'done', confirm: 'asked', runEnded: 'stopped', run: run({ stage: 'done', plan: PLAN, seen: ['fold', 'timeline', 'done'] }) })
   assert.equal(states(atTimeline), 'done done done stopped waiting')
-  assert.equal(atTimeline.sections[3].where, 'Step 10 of 10')
+  assert.equal(atTimeline.sections[3].where, 'Step 9 of 9')
 })
 
 test('a run that only finishes an earlier batch has nothing to extract', () => {

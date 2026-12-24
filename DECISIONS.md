@@ -628,13 +628,155 @@ An Intel Mac gets its own, older set: PyTorch's last build for it needs NumPy 1,
 
 Tradeoff: a fix to a library, security ones included, reaches reporters only with a Watchdog release, so the lists have to be updated for each one. An update that changes the lists downloads more than the app itself. No migration: nothing in an investigation changes.
 
-### D506 — Nothing is published until its installers have been installed and have read real files
+### D506 — A failed save is a failed document, and one rule decides what a failure stops
+
+*2026-12-24.* A document that was extracted but could not be written was logged as a warning only: the run counted it as extracted, ended "Done" and described it in the briefing. It is now counted as failed, listed with its reason at the end of the run and in Documents, and left out of the briefing. Its extraction stays, so the next run saves it without paying again. A damaged stored extraction no longer stops the others from being saved. A full disk still stops the saving, since every document after it would fail.
+
+Conflicts between documents are found before saving and written after it. A stop in between lost them for good, because saved facts are not compared with each other again. They are now kept in `.watchdog/pending-contradictions.json` until written.
+
+Extracting one document at a time and submitting a discounted batch each had their own handling of a failure, and one bad document stopped a whole batch. Both now use `run_stop.Stops`: a document's own failure sets that document aside, and a limit, an outage or a refused key stops the run and submits nothing. The state, stopping and saving parts of `orchestrate.py` are now modules of their own; post-processing stays there for now.
+
+No migration: the new file exists only between a save and the steps after it.
+
+### D507 — A conversation can be about one page, and knows what was added when
+
+*2026-12-24.* A reporter's first question after a batch was "what's in the ones I just added?", and nothing led to it: Claude had no date added, no summaries in its document list, and had to work back from a briefing. `find_documents` now gives both, and lists a briefing's batch (read from the page's own list of documents, else from the days they were added). A question asked from a briefing, a document or an entity carries that page in its first words, `About “title” (path): `, rather than in a hidden field, so the saved conversation, the resumed one and Claude all read the same thing. The document button no longer sends "What does this show?" by itself: the document's summary answers that for nothing.
+
+Three smaller corrections. A pasted list or table keeps its line breaks in the first question. The `leads` tool leaves out contradictions Review set aside (D492), and says how many, so they don't return in a Find connections report. And the rule to say whose claim it is (D498) is in the investigation's instructions, so it reaches every conversation, including over facts recorded before that rule existed.
+
+Tradeoff: the prefix is visible text a reporter could type by accident; it needs curly quotes and a path to match. The allegation rule is unmeasured. No migration: the list is read from what is stored, and the instructions refresh when a conversation starts (D354).
+
+### D508 — Saved answers are found by later conversations
+
+*2026-12-24.* A page saved from a conversation was outside both search indexes and the primer, so the next conversation worked the same question out again, or contradicted the page without knowing it existed. The primer now lists saved answers and threads by title, search covers them, and the query command starts from them. A page counts the documents added since it was written that name an entity it links to, because an old answer read as current is worse than none. `save_page` writes the day itself: a model's idea of today's date can't be relied on for that count.
+
+The indexes are refreshed by the search that needs them, not by whatever wrote the page: a reporter edits these files in Obsidian too, and pages saved before this change have to be found.
+
+No migration: nothing stored changes, and the first search indexes the pages already there.
+
+Tradeoff: a page about someone named in most documents nearly always shows newer documents, and the first search after a page changes is slightly slower.
+
+### D509 — Looking on the web is part of asking, and asks once
+
+Web research had its own screen, command, limit and rules. Reporters had to choose between two boxes before they knew which one their question needed, and Ask Claude had to refuse work the other could do. Now there is one conversation. It asks once before it looks on the web, keeps what it found there apart from the documents, and offers the sources it relied on to be kept. Kept sources still come in as documents (I5).
+
+One yes covers searching and opening addresses the conversation was given. An address Claude writes itself asks once for each site, because the address can carry a detail out of the investigation. Don't widen that yes to cover composed addresses, and don't approve web tools in advance.
+
+The commands to answer a question, write a thread page and research became one (`/watchdog-query`), and the integrity check became **Check the records** in Maintenance, in code and free. The US$10 research limit is gone: US$5 covers any conversation, since the separate figure had no conversation left to apply to. Old research conversations and memos stay readable, so nothing stored changes and no migration is needed.
+
+Tradeoff: how well one command decides when the documents are enough and when to offer the web has not been measured in a paid session.
+
+### D510 — Code counts connections, Claude judges them
+
+Find connections asked Claude to list every address and officer by hand, then report under a heading for every kind of finding, so it repeated what Review had set aside and buried the good ones. `pipeline/connections.py` now counts shared addresses, people with an office in several organizations, and organizations alike in two or more ways, each link with its page. The command starts from those counts and reports about five findings, eight at most. A connection is never shown to the reporter as a finding on the count alone: most have an ordinary explanation, and only reading tells them apart.
+
+Tradeoff: the counts rest on relationships the documents state and the extractor recorded. An address that appears only in a fact's text is not counted.
+
+### D511 — Deleting an investigation deletes what is kept about it outside its folder
+
+*2026-12-24.* The dialog said everything went, but only the folder, the usage rows and Obsidian's entry did. Ask Claude's conversations, the output of finished jobs and the app's pictures of first pages stayed, and so did a second copy of every conversation, and of every document read on a Claude subscription, that Claude Code writes to its own folder. `watchdog/traces.py` now removes them all, and the dialog says what Watchdog cannot remove: backups, exports and what a provider keeps. Processing's calls no longer leave a transcript, since nothing resumes them. A conversation still needs its own to be resumed, so it goes when the conversation or the investigation does. Transcripts are matched by the folder recorded inside each, because Claude Code's folder names are ambiguous. **Check vaults** lists what earlier deletions left behind and removes it when asked; nothing is swept up on its own, since a folder that is missing may only have been moved.
+
+Ask Claude sessions also now switch off Claude Code's usage and error reports, as processing already did (#491), and saved conversations are readable only by their owner.
+
+Tradeoff: conversations the reporter had in Claude Code itself, in that folder, are deleted too, as they are about the same documents; the docs say so. The page pictures are a cache, now cleared after 60 days, so an old one is drawn again. No migration: nothing in an investigation changes.
+
+### D512 — Looking into a site doesn't announce itself to the site
+
+*2026-12-24.* Three ways the subject of an investigation could learn of it. **Downloads** named Watchdog, with a link to its project page, in every site's log; they now give an ordinary browser's identity, with the version of the app's own Chromium so it stays current, and a setting (`identify_downloads`) names Watchdog for a reporter who prefers to be open about it. The Internet Archive, a service the reporter signs in to, is still told. **Saved pages** opened in the document screen fetched their images and styles from the original site, because the window's content policy does not reach into a frame. Every file the app shows now carries a policy that loads nothing from outside, the window itself has no route to the internet, and a page saved without the capture browser no longer holds its images' addresses. Opening one in a browser asks first. **Images in AI-written text** become plain links, since Obsidian loads an outside image as soon as a note is open.
+
+Tradeoff: a site that would rather know it is being read by a program is not told by default; Watchdog still downloads only what the reporter queued, one page at a time, and stops when refused. Reading a page with Claude's own web tool still announces Claude, which Watchdog does not control. The docs say the visit comes from the reporter's own connection in every case. No migration: images in notes already written stay until the note is next rebuilt, and saved pages are covered by the frame's policy.
+
+### D513 — Claude is not shown the reporter's own notes unless they allow it
+
+*2026-12-24.* The app called the Your notes section the reporter's alone, but only against writing: a session could read it, and one command told Claude to. A note is where a reporter writes a source's name, so it now stays on the computer unless `claude_reads_notes` is turned on. Code holds the line (`private_notes.py`), not the session's instructions, since a document can try to steer a session. A Read of a page ends before `## Notes`; `verification.md` and `.watchdog/`, which hold copies, can't be read; Watchdog's search drops the section, and a match found only there.
+
+A page named as `@path` in a question is no longer attached whole; Claude reads it instead. Two of Claude Code's own tools had to give way. Grep can't be told to skip a section, so `find_text` replaces it. Write and Edit no longer change `queries/` and `wiki/` pages: Claude Code reports later changes to a file it wrote itself back to the model, so notes typed after a session's own edit went along with its next question. `save_page`, which every command already used, is the only way now.
+
+No migration: nothing stored changes, and each investigation's instructions are refreshed when a conversation starts (D354).
+
+Tradeoff: Claude can't use a reporter's notes as a guide to what matters until the setting is on, and doesn't say when a search matched only there. Claude Code opened on the folder outside the app has no such guard, which the docs say. A conversation that read notes before this change still holds them.
+
+### D514 — The first question after a local-only run asks before it is sent, and each provider's terms are shown where it is chosen
+
+*2026-12-24.* A run on a model on this computer skips the public-records pause (D306), so a reporter could reach Ask Claude without ever having been told that text leaves. `chat.start` now refuses with `first_cloud_use` when every recorded model call went to a self-hosted model and no conversation is saved for the investigation, until the app passes the reporter's yes. The engine decides, from the usage records, so every way of starting a conversation is covered; nothing new is stored. The public-records rule stays the same for local models.
+
+What providers may do with text differs more than the app let on, above all on a Claude plan, where an account setting allows training. A line with a link and the date it was checked now stands where a key is added or a sign-in happens (`gui/src/renderer/src/lib/providerTerms.ts`), and in one table in the docs. Auto-approve still skips the pause only on a subscription, because it exists to avoid unannounced charges; its wording now says that this is about cost, not privacy.
+
+Tradeoff: the terms are a dated copy that will go stale. The date is shown so a reader can tell, and there is no automatic check. Deleting every saved conversation makes Watchdog ask again. No migration: nothing stored changes.
+
+### D515 — The packaged app can't be started as a script runner, and opens only documents and folders it knows
+
+*2026-12-24.* Electron ships with switches that let another program start the app as a plain script runner or attach Node's debugger, under the app's name and with its folder permissions and access to stored keys. The packaged app now closes them (`electronFuses` in `electron-builder.config.cjs`), and checks its own code file against the signed copy. The window could also ask the computer to open any path; the main process now opens only folders and the kinds of document Watchdog reads, inside an allowed folder, and shows anything else in its folder instead (`openable.ts`).
+
+Tradeoff: nothing may start the packaged app through `ELECTRON_RUN_AS_NODE` or pass it `NODE_OPTIONS`; development and the end-to-end tests run an unpackaged Electron, which keeps both. Integrity checking works on macOS and Windows only. No migration: nothing stored changes.
+
+### D516 — Code checks that a cited fact holds what the sentence says
+
+*2026-12-24.* A citation proved only that a fact exists (D283). A summary could cite a real fact beside a figure, a date or a name found nowhere in it, and look as well sourced as any other, while the facts below it carried every warning. Code now compares each cited sentence of a summary or briefing with its cited facts and writes a short note after one that says more than they do. A note, not a removal: the sentence may rest on a fact it failed to cite, and only a reader can tell. A second model as the checker was rejected: it costs a call per summary and can be wrong in the same way, while a figure is either in the fact or not. Document summaries, which carry no citations, are linked to the document's facts by matching their words and figures when the page is opened. Warnings on a fact (inferred, figure or quotation not matched) come from one function and show wherever the fact does, and "matched passage" is now "closest passage", since matching never meant confirming.
+
+No migration: summaries are checked each time a note is written or read, and briefings already written are the reporter's record of that run and stay as they are.
+
+Tradeoff: the check sees figures, dates and names only. A sentence can pass and still misstate what a figure means, and the docs say so. Some notes will be false alarms, on a name written two ways or a total of three figures.
+
+### D517 — What the model noted while reading a document is kept with it
+
+*2026-12-24.* Extraction has always asked for leads and open questions as well as facts, and the record skills lean on it ("log a lead to…"). Those notes went to a temporary file, passed through the briefing once and were deleted. The briefing has room for three next steps, so in a large batch nearly all of them vanished, though the model that read the whole document with its record skill is the one best placed to leave them. They are now stored as `document.reading_notes`, shown under the document's summary, returned to Ask Claude with a short list of documents, and offered to the pass behind Worth your time as one item a document. They are in no queue and no count: a list of every lead from every document is what reporters had stopped reading (D492). They are labelled as suggestions, never cited, and never an input to a summary.
+
+No migration: notes from documents already processed were deleted, and only reading a document again would bring them back.
+
+Tradeoff: the sorting pass reads up to 1,500 characters more for each new document, and it can pick one lead from a document's notes, not two.
+
+### D518 — The briefing compares new documents with what was known, and looks before saying something is missing
+
+*2026-12-24.* The briefing saw its own batch and the titles of the rest, so it could describe new documents but not say what they changed. It is now also given earlier facts about the entities the batch shares with earlier documents, chosen by code. Facts and not earlier briefings or summaries, for the reason synthesis reads none (I13): a mistake in prose would be repeated until it looked established. Only the last two headlines and open gaps are passed, as direction.
+
+It also claimed absences from extracted facts, which leave part of a document out. Each one is now searched for in the full text, and a second call reads what is found. A failed check leaves the briefing as written.
+
+A batch too large for one call used to lose facts, the first few per document being kept, which for a long document meant its first pages. Related documents are now read together in groups with every fact, and the briefing is written from the notes.
+
+Tradeoff: one more call per run, and one per group for a large batch. A person known only under another name is not recognized as already known until the records are merged. No migration: past briefings stay as written.
+
+### D519 — One standing account of the investigation, rewritten from facts
+
+*2026-12-24.* Nothing said where a whole investigation stood: a briefing covers its batch, and Current state was a list of counts. `story.md` is now that account, at the top of the Overview, and Current state is gone. Each version is written from facts code chooses, never from the last version or the briefings, for the reason in I13; only headings and open questions carry over, so a matter keeps its name. It is one file rewritten whole, with earlier versions in the history, because a reporter coming back wants one page and not a series.
+
+It is the last stage of a run and optional to it: a failure is logged and leaves the old version, since the batch is already saved and briefed. The first batch gets none, its briefing being the whole account.
+
+Tradeoff: one more call a run (two with its gap check), of about 25,000 tokens in a large investigation, and a selection of facts, so a matter it leaves out may still be in the documents. No migration: the next run writes it, and the Overview offers to write it sooner.
+
+### D520 — A run summarizes only the entities that matter, and no longer groups relationship wordings
+
+*2026-12-24.* Every entity named in two documents was summarized again whenever a batch named it. In a large investigation that is hundreds of summaries a run, most of them never opened. Code now picks up to 25 (`synthesis_bundle.chosen`), and the reporter can ask for any other, one at a time with the cost shown. One they asked for is kept up to date, since asking says it matters. A summary a merge or an undo made wrong is still always rewritten. The others say which documents they leave out, so that an old summary is never taken for a current one.
+
+The step that asked a model which relationship wordings mean the same (D291) is gone. It added a call to most runs to tidy a list, and a wrong group hides a distinction a reporter may care about. Wordings that differ only in capitals, punctuation, an article or a plural still share a line. How often the step grouped anything in a real investigation was not measured.
+
+Tradeoff: someone who turns out to matter may have no summary until asked for, and a pair described in several ways takes several lines. Groups already recorded are still shown and can still be split. No migration: existing summaries and groups stay.
+
+### D521 — The timeline asks only about events that could be the same, many dates to a call
+
+*2026-12-24.* Every date named by two documents was one model call, most of it fixed instructions: 500 made-up documents shared about 3,100 dates. An event is now compared only with events of other documents that share an entity, a name in its wording or a figure (the date itself doesn't count), and about 100 events go in a call, whichever dates they fall on. The model names only the events that have a restatement. A group reaching across two dates is ignored. Months that hold both month-dated and day-dated events were compared again on every run; one whose events are unchanged no longer is. These calls keep to the subscription's limit, and a failed one is reported instead of passing in silence.
+
+No migration: each investigation's months are compared once more, then marked.
+
+Tradeoff: two accounts of one event with no name or figure in common both stay on the timeline. How the model does with many dates in one call has not been measured; the instructions still say to keep both when unsure, so the likely cost is a repeat, not a lost event.
+
+### D522 — Of a long record, new facts are checked against the 200 closest stored ones
+
+*2026-12-24.* Every stored fact of a recurring entity went back to the model whenever a document named it, so checking ten documents against a large investigation could cost more than reading them, and the cost grew with every document added. An entity with more than 200 stored facts now has the closest ones sent: up to 25 for each new fact, by shared words, figures, dates and entities, rare ones counting most, filled up to 200 with the next closest. The model is told how many are missing. **Re-check contradictions** still compares every fact.
+
+Sending only facts that share a date, figure or name, as first proposed, would lose real conflicts: two facts that contradict each other often share none. Of six planted in the sample investigation and mixed with 484 facts, five had their other half among the 25 closest. The sixth, a disclosure one document claims and another says was never made, was only in the closest 84. That is why the limit is 200 and not lower.
+
+No migration: nothing stored changes.
+
+Tradeoff: a conflict beyond the 200 closest is found only by a re-check. What this saves on a real investigation is not known; it needs an entity with more than 200 facts to save anything.
+
+### D523 — Nothing is published until its installers have been installed and have read real files
 
 *2026-12-24.* A release was tested from source, with the document libraries missing, so no check ever saw the program a reporter downloads. App release now installs each installer it built on a fresh Mac (Apple silicon and Intel), Windows and Linux computer, waits for setup, and reads a PDF, a scan, a Word file and a recording with the installed engine. A warning during setup counts as a failure, because a reporter would be missing that piece. A test build runs the same check, which makes it the pass or fail for a release candidate.
 
 Tradeoff: a release takes about half an hour longer, and a failed download or a missing Mac runner can hold it up until the job is run again. The check calls no AI service, so it says nothing about extraction.
 
-### D507 — Every stable release opens with a short written account
+### D524 — Every stable release opens with a short written account
 
 *2026-12-24.* A list of pull requests doesn't tell a reporter what a release means for them. The account and the list live in `release-notes/<version>.md`, written with the version bump; the tests and App release refuse a stable version without them. They are a file because a release's page can't always be edited after it is published.
 

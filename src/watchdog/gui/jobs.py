@@ -34,7 +34,7 @@ import time
 import uuid
 from pathlib import Path
 
-from watchdog import config, ops, progress
+from watchdog import ops, progress, traces
 from watchdog.gui import rpc
 from watchdog.gui.vaultio import strip_ansi
 
@@ -112,6 +112,9 @@ def run_providers_for(op: str, params: dict) -> list[str] | None:
         if op == "recheck-contradictions":
             from watchdog.pipeline import recheck
             return run_providers([recheck.finalizer_stage()[0]])
+        if op in ("write-story", "write-summary"):
+            from watchdog.pipeline import on_request
+            return run_providers([on_request.writing_stage()[0]])
         if op == "migrate":
             from watchdog.pipeline import migrations
             stages, _effort = migrations.stages()
@@ -180,7 +183,7 @@ def _env(keys: bool) -> dict:
 
 def log_dir() -> Path:
     """Where finished jobs are saved. A function so tests can move it."""
-    return config.home() / "jobs"
+    return traces.jobs_dir()
 
 
 # How many finished files a job's progress lists (D413); `file_count` counts them all.
@@ -400,6 +403,16 @@ class JobManager:
         job.supervisor = threading.Thread(target=self._supervise, args=(job, readers), daemon=True)
         job.supervisor.start()
         return job
+
+    def forget(self, vault: Path) -> int:
+        """Drop the finished jobs of an investigation just deleted, whose records are gone from
+        `log_dir()` (`traces.forget`), so the app stops listing them (D511)."""
+        with self.lock:
+            ids = [j.id for j in self.jobs.values()
+                   if j.state != "running" and j.vault is not None and str(j.vault) == str(vault)]
+            for i in ids:
+                del self.jobs[i]
+        return len(ids)
 
     def _prune(self) -> None:
         finished = [j for j in self.jobs.values() if j.state != "running"]

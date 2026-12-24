@@ -765,12 +765,6 @@ def test_real_pipeline_vault(tmp_path, monkeypatch):
     assert os.path.isdir(vault)
 
 
-def test_current_state_rpc_is_the_reader_version(rich_vault):
-    out = call("vault.currentState", vault=V(rich_vault))
-    assert "## The record" in out["text"] and "## Citing" not in out["text"]
-    assert "## Citing" in call("vault.sessionPrimer", vault=V(rich_vault))["text"]
-
-
 # ── D293: locks clear themselves; the app reports holders, never offers to unlock ────────────
 
 def _dead_pid() -> int:
@@ -864,3 +858,14 @@ def test_a_stopped_run_note_survives_a_run_on_another_computer_that_was_already_
     (rich_vault / ".watchdog" / ".preprocessing-lock").write_text(
         f"pid: 7\nhost: newsroom-laptop\nmachine: 0123456789abcdef\nlabel: chew\nstarted_at: {later}\n")
     assert call("vault.pipeline", vault=V(rich_vault))["stopped_run"] is None
+
+
+def test_one_question_starts_a_brief_and_never_replaces_one(rich_vault):
+    from watchdog import brief
+    v = rich_vault
+    (v / "context.md").write_text(brief.form("Example"), encoding="utf-8")       # a blank form is no brief
+    assert call_error("vault.startBrief", vault=str(v), question="  ")["code"] == "bad_params"
+    call("vault.startBrief", vault=str(v), question="Who owns the lot?\n\nAnd since when?")
+    assert "Who owns the lot?\n\nAnd since when?" in brief.read(v)
+    assert call_error("vault.startBrief", vault=str(v), question="Something else")["code"] == "changed"
+    assert "Something else" not in brief.read(v)

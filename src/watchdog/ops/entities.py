@@ -74,6 +74,54 @@ def recheck_contradictions(rep, vault: Path, *, ids: list[str] = (), all: bool =
     return out
 
 
+@op("write-story", engine="index", secrets=True,
+    exit_code=lambda r: 1 if (r or {}).get("error") else 2 if (r or {}).get("spending_limit") else 0)
+def write_story(rep, vault: Path) -> dict:
+    """Write the story so far (`story.md`) from the investigation's facts, with the finalizer's
+    writing model (D519)."""
+    from watchdog.pipeline import story
+    out = _written(vault, lambda **stage: story.run(vault, say=rep.log, **stage))
+    if out["headline"]:
+        rep.log(f"The story so far: {out['headline']}.")
+    else:
+        rep.log(f"The story so far was not written: {out['spending_limit'] or out['error']}. "
+                "The last version, if there is one, is unchanged.")
+    return out
+
+
+@op("write-summary", engine="index", secrets=True,
+    exit_code=lambda r: 1 if (r or {}).get("error") else 2 if (r or {}).get("spending_limit") else 0)
+def write_summary(rep, vault: Path, *, id: str) -> dict:
+    """Write one entity's summary from its facts, with the finalizer's writing model (D520)."""
+    from watchdog.pipeline import synthesis_bundle
+    try:
+        out = _written(vault, lambda **stage: synthesis_bundle.write_one(vault, id, say=rep.log, **stage))
+    except LookupError as e:
+        sys.exit(f"Error: {e}")
+    if out["written"]:
+        rep.log("The summary was written.")
+    else:
+        rep.log(f"No summary was written: {out['spending_limit'] or out['error'] or 'the model gave none'}. "
+                "The last one, if there is one, is unchanged.")
+    return out
+
+
+def _written(vault: Path, write) -> dict:
+    """Run `write`, a call made because the reporter asked (`on_request.run`), on the model settings
+    choose, or in the sample on its prepared answers: no model, no key, no cost (D307)."""
+    from watchdog.defaults import FINALIZER_MODEL
+    from watchdog.ops import sample
+    from watchdog.pipeline import on_request
+    require_vault(vault)
+    try:
+        if sample.is_sample_folder(vault):
+            with sample.answers(vault):
+                return write(model=FINALIZER_MODEL, check_keys=False)
+        return write()
+    except on_request.Busy as e:
+        sys.exit(f"Error: {e}")
+
+
 def _registry_busy(e: OSError) -> None:
     # The registry lock (D258): on Windows `msvcrt` gives up after ~10s while another run (usually
     # post-processing committing a batch) holds it, as for a merge.

@@ -8,6 +8,8 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { removeTestFolder } from './cleanup'
 import { OFFLINE } from './sample'
@@ -30,7 +32,6 @@ const ROUTES = [
   { view: 'review', kind: 'gaps' },
   { view: 'briefings' },
   { view: 'ask' },
-  { view: 'research' },
   { view: 'activity' },
   { view: 'activity', tab: 'versions' },
   { view: 'settings' },
@@ -94,6 +95,31 @@ test('every screen renders against the demo investigation', async () => {
       return { status: r.status, range: r.headers.get('content-range'), bytes: Array.from(new Uint8Array(await r.arrayBuffer())), wholeStatus: whole.status, wholeLength: (await whole.arrayBuffer()).byteLength, accept: whole.headers.get('accept-ranges') }
     }, clip)
     expect(ranged).toEqual({ status: 206, range: 'bytes 10-19/1000', bytes: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19], wholeStatus: 200, wholeLength: 1000, accept: 'bytes' })
+
+    // A saved page shown in the document screen's frame asks the internet for nothing (D512): its
+    // policy blocks what it links to, and the window has no way out of its own.
+    const asked: string[] = []
+    const outside = createServer((req, res) => { asked.push(req.url ?? ''); res.end() })
+    await new Promise<void>((ready) => outside.listen(0, '127.0.0.1', ready))
+    const site = `http://127.0.0.1:${(outside.address() as AddressInfo).port}`
+    const saved = join(root, 'vault', 'context', 'saved-page.html')
+    writeFileSync(saved, `<link rel="stylesheet" href="${site}/style.css"><style>p { background: url(${site}/bg.png) }</style><p>Saved</p><img src="${site}/pixel.png">`)
+    const policy = await page.evaluate(async (p) => {
+      const url = (window as any).watchdog.files.url(p)
+      const frame = document.createElement('iframe')
+      frame.setAttribute('sandbox', '')
+      const loaded = new Promise((done) => { frame.onload = done })
+      frame.src = url
+      document.body.append(frame)
+      await loaded
+      await new Promise((r) => setTimeout(r, 1000))
+      frame.remove()
+      return (await fetch(url)).headers.get('content-security-policy')
+    }, saved)
+    expect(policy).toContain("default-src 'none'")
+    expect(asked).toEqual([])
+    expect(await app.evaluate(({ session }) => session.defaultSession.resolveProxy('https://example.com'))).toBe('PROXY 127.0.0.1:9')
+    outside.close()
 
     // Settings → Models & keys says where keys are kept; the file holds the key in plain text only
     // when there is no secure storage, and then the card warns about it (D295).
@@ -241,18 +267,16 @@ test('every screen renders against the demo investigation', async () => {
     const listed = page.locator('.bf-article details.md-callout')
     await expect(listed).toHaveCount(10)
     await expect(listed.first().locator('p').last()).toBeHidden()
-    // Briefings → Current state is written for the reporter: no instructions for Claude, no
-    // command lines. What Claude is given (the session primer) is one click away.
-    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'briefings', path: 'session-primer' }))
-    await expect(page.locator('.bf-article h2', { hasText: 'Waiting on you' })).toBeVisible({ timeout: 10_000 })
-    await expect(page.locator('.bf-article')).not.toContainText('watchdog search')
-    await expect(page.locator('.bf-article')).not.toContainText('Citing')
+    // The story so far (D519) heads Reports; what Claude is given (the session primer) is one
+    // click away from it.
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'briefings', path: 'story.md' }))
+    await expect(page.locator('.bf-article h2', { hasText: 'What is disputed' })).toBeVisible({ timeout: 10_000 })
     await page.getByRole('button', { name: 'What Claude is given' }).click()
     // A wikilink written inside code is shown as written, not turned into a link (the primer
     // quotes the citation form in code).
     await expect(page.locator('code', { hasText: '[[documents/<slug>#^f-<id>|p. N]]' }).first()).toBeVisible({ timeout: 10_000 })
-    await page.getByRole('button', { name: 'Back to current state' }).click()
-    await expect(page.locator('.bf-article h2', { hasText: 'Your questions' })).toBeVisible({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Back to the story' }).click()
+    await expect(page.locator('.bf-article h2', { hasText: 'What is disputed' })).toBeVisible({ timeout: 10_000 })
 
     // A search typed on the Search screen keeps the route in step, so searching the earlier query
     // again (from the palette) runs it rather than doing nothing.

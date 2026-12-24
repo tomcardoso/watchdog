@@ -166,7 +166,7 @@ def test_resolve_finalizer_overrides_flag_overrides_one_group():
     for call in ("writing", "synthesis", "briefing"):
         assert overrides[f"{call}_backend"] == "claude-api"
         assert overrides[f"{call}_model"] == "sonnet-5.6"
-    for call in ("housekeeping", "reconciliation", "timeline", "relationship", "request_dedup"):
+    for call in ("housekeeping", "reconciliation", "timeline", "request_dedup"):
         assert overrides[f"{call}_backend"] is None
         assert overrides[f"{call}_model"] == "haiku"
 

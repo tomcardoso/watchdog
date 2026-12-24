@@ -1119,6 +1119,20 @@ mark.find-hit.current {
 }
 
 /* Summary / entities / text / details */
+.docv-advice {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.docv-advice summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+.docv-advice h3 {
+  margin: 16px 0 4px;
+  font-size: var(--fs-md);
+}
 .docv-summary {
   font-family: var(--font-read);
   font-size: var(--fs-read);
@@ -1424,6 +1438,19 @@ mark.find-hit.current {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
+  font-size: var(--fs-sm);
+}
+
+/* What the model noted while reading, under the summary (D517): set apart, since it is not fact. */
+.docv-leads {
+  margin: 0 0 18px;
+}
+.docv-leads h4 {
+  margin: 0 0 2px;
+  font-size: var(--fs-md);
+}
+.docv-leads p.faint {
+  margin: 0 0 8px;
   font-size: var(--fs-sm);
 }
 

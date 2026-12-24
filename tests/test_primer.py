@@ -61,8 +61,8 @@ def test_demo_primer_covers_the_whole_investigation(demo):
 def test_lists_shrink_to_fit_the_budget(demo):
     vault, _ = demo
     full = primer.build(vault)
-    small = primer.build(vault, budget=3700)
-    assert len(small) <= 3700 < len(full)
+    small = primer.build(vault, budget=4000)
+    assert len(small) <= 4000 < len(full)
     assert "…and 5 more (app: Review)" in small            # 6 contradictions, one shown
     smallest = primer.build(vault, budget=100)               # lists can't shrink further
     assert "**Open contradictions (6)**: see app: Review" in smallest and "\n- 14 Dockside" not in smallest
@@ -96,37 +96,12 @@ def test_session_text_never_fails_a_session(tmp_path, monkeypatch):
 
 
 def test_the_app_shows_the_same_primer(demo):
-    """Briefings → Current state reads `vault.sessionPrimer`, the function sessions start with (I10)."""
+    """Reports → The story so far → What Claude is given reads `vault.sessionPrimer`, the function sessions start with (I10)."""
     from tests.gui_support import call
     vault, _ = demo
     out = call("vault.sessionPrimer", vault=str(vault))
     assert out["text"] == primer.build(vault)
     assert out["chars"] == len(out["text"]) <= out["budget"] == primer.BUDGET_CHARS
-
-
-# ── Briefings → Current state: the same records, written for the reporter ────────────────────
-
-def test_current_state_for_the_reporter_drops_model_instructions(demo):
-    from watchdog.gui import current_state
-    vault, _ = demo
-    text = current_state.build(vault)
-    for absent in ("## Citing", "watchdog ", "--json", "`", "context.md", "requests.md",
-                   "merges.md", "verification.md", "Never invent", "the reporter"):
-        assert absent not in text, absent
-    # The same numbers as the primer Claude gets, under the reader's headings.
-    claude = primer.build(vault)
-    assert "14 documents (" in text and "54 entities" in text and "14 documents (" in claude
-    assert "## Your questions" in text and "- Who owns 7714882 Holdings Ltd." in text
-    assert "## Waiting on you" in text and "Review → " in text
-    assert "## Recent briefings" in text and "[[briefings/" in text
-
-
-def test_current_state_empty_vault(tmp_path):
-    from watchdog.gui import current_state
-    text = current_state.build(make_vault(tmp_path))
-    assert "No documents have been added yet." in text
-    assert "No questions yet. Add them under Context" in text
-    assert "`" not in text and "watchdog " not in text
 
 
 def test_a_context_md_without_questions_is_named_as_such(tmp_path):

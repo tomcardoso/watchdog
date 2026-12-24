@@ -18,12 +18,13 @@ import re
 from pathlib import Path
 
 # The primer's ceiling, in characters (roughly a quarter as many tokens).
-BUDGET_CHARS = 6000
+BUDGET_CHARS = 6400
 # Items per list, tried in order until the primer fits the budget.
 _LIST_LEVELS = (5, 3, 1, 0)
 _QUESTIONS_MAX = 8
 _ENTITIES_MAX = 8
 _BRIEFINGS_MAX = 3
+_SAVED_MAX = 8
 _LINE_MAX = 220          # characters of one item's text
 
 _PLACEHOLDER = re.compile(r"^\s*(<!--.*?-->)?\s*$")
@@ -112,10 +113,15 @@ def _briefing_label(stem: str) -> str:
     return when.strftime("%Y-%m-%d %H:%M")
 
 
+def _saved(vault: Path, docs: dict, ents: dict) -> list[dict]:
+    from watchdog import saved_pages
+    return [p for p in saved_pages.pages(vault, docs, ents) if p["kind"] != "request"]
+
+
 def gather(vault: Path) -> dict:
     """Everything the primer shows, read from local files only."""
     from watchdog.review import open_items
-    from watchdog.pipeline import citations, entity_facts, requests, verification
+    from watchdog.pipeline import citations, entity_facts, requests, story, verification
 
     reg = vault / ".watchdog" / "registry"
     docs = _read_json(reg / "documents.json", {})
@@ -170,6 +176,8 @@ def gather(vault: Path) -> dict:
         "worth": listed["items"],
         "disputed": disputed,
         "briefings": _briefings(vault),
+        "story": story.status(vault),
+        "saved": _saved(vault, docs, ents),
     }
 
 
@@ -240,6 +248,12 @@ def render(data: dict, per_list: int = _LIST_LEVELS[0]) -> str:
             lines.append("The reporter has not marked any fact as checked yet.")
         lines.append("")
 
+    if told := data.get("story"):
+        behind = f" It is {_plural(told['behind'], 'document')} behind." if told["behind"] else ""
+        lines += ["## The story so far", "",
+                  f"`story.md` is the standing account of the whole investigation, headed "
+                  f"\"{_safe(told['title'])}\". Read it first for any question about where things stand.{behind}", ""]
+
     if data["top_entities"]:
         lines += ["## Most-mentioned entities", ""]
         for e in data["top_entities"]:
@@ -273,6 +287,22 @@ def render(data: dict, per_list: int = _LIST_LEVELS[0]) -> str:
         for stem, status in data["briefings"]:
             tail = f": {_clip(status, 300)}" if status else ""
             lines.append(f"- [[briefings/{stem}|{_briefing_label(stem)}]]{tail}")
+        lines.append("")
+
+    saved = data.get("saved") or []
+    if saved:
+        # Titles only: enough to know an answer exists. The page itself is read when it is needed.
+        n = min(_SAVED_MAX, per_list * 2) or 1
+        lines += [f"## Answers already saved ({len(saved):,})", "",
+                  "Before you work out an answer, read any of these that bears on the question, then check "
+                  "what has been added since."]
+        for p in saved[:n]:
+            since = (f": {_plural(p['newer'], 'document')} about its subjects added since"
+                     if p["newer"] else "")
+            lines.append(f"- [[{p['path'][:-3]}|{_safe(p['title'], 110).replace('|', '/')}]]{since}")
+        if len(saved) > n:
+            lines.append(f"- …and {len(saved) - n:,} more in `queries/` and `wiki/`; the "
+                         "`mcp__watchdog__search` tool covers them")
         lines.append("")
 
     lines += ["## Citing", "",

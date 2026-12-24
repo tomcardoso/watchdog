@@ -227,9 +227,10 @@ def _defang(text: str) -> str:
 def _defang_links(text: str) -> str:
     """`_defang` without its whitespace collapse — for multi-line bodies (a document summary)
     whose paragraph breaks must survive. Breaks `[[`/`]]` so model- or document-supplied text can
-    never forge a wikilink. A line reading "## Notes" is demoted: everything after the first one in
+    never forge a wikilink, and an image, which Obsidian would load from the web (D512). A line reading "## Notes" is demoted: everything after the first one in
     a note is taken for the journalist's own section and kept."""
-    text = (text or "").replace("[[", "[ [").replace("]]", "] ]")
+    from watchdog.pipeline.research import no_images
+    text = no_images(text or "").replace("[[", "[ [").replace("]]", "] ]")
     return re.sub(r"^## (Notes[ \t]*)$", r"### \1", text, flags=re.MULTILINE)
 
 
@@ -327,7 +328,7 @@ def _reconcile_entity_ids(incoming_entities: list[dict], entities_reg: dict,
     `john-smith`), or the same normalized (name, canonical type) under another slug, including an
     existing alias, or for a place the same street address written another way (D388).
     `judge(entity, existing_id)` decides each; it is `identity.classify` with the documents'
-    evidence when called from `orchestrate._batch_exact_fold`, and on names alone
+    evidence when called from `saving._batch_exact_fold`, and on names alone
     otherwise. A same-slug match that is not high gets a fresh slug (`john-smith-2`) so the two
     records stay separate. Non-person entities are judged first, so a person's roles already point
     at reconciled ids when shared employers and addresses are compared.
@@ -962,10 +963,11 @@ def _index_corpus_passages(vault_path: Path, doc: dict, entity_entries: list[dic
     context = f"{title} — {dtype}."
     if names:
         context += " Mentions: " + ", ".join(names) + "."
-    from watchdog.pipeline.embed import add_document
-    add_document(vault_path, doc["filename"], pages, context=context, sha256=sha256)
+    # Full text first: it needs no model, so a search model that fails to load can't cost it.
     from watchdog.pipeline.fulltext import add_document as fts_add_document
     fts_add_document(vault_path, doc["filename"], sha256, pages, morgue_path=morgue_path)
+    from watchdog.pipeline.embed import add_document
+    add_document(vault_path, doc["filename"], pages, context=context, sha256=sha256)
 
 
 def _quote_verification_note(f: dict) -> str:
@@ -1177,7 +1179,7 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
         # ── 1. Update entity registry ─────────────────────────────────────────
 
         # Near-duplicate slugs coined by concurrent extraction tasks are already reconciled by
-        # this point — the batch-wide pre-commit fold (#403 phase 2, orchestrate._batch_exact_fold)
+        # this point — the batch-wide pre-commit fold (#403 phase 2, saving._batch_exact_fold)
         # ran over the staged extraction JSON before any commit began.
         # Roles arrive as target_id only; re-inflate target_name/target_type deterministically.
         _resolve_role_targets(incoming_entities, entities_reg)

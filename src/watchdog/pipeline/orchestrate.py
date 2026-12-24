@@ -7,13 +7,12 @@ housekeeping chores, synthesis, timeline, briefing). Everything mechanical is de
 and `write_vault.run` in the commit pass.
 
 Documents are extracted concurrently, bounded by a semaphore, and touch no committed state. Every
-vault write happens in `finalize`'s serial commit pass (`_commit_pending`, I7), after the
-exact-name fold (`_batch_exact_fold`) and the pre-commit reconciliation have settled entity ids.
+vault write happens in `finalize`'s serial commit pass (`saving._commit_pending`, I7), after the
+exact-name fold (`saving._batch_exact_fold`) and the pre-commit reconciliation have settled entity ids.
 """
 
 import asyncio
 import contextlib
-from dataclasses import dataclass, field
 import datetime
 import hashlib
 import json
@@ -25,14 +24,23 @@ from pathlib import Path
 
 from watchdog import defaults, model_client, progress, skills_catalog, telemetry_db
 from watchdog.pipeline import (
-    abort, batch_extract, chunking, harvest, merge, placeholders, preflight, postflight, prompts,
-    reconcile, requests, schemas, section, sidecar, synthesis_bundle, timeline, verify, watchlist,
+    batch_extract, chunking, harvest, merge, placeholders, preflight, postflight, prompts,
+    reconcile, requests, schemas, section, sidecar, synthesis_bundle, timeline, timeline_dedup, verify,
+    watchlist,
 )
-from watchdog.pipeline.json_io import _read_json, _read_json_or, write_text_atomic
+from watchdog.pipeline.run_state import (
+    RunHalted, SpendingLimitReached, _fail, _log, _progress_line, _queued_filename, _run, _say, _settle,
+)
+from watchdog.pipeline.run_stop import STOPPING, Stops
+from watchdog.pipeline.saving import (
+    _batch_exact_fold, _clear_post_ingest_inputs, _commit_pending, _load_results, _pending_commits,
+    clear_pending_contradictions, has_pending_finalization, keep_contradictions, pending_contradictions,
+    pending_finalization, unreadable,  # noqa: F401 — the app asks here what is waiting
+)
+from watchdog.pipeline.json_io import _read_json, _read_json_or
 from watchdog.pipeline.write_vault import _doc_slug
 from watchdog import brief as investigation_brief
 from watchdog import config as user_config
-from watchdog.vault_paths import processing_log
 
 DEFAULT_CONCURRENCY = defaults.EXTRACT_CONCURRENCY
 
@@ -47,73 +55,10 @@ _ADMISSION_MAX_WAIT_S = 300.0
 # Every call a standalone post-processing (`bark`) makes has one of these task names;
 # `ingest_setup.finalize_cost_estimate` uses this to find finalize-only usage files.
 FINALIZE_TASKS = {"reconcile", "entity-synthesis", "timeline-dedup", "timeline-precision", "briefing",
-                  "relationship-labels", "date-resolve", "role-targets",
+                  "briefing-group", "gap-check", "story",
+                  "relationship-labels",      # no longer run (D520); past runs hold it
+                  "date-resolve", "role-targets",
                   "fact-tags", "request-sources", "review-worth", "review-shortlist"}
-
-
-@dataclass
-class _RunState:
-    """State for the one run (`run()` or a standalone `finalize()`) this process is executing —
-    one run per process, behind the vault's run lock. Reset by `_begin_usage_run`/`_end_usage_run`
-    and by `run()` itself."""
-    # The run's progress lines during extraction (#151); None outside it, so `_say`
-    # falls back to plain printing.
-    board: "progress.Lines | None" = None
-    # Per-call token/cost records (A2), one per model call; None outside a run, so helpers tested
-    # directly don't need one.
-    usage: "list[dict] | None" = None
-    # The run's `usage-<ts>.partial.jsonl` (#407): each record is appended as it completes, so a
-    # crash still leaves it on disk. None whenever `usage` is.
-    usage_partial_path: "Path | None" = None
-    # The run's id in the global telemetry store (#611) — the same `<ts>` as the usage file.
-    run_id: "str | None" = None
-    # Tags for the run's telemetry rows (#611): the benchmark arm, if any, and the model/effort
-    # knobs the run was called with.
-    benchmark_arm_id: "str | None" = None
-    config_snapshot: "dict | None" = None
-    # Whether the run writes to the global telemetry store (the `telemetry` configure key).
-    telemetry_on: bool = False
-    # The label of the key a batch run submits or collects with (#690): batch-collected items are
-    # recorded without a ModelResult to carry it.
-    batch_key_label: "str | None" = None
-    # Admission control's in-flight reservations (#563): sha -> estimated tokens of the next call of
-    # a document admitted but not finished. Made by `_admit` as it admits, so a document in the same
-    # burst sees the ones before it and never one still waiting (D449). Released in `_guarded`'s
-    # `finally`.
-    admission_reserved: "dict[str, int]" = field(default_factory=dict)
-    # The investigation the run records spend for, and the spend already recorded before this
-    # run began, keyed by the reset time it was counted from (D324). None outside a run.
-    vault: "Path | None" = None
-    spend_baseline: "tuple[str | None, float] | None" = None
-    # The estimate this run was started on (D404), kept with its usage; None when it had none.
-    estimate: "dict | None" = None
-    # Saving each call's reasoning (D368): on for the run when the `save_reasoning` setting is on
-    # or a benchmark arm is running; `reasoning_seq` numbers the run's reasoning files.
-    save_reasoning: bool = False
-    reasoning_seq: int = 0
-    # A call slot for each section a sectioned document runs beyond the one slot it already holds
-    # (D429): `run()` sets it to take one of the run's `concurrency` slots, and on a subscription
-    # one of this computer's shared slots too. None outside a run: those sections then run
-    # one at a time.
-    section_slot: "object | None" = None
-    # Set when a rate limit or an outage stops the run: a document under way finishes the call it
-    # is on and stops at its next checkpoint (`_check_spend`, D448).
-    halted: bool = False
-
-
-_run = _RunState()
-
-
-
-class SpendingLimitReached(Exception):
-    """The investigation's recorded spend has reached its spending limit (D324). Raised at a
-    checkpoint before a model call, never mid-call; the run stops the way a rate limit stops it."""
-
-
-class RunHalted(SpendingLimitReached):
-    """A rate limit or an outage stopped the run while this document was under way (D448). Raised
-    at the spending limit's checkpoints and handled the same way: the queue file and the finished
-    sections' checkpoints stay, and nothing new is sent."""
 
 
 def _spending_stop() -> str | None:
@@ -167,31 +112,6 @@ def _check_spend() -> None:
     msg = _spending_stop()
     if msg:
         raise SpendingLimitReached(msg)
-
-
-def _say(msg: str) -> None:
-    """Print a progress line, through the run's progress lines when they are open."""
-    line = f"  {msg}"
-    if _run.board is not None:
-        _run.board.note(line)
-    else:
-        print(line, flush=True)
-
-
-def _progress_line(sha: str, line: str) -> None:
-    """Print a document's current step, as one line of the run's output."""
-    if _run.board is not None:
-        _run.board.update(sha, f"  {line}")
-    else:
-        _say(line)
-
-
-def _settle(sha: str, line: str) -> None:
-    """Print a document's final line (OK / ✗)."""
-    if _run.board is not None:
-        _run.board.finish(sha, line)
-    else:
-        print(line, flush=True)
 
 
 def _record_usage(task: str, *, model: str, backend: str, usage: dict | None,
@@ -705,17 +625,6 @@ _GRAPH_PALETTE = [0x4C9A2A, 0xC0392B, 0x2980B9, 0x8E44AD, 0xD35400,
                   0x16A085, 0xF39C12, 0x7F8C8D, 0x2C3E50, 0xC2185B]
 
 
-def _log(vault: Path, msg: str) -> None:
-    log = processing_log(vault)
-    try:
-        log.parent.mkdir(parents=True, exist_ok=True)
-        ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        with open(log, "a", encoding="utf-8") as f:
-            f.write(f"[{ts}] {msg}\n")
-    except OSError:
-        pass
-
-
 def _update_graph_colours(vault: Path) -> None:
     """Give each entity-type folder a distinct colour group in Obsidian's graph view."""
     gpath = vault / ".obsidian" / "graph.json"
@@ -893,32 +802,23 @@ def _briefing_facts(doc: dict) -> list[dict]:
     return out
 
 
-def _briefing_cited_facts(vault: Path, results: list) -> tuple[list, dict]:
+def _briefing_cited_facts(vault: Path, results: list, extra: list[dict] = (), index=None) -> tuple[list, dict]:
     """Copies of the batch's result rows whose `key_facts` are the documents' stored facts as
     citable lines (D283): a short ref unique across the batch, the fact, its date and page, and
     any warning or reporter's mark (`inferred`, a figure warning, `verified`, `disputed by the
     reporter`). Returns the rows and the map from each short ref to its D271 id, which is stored
-    with the briefing so its citations can be linked. A document with no stored extraction keeps
+    with the briefing so its citations can be linked. `extra` are facts of earlier documents shown
+    in the same prompt (D518), whose refs share the map. A document with no stored extraction keeps
     the row it had, uncitable."""
-    from watchdog.pipeline import entity_facts
-    from watchdog.pipeline.synthesis_bundle import fact_flags
-    from watchdog.pipeline.write_vault import _defang
-    index = entity_facts.FactIndex(vault)
+    from watchdog.pipeline import briefing_input, entity_facts
+    index = index or entity_facts.FactIndex(vault)
     per = {r["sha256"]: index.document_facts(r["sha256"]) for r in results if r.get("sha256")}
-    refs = entity_facts.short_refs([f for facts in per.values() for f in facts])
+    refs = entity_facts.short_refs([f for facts in per.values() for f in facts] + list(extra))
     rows = []
     for r in results:
         facts = per.get(r.get("sha256"))
-        if not facts:
-            rows.append(r)
-            continue
-        lines = []
-        for f in facts:
-            line = f"[{refs[f['id']]}] " + (f"({f['date']}) " if f.get("date") else "")
-            line += _defang(f.get("fact") or "") + (f" (p. {f['page']})" if f.get("page") else "")
-            flags = fact_flags(f)
-            lines.append(line + (f" [{'; '.join(flags)}]" if flags else ""))
-        rows.append({**r, "key_facts": lines})
+        rows.append({**r, "key_facts": [briefing_input.fact_line(f, refs[f["id"]]) for f in facts]}
+                    if facts else r)
     return rows, {ref: fid for fid, ref in refs.items()}
 
 
@@ -995,6 +895,17 @@ def _compact_result(sha: str, filename: str, extraction: dict, near_dup: dict, c
     if est_input_tokens is not None:
         result["est_input_tokens"] = est_input_tokens
     return result
+
+
+def _keep_notes(extraction: dict, notes) -> str:
+    """Store what the model jotted while reading (leads, open questions) with the document, as
+    `document.reading_notes`, and return it. The briefing reads it once from the run's temporary
+    files; kept here, it is on the document's page, in Ask Claude's reach and among the things
+    Worth your time chooses from (D517)."""
+    text = notes.strip() if isinstance(notes, str) else ""
+    if text:
+        extraction.setdefault("document", {})["reading_notes"] = text
+    return text
 
 
 def _write_postflight(vault: Path, sha: str, extraction: dict) -> tuple[bool, list[str], list[str]]:
@@ -1134,7 +1045,7 @@ async def _simple_extract(vault, sha, pf, skill_text, brief, model, skill_label,
             return extraction, scratchpad, cost, False, [f"extraction returned no valid JSON ({e})"], []
         cost += r.cost_usd or 0.0
         extraction = r.parsed
-        scratchpad = extraction.pop("scratchpad", "")
+        scratchpad = _keep_notes(extraction, extraction.pop("scratchpad", ""))
         _stamp_document(extraction, sha=sha, pf=pf, skill_label=skill_label,
                         skill_text=skill_text, extract_model=model, extract_effort=effort)
         if verify_pass:
@@ -1270,7 +1181,7 @@ async def _merge_sectioned(parts, pf, sha, skill_label, skill_text, model, effor
     """Merge + whole-document digest + stamping — the steps between having every section's raw
     output and being ready for post-flight."""
     extraction = merge.merge_extractions(parts, sha=sha)
-    scratchpad = "\n".join(p["observations"] for p in parts if p.get("observations"))
+    scratchpad = _keep_notes(extraction, "\n".join(p["observations"] for p in parts if p.get("observations")))
     doc = extraction.setdefault("document", {})
     page_count = pf.get("page_count") or len(pf.get("pages", []))
     doc["summary"], digest_cost = await _compose_digest(
@@ -1599,30 +1510,6 @@ async def _extract_sectioned(vault, sha, pf, skill_text, plan, model, skill_labe
     return extraction, scratchpad, cost, ok, errors, warnings
 
 
-def _queued_filename(vault: Path, sha: str) -> str | None:
-    """Best-effort filename for a sha from its queue descriptor (active or _failed/)."""
-    for sub in ("", "_failed"):
-        p = vault / ".watchdog" / "queue" / sub / f"{sha}.json"
-        if p.exists():
-            data = _read_json_or(p, None)
-            return data.get("filename") if data is not None else None
-    return None
-
-
-def _fail(vault: Path, sha: str, filename: str, reason: str) -> dict:
-    """Log the failure and clean up this doc's artifacts (queue → _failed/) for retry."""
-    # Resolve the filename (the catch-all path has only the sha) *before* abort.run moves
-    # the queue file, so the ✗ line and log name the file instead of a bare sha.
-    name = filename or _queued_filename(vault, sha) or sha[:7]
-    _settle(sha, f"  ✗  {name}  {reason}")
-    progress.emit("doc", sha=sha, filename=name, state="failed", detail=reason)
-    _log(vault, f"FAILED {name}: {reason}")
-    # keep_section_checkpoints (#498): an automatic failure should still let a later retry resume
-    # from whatever sections already succeeded, rather than re-paying for them from section 1.
-    abort.run(vault, sha, keep_section_checkpoints=True)   # removes staging/section temp, moves the queue file to _failed/
-    return {"sha256": sha, "filename": filename or name, "status": "failed", "reason": reason}
-
-
 async def _resolve_skill(vault: Path, pf: dict, pinned_skill: str | None, classify_model: str,
                          classify_pages: int, classify_backend: str | None,
                          classify_effort: str | None = None, *, filename: str,
@@ -1904,7 +1791,7 @@ async def _finish_batch_item(vault: Path, sha: str, item: dict | None, skill_tex
         extraction = r.parsed
         cost += r.cost_usd or 0.0
 
-    scratchpad = extraction.pop("scratchpad", "") if isinstance(extraction, dict) else ""
+    scratchpad = _keep_notes(extraction, extraction.pop("scratchpad", "")) if isinstance(extraction, dict) else ""
     _stamp_document(extraction, sha=sha, pf=pf, skill_label=skill_label,
                     skill_text=skill_text, extract_model=model, extract_effort=effort)
     ok, errors, warnings = _write_postflight(vault, sha, extraction)
@@ -1996,14 +1883,17 @@ async def _resume_batch(vault: Path, state: dict, pinned_skill: str | None, brie
     results = []
     try:
         for sha in state["shas"]:
-            skill_text, skill_label = _batch_skill(state, sha, pinned_skill)
-            results.append(await _finish_batch_item(vault, sha, collected.get(sha), skill_text,
-                                                     skill_label, brief, api_key,
-                                                     model=state["model"], effort=state.get("effort"),
-                                                     force=force, batch_meta=batch_meta,
-                                                     backend=backend,
-                                                     est_prompt_tokens=(state.get("est_prompt_tokens")
-                                                                        or {}).get(sha)))
+            try:
+                skill_text, skill_label = _batch_skill(state, sha, pinned_skill)
+                results.append(await _finish_batch_item(
+                    vault, sha, collected.get(sha), skill_text, skill_label, brief, api_key,
+                    model=state["model"], effort=state.get("effort"), force=force,
+                    batch_meta=batch_meta, backend=backend,
+                    est_prompt_tokens=(state.get("est_prompt_tokens") or {}).get(sha)))
+            except STOPPING:
+                raise
+            except Exception as e:  # noqa: BLE001 — one document's, so the rest are still collected
+                results.append(_fail(vault, sha, "", f"unexpected error: {e}"))
     except model_client.RateLimitError as e:
         # A repair-retry call (claude-api) hit a rate limit partway through collection. Leave
         # the batch state in place — already-written documents are safe (preflight's
@@ -2066,7 +1956,7 @@ async def _submit_batch(vault: Path, shas: list[str], brief: str | None, extract
                         pinned_skill: str | None, extract_effort: str | None, concurrency: int,
                         classify_model: str, classify_pages: int, classify_backend: str | None,
                         api_key: str, force: bool = False, backend: str = "claude-batch",
-                        classify_effort: str | None = None) -> dict:
+                        classify_effort: str | None = None, wait: bool = False) -> dict:
     """Split the queue into sectioned (→ synchronous single-call backend, via the normal
     `_extract_document`) and whole-document (→ one batch submission) shas, run the former, then
     submit the latter and return — submit-and-exit, not blocking-poll (a batch can take up to
@@ -2116,14 +2006,30 @@ async def _submit_batch(vault: Path, shas: list[str], brief: str | None, extract
     # still makes none of these.
     sem = asyncio.Semaphore(max(1, concurrency))
 
-    async def _skill_for(pf: dict):
+    stops = Stops(vault, wait=wait, rate=lambda records: _recent_token_rate(records))
+
+    def _stopped() -> dict:
+        """Nothing is submitted once the run is stopping: the documents stay queued."""
+        return {"results": results, "batch_pending": False, "stopped": True, **stops.reason}
+
+    async def _skill_for(sha: str, pf: dict) -> dict:
+        async def work() -> dict:
+            text, label = await _resolve_skill(vault, pf, pinned_skill, classify_model, classify_pages,
+                                               classify_backend, classify_effort, filename=pf["filename"])
+            return {"status": "ok", "skill": (text, label)}
+
         async with sem:
-            return await _resolve_skill(vault, pf, pinned_skill, classify_model, classify_pages,
-                                        classify_backend, classify_effort, filename=pf["filename"])
+            if stops.cancelled.is_set():
+                return {"status": "cancelled"}
+            return await stops.attempt(sha, work)
 
-    resolved = await asyncio.gather(*[_skill_for(pf) for _, pf in whole_docs])
+    answers = await asyncio.gather(*[_skill_for(sha, pf) for sha, pf in whole_docs])
+    results.extend(a for a in answers if a["status"] == "failed")
+    if stops.cancelled.is_set():
+        return _stopped()
+    resolved = [(doc, a["skill"]) for doc, a in zip(whole_docs, answers) if a["status"] == "ok"]
 
-    for (sha, pf), (skill_text, skill_label) in zip(whole_docs, resolved):
+    for (sha, pf), (skill_text, skill_label) in resolved:
         text = _pages_text(pf["pages"])
         # Off the event loop — see the comment in `_simple_extract`.
         candidates = await asyncio.to_thread(_candidates_checklist, text, stored=pf.get("harvest"))
@@ -2154,17 +2060,27 @@ async def _submit_batch(vault: Path, shas: list[str], brief: str | None, extract
         _run.section_slot = _extra_section_slot
 
         async def _sectioned(sha: str) -> dict:
-            async with sem:
-                try:
-                    _check_spend()
-                    return await _extract_document(vault, sha, brief, extract_model, classify_model,
-                                                   classify_pages, pinned_skill, extract_effort,
-                                                   extract_backend=sectioned_backend,
-                                                   classify_backend=classify_backend,
-                                                   classify_effort=classify_effort, force=force)
-                except SpendingLimitReached:      # queue file and section checkpoints stay
-                    return {"sha256": sha, "filename": "", "status": "cancelled"}
-        results.extend(await asyncio.gather(*[_sectioned(s) for s in sectioned_shas]))
+            async def work() -> dict:
+                _check_spend()
+                return await _extract_document(vault, sha, brief, extract_model, classify_model,
+                                               classify_pages, pinned_skill, extract_effort,
+                                               extract_backend=sectioned_backend,
+                                               classify_backend=classify_backend,
+                                               classify_effort=classify_effort, force=force)
+
+            try:
+                async with sem:
+                    if stops.cancelled.is_set():
+                        return {"sha256": sha, "filename": "", "status": "cancelled"}
+                    stops.under_way.add(asyncio.current_task())
+                    return await stops.attempt(sha, work)
+            except asyncio.CancelledError:       # stopped while waiting for a slot
+                return {"sha256": sha, "filename": "", "status": "cancelled"}
+
+        stops.tasks[:] = [asyncio.ensure_future(_sectioned(s)) for s in sectioned_shas]
+        results.extend(await asyncio.gather(*stops.tasks))
+        if stops.cancelled.is_set():
+            return _stopped()
 
     msg = _spending_stop()
     if msg:
@@ -2194,7 +2110,8 @@ async def _run_batch(vault: Path, shas: list[str], brief: str | None, extract_mo
                      pinned_skill: str | None, extract_effort: str | None, concurrency: int,
                      classify_model: str, classify_pages: int,
                      classify_backend: str | None, backend: str = "claude-batch",
-                     force: bool = False, classify_effort: str | None = None) -> dict:
+                     force: bool = False, classify_effort: str | None = None,
+                     wait: bool = False) -> dict:
     """Entry point for `run` when `extract_backend` is a batch-mode backend
     (`model_client.BATCH_BACKENDS`). Defense-in-depth guard beyond the operation's own check — a
     programmatic caller that skips the operation's validation still gets a clear error rather than a
@@ -2240,7 +2157,8 @@ async def _run_batch(vault: Path, shas: list[str], brief: str | None, extract_mo
 
     return await _submit_batch(vault, shas, brief, extract_model, pinned_skill, extract_effort,
                                concurrency, classify_model, classify_pages, classify_backend,
-                               api_key, force=force, backend=backend, classify_effort=classify_effort)
+                               api_key, force=force, backend=backend, classify_effort=classify_effort,
+                               wait=wait)
 
 
 def _nudge_skill_pin(results: list) -> None:
@@ -2296,11 +2214,8 @@ def _fts_add_note_safe(vault: Path, note_path: str, kind: str, title: str, text:
         print(f"  Warning: full-text index update failed for {note_path}: {e}", file=sys.stderr)
 
 
-# Timeline-dedup calls in flight at once (#696); each colliding date is its own call and file.
-_TIMELINE_DEDUP_CONCURRENCY = 5
-
 # The calls of one post-processing step sent at once when they don't depend on each other (D438):
-# synthesis's chunks, one reconcile round's slices and the merged entities' contradiction check.
+# synthesis's chunks, the timeline's comparisons, one reconcile round's slices and the merged entities' contradiction check.
 # Lower on a Claude subscription, whose rate limit every investigation's run shares (D421).
 _POST_CALL_CONCURRENCY = 5
 
@@ -2362,10 +2277,6 @@ def _offset_groups(groups, window: list[int]) -> list[dict]:
                     "duplicates": [window[d] for d in dups if _valid_index(d, len(window))]})
     return out
 
-# Commit passes of at most this many documents persist the registries after every document, as
-# they always did; larger ones persist every 50 (`write_vault.RegistryBatch`, D239).
-_PER_DOCUMENT_FLUSH_MAX = 50
-
 # Most entities one synthesis call rewrites (#696). The output — a summary and analysis per entity —
 # grows with this, so it is bounded by count as well as by input size.
 _SYNTHESIS_MAX_ENTITIES = 25
@@ -2398,16 +2309,18 @@ def _fit_briefing_inputs(results: list, scratchpads: list, budget: int
                          ) -> tuple[list, list, dict | None]:
     """Shrink the briefing's input until it fits one call of `budget` characters (#696).
 
-    The briefing is one narrative over the whole batch, so unlike reconciliation or synthesis it
-    cannot be split into independent calls. Instead its input degrades in steps, stopping at the
-    first that fits: every document's key facts, then the first five per document, three, two, one, then
-    none; past that, the per-document rows are replaced by a tally by document type and date range
+    A batch too large for one call is first read in groups (`_read_in_groups`, D518); this is for
+    what is left when a group could not be read, or when the rows alone are too many. The input
+    then degrades in steps, stopping at the
+    first that fits: every document's key facts, then five per document, taken from across it (D518),
+    three, two, one, then none; past that, the per-document rows are replaced by a tally by document type and date range
     plus as many rows as still fit. Scratchpads take whatever room the results leave, whole and in
     order. Nothing here is lost from the vault — every fact is still in its document and entity
     notes — only from the briefing's view of the batch.
 
     Returns ``(results, scratchpads, condensed)``, where `condensed` is None when nothing had to
     give, else a description the prompt passes to the model so it summarizes rather than lists."""
+    from watchdog.pipeline.briefing_input import spread
     size = chunking.json_size
     pads_size = sum(len(p) for p in scratchpads)
     if size(results) + pads_size <= budget:
@@ -2415,14 +2328,14 @@ def _fit_briefing_inputs(results: list, scratchpads: list, budget: int
 
     fitted, level = None, ""
     for cap in _BRIEFING_FACT_LEVELS[1:]:
-        trimmed = [{**r, "key_facts": r.get("key_facts", [])[:cap]} for r in results]
+        trimmed = [{**r, "key_facts": spread(r.get("key_facts", []), cap)} for r in results]
         if cap == 0:
             trimmed = [{k: v for k, v in r.items() if k not in ("key_facts", "new_entities",
                                                                 "updated_entities")}
                        | {"new_entity_count": len(r.get("new_entities") or [])} for r in trimmed]
         if size(trimmed) <= budget * 0.75:
             fitted = trimmed
-            level = (f"first {cap} key fact{'s' if cap != 1 else ''} per document" if cap
+            level = (f"{cap} key fact{'s' if cap != 1 else ''} per document" if cap
                      else "no key facts, one row per document")
             break
     if fitted is None:
@@ -2477,6 +2390,26 @@ def _briefing_documents(index, results: list) -> str:
     return "## Documents added\n\n" + "\n\n".join(items) + "\n" if items else ""
 
 
+def _briefing_coverage(index, documents: int, partial: int, hard_to_read: list[str]) -> str:
+    """One line on what this briefing may have missed, or "" (D518)."""
+    from watchdog.pipeline.write_vault import _defang
+    said = []
+    if partial:
+        said.append("This briefing was written from a shortened view of "
+                    + (f"{partial} of the {documents} documents" if partial < documents else "the documents")
+                    + ", because there was too much to read at once")
+    if hard_to_read:
+        links = []
+        for sha in hard_to_read[:3]:
+            rec = index.documents.get(sha) or {}
+            title = _defang(rec.get("title") or rec.get("filename") or "").replace("|", "-")
+            links.append(f"[[{rec['document_note']}|{title}]]" if rec.get("document_note") else title)
+        more = f" and {len(hard_to_read) - 3} more" if len(hard_to_read) > 3 else ""
+        said.append("Watchdog may have missed things in " + ", ".join(x for x in links if x) + more
+                    + ": some pages were hard to read, or few facts were found")
+    return "".join(f"{s}. " for s in said).strip()
+
+
 def _briefing_review_lines(neardup_alerts: list, n_new_requests: int) -> list[str]:
     """One line per kind of thing this batch left to look at, counted by code (D485). Where
     documents disagree is not here: most of that is noise, and what is not is under Worth your
@@ -2491,29 +2424,30 @@ def _briefing_review_lines(neardup_alerts: list, n_new_requests: int) -> list[st
                      + names([a.get("filename") for a in neardup_alerts]))
     if n_new_requests:
         lines.append(f"{n_new_requests} document{'s' if n_new_requests != 1 else ''} mentioned that "
-                     "you could ask for: see [[requests|requests.md]]")
+                     "you could ask for: see [[requests|the list of requests]]")
     return lines
 
 
 def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
                     contradiction_flags: list, n_new_requests: int = 0,
-                    fact_refs: dict | None = None) -> str:
+                    fact_refs: dict | None = None, found: list[str] = (), partial: int = 0,
+                    hard_to_read: list[str] = ()) -> str:
     """Write the briefing's page, its sidecar and the run's `log.md` entry from the model's answer
-    `b` (`schemas.BRIEFING`). The model writes the headline, the account, what the documents leave
-    out and at most three next steps; the lines about Review and the documents' summaries are
-    added here."""
-    from watchdog.pipeline import citations, entity_facts
-    from watchdog.pipeline.write_vault import _defang, _defang_links, _frontmatter
+    `b` (`schemas.BRIEFING`). The model writes the headline, the account, what the new documents
+    change, what they leave out and at most three next steps; the lines about Review and the
+    documents' summaries are added here, as are `found` (answers the gap check turned up) and a
+    line at the top when `partial` documents were not read in full or some were `hard_to_read`."""
+    from watchdog.pipeline import citations, entity_facts, support
+    from watchdog.pipeline.write_vault import _defang, _frontmatter
     # Citations (D283): each `[f:3a9c]` the model wrote becomes a link to the fact's line in its
     # document note, through the map of the short refs the prompt showed. One the map does not
     # hold, or whose fact is gone, is left out and counted; uncited sentences stay as written.
     index = entity_facts.FactIndex(vault)
     cite_stats = citations.new_stats()
 
-    def cited(text) -> str:
-        return citations.render_short(_defang_links(text), fact_refs or {}, index.fact,
-                                      cite_stats)[0].strip() \
-            if isinstance(text, str) else ""
+    # Each fact is looked up once: `FactIndex.fact` searches the whole investigation.
+    refs = fact_refs or {}
+    cited = support.renderer(refs, index.facts_by_id(refs.values()), index.entities, cite_stats)
 
     def items(key: str) -> list[str]:
         return [x for x in map(cited, b.get(key) or []) if x]
@@ -2533,13 +2467,23 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
     n_new = len({e for r in results for e in r.get("new_entities") or []})
 
     parts = []
+    if note := _briefing_coverage(index, len(results), partial, hard_to_read):
+        parts.append(f"*{note}*\n")
+    lead = len(parts)
     for part in b.get("account") or []:
         text = cited(part.get("text"))
         heading = _defang(citations.SHORT_RUN_RE.sub("", part.get("heading") or "")).strip("# ")
         if text:
             parts.append(f"## {heading}\n\n{text}\n" if heading else f"{text}\n")
+    if changes := items("changes")[:5]:
+        # Straight after the opening: with an investigation under way, it is what the reader wants.
+        parts.insert(lead + 1, f"## What this changes\n\n{_lines(changes)}\n")
+    if stories := items("story_ideas")[:2]:
+        parts.append(f"## Could be a story\n\n{_lines(stories)}\n")
     if not_shown := items("not_shown"):
-        parts.append(f"## What the documents don't say\n\n{_lines(not_shown)}\n")
+        parts.append(f"## Looked for and not found\n\n{_lines(not_shown)}\n")
+    if found:
+        parts.append(f"## Answered elsewhere in the documents\n\n{_lines(list(found))}\n")
     if next_steps := items("next_steps")[:3]:
         parts.append("## What to do next\n\n"
                      + "\n".join(f"{i}. {x}" for i, x in enumerate(next_steps, 1)) + "\n")
@@ -2561,6 +2505,8 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
                        {"version": 1, "briefing": f"briefings/{slug}.md",
                         # What the Overview and a session's primer show for this briefing.
                         "status": headline, "words": words,
+                        # What it leaves open, for the next briefing to answer (D518).
+                        "open": [citations.strip_short(x) for x in b.get("not_shown") or [] if isinstance(x, str)][:5],
                         "fact_refs": dict(sorted((fact_refs or {}).items())),
                         "citations": cite_stats})
     _fts_add_note_safe(vault, f"briefings/{slug}", "briefing", headline, body)
@@ -2599,52 +2545,10 @@ def _valid_index(i, n: int) -> bool:
     return isinstance(i, int) and not isinstance(i, bool) and 0 <= i < n
 
 
-def _select_kept(events: list[dict], groups) -> list[dict]:
-    """Map the timeline-dedup model's `groups` back to the original event objects (deduped, in
-    original order). Each surviving event carries the union of its own and its dropped duplicates'
-    `entity_ids` (#237) — so entity attribution survives a cross-document collapse regardless of
-    which restatement the model kept. An index the model never placed in any group is preserved
-    as-is; falls back to all events when the output is unusable — dedup must never lose events. The
-    originals carry the authoritative page/basis/source_sha256."""
-    if not isinstance(groups, list):
-        return events
-    n = len(events)
-    survivors: dict[int, list[int]] = {}   # keep index -> its duplicate indices
-    for g in groups:
-        if not isinstance(g, dict):
-            continue
-        ki = g.get("keep")
-        if not _valid_index(ki, n) or ki in survivors:
-            continue
-        dups = g.get("duplicates")
-        # Two events are the same only when both ends of their dates match (D330): a range and a
-        # single date filed under the same start, or two ranges ending apart, are never folded.
-        end = timeline.event_end(events[ki])
-        survivors[ki] = [di for di in dups if _valid_index(di, n) and di != ki
-                         and timeline.event_end(events[di]) == end] if isinstance(dups, list) else []
-    dropped = {di for dups in survivors.values() for di in dups}
-
-    kept: list[dict] = []
-    for i, ev in enumerate(events):
-        if i in survivors:
-            merged = dict(ev)
-            entity_ids = list(merged.get("entity_ids", []))
-            for di in survivors[i]:
-                for eid in events[di].get("entity_ids", []):
-                    if eid not in entity_ids:
-                        entity_ids.append(eid)
-            if "entity_ids" in merged or entity_ids:
-                merged["entity_ids"] = entity_ids
-            kept.append(merged)
-        elif i not in dropped:
-            kept.append(ev)   # model never placed it — keep rather than lose it
-    return kept or events
-
-
 def _apply_request_dedup(vault: Path, open_: list[dict], groups) -> int:
     """Map the request-dedup model's `groups` (indices into `open_`, keep/duplicates like
     TIMELINE_DEDUP) onto rids and fold each group's duplicates into its `keep` via
-    `requests.merge_duplicates` — same index-validation discipline as `_select_kept`: an index
+    `requests.merge_duplicates` — same index-validation discipline as `timeline_dedup.select_kept`: an index
     the model gets wrong (out of range, self-referential, already folded away by an earlier
     group in this same pass) is dropped rather than guessed at. Returns the total folded."""
     if not isinstance(groups, list):
@@ -2664,59 +2568,6 @@ def _apply_request_dedup(vault: Path, open_: list[dict], groups) -> int:
         if dup_rids:
             folded += requests.merge_duplicates(vault, open_[ki]["rid"], dup_rids)
     return folded
-
-
-async def _relationship_labels(vault: Path, batch_shas: list[str], model: str,
-                               backend: str | None, effort: str | None) -> int:
-    """Group the wordings of each pair this batch touched (D291). Returns the number of new
-    groups. A failed call leaves its pairs unevaluated, so the next run that touches them asks
-    again; the notes and graph show every wording apart meanwhile."""
-    from watchdog.pipeline import entity_notes, relationships
-    if not batch_shas:
-        return 0
-    view = relationships.View(vault)
-    items = view.pending(batch_shas)
-    if not items:
-        return 0
-    _say(f"→  comparing relationship wordings for {len(items)} "
-         f"pair{'s' if len(items) != 1 else ''}…")
-    answers: dict[int, dict] = {}
-    model_id = None
-    for window in relationships.chunks(items):
-        try:
-            r = await _call_model(
-                task="relationship-labels", model=model, backend=backend,
-                schema=schemas.RELATIONSHIP_LABELS, effort=effort, vault=vault,
-                prompt=prompts.build_relationship_labels_prompt([items[i] for i in window],
-                                                                view.entities))
-        except model_client.CALL_FAILURES as e:
-            _log(vault, f"WARN relationship labels: {len(window)} pair(s) not compared — {e}")
-            if isinstance(e, (model_client.RateLimitError, model_client.ProviderAuthError)):
-                break
-            continue
-        model_id = r.model
-        for i in window:
-            answers[i] = {}
-        for p in r.parsed.get("pairs") or []:
-            n = p.get("pair") if isinstance(p, dict) else None
-            if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= len(window):
-                answers[window[n - 1]] = p
-    if not answers:
-        return 0
-    try:
-        res = relationships.apply(vault, items, answers, model=model_id, run=_run.run_id)
-    except OSError as e:
-        _log(vault, f"WARN relationship labels not saved: {e}")
-        return 0
-    if res["dropped"]:
-        _log(vault, f"WARN relationship labels: {res['dropped']} proposed group(s) failed the checks "
-                    "and were kept apart")
-    if res["entities"]:
-        entity_notes.refresh(vault, res["entities"])
-    if res["grouped"]:
-        n = len(res["grouped"])
-        _say(f"   grouped the wordings of {n} relationship{'s' if n != 1 else ''}")
-    return len(res["grouped"])
 
 
 async def _date_pass(vault: Path, shas: list[str], finalizer_overrides: dict | None,
@@ -2880,7 +2731,8 @@ async def _request_source_pass(vault: Path, out: dict, model: str, backend: str 
 
 async def _worth_pass(vault: Path, out: dict, brief: str | None, model: str, backend: str | None,
                       effort: str | None) -> None:
-    """Put each new open contradiction, inferred link and document request in its place (D492,
+    """Put each new open contradiction, inferred link, document request and document's reading notes
+    in its place (D492, D517,
     `worth.chore`, on the request-dedup model): worth the reporter's time, set aside with a reason,
     or left where it is. When that proposes more than a short list holds, a second call chooses
     which join (`worth.shortlist_chore`); if it fails, all of them do. No call when nothing is new;
@@ -2985,6 +2837,255 @@ def _stage_stop(vault: Path, out: dict) -> bool:
     return True
 
 
+async def _timeline_dedup_pass(vault: Path, out: dict, model: str, backend: str | None,
+                               effort: str | None) -> None:
+    """Fold timeline events that restate each other: those several documents date to one day, then
+    those dated only to a month that a day of it already holds (#239, D63). Only events sharing a
+    name or a figure are sent, several dates to a call (`timeline_dedup`, D521). Enrichment: a
+    failed call leaves its dates and months as they stand for the next run, and is reported."""
+    limit = _post_call_limit(backend)
+    cols = timeline.collisions(vault)
+    out["timeline_collisions"] = len(cols)
+    dates, calls = timeline_dedup.plan(vault, cols, chunking.prompt_budget_chars(model, backend, vault),
+                                       _DEDUP_MAX_ITEMS)
+    stopped: list[Exception] = []      # a limit or a refused key: every call after it would fail
+    failures: list[Exception] = []
+
+    async def _call(**kw):
+        """The parsed answer, or None when the call failed or none should be sent any more."""
+        if stopped:
+            return None
+        try:
+            return (await _call_model(model=model, backend=backend, effort=effort, vault=vault, **kw)).parsed
+        except model_client.CALL_FAILURES as e:
+            failures.append(e)
+            if isinstance(e, STOPPING):
+                stopped.append(e)
+            return None
+
+    if calls:
+        n = len({id(p["of"]) for c in calls for p in c})
+        _say(f"   comparing events on {n} date{'s' if n != 1 else ''} shared across documents…")
+
+    async def _dates(_i: int, call: list[dict]) -> None:
+        answer = await _call(
+            task="timeline-dedup", schema=schemas.TIMELINE_DEDUP,
+            prompt=prompts.build_timeline_dedup_prompt(timeline_dedup.listed(call)),
+            detail=call[0]["of"]["date"] if len(call) == 1 else f"{len(call)} dates")
+        if answer is None:
+            for part in call:
+                part["of"]["failed"] = True
+        else:
+            timeline_dedup.record(call, answer.get("groups"))
+
+    await _side_by_side(calls, _dates, limit)
+    timeline_dedup.apply(dates)
+    left = sum(1 for d in dates if d["failed"])
+
+    compared: list[str] = []
+
+    async def _month(_i: int, grp: dict) -> None:
+        matches: list[dict] = []
+        for cw in ([grp["ask"][k] for k in w] for w in _chunked(grp["ask"])):
+            for pw in _chunked(grp["precise"]):
+                answer = await _call(
+                    task="timeline-precision", schema=schemas.TIMELINE_PRECISION_MATCH,
+                    prompt=prompts.build_timeline_precision_prompt(
+                        grp["month"], [grp["coarse"][i] for i in cw], [grp["precise"][j] for j in pw]),
+                    detail=grp["month"])
+                if answer is None:
+                    return      # leave the month untouched rather than risk a bad fold
+                for m in answer.get("matches") or []:
+                    if (isinstance(m, dict) and _valid_index(m.get("coarse"), len(cw))
+                            and _valid_index(m.get("precise"), len(pw))):
+                        matches.append({"coarse": cw[m["coarse"]], "precise": pw[m["precise"]]})
+        timeline.apply_precision_matches(vault, grp, matches)
+        compared.append(grp["month"])
+
+    months = timeline_dedup.months_to_compare(vault)
+    await _side_by_side(months, _month, limit)
+    timeline_dedup.mark_months(vault, compared)
+    left += len(months) - len(compared)
+    if failures:
+        what = f"{left} date{'s' if left != 1 else ''}"
+        _say(f"   ⚠  events on {what} could not be compared, so the timeline may repeat some. "
+             f"The next run tries again. ({failures[0]})")
+        _log(vault, f"WARN timeline: {what} not compared: {failures[0]}")
+
+
+async def _read_in_groups(vault: Path, rows: list, results: list, pads: dict[str, str], index, brief: str | None,
+                          model: str, backend: str | None, effort: str | None, budget: int
+                          ) -> tuple[list, list, list[int]]:
+    """Read a batch too large for one briefing call a group at a time (D518): related documents
+    together, each with all its facts, one call a group, side by side. Returns the notes each
+    group's call wrote (``[{"documents", "notes"}]``), the rows the briefing is then given (a
+    document whose group was read has no facts of its own, its notes stand for them), and the
+    positions of the documents not read in full. A group whose call fails keeps its facts, for
+    `_fit_briefing_inputs` to thin. With one group there is nothing to divide: its thinned row
+    goes to the briefing itself."""
+    from watchdog.pipeline import briefing_input
+    shas = [r.get("sha256") or "" for r in results]
+    full = [{**row, **({"reading_notes": pads[sha]} if pads.get(sha) else {})} for row, sha in zip(rows, shas)]
+    fitted = [briefing_input.fit_row(row, budget) for row in full]
+    thinned = [i for i, (_row, cut) in enumerate(fitted) if cut]
+    groups = briefing_input.reading_groups([row for row, _cut in fitted], shas, index, budget)
+    if len(groups) < 2:
+        return [], [row for row, _cut in fitted], thinned
+    _say(f"   large batch — reading {len(rows)} documents in {len(groups)} groups…")
+    names = _load_entity_names(vault)
+    finished = 0
+
+    async def _read(i: int, group: list[int]) -> list[str]:
+        nonlocal finished
+        try:
+            r = await _call_model(
+                task="briefing-group", model=model, backend=backend, schema=schemas.BRIEFING_GROUP,
+                prompt=prompts.build_briefing_group_prompt(
+                    brief, _with_entity_names([fitted[k][0] for k in group], names)),
+                effort=effort, detail=f"group {i + 1} of {len(groups)}", vault=vault)
+        except (model_client.RateLimitError, model_client.ProviderAuthError):
+            raise
+        except model_client.ModelError as e:
+            _log(vault, f"WARN briefing: group {i + 1} of {len(groups)} not read — {e}")
+            return []
+        finally:
+            finished += 1
+            progress.emit("stage", stage="briefing", done=finished, total=len(groups) + 1)
+        return [n.strip() for n in r.parsed.get("notes") or [] if isinstance(n, str) and n.strip()]
+
+    got = await _side_by_side(groups, _read, _post_call_limit(backend))
+    notes, out, part = [], list(rows), set(thinned)
+    for group, said in zip(groups, got):
+        if said:
+            notes.append({"documents": [rows[k]["title"] for k in group], "notes": said})
+            for k in group:
+                out[k] = {x: v for x, v in rows[k].items() if x not in ("key_facts", "new_entities", "updated_entities")}
+        else:
+            part.update(group)
+    return notes, out, sorted(part)
+
+
+async def _check_gaps(vault: Path, b: dict, index, model: str, backend: str | None, effort: str | None,
+                      keys: tuple[str, ...] = ("not_shown", "next_steps")) -> list[str]:
+    """Look in the full text for what a briefing, or the story so far, says is missing, before
+    saying so (D518). `keys` are the lists of `b` it is in. The
+    model writes gaps from extracted facts, which leave some of a document out. Each one, and each
+    next step, is searched for across every document; one call says which the pages found there do
+    answer. Those are taken out of `b` and returned as lines giving the answer with its page. A
+    failed search or call leaves the briefing as written."""
+    from watchdog.pipeline import briefing_input
+    items = [{"key": key, "text": x} for key in keys
+             for x in b.get(key) or [] if isinstance(x, str) and x.strip()]
+    if not items:
+        return []
+    try:
+        for it in items:
+            it["passages"] = await asyncio.to_thread(briefing_input.gap_passages, vault, it["text"], index)
+        items = [it for it in items if it["passages"]]
+        if not items:
+            return []
+        r = await _call_model(task="gap-check", model=model, backend=backend, schema=schemas.GAP_CHECK,
+                              prompt=prompts.build_gap_check_prompt(briefing_input.gap_prompt_items(items, index)),
+                              effort=effort, vault=vault)
+    except model_client.CALL_FAILURES as e:
+        _log(vault, f"WARN briefing: gaps not checked against the full text — {e}")
+        return []
+    except Exception as e:        # a damaged index must not cost the briefing already written
+        _log(vault, f"WARN briefing: gaps not checked against the full text — {type(e).__name__}: {e}")
+        return []
+    settled, lines = briefing_input.gap_answers(items, r.parsed.get("answers"), index)
+    for key in keys:
+        answered = {items[i]["text"] for i in settled if items[i]["key"] == key}
+        if answered:
+            b[key] = [x for x in b.get(key) or [] if x not in answered]
+    return lines
+
+
+async def _briefing_stage(vault: Path, out: dict, ok: list, brief: str | None, model: str,
+                          backend: str | None, effort: str | None) -> None:
+    """Write the run's briefing: what the new documents show and, from what was already recorded
+    about the same people and companies, what they change (D518)."""
+    from watchdog.pipeline import briefing_input, entity_facts, hidden
+    progress.emit("stage", stage="briefing", done=None, total=None)
+    _say("→  writing briefing…")
+    shas = [r["sha256"] for r in ok]
+    batch = set(shas)
+    tmp = vault / ".watchdog" / "tmp"
+    pads = {sha: p.read_text(encoding="utf-8") for sha in sorted(batch)
+            if (p := tmp / f"notes_{sha}.md").exists()}
+    # A non-zero similarity is only ever recorded for a match at or above chew's own
+    # `dup_threshold`, so every one is an alert — re-applying a fixed 0.85 here silently
+    # dropped the matches a lowered threshold was configured to catch.
+    neardup_alerts = [{"filename": r["filename"], "similarity": r["near_dup_similarity"]}
+                      for r in ok if r.get("near_dup_similarity", 0) > 0]
+    # Counted, never shown to the model (D111): requests this run's documents added.
+    n_new_requests = sum(1 for r in requests.open_requests(vault)
+                         if any(s.get("sha256") in batch for s in r.get("sources") or []))
+    index = entity_facts.FactIndex(vault)
+    known = briefing_input.known_before(index, batch, hidden.hidden_ids(vault))
+    # Contradictions come from the reconciliation pass (#381/D118), the only stage that can see one.
+    behind = briefing_input.conflict_facts(index, out["contradictions"])
+    earlier_facts = [f for e in known for f in e["facts"]]
+    extra = list({f["id"]: f for f in [*earlier_facts, *behind.values()]}.values())
+    cited, fact_refs = _briefing_cited_facts(vault, ok, extra, index)
+    ref = {fid: r for r, fid in fact_refs.items()}
+    known = [{"about": e["name"], "type": e["type"], "earlier_documents": e["documents"],
+              "facts": [briefing_input.fact_line(f, ref[f["id"]], source=True) for f in e["facts"]]} for e in known]
+    flags = briefing_input.conflict_flags(out["contradictions"], behind, ref)
+    before = briefing_input.earlier_briefings(vault)
+    # The summaries and titles go with every condensation step but the last (#696).
+    rows = [{**row, "key_facts": c.get("key_facts") or []}
+            for row, c in zip(_briefing_rows(vault, ok), cited)]
+
+    whole = chunking.prompt_budget_chars(model, backend, vault)
+    brief_dups, brief_flags, budget = _fit_briefing_alerts(neardup_alerts, flags, whole)
+    earlier = _earlier_documents(vault, batch, budget // 8)
+    if chunking.json_size(known) > budget // 4:
+        known = (chunking.pack(known, budget // 4) or [[]])[0]
+    budget -= chunking.json_size(earlier) + chunking.json_size(known) + chunking.json_size(before)
+    notes: list = []
+    part: list[int] = []
+    try:
+        brief_pads = list(pads.values())
+        if chunking.json_size(rows) + sum(len(p) for p in brief_pads) > budget:
+            notes, rows, part = await _read_in_groups(vault, rows, ok, pads, index, brief, model, backend, effort, budget)
+            brief_pads = []
+        rows, brief_pads, condensed = _fit_briefing_inputs(rows, brief_pads, budget - chunking.json_size(notes))
+        if condensed:
+            _say(f"   large batch — briefing input condensed ({condensed['level']})")
+        r = await _call_model(
+            task="briefing", model=model, backend=backend, schema=schemas.BRIEFING,
+            prompt=prompts.build_briefing_prompt(
+                brief=brief, results=_with_entity_names(rows, _load_entity_names(vault)),
+                scratchpads=brief_pads, neardup_alerts=brief_dups, contradiction_flags=brief_flags,
+                earlier_documents=earlier, documents=len(ok), condensed=condensed,
+                known=known, earlier_briefings=before, group_notes=notes),
+            effort=effort, vault=vault)
+        found = await _check_gaps(vault, r.parsed, index, model, backend, effort)
+        out["briefing"] = _write_briefing(
+            vault, r.parsed, ok, neardup_alerts, out["contradictions"], n_new_requests, fact_refs=fact_refs,
+            found=found, partial=len(ok) if condensed else len(part),
+            hard_to_read=briefing_input.read_with_gaps(vault, shas))
+    except (model_client.RateLimitError, model_client.ProviderAuthError) as e:
+        out["briefing_error"] = str(e)
+        if isinstance(e, model_client.ProviderAuthError):
+            out["auth_error"] = str(e)
+        _say(f"briefing skipped — {e}")
+    except model_client.ModelError as e:
+        # Everything else (per-doc facts, entity notes, timeline) is already on disk; only the
+        # briefing is lost, and the batch stays pending so post-processing (`bark`) retries it. A
+        # truncation is deterministic — the same input hits the same output cap (#296) — so it
+        # gets the real remedy; reading in groups makes that the backstop, not the expected
+        # outcome of a large batch.
+        out["briefing_error"] = str(e)
+        if e.truncated:
+            _say("briefing not written — the model's output limit was "
+                 "exceeded (this batch is too large to summarize in one pass). Finalize it in "
+                 "smaller batches; everything else was written.")
+        else:
+            _say(f"briefing not written — {e}")
+
+
 async def _post_ingest(vault: Path, results: list, brief: str | None, post_model: str,
                        post_effort: str | None = None, post_backend: str | None = None,
                        rec_result: dict | None = None, skip_briefing: bool = False,
@@ -3025,19 +3126,11 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
             _say(f"   ⚠  {c['label']} — "
                  f"{c['entity_name']}  {c['note_path']}")
             _log(vault, f"CONTRADICTION {c['entity_id']}: {c['label']}")
+    clear_pending_contradictions(vault)
 
     batch_shas = [r["sha256"] for r in results if r.get("status") == "ok"]
 
-    # 0b. Relationship labels (D291): for each pair of entities this batch stated a relationship
-    # on that now holds two or more wordings not yet compared, the model proposes which name the
-    # same relationship; code checks and records each group, and the notes show the canonical
-    # label. Most runs make one call, many make none.
-    progress.emit("stage", stage="relationships", done=None, total=None)
-    out["relationship_groups"] = 0 if _stage_stop(vault, out) else await _relationship_labels(
-        vault, batch_shas, fo.get("relationship_model", post_model),
-        fo.get("relationship_backend", post_backend), post_effort)
-
-    # 1. Entity synthesis for multi-mention entities (Python builds + applies; model reconciles).
+    # 1. A summary for each entity the batch names that matters to the investigation (D520).
     bundle = synthesis_bundle.build_bundle(vault, batch_shas)
     progress.emit("stage", stage="synthesis", done=0, total=len(bundle.get("entities") or []))
     if bundle.get("entities") and not _stage_stop(vault, out):
@@ -3050,8 +3143,8 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
         budget = chunking.prompt_budget_chars(synthesis_model, synthesis_backend, vault)
         chunks = chunking.pack(bundle["entities"], budget, max_items=_SYNTHESIS_MAX_ENTITIES)
         part = f" across {len(chunks)} calls" if len(chunks) > 1 else ""
-        _say(f"→  synthesizing {n_ents} multi-mention "
-             f"entit{'ies' if n_ents != 1 else 'y'}{part}…")
+        _say(f"→  writing {n_ents} entity "
+             f"summar{'ies' if n_ents != 1 else 'y'}{part}…")
         failed = 0
         answered = False
         finished = 0
@@ -3109,89 +3202,19 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
                 _say(f"synthesis not saved — {e}")
         if failed:
             _log(vault, f"WARN synthesis: {failed} of {n_ents} entities not synthesized this run")
+    # Every other summary the batch bears on says that documents came in after it.
+    try:
+        synthesis_bundle.mark_behind(vault, batch_shas)
+    except OSError as e:
+        _log(vault, f"WARN summaries not marked as behind: {e}")
 
-    # 2. Timeline: promote pending, model-dedup any real collisions, rebuild timeline.md.
+    # 2. Timeline: promote pending, fold events that restate each other, rebuild timeline.md.
     progress.emit("stage", stage="timeline", done=None, total=None)
     _say("→  rebuilding timeline…")
     # At the spending limit the model's de-duplication is skipped and the colliding dates are
     # left as they are, the way a failed dedup call leaves them, for the next run (D324).
-    cols = [] if _stage_stop(vault, out) else timeline.collisions(vault)
-    out["timeline_collisions"] = len(cols)
-    if cols:
-        _say(f"   de-duplicating {len(cols)} date{'s' if len(cols) != 1 else ''} "
-             f"shared across documents…")
-    # Each colliding date is independent — its own canonical file, its own call — so they run
-    # concurrently (#696): a large batch can share thousands of dates, and in sequence that was
-    # hours of single calls.
-    gate = asyncio.Semaphore(_TIMELINE_DEDUP_CONCURRENCY)
-
-    async def _dedup(col: dict) -> None:
-        canonical = vault / col["canonical"]
-        raw_paths = [vault / r for r in col["raw"]]
-        events: list[dict] = []
-        for p in [canonical, *raw_paths]:
-            for line in timeline._read_ndjson_lines(p):
-                try:
-                    events.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass
-        if not events:
-            return
-        if len(events) > _DEDUP_MAX_ITEMS:
-            events.sort(key=lambda e: (e.get("event") or "").casefold())
-        groups: list[dict] = []
-        try:
-            for window in _chunked(events):
-                async with gate:
-                    r = await _call_model(
-                        task="timeline-dedup", model=timeline_model, backend=timeline_backend,
-                        schema=schemas.TIMELINE_DEDUP,
-                        prompt=prompts.build_timeline_dedup_prompt(
-                            col["date"], [events[i] for i in window]),
-                        effort=post_effort, detail=col["date"], vault=vault)
-                groups += _offset_groups(r.parsed.get("groups"), window)
-            kept = _select_kept(events, groups)
-        except model_client.CALL_FAILURES:
-            # Dedup failed (e.g. rate limit): leave the canonical AND its raws untouched so the
-            # next ingest retries this collision cleanly. Writing the canonical+raw union back
-            # here would bake in duplicate rows that compound on every later run (#250).
-            return
-        write_text_atomic(canonical, "\n".join(json.dumps(e, ensure_ascii=False) for e in kept) + "\n")
-        # The raws are now merged into the canonical — consume them so they aren't re-collided.
-        for rp in raw_paths:
-            rp.unlink(missing_ok=True)
-
-    await asyncio.gather(*(_dedup(col) for col in cols))
-
-    # 2b. Cross-precision reconciliation (#239, D63): date-keyed buckets never compare a
-    # month-precision event against the specific day it restates. For each month holding both, one
-    # focused model call folds coarse restatements into their day, unioning entity attribution.
-    # Gated on a month carrying both precisions, so most ingests make zero extra calls.
-    # A month with more events than one call should see is compared window by window; each
-    # month is its own files, so months run concurrently like the dedup above.
-    async def _precision(grp: dict) -> None:
-        matches: list[dict] = []
-        try:
-            for cw in _chunked(grp["coarse"]):
-                for pw in _chunked(grp["precise"]):
-                    async with gate:
-                        r = await _call_model(
-                            task="timeline-precision", model=timeline_model, backend=timeline_backend,
-                            schema=schemas.TIMELINE_PRECISION_MATCH, effort=post_effort,
-                            prompt=prompts.build_timeline_precision_prompt(
-                                grp["month"], [grp["coarse"][i] for i in cw],
-                                [grp["precise"][j] for j in pw]),
-                            detail=grp["month"], vault=vault)
-                    for m in r.parsed.get("matches") or []:
-                        if (isinstance(m, dict) and _valid_index(m.get("coarse"), len(cw))
-                                and _valid_index(m.get("precise"), len(pw))):
-                            matches.append({"coarse": cw[m["coarse"]], "precise": pw[m["precise"]]})
-        except model_client.CALL_FAILURES:
-            return   # leave the month untouched rather than risk a bad fold
-        timeline.apply_precision_matches(vault, grp, matches)
-
-    if not out.get("spending_limit"):
-        await asyncio.gather(*(_precision(grp) for grp in timeline.month_precision_groups(vault)))
+    if not _stage_stop(vault, out):
+        await _timeline_dedup_pass(vault, out, timeline_model, timeline_backend, post_effort)
     n_dates, n_events = timeline.rebuild_timeline(vault, quiet=True)
     _say(f"   timeline.md · {n_dates} date{'s' if n_dates != 1 else ''}, "
          f"{n_events} event{'s' if n_events != 1 else ''}")
@@ -3210,72 +3233,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
     elif _stage_stop(vault, out):
         pass   # no briefing this run; `error` keeps the batch pending for the next one
     else:
-        progress.emit("stage", stage="briefing", done=None, total=None)
-        _say("→  writing briefing…")
-        scratchpads = [p.read_text(encoding="utf-8")
-                       for p in sorted((vault / ".watchdog" / "tmp").glob("notes_*.md"))]
-        # A non-zero similarity is only ever recorded for a match at or above chew's own
-        # `dup_threshold`, so every one is an alert — re-applying a fixed 0.85 here silently
-        # dropped the matches a lowered threshold was configured to catch.
-        neardup_alerts = [{"filename": r["filename"], "similarity": r["near_dup_similarity"]}
-                          for r in ok if r.get("near_dup_similarity", 0) > 0]
-        # Fed by the reconciliation pass (#381/D118), which is the only stage that can see a
-        # conflict at all. This used to be scraped off the per-document extraction results, so
-        # the count could only ever include conflicts the extractor happened to be positioned to
-        # notice.
-        # `sources` names the two documents (title, else filename).
-        contradiction_flags = [{"entity": c["entity_name"], "label": c["label"],
-                                "sources": c.get("sources", [])}
-                               for c in out["contradictions"]]
-        # Deterministic pointer, not a model input (D111): count this run's open document
-        # requests (recorded per-document into the ledger by write_vault, at extraction time) so
-        # the briefing can point at requests.md without the requests themselves ever entering a
-        # prompt.
-        n_new_requests = len([
-            r for r in requests.open_requests(vault)
-            if any(s.get("sha256") in ok_shas for s in r.get("sources") or [])
-        ])
-        budget = chunking.prompt_budget_chars(briefing_model, briefing_backend, vault)
-        brief_dups, brief_flags, budget = _fit_briefing_alerts(neardup_alerts, contradiction_flags,
-                                                               budget)
-        earlier = _earlier_documents(vault, ok_shas, budget // 8)
-        budget -= chunking.json_size(earlier)
-        cited, fact_refs = _briefing_cited_facts(vault, ok)
-        # The summaries and titles go with every condensation step but the last (#696).
-        cited = [{**row, "key_facts": c.get("key_facts") or []}
-                 for row, c in zip(_briefing_rows(vault, ok), cited)]
-        brief_results, brief_pads, condensed = _fit_briefing_inputs(cited, scratchpads, budget)
-        if condensed:
-            _say(f"   large batch — briefing input condensed ({condensed['level']})")
-        try:
-            r = await _call_model(
-                task="briefing", model=briefing_model, backend=briefing_backend, schema=schemas.BRIEFING,
-                prompt=prompts.build_briefing_prompt(
-                    brief=brief, results=_with_entity_names(brief_results, _load_entity_names(vault)),
-                    scratchpads=brief_pads,
-                    neardup_alerts=brief_dups, contradiction_flags=brief_flags,
-                    earlier_documents=earlier, documents=len(ok), condensed=condensed),
-                effort=post_effort, vault=vault)
-            out["briefing"] = _write_briefing(vault, r.parsed, ok, neardup_alerts, contradiction_flags,
-                                              n_new_requests, fact_refs=fact_refs)
-        except (model_client.RateLimitError, model_client.ProviderAuthError) as e:
-            out["briefing_error"] = str(e)
-            if isinstance(e, model_client.ProviderAuthError):
-                out["auth_error"] = str(e)
-            _say(f"briefing skipped — {e}")
-        except model_client.ModelError as e:
-            # Everything else (per-doc facts, entity notes, timeline) is already on disk; only the
-            # briefing is lost, and the batch stays pending so post-processing (`bark`) retries it. A
-            # truncation is deterministic — the same input hits the same output cap (#296) — so it
-            # gets the real remedy; `_fit_briefing_inputs` (#696) makes that the backstop, not the
-            # expected outcome of a large batch.
-            out["briefing_error"] = str(e)
-            if e.truncated:
-                _say("briefing not written — the model's output limit was "
-                     "exceeded (this batch is too large to summarize in one pass). Finalize it in "
-                     "smaller batches; everything else was written.")
-            else:
-                _say(f"briefing not written — {e}")
+        await _briefing_stage(vault, out, ok, brief, briefing_model, briefing_backend, post_effort)
 
     # 4. Watch-word scan (deterministic, no model; #165). Scans this run's documents against
     # the vault-root watchlist.md and writes briefings/alerts-<date>.md. No-op if the list is empty.
@@ -3354,195 +3312,33 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
     # 7. What in Review is worth the reporter's time (D492). Last, over everything above.
     if not out.get("spending_limit"):
         await _worth_pass(vault, out, brief, request_dedup_model, request_dedup_backend, post_effort)
+
+    # 8. The story so far (D519): where the whole investigation stands, once there is more to it
+    # than this batch. A failure leaves the last one, which says how many documents it is behind.
+    if out.get("briefing") and not out.get("spending_limit"):
+        await _story_stage(vault, out, brief, set(batch_shas), fo.get("story_model", post_model),
+                           fo.get("story_backend", post_backend), post_effort)
     return out
 
 
-def _load_results(vault: Path) -> list:
-    """Load persisted per-doc results (used by a standalone finalize run)."""
-    out = []
-    for p in sorted((vault / ".watchdog" / "tmp").glob("result_*.json")):
-        try:
-            out.append(_read_json(p))
-        except (OSError, json.JSONDecodeError):
-            pass
-    return out
-
-
-# ── Commit pass (#403 phase 1) ───────────────────────────────────────────────────────────────
-#
-# Extraction stages its output (postflight.run) instead of writing to the vault; this pass
-# runs a deterministic exact-name entity fold over every staged-but-uncommitted artifact
-# (`_batch_exact_fold`, #403 phase 2), then replays the writer (write_vault.run) over each one in
-# the same sorted order, before any post-ingest model call. It runs at the top of `finalize`, so
-# it covers all three entry paths that call it: the tail of an ingest run (a processing run,
-# or processing (`dig`) + post-processing (`bark`)), a standalone post-processing (`bark`), and a resumed run after a
-# rate-limit stop.
-
-def _batch_exact_fold(vault: Path, shas: list[str]) -> None:
-    """Fold high-confidence entity matches across the staged batch before anything commits (D127,
-    D279).
-
-    Walks `shas` in sorted order over an in-memory copy of the registry, applying the same
-    `_reconcile_entity_ids`/`_new_entity`/`_merge_entity` the commit uses, so later documents match
-    earlier ones without touching the registry on disk. Each would-be fold is judged by
-    `identity.classify` with the documents' evidence: only a high-confidence match folds, and each
-    fold is staged as a merge-log entry in the artifact's `identity` block, written to
-    `registry/merges.json` when the document commits. A medium or low match is left as two records
-    (a same-slug one under a fresh slug) for the reconcile pass to route to the model or to Review.
-    Rewrites each staged extraction in place (ids, aliases, role targets, `morgue_entity_id`,
-    `key_facts[].entities`, keeping each fact's original tags in `extracted_entities`) so the
-    commit replays already-folded entities."""
-    from watchdog.pipeline import identity, merge_log
-    from watchdog.pipeline.entity_type import canonical_type
-    from watchdog.pipeline.write_vault import (
-        NameIndex, _merge_entity, _new_entity, _reconcile_entity_ids,
-    )
-
-    # Freshly parsed from disk, so this is already an in-memory copy independent of the real
-    # registry file — mutating it below (reconcile/merge) can never write through to disk.
-    entities_path = vault / ".watchdog" / "registry" / "entities.json"
-    pseudo_reg: dict = (
-        json.loads(entities_path.read_text(encoding="utf-8")) if entities_path.exists() else {}
-    )
-
-    extracted_dir = vault / ".watchdog" / "extracted"
-    # Kept current as the fold walks the batch rather than rebuilt per document (#696).
-    name_index = NameIndex(pseudo_reg)
-    evidence = identity.Evidence(vault, pseudo_reg)
-    profiles: dict[str, identity.Profile] = {}     # existing id -> what the vault says about it
-    for sha in shas:
-        artifact_path = extracted_dir / f"{sha}.json"
-        artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
-        entities = artifact.get("entities") or []
-        evidence.staged = {sha: artifact}
-
-        def judge(entity: dict, existing_id: str, sha=sha, artifact=artifact) -> bool:
-            entry = pseudo_reg[existing_id]
-            if existing_id not in profiles:
-                profiles[existing_id] = evidence.registry_profile(existing_id, entry, exclude={sha})
-            ids = {entity["id"], entity.get("extracted_id", entity["id"])}
-            incoming = evidence.profile(entity["id"], entity["name"], entity["type"], [sha],
-                                        aliases=entity.get("aliases") or (), ids=ids)
-            verdict = identity.classify(incoming, profiles[existing_id], evidence.dismissed())
-            if not verdict or verdict["tier"] != "high":
-                return False
-            entry_log = merge_log.merge_entry(
-                keep={"id": existing_id, "name": entry["name"], "type": canonical_type(entry["type"])},
-                merged={"id": entity.get("extracted_id", entity["id"]), "name": entity["name"],
-                        "type": canonical_type(entity["type"])},
-                tier="high", decided_by="rule", rule=verdict["rule"], reason=verdict["reason"],
-                occurrence=identity.evidence_record(verdict, incoming, sha),
-                undo={"version": merge_log.UNDO_VERSION,
-                      "extracted_id": entity.get("extracted_id", entity["id"]), "documents": [sha],
-                      "changes": [c for c in [merge_log.carried_items(
-                          artifact, sha, {entity["id"], entity.get("extracted_id", entity["id"])})] if c]},
-                run=_run.run_id)
-            stage_identity_log(artifact, entry_log)
-            profiles[existing_id].absorb(incoming)
-            return True
-
-        remap = _reconcile_entity_ids(entities, pseudo_reg, name_index, judge=judge)
-        if remap:
-            # Staged at extraction time, so its events still name the pre-fold ids (D243).
-            timeline.remap_entity_ids(vault, remap, sha=sha)
-            if artifact.get("morgue_entity_id") in remap:
-                artifact["morgue_entity_id"] = remap[artifact["morgue_entity_id"]]
-            for fact in artifact.get("document", {}).get("key_facts", []):
-                tags = fact.get("entities")
-                if tags and any(t in remap for t in tags):
-                    fact.setdefault("extracted_entities", list(tags))
-                    fact["entities"] = [remap.get(t, t) for t in tags]
-
-        for entity in entities:
-            eid = entity["id"]
-            if eid in pseudo_reg:
-                _merge_entity(pseudo_reg[eid], entity, sha)
-            else:
-                pseudo_reg[eid] = _new_entity(entity, sha)
-            name_index.add(eid, pseudo_reg[eid])
-
-        write_text_atomic(artifact_path, json.dumps(artifact, ensure_ascii=False, indent=2))
-    evidence.staged = {}
-
-
-def stage_identity_log(artifact: dict, entry: dict) -> None:
-    """Stage a merge-log entry on a staged extraction, written to `registry/merges.json` when the
-    document commits (I7). A re-run of the same fold stages nothing new."""
-    block = artifact.setdefault("identity", {"version": 1, "log": []})
-    log = block.setdefault("log", [])
-    sha = ((entry.get("occurrences") or [{}])[0]).get("sha")
-    for existing in log:
-        if existing.get("id") == entry["id"] and \
-                ((existing.get("occurrences") or [{}])[0]).get("sha") == sha:
-            existing.update({k: v for k, v in entry.items() if k not in ("first_at", "last_at", "occurrences")})
-            return
-    log.append(entry)
-
-
-def _pending_commits(vault: Path) -> list[str]:
-    """Every sha with a durable extraction artifact (`.watchdog/extracted/<sha>.json`) that is
-    not yet a key in `registry/documents.json` — sorted, so the commit pass that consumes this
-    runs in a fixed order regardless of which document happened to extract first.
-
-    A committed document re-extracted since its queue descriptor was put back (`force`, or Retry
-    extraction, D367) is pending again: its descriptor is still queued, and its artifact is newer
-    than it. The commit removes the descriptor, so it is committed once."""
-    extracted_dir = vault / ".watchdog" / "extracted"
-    if not extracted_dir.exists():
-        return []
-    documents_path = vault / ".watchdog" / "registry" / "documents.json"
-    committed = set(_read_json_or(documents_path, []))
-    queue_dir = vault / ".watchdog" / "queue"
-
-    def re_extracted(p: Path) -> bool:
-        try:
-            return p.stat().st_mtime >= (queue_dir / p.name).stat().st_mtime
-        except OSError:
-            return False
-
-    return sorted(p.stem for p in extracted_dir.glob("*.json")
-                  if p.stem not in committed or re_extracted(p))
-
-
-def _commit_extracted(vault: Path, sha: str, batch=None) -> dict | None:
-    """Replay `write_vault.run` over one staged extraction. Returns `write_vault`'s
-    `{"new_entities", "updated_entities"}`, or None if the artifact is missing or the write failed.
-
-    A failure is caught and logged, leaving the artifact and queue file for the next finalize, so one
-    corrupt artifact doesn't block the rest of the batch. The queue file is removed after a
-    successful write — with `batch`, only once the batch has flushed this document's registry
-    entries."""
-    extracted_path = vault / ".watchdog" / "extracted" / f"{sha}.json"
-    if not extracted_path.exists():
-        return None
-    queue_file = vault / ".watchdog" / "queue" / f"{sha}.json"
-    neardup_data = _read_json_or(queue_file, {}).get("near_dup", {})
-    from watchdog.pipeline.write_vault import run as wv_run
+async def _story_stage(vault: Path, out: dict, brief: str | None, batch: set[str], model: str,
+                       backend: str | None, effort: str | None) -> None:
+    from watchdog.pipeline import story
+    documents = _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {})
+    if not any(sha not in batch for sha in documents):
+        return        # a first batch: its briefing is the whole account
+    msg = _spending_stop()
+    if msg:           # the batch itself is finished, so this does not hold it back
+        _say(f"the story so far was not updated — {msg}")
+        return
+    progress.emit("stage", stage="story", done=None, total=None)
+    _say("→  writing the story so far…")
     try:
-        written = wv_run(extraction_path=extracted_path, vault_path=vault,
-                         neardup_data=neardup_data, quiet=True, batch=batch)
-    except SystemExit as e:
-        if batch is not None:
-            batch.rollback()
-        _say(f"⚠  commit failed for {sha[:12]}… — {e}")
-        _log(vault, f"WARN commit failed for {sha}: {e}")
-        return None
-    except Exception as e:
-        if batch is not None:
-            batch.rollback()
-        _say(f"⚠  commit failed for {sha[:12]}… — {e}")
-        _log(vault, f"WARN commit failed for {sha}: {e}")
-        return None
-    # A thin extraction keeps its queue descriptor for Retry extraction (D367); one that is not
-    # thin drops any copy an earlier, thin extraction of it left.
-    from watchdog.pipeline.ingest_setup import keep_for_retry
-    staged_doc = _read_json_or(extracted_path, {}).get("document") or {}
-    keep_for_retry(vault, sha, bool(staged_doc.get("thin_extraction")))
-    if batch is not None:
-        batch.committed(after_flush=lambda: queue_file.unlink(missing_ok=True))
-    else:
-        queue_file.unlink(missing_ok=True)
-    return written
+        out["story"] = await story.write(vault, brief, batch, model, backend, effort)
+    except model_client.CALL_FAILURES as e:
+        out["story_error"] = str(e)
+        _say(f"the story so far was not updated — {e}")
+        _log(vault, f"WARN story so far not updated — {e}")
 
 
 async def _reconcile_pre_commit(vault: Path, shas: list[str], post_model: str,
@@ -3716,80 +3512,6 @@ async def _reconcile_pre_commit(vault: Path, shas: list[str], post_model: str,
     return result
 
 
-def _commit_pending(vault: Path, shas: list[str] | None = None) -> dict:
-    """Commit every staged-but-uncommitted extraction to the vault, in sorted sha order, before
-    any post-ingest model call runs. Patches each committed document's persisted
-    `result_<sha>.json` with the writer's new/updated entity split, if that file still exists —
-    at extraction time `_finish_extraction` could not know it (write_vault hadn't run yet), so
-    the briefing prompt would otherwise never see it (#150's `key_facts` still ride along either
-    way).
-
-    `shas`, when given (by `finalize`, which has already computed and exact-folded them ahead of
-    its own pre-commit reconciliation pass), is used as-is — no redundant re-fold. Standalone
-    callers (tests; a bare commit pass with no reconciliation) can omit it and get the old
-    self-contained behaviour: compute the pending set and fold it here.
-
-    Returns ``{"committed": n, "written": {sha: {"new_entities", "updated_entities"}, ...}}`` —
-    the per-sha split is also returned (not just patched to disk) so `run()` can sync it onto
-    its own in-memory `results` list, which is built before this pass ever runs and would
-    otherwise keep reporting an empty new/updated split for the life of that call."""
-    # The first documents of a new investigation are processed by this version of the pipeline,
-    # so an investigation older than the stamp (D336) starts with every migration applied.
-    from watchdog.pipeline import migrations
-    migrations.stamp_if_new(vault)
-    if shas is None:
-        shas = _pending_commits(vault)
-        if not shas:
-            return {"committed": 0, "written": {}}
-        _batch_exact_fold(vault, shas)
-    elif not shas:
-        return {"committed": 0, "written": {}}
-    _say(f"→  committing {len(shas)} document{'s' if len(shas) != 1 else ''} "
-         f"to the vault…")
-    tmp_dir = vault / ".watchdog" / "tmp"
-    written_map: dict[str, dict] = {}
-    from watchdog.pipeline.write_vault import RegistryBatch
-    # One in-memory registry for the whole pass, flushed every few dozen documents (#696) — not
-    # re-read and rewritten in full for each one. A small batch still persists after every
-    # document, as before: the rewrite cost only matters at scale, and per-document commits keep
-    # a crash from undoing any document that had already finished.
-    flush_every = 1 if len(shas) <= _PER_DOCUMENT_FLUSH_MAX else 50
-    with RegistryBatch(vault, flush_every=flush_every) as batch:
-        for n, sha in enumerate(shas, 1):
-            progress.emit("stage", stage="commit", done=n - 1, total=len(shas))
-            written = _commit_extracted(vault, sha, batch=batch)
-            if written:
-                written_map[sha] = written
-    for sha, written in written_map.items():
-        result_path = tmp_dir / f"result_{sha}.json"
-        if not result_path.exists():
-            continue
-        try:
-            result = _read_json(result_path)
-        except (OSError, json.JSONDecodeError):
-            continue
-        result["new_entities"] = written.get("new_entities", [])
-        result["updated_entities"] = written.get("updated_entities", [])
-        result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
-    return {"committed": len(shas), "written": written_map}
-
-
-def _clear_post_ingest_inputs(vault: Path) -> None:
-    """Remove the per-run post-ingest inputs once they have been finalized cleanly."""
-    tmp = vault / ".watchdog" / "tmp"
-    for p in list(tmp.glob("result_*.json")) + list(tmp.glob("notes_*.md")):
-        p.unlink(missing_ok=True)
-
-
-def has_pending_finalization(vault: Path) -> bool:
-    """True if an extracted-but-not-finalized batch is waiting: per-document results in tmp (e.g. a
-    rate-limited run), or a staged extraction not yet committed to the vault. The second matters on
-    its own — results can be gone while the staged artifact remains, and a document in that state
-    used to be skipped by `dig` ("already extracted") and refused by `bark` ("nothing to finalize")
-    indefinitely."""
-    return any((vault / ".watchdog" / "tmp").glob("result_*.json")) or bool(_pending_commits(vault))
-
-
 def _restore_missing_results(vault: Path, shas: list[str]) -> None:
     """Rebuild `result_<sha>.json` from the staged extraction for any pending commit that lacks
     one, so the briefing covers every document this finalize commits rather than only those whose
@@ -3807,36 +3529,6 @@ def _restore_missing_results(vault: Path, shas: list[str]) -> None:
         filename = (extraction.get("document") or {}).get("filename") or queue.get("filename") or sha[:12]
         result = _compact_result(sha, filename, extraction, queue.get("near_dup") or {}, None, {})
         result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
-
-
-def pending_finalization(vault: Path) -> dict:
-    """Best-effort counts for an extracted-but-not-finalized batch sitting in tmp.
-
-    Entity count uses the same gate as `synthesis_bundle.build_bundle` — registry
-    `appears_in >= 2` (D26) — over the entities mentioned in this batch's staged
-    extractions (``.watchdog/extracted/<sha>.json``, one per ``result_<sha>.json``)."""
-    tmp = vault / ".watchdog" / "tmp"
-    results = list(tmp.glob("result_*.json"))
-    entities = 0
-    try:
-        reg_path = vault / ".watchdog" / "registry" / "entities.json"
-        registry = _read_json(reg_path) if reg_path.exists() else {}
-        extracted_dir = vault / ".watchdog" / "extracted"
-        touched: set = set()
-        for p in results:
-            sha = p.stem[len("result_"):]
-            art = extracted_dir / f"{sha}.json"
-            if not art.exists():
-                continue
-            artifact = _read_json(art)
-            for e in artifact.get("entities") or []:
-                if e.get("id"):
-                    touched.add(e["id"])
-        entities = sum(1 for eid in touched
-                       if len(registry.get(eid, {}).get("appears_in", [])) >= 2)
-    except (OSError, json.JSONDecodeError):
-        pass
-    return {"docs": len(results), "entities": entities}
 
 
 async def finalize(vault: Path, *, post_model: str = defaults.FINALIZER_MODEL, brief: str | None = None,
@@ -3886,8 +3578,14 @@ def _history_cause(vault: Path, shas: list[str]) -> dict:
 # steps: a stage that has nothing to do emits nothing and is simply passed. Keep it in step with
 # the code below; tests/test_progress.py checks every emitted stage against it.
 POST_STAGES = ("fact-tags", "fold", "reconcile", "role-targets", "dates", "commit",
-               "contradictions", "relationships", "synthesis", "timeline",
-               "briefing", "request-sources", "requests", "review-worth")
+               "contradictions", "synthesis", "timeline",
+               "briefing", "request-sources", "requests", "review-worth", "story")
+
+
+def _not_saved(vault: Path, reasons: dict[str, str]) -> list[dict]:
+    """The documents of a batch that could not be saved, for the run's summary and the app."""
+    return [{"sha256": sha, "filename": _queued_filename(vault, sha) or sha[:12], "reason": reason}
+            for sha, reason in sorted(reasons.items())]
 
 
 async def _finalize(vault: Path, *, post_model: str, brief: str | None, results: list | None,
@@ -3900,9 +3598,11 @@ async def _finalize(vault: Path, *, post_model: str, brief: str | None, results:
                            "finalizer_overrides": finalizer_overrides}
         _begin_usage_run(vault, benchmark_arm_id=benchmark_arm_id, config_snapshot=config_snapshot)
 
-    shas = _pending_commits(vault)
+    # One stored extraction that can't be read must not stop the others (D506).
+    not_saved = unreadable(vault, _pending_commits(vault))
+    shas = [s for s in _pending_commits(vault) if s not in not_saved]
     _restore_missing_results(vault, shas)
-    progress.emit("plan", stages=[s for s in POST_STAGES if not (skip_briefing and s == "briefing")])
+    progress.emit("plan", stages=[s for s in POST_STAGES if not (skip_briefing and s in ("briefing", "story"))])
     rec_result: dict = {"merged": [], "remap": {}, "contradictions": [], "error": None}
     # The spending limit before the first finishing stage (D324). Reconciliation must come before
     # the commit (I7), so a stop here commits nothing and the whole batch stays pending.
@@ -3928,7 +3628,7 @@ async def _finalize(vault: Path, *, post_model: str, brief: str | None, results:
         # message that fits a synthesis/briefing failure.
         out = {"synthesized": 0, "timeline_collisions": 0, "briefing": None,
                "merged": [], "contradictions": [], "error": rec_result["error"],
-               "committed_writes": {}, "commit_skipped": True}
+               "committed_writes": {}, "commit_skipped": True, "not_saved": _not_saved(vault, not_saved)}
         if rec_result.get("auth_error"):
             out["auth_error"] = rec_result["auth_error"]
         if rec_result.get("spending_limit"):
@@ -3941,23 +3641,50 @@ async def _finalize(vault: Path, *, post_model: str, brief: str | None, results:
     # on the staged extractions so the commit writes them.
     await _role_target_pass(vault, shas, finalizer_overrides, post_model, post_backend, post_effort)
     await _date_pass(vault, shas, finalizer_overrides, post_model, post_backend, post_effort)
+    # Found before saving and applied after it, so they are kept on disk in between (D506): facts
+    # already saved are never compared with each other again.
+    remap = rec_result.get("remap") or {}
+    rec_result["contradictions"] = pending_contradictions(vault, remap) + (rec_result.get("contradictions") or [])
+    keep_contradictions(vault, rec_result["contradictions"], remap)
     commit_summary = _commit_pending(vault, shas)
+    not_saved.update(commit_summary["failed"])
     progress.emit("stage", stage="commit", done=len(shas), total=len(shas))
     if brief is None:
         brief = _read_brief(vault)
     if results is None:
         results = _load_results(vault)
-    out = await _post_ingest(vault, results, brief, post_model, post_effort, post_backend, rec_result,
-                             skip_briefing=skip_briefing, finalizer_overrides=finalizer_overrides)
+    results = [r for r in results if r.get("sha256") not in not_saved]
+    if results or rec_result["contradictions"] or not not_saved:
+        out = await _post_ingest(vault, results, brief, post_model, post_effort, post_backend, rec_result,
+                                 skip_briefing=skip_briefing, finalizer_overrides=finalizer_overrides)
+    else:       # nothing was saved, so there is nothing to summarize or brief
+        out = {"synthesized": 0, "timeline_collisions": 0, "briefing": None,
+               "merged": rec_result.get("merged", []), "contradictions": []}
+    out["not_saved"] = _not_saved(vault, not_saved)
     # Surfaced so `run()` can sync the writer's new/updated split onto its own in-memory
     # `summary["results"]`, built before this pass ever runs (see `_commit_pending`'s docstring).
     out["committed_writes"] = commit_summary["written"]
     if not out.get("error") and not out.get("briefing_error"):
-        _clear_post_ingest_inputs(vault)
+        _clear_post_ingest_inputs(vault, keep=not_saved)
     if standalone_usage:
         out["usage_path"], out["usage"] = _end_usage_run(vault)
     progress.emit("stage", stage="done", done=None, total=None, path=out.get("briefing"))
     return out
+
+
+def _count_not_saved(summary: dict, not_saved: list[dict]) -> None:
+    """Count the documents that were extracted but could not be saved as failed, in `summary`. One
+    an earlier run extracted joins the list."""
+    summary["not_saved"] = not_saved
+    by_sha = {r.get("sha256"): r for r in summary["results"]}
+    for doc in not_saved:
+        r = by_sha.get(doc["sha256"])
+        if r is None:
+            r = {"sha256": doc["sha256"], "filename": doc["filename"]}
+            summary["results"].append(r)
+        r.update(status="failed", reason=f"could not be saved: {doc['reason']}", not_saved=True)
+    for key, status in (("extracted", "ok"), ("skipped", "skipped"), ("failed", "failed")):
+        summary[key] = sum(1 for r in summary["results"] if r.get("status") == status)
 
 
 async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
@@ -4036,12 +3763,14 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         batch_out = await _run_batch(vault, shas, brief, extract_model, pinned_skill,
                                      extract_effort, concurrency, classify_model, classify_pages,
                                      classify_backend, backend=extract_backend, force=force,
-                                     classify_effort=classify_effort)
+                                     classify_effort=classify_effort, wait=wait)
         results = batch_out["results"]
-        cancelled_flag = False
-        rate_limit_msg = None
-        rate_limit_resets_at = None
-        provider_unavailable = False
+        # Why it stopped before anything was submitted, if it did: the same rule as below (D506).
+        cancelled_flag = bool(batch_out.get("stopped"))
+        rate_limit_msg = batch_out.get("rate_limit")
+        rate_limit_resets_at = batch_out.get("resets_at")
+        provider_unavailable = bool(batch_out.get("unavailable"))
+        _run.halted = False
         extra_summary = {"batch_pending": batch_out.get("batch_pending", False)}
         if batch_out.get("auth_error"):
             extra_summary["auth_error"] = batch_out["auth_error"]
@@ -4127,50 +3856,8 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
             async with sem, _call_slot():
                 yield
         _run.section_slot = _extra_section_slot
-        cancelled = asyncio.Event()
-        stop_reason: dict = {}      # {"rate_limit": "<notice>"} when a limit stopped the batch
-        tasks: list = []
-        under_way: set = set()      # tasks past every wait, with a document being extracted
-
-        def _request_stop(rate_limit: str | None = None, resets_at: int | None = None,
-                          unavailable: bool = False,
-                          auth_error: str | None = None, spending_limit: str | None = None) -> None:
-            """Stop the batch once: flag it, record why, cancel in-flight work. Idempotent.
-
-            A spending-limit stop (D324) cancels nothing, and a rate limit or an outage (D448)
-            only the documents not yet under way: a call already sent is paid for either way, so
-            each in-flight document stops at its own next checkpoint instead. A refused key or
-            account still cancels everything, since a call left running could be billed in a way
-            the reporter did not choose (D406)."""
-            if cancelled.is_set():
-                return
-            cancelled.set()
-            if rate_limit:
-                stop_reason["rate_limit"] = rate_limit
-                stop_reason["resets_at"] = resets_at
-                stop_reason["unavailable"] = unavailable
-            if auth_error:
-                stop_reason["auth_error"] = auth_error
-            if spending_limit:
-                stop_reason["spending_limit"] = spending_limit
-                return
-            _run.halted = bool(rate_limit)
-            for t in tasks:
-                if not (_run.halted and t in under_way):
-                    t.cancel()
-
-        def _spending_stopped(sha: str, msg: str, started: bool = False) -> dict:
-            if started:   # its row showed it under way; it is back in the queue
-                progress.emit("doc", sha=sha, filename=_queued_filename(vault, sha) or "",
-                              state="queued",
-                              detail="the run is stopping" if _run.halted else "spending limit")
-            if not cancelled.is_set():
-                print()
-                _say(msg)
-                progress.emit("message", text=msg)
-                _log(vault, f"SPENDING LIMIT {msg}")
-                _request_stop(spending_limit=msg)
-            return {"sha256": sha, "filename": "", "status": "cancelled"}
+        stops = Stops(vault, wait=wait, rate=lambda records: _recent_token_rate(records))
+        cancelled, tasks = stops.cancelled, stops.tasks
 
         @contextlib.asynccontextmanager
         async def _admitted(sha: str):
@@ -4200,80 +3887,16 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                 async with sem, _admitted(sha), _call_slot():
                     if cancelled.is_set():
                         return {"sha256": sha, "filename": "", "status": "cancelled"}
-                    under_way.add(asyncio.current_task())
+                    stops.under_way.add(asyncio.current_task())
                     # Before the document is sent (D324): recorded spend against the limit.
                     msg = _spending_stop()
                     if msg:
-                        return _spending_stopped(sha, msg)
-                    try:
-                        return await _extract_document(vault, sha, brief, extract_model, classify_model,
-                                                       classify_pages, pinned_skill, extract_effort,
-                                                       extract_backend, classify_backend, classify_effort,
-                                                       force=force, verify_pass=verify,
-                                                       pf=preflight.run(vault, sha, registry=registry_ctx))
-                    except model_client.RateLimitError as e:  # session-wide — stop, leave queued for resume
-                        if not cancelled.is_set():
-                            print()
-                            # An outage (D444) stops and resumes the run the same way.
-                            down = isinstance(e, model_client.ProviderUnavailableError)
-                            what = "Provider unavailable" if down else "Rate limit reached"
-                            progress.emit("doc", sha=sha, filename=_queued_filename(vault, sha) or "",
-                                          state="failed",
-                                          detail="provider unavailable" if down else "rate limit")
-                            progress.emit("message", text=f"{what}: {e}")
-                            _say(f"{what} — {e}")
-                            if down:
-                                _log(vault, f"PROVIDER UNAVAILABLE {e}")
-                            # #563: ground the "lower extract_concurrency" advice below in the actual
-                            # numbers instead of leaving it a guess — the tokens/min this run was
-                            # sustaining right before the stop, and (when the provider sent them) the
-                            # last-seen remaining/limit off the 429 itself.
-                            detail_parts = []
-                            rate = _recent_token_rate(_run.usage) if _run.usage and not down else 0
-                            if rate:
-                                detail_parts.append(f"~{rate:,} tokens/min observed")
-                            rl = e.rate_limit or {}
-                            remaining, limit = rl.get("remaining_tokens"), rl.get("limit_tokens")
-                            if remaining is not None and limit is not None:
-                                detail_parts.append(f"provider reported {remaining:,}/{limit:,} tokens remaining")
-                            elif limit is not None:
-                                detail_parts.append(f"provider token limit {limit:,}/min")
-                            if detail_parts:
-                                _say(f"{'; '.join(detail_parts)} — consider a lower "
-                                     f"extract_concurrency.")
-                            if wait:
-                                _say("Stopping; finished documents are saved. "
-                                     "Waiting to resume automatically once it "
-                                     f"{'is back' if down else 'resets'}.")
-                            else:
-                                _say("Stopping; finished documents are saved. Add documents again "
-                                     f"once it {'is back' if down else 'resets'} to continue.")
-                            _request_stop(rate_limit=str(e), resets_at=e.resets_at, unavailable=down)
-                            others = sum(1 for t in under_way if not t.done()) - 1
-                            if others > 0:
-                                _say(f"{others} other document{'s' if others != 1 else ''} already "
-                                     f"under way will finish what was sent first.")
-                        else:     # the same limit, met by a call that was already under way
-                            progress.emit("doc", sha=sha, filename=_queued_filename(vault, sha) or "",
-                                          state="queued", detail="the run is stopping")
-                        return {"sha256": sha, "filename": "", "status": "cancelled"}
-                    except model_client.ProviderAuthError as e:
-                        # A bad key or an empty balance fails every document the same way —
-                        # stop and leave them queued rather than quarantine each one.
-                        if not cancelled.is_set():
-                            print()
-                            _say(f"The provider refused this run — {e}")
-                            _say("Stopping; finished documents are saved and the rest stay "
-                                 "queued. "
-                                 + "Fix the key or balance in Settings, then add documents again.")
-                            _request_stop(auth_error=str(e))
-                        return {"sha256": sha, "filename": "", "status": "cancelled"}
-                    except SpendingLimitReached as e:    # between calls — queue file and checkpoints stay
-                        return _spending_stopped(sha, str(e), started=True)
-                    except asyncio.CancelledError:       # a Stop mid-document — queue file stays
-                        return {"sha256": sha, "filename": "", "status": "cancelled"}
-                    except Exception as e:               # one bad doc must not sink the batch
-                        return _fail(vault, sha, "", f"unexpected error: {e}")
+                        return stops.spending(sha, msg)
+                    return await stops.attempt(sha, lambda: _extract_document(
+                        vault, sha, brief, extract_model, classify_model, classify_pages, pinned_skill,
+                        extract_effort, extract_backend, classify_backend, classify_effort,
+                        force=force, verify_pass=verify,
+                        pf=preflight.run(vault, sha, registry=registry_ctx)))
             except asyncio.CancelledError:       # stopped while waiting for a slot or for headroom
                 return {"sha256": sha, "filename": "", "status": "cancelled"}
             finally:
@@ -4284,23 +3907,10 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         # are already written to the vault; unfinished ones keep their queue file for resume.
         tasks[:] = [asyncio.ensure_future(_guarded(s)) for s in shas]
 
-        def _on_interrupt() -> None:
-            if cancelled.is_set():
-                # A spending limit, a rate limit or an outage lets in-flight documents run to
-                # their next checkpoint; Stop still cancels them.
-                if (stop_reason.get("spending_limit") or _run.halted) and not stop_reason.get("interrupted"):
-                    stop_reason["interrupted"] = True
-                    for t in tasks:
-                        t.cancel()
-                return
-            print()
-            _say("Interrupted — finishing current writes, then stopping…")
-            _request_stop()
-
         loop = asyncio.get_running_loop()
         handler_set = False
         try:
-            loop.add_signal_handler(signal.SIGINT, _on_interrupt)
+            loop.add_signal_handler(signal.SIGINT, stops.interrupt)
             handler_set = True
         except (NotImplementedError, RuntimeError):
             # e.g. non-main thread, or Windows' Proactor event loop, which never supports
@@ -4336,12 +3946,10 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                                           if t.done() and not t.cancelled()]
         cancelled_flag = cancelled.is_set()
         _run.halted = False      # every document has stopped
-        rate_limit_msg = stop_reason.get("rate_limit")
-        rate_limit_resets_at = stop_reason.get("resets_at")
-        provider_unavailable = bool(stop_reason.get("unavailable"))
-        extra_summary = {"auth_error": stop_reason["auth_error"]} if stop_reason.get("auth_error") else {}
-        if stop_reason.get("spending_limit"):
-            extra_summary["spending_limit"] = stop_reason["spending_limit"]
+        rate_limit_msg = stops.reason.get("rate_limit")
+        rate_limit_resets_at = stops.reason.get("resets_at")
+        provider_unavailable = bool(stops.reason.get("unavailable"))
+        extra_summary = {k: stops.reason[k] for k in ("auth_error", "spending_limit") if stops.reason.get(k)}
         if batch_out.get("batch_pending"):
             extra_summary["batch_pending"] = True
 
@@ -4394,13 +4002,13 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                 if w:
                     r["new_entities"] = w.get("new_entities", [])
                     r["updated_entities"] = w.get("updated_entities", [])
+            _count_not_saved(summary, summary["post_ingest"].get("not_saved") or [])
             _update_graph_colours(vault)
         except Exception as e:   # post-ingest is enrichment — never let it crash a saved batch
             summary["post_ingest_error"] = str(e)
             print()
             _say(f"Post-processing incomplete — {e}")
-            _say(f"Your {summary['extracted']} extracted document"
-                 f"{'s are' if summary['extracted'] != 1 else ' is'} saved.")
+            _say("Everything extracted is kept. Add documents again to finish.")
     _run.board = None
     state = "rate-limited" if summary["rate_limited"] else ("cancelled" if cancelled_flag else "complete")
     _log(vault, f"INGEST {state} — {summary['extracted']} extracted, "
@@ -4410,7 +4018,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
     # consumed — the input a later estimate calibrates against. None (not 0) when nothing
     # extracted, so a skipped/all-cached run doesn't masquerade as a zero-token calibration point.
     est_input_tokens = sum(r.get("est_input_tokens") or 0 for r in results
-                           if r.get("status") == "ok") or None
+                           if r.get("status") == "ok" or r.get("not_saved")) or None
     summary["usage_path"], summary["usage"] = _end_usage_run(vault, est_input_tokens=est_input_tokens)
     progress.emit("stage", stage="done", done=summary["extracted"] + summary["skipped"],
                   total=len(shas), path=(summary.get("post_ingest") or {}).get("briefing"))

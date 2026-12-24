@@ -20,7 +20,7 @@ def _synthesized(tmp_path, mixed):
     sha = next(iter(json.loads((vault / ".watchdog/registry/documents.json").read_text())))
     (vault / ".watchdog/extracted").mkdir(exist_ok=True)
     (vault / f".watchdog/extracted/{sha}.json").write_text(staged)
-    bundle = build_bundle(vault, [sha], min_docs=1)
+    bundle = build_bundle(vault, [sha], only=["alice-smith"])
     ref = next(iter(bundle["meta"]["alice-smith"]["fact_refs"]), None)
     text = mixed(ref) if callable(mixed) else mixed
     apply_bundle(_write_result(vault, [{"entity_id": "alice-smith", "summary": "A director.", "mixed": text}]),

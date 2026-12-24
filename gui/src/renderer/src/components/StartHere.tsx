@@ -3,7 +3,7 @@
 // A watchlist term is one item, with the documents it was found in (D328). Once a run has sorted
 // Review, Worth your time (D492) takes its place: `WorthList`.
 
-import { ArrowRight, Bell, FileQuestion, Lightbulb, Swords } from 'lucide-react'
+import { ArrowRight, Bell, FileQuestion, Lightbulb, NotebookPen, Swords } from 'lucide-react'
 import type { ReviewKind, StartHereItem, WorthItem } from '@shared/api'
 import { fmtNum } from '@renderer/lib/format'
 import './starthere.css'
@@ -73,8 +73,8 @@ export function StartHereList({ items, onPick, compact }: { items: StartHereItem
   )
 }
 
-const WORTH_ICON: Record<WorthItem['kind'], typeof Swords> = { contradictions: Swords, leads: Lightbulb, requests: FileQuestion }
-export const WORTH_LABEL: Record<WorthItem['kind'], string> = { contradictions: 'Contradiction', leads: 'Inferred link', requests: 'Document request' }
+const WORTH_ICON: Record<WorthItem['kind'], typeof Swords> = { contradictions: Swords, leads: Lightbulb, requests: FileQuestion, notes: NotebookPen }
+export const WORTH_LABEL: Record<WorthItem['kind'], string> = { contradictions: 'Contradiction', leads: 'Inferred link', requests: 'Document request', notes: 'Lead from a document' }
 
 /** Worth your time (D492): each item's headline and why it matters. */
 export function WorthList({ items, onPick }: { items: WorthItem[]; onPick: (item: WorthItem) => void }) {

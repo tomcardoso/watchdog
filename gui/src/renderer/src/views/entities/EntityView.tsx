@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, Check, CalendarClock, Clock, ExternalLink, Eye, EyeOff, FileText, GitMerge, Link2, ListChecks, MessageSquare, MoreHorizontal, Network, PencilLine, RefreshCw, ScanSearch, Sparkles, Undo2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, Check, CalendarClock, Clock, ExternalLink, Eye, EyeOff, FileText, GitMerge, Link2, ListChecks, MessageSquare, MoreHorizontal, Network, PencilLine, RefreshCw, ScanSearch, Undo2 } from 'lucide-react'
 import { CSSProperties, useMemo, useState } from 'react'
 import { DocThumb } from '@renderer/components/DocThumb'
 import { EntityAvatar, EntityChip } from '@renderer/components/EntityChip'
@@ -6,6 +6,7 @@ import { DisputedBadge } from '@renderer/components/FactCheck'
 import { HistoryButton } from '@renderer/components/FileHistory'
 import { Markdown } from '@renderer/components/Markdown'
 import { NotesEditor, cleanNotes } from '@renderer/components/NotesEditor'
+import { WriteNow } from '@renderer/components/WriteNow'
 import { Badge, Button, Callout, Dropdown, ErrorNote, Skeleton } from '@renderer/components/ui'
 import type { EntityDetail, Relationship, TimelineEvent } from '@shared/api'
 import { typeMeta } from '@renderer/lib/entityTypes'
@@ -103,7 +104,7 @@ export default function EntityView() {
               <Fact v={fmtDate(e.last_updated) || '—'} l="Last updated" small />
             </div>
             <div className="ent-actions">
-              <Button variant="primary" icon={MessageSquare} onClick={() => navigate({ view: 'ask', prompt: `/watchdog-query Tell me about ${e.name}` })}>
+              <Button variant="primary" icon={MessageSquare} disabled={!e.note} onClick={() => e.note && navigate({ view: 'ask', about: { title: e.name, ref: e.note } })}>
                 Ask Claude about this
               </Button>
               <Button icon={Network} onClick={() => navigate({ view: 'graph', focus: e.id })}>
@@ -278,9 +279,7 @@ function SummarySection({ e }: { e: EntityDetail }) {
   return (
     <section className="ent-sec">
       <SecTitle icon={BookOpen} title="Summary">
-        <Button variant="ghost" size="sm" icon={Sparkles} onClick={() => navigate({ view: 'ask', prompt: `/watchdog-entity ${e.id}` })} tip="Re-write the summary from every source in a Claude session">
-          Refresh from all sources
-        </Button>
+        {e.facts.length > 0 && <WriteSummary e={e} update={!!summary?.trim()} />}
       </SecTitle>
       {summary?.trim() ? (
         <div className="ent-ai">
@@ -296,6 +295,25 @@ function SummarySection({ e }: { e: EntityDetail }) {
         <NoSummary e={e} />
       )}
     </section>
+  )
+}
+
+/** Write this entity's summary now, or write it again from the facts as they stand (D520). */
+function WriteSummary({ e, update }: { e: EntityDetail; update: boolean }) {
+  const vault = useVault()
+  return (
+    <WriteNow
+      label={update ? 'Update summary' : 'Write a summary'}
+      title={update ? `Update the summary of ${e.name}` : `Write a summary of ${e.name}`}
+      verb={update ? 'Update' : 'Write it'}
+      variant="ghost"
+      estimate="entity.summaryEstimate"
+      params={{ vault, id: e.id }}
+      start={() => call('jobs.writeSummary', { vault, id: e.id })}
+    >
+      An AI model reads the facts on this page and writes a short summary, with a citation for what it says. Watchdog then keeps it up to date as you add documents.
+      {update && ' The new version replaces this one, which stays in the page’s history.'}
+    </WriteNow>
   )
 }
 
@@ -319,8 +337,8 @@ function NoSummary({ e }: { e: EntityDetail }) {
       ))}
       <div className="ent-empty-line">
         {e.doc_count < 2
-          ? 'Named in one document. A summary is written once a second one names it.'
-          : 'No summary has been written yet.'}
+          ? 'Named in one document, so no summary was written.'
+          : 'No summary has been written. Watchdog writes one by itself only for the names that matter most here.'}
         {e.facts.length > 0 && (e.facts.length === 1 ? ' The one fact about it is below.' : ` The ${fmtNum(e.facts.length)} facts about it are below.`)}
       </div>
     </div>

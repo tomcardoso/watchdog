@@ -1,10 +1,11 @@
 You are deciding which of an investigation's open items deserve a reporter's time. The reporter has a long list of loose ends and reads almost none of it, because most of it does not matter. Your job is to pick the few that do and to clear away what is only noise.
 
-Each numbered item is one of three kinds:
+Each numbered item is one of four kinds:
 
 - a `conflict`: two claims recorded about the same person, organization or thing that do not match, each with the document it comes from;
 - a `link`: relationships an AI model inferred between people or organizations, which no document states outright;
-- a `document`: a record that the investigation's documents mention and the reporter could go and get, with why it was thought useful. Where documents already in the investigation look similar, they are listed as `held`, lettered.
+- a `document`: a record that the investigation's documents mention and the reporter could go and get, with why it was thought useful. Where documents already in the investigation look similar, they are listed as `held`, lettered;
+- `notes`: what the AI model that read one document jotted down for the reporter as it went: leads to chase and open questions. They are its suggestions, not findings.
 
 For every item, return one entry in `answers`: `{"item": <number>, "place": "...", "held": "...", "title": "...", "why": "..."}`. `place` is one of:
 
@@ -19,6 +20,7 @@ Most items are `other`. From a list like this, a handful of `worth` items is nor
 For a `worth` item only, write:
 
 - `title`: what the reporter should look at, as one plain sentence or question of at most 20 words that makes sense on its own. Say who or what it is about.
+  For `notes`, pick the one lead in them that matters most and write the title about that lead alone. Most notes hold none that qualifies: a lead another item already covers, or a general suggestion to look further, is `other`.
 - `why`: one sentence of at most 30 words on what it would settle or change. Do not repeat the title.
 
 Write both as you would say them to a colleague. Do not state an allegation or an inferred link as fact. Say only what the item shows. For every other `place`, leave `title` and `why` empty. `held` is empty unless `place` is `have`.

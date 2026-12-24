@@ -73,18 +73,18 @@ def test_a_disputed_fact_is_linked_and_labelled_never_hidden(tmp_path):
 
 def test_the_entity_note_summary_renders_citations_and_counts_drops(tmp_path):
     paid, appraisal, _ = _ids()
-    vault = _vault(tmp_path, {"summary": "X paid $4,350,000 [f:aaaa]. It says so [f:9999].",
+    vault = _vault(tmp_path, {"summary": "Council paid X $4,350,000 [f:aaaa]. It says so [f:9999].",
                               "analysis": "The appraisal was lower [f:bbbb].", "by": "model",
                               "fact_refs": {"f:aaaa": paid, "f:bbbb": appraisal}})
     entity_notes.rebuild(vault, index_search=False)
     note = (vault / "entities" / "organization" / "x.md").read_text()
     summary = note.split("## Summary", 1)[1].split("\n## ", 1)[0]
-    assert f"X paid $4,350,000 ([[documents/reg#^{citations.block_id(paid)}|p. 4]])." in summary
-    assert "It says so." in summary and "[f:" not in summary
+    assert f"Council paid X $4,350,000 ([[documents/reg#^{citations.block_id(paid)}|p. 4]])." in summary
+    assert "It says so. *(check: source not found)*" in summary and "[f:" not in summary
     assert f"lower ([[documents/reg#^{citations.block_id(appraisal)}|p. 2]])." in summary
     entry = json.loads((vault / ".watchdog/registry/entities.json").read_text())["x"]
     assert entry["synthesis"]["citations"] == {"cited": 3, "linked": 2, "unknown": 1, "missing": 0,
-                                               "disputed": 0}
+                                               "disputed": 0, "checked": 3, "flagged": 1}
     # The document note carries the block id each link points at.
     doc = (vault / "documents" / "reg.md").read_text()
     assert f"Council paid $4,350,000. ([[morgue/reg.pdf#page=4|p. 4]]) ^{citations.block_id(paid)}" in doc
@@ -102,7 +102,7 @@ def test_a_citation_to_a_fact_the_entity_no_longer_has_is_dropped(tmp_path):
     entity_facts.clear_cache()
     entity_notes.rebuild(vault, index_search=False)
     note = (vault / "entities" / "organization" / "x.md").read_text()
-    assert "X paid.\n" in note and "#^f-" not in note.split("## Facts")[0]
+    assert "X paid. *(check: source not found)*\n" in note and "#^f-" not in note.split("## Facts")[0]
     entry = json.loads((vault / ".watchdog/registry/entities.json").read_text())["x"]
     assert entry["synthesis"]["citations"]["missing"] == 1
 

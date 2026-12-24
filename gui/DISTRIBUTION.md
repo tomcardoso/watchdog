@@ -103,6 +103,12 @@ An unsigned macOS build opens only after the user allows it in System Settings â
 Security, and an unsigned Windows installer shows a SmartScreen warning; the in-app updater also
 needs a signed macOS build to install updates.
 
+## Electron's switches
+
+The packaged app closes the switches that would let another program run it as a plain Node process
+or attach Node's debugger, and checks its own code file (`electronFuses`, D514). They are set before
+signing. To read them from a built app: `npx electron-fuses read --app <path to Watchdog.app>`.
+
 ## Updates
 
 `src/main/updater.ts` uses electron-updater with a generic feed, set in

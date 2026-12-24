@@ -26,7 +26,7 @@ def _ids(ids, all_) -> list[str] | None:
     return [i.strip() for i in ids]
 
 
-def _auth(backend: str | None, vault=None) -> dict:
+def _auth(backend: str | None, vault=None, what: str = "the re-check") -> dict:
     """Claude auth matters only when the model is a Claude one (as post-processing (`bark`) checks).
     Anything that would bill it another way than chosen stops the re-check before it starts (D408)."""
     from watchdog.auth import billing_problem, resolve_auth
@@ -37,7 +37,7 @@ def _auth(backend: str | None, vault=None) -> dict:
     mode = a.get("mode")
     if mode == "none":
         return {"mode": mode, "ok": False, "reason": a.get("reason") or "No way to reach Claude is set up yet."}
-    problem = billing_problem(mode, vault, "the re-check")
+    problem = billing_problem(mode, vault, what)
     return {"mode": mode, "ok": problem is None, "reason": problem}
 
 

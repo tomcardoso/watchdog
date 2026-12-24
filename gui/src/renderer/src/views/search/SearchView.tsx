@@ -356,6 +356,7 @@ const KIND_LABEL: Record<string, string> = {
   document: 'Document note',
   briefing: 'Briefing',
   query: 'Saved answer',
+  request: 'Request letter',
   wiki: 'Wiki page',
   timeline: 'Timeline',
   other: 'Note'

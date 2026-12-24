@@ -18,9 +18,9 @@ def test_template_loads_nonempty(name):
 
 
 def test_render_substitutes_tokens():
-    out = prompts._render("timeline_dedup", date="2021-02-01")
-    assert "2021-02-01" in out
-    assert "{{date}}" not in out
+    out = prompts._render("timeline_precision", month="2021-02")
+    assert "2021-02" in out
+    assert "{{month}}" not in out
 
 
 def test_timeline_dedup_prompt_enumerates_events_not_full_objects():
@@ -28,9 +28,10 @@ def test_timeline_dedup_prompt_enumerates_events_not_full_objects():
         {"event": "Court declared insolvency", "page": 2, "source_sha256": "sha-xyz"},
         {"event": "Insolvency declared under CCAA", "page": 9, "source_sha256": "sha-abc"},
     ]
-    p = prompts.build_timeline_dedup_prompt("2021-02-01", events)
+    p = prompts.build_timeline_dedup_prompt([("2021-02-01", events), ("2021-03-04", [{"event": "Appeal filed"}])])
     assert "[0] Court declared insolvency  (p.2)" in p
     assert "[1] Insolvency declared under CCAA  (p.9)" in p
+    assert p.index("2021-02-01") < p.index("[1]") < p.index("2021-03-04") < p.index("[2] Appeal filed")
     assert "keep" in p
     # the 64-char hashes are not echoed into the prompt — that's the whole point
     assert "sha-xyz" not in p and "sha-abc" not in p

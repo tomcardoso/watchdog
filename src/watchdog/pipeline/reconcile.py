@@ -20,7 +20,7 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
-from watchdog.pipeline import contradiction, identity, merge_entities, merge_log
+from watchdog.pipeline import contradiction, identity, merge_entities, merge_log, related_facts
 from watchdog.pipeline.chunking import json_size, pack
 from watchdog.pipeline.entity_norm import normalize_entity_name, unhyphenated
 from watchdog.pipeline.entity_type import canonical_type
@@ -431,7 +431,7 @@ def _roles_digest(roles: list[dict]) -> list[dict]:
 def _staged_artifacts(vault: Path, shas: list[str]) -> list[tuple[str, dict]]:
     """Every staged extraction artifact for `shas` that still exists, parsed, paired with its
     sha. Tolerates a missing/corrupt artifact (defensive; `shas` normally comes straight from
-    `orchestrate._pending_commits`, which just listed these files) by skipping it silently —
+    `saving._pending_commits`, which just listed these files) by skipping it silently —
     the commit pass that follows will surface the same problem loudly if it matters."""
     extracted_dir = vault / ".watchdog" / "extracted"
     out = []
@@ -466,6 +466,7 @@ class _FactLedger:
             slug = _unique_doc_slug(vault, _doc_slug(filename), sha, filename, documents)
             documents[sha] = {"title": doc.get("title") or filename, "filename": filename,
                               "document_note": f"documents/{slug}",
+                              "document_type": doc.get("document_type"),
                               "date_of_document": doc.get("date_of_document")}
         self.batch = set(shas)
         self.working = working
@@ -501,15 +502,21 @@ class _FactLedger:
         return "\n".join(out)
 
     def blocks(self, eid: str, all_new: bool = False) -> tuple[str, str]:
-        """(new facts, stored facts) for `eid`: this batch's documents' facts, and every earlier
-        document's, each in date order. `all_new` puts every fact in the first (a merged survivor,
+        """(new facts, stored facts) for `eid`: this batch's documents' facts, and the earlier
+        documents', each in date order. Of a long record, the stored facts closest to the new ones
+        (`related_facts`, D522). `all_new` puts every fact in the first (a merged survivor,
         whose two records' facts were never compared)."""
         from watchdog.pipeline import entity_facts
         facts = list(self.index.facts_for(eid))
         refs = entity_facts.short_refs(facts)
         new = [f for f in facts if all_new or f["sha"] in self.batch]
-        stored = [f for f in facts if not (all_new or f["sha"] in self.batch)]
-        stored_text = self._render(entity_facts.chronological(stored), refs)
+        stored = entity_facts.chronological(
+            [f for f in facts if not (all_new or f["sha"] in self.batch)])
+        shown = related_facts.select(new, stored, eid)
+        stored_text = self._render(shown, refs)
+        if len(shown) < len(stored):
+            stored_text = (f"[{len(stored) - len(shown)} stored facts less like the new ones are not "
+                           f"shown]\n{stored_text}")
         return self._render(entity_facts.chronological(new), refs), stored_text
 
 
@@ -1248,7 +1255,7 @@ def _rewrite_staged_ids(vault: Path, shas: list[str], merge_id: str, keep_id: st
 def _stage_on_owner(vault: Path, shas: list[str], ids: set[str], entry: dict) -> None:
     """Stage a merge-log entry on the first batch document that names one of `ids` (the first
     document of the batch if none does), so it is written when that document commits (I7)."""
-    from watchdog.pipeline.orchestrate import stage_identity_log
+    from watchdog.pipeline.saving import stage_identity_log
     extracted_dir = vault / ".watchdog" / "extracted"
     target = None
     for sha in shas:
@@ -1527,6 +1534,6 @@ def apply_contradictions(vault: Path, items: list, remap: dict, warn) -> list[di
         if result["added"]:
             applied.append({"entity_id": eid, "entity_name": result["entity_name"],
                             "label": item.get("label", ""),
-                            "sources": result.get("sources", []),
+                            "sources": result.get("sources", []), "sides": result.get("sides", []),
                             "note_path": result["note_path"]})
     return applied

@@ -495,9 +495,11 @@ _POST_OUTPUT_RATIO = (0.05, 0.20)
 # into a 14-document registry measured 22.
 _POST_PER_OUTPUT_TOKEN = (3.0, 5.0)
 
-# chars/4 of the prompts the small passes send whatever the batch (relationship labels, timeline,
+# chars/4 of the prompts the small passes send whatever the batch (timeline,
 # dates, role targets, fact tags, request sources): about 3,000 on each of the sample's runs.
 _SMALL_PASSES_EST = 3_000
+# The passages shown to the gap check (D518): up to six statements, five pages of 700 characters each.
+_GAP_PAGES_EST = 5_000
 
 
 def _stage_history(vault: Path, post: bool, max_runs: int,
@@ -613,10 +615,11 @@ def _stage_cost(tokens_low: float, tokens_high: float, history: list[dict], mode
 
 def _post_fixed_est() -> int:
     """chars/4 of the instructions post-processing sends whatever the batch: one reconcile, one
-    entity-synthesis and one briefing prompt, plus the small passes' allowance."""
+    entity-synthesis, one briefing and one gap-check prompt, the pages a gap check reads, and the
+    small passes' allowance."""
     from watchdog.pipeline import prompts
-    return _SMALL_PASSES_EST + sum(len(prompts._text(name)) // 4
-                                   for name in ("reconcile", "synthesis", "briefing"))
+    return _SMALL_PASSES_EST + _GAP_PAGES_EST + sum(len(prompts._text(name)) // 4
+                                   for name in ("reconcile", "synthesis", "briefing", "gap_check"))
 
 
 def post_stage_cost(vault: Path, tokens_low: float, tokens_high: float, model: str | None,
@@ -689,6 +692,12 @@ def run_cost_estimate(vault: Path, queue_files: list[dict], backend: str | None,
         fixed = _post_fixed_est() * model_client.tokenizer_ratio(post_model, post_backend, vault)
         post_low = fixed + output * _POST_PER_OUTPUT_TOKEN[0]
         post_high = fixed + output * _POST_PER_OUTPUT_TOKEN[1]
+    # The first run to write the story so far (D519) sends what no earlier run here did.
+    from watchdog.pipeline import story
+    if _registry_counts(vault)["documents"] and story.load(vault) is None:
+        ratio = model_client.tokenizer_ratio(post_model, post_backend, vault)
+        post_low += _GAP_PAGES_EST * ratio
+        post_high += (_GAP_PAGES_EST + story.FACT_CHARS // 4) * ratio
     post = {"tokens_low": post_low, "tokens_high": post_high,
             **post_stage_cost(vault, post_low, post_high, post_model, post_backend, max_runs)}
     result["post"] = post

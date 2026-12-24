@@ -29,7 +29,7 @@ If the message says the app cannot install the engine because the installer file
 
 ## Add documents is turned off, or "Watchdog is still setting up"
 
-Right after Watchdog is installed or updated, it finishes downloading its document and search libraries and its local models in the background. Until that is done, adding documents is turned off and says "Watchdog is still setting up". Everything else works. The **Finishing setup…** bar at the bottom of the sidebar shows how far along it is; the full download is about 4.5 GB, so on a slow connection it can take a while.
+Right after Watchdog is installed or updated, it finishes downloading its document and search libraries and its local models in the background. Until everything that reads documents is in place, adding documents is turned off and says "Watchdog is still setting up". Everything else works. The **Finishing setup…** bar at the bottom of the sidebar shows how far along it is; the full download is about 4.5 GB, so on a slow connection it can take a while. The last piece, a model of about 1 GB that ranks search results, does not hold up adding documents; until it arrives, search results come in a rougher order.
 
 - **The bar is still moving.** Wait for it to finish. You can keep working in the meantime.
 - **The bar says "Setup did not finish".** The download stopped, usually because the connection dropped. Choose **Retry**. Whatever was already downloaded is kept. If it keeps failing, open **Settings → Setup**, choose **Show details** and look at the last lines of the log; the causes are the same as in [The engine installation stops or fails](#the-engine-installation-stops-or-fails).
@@ -54,15 +54,15 @@ To see or change what is allowed, open **Settings → Folder access**. **Allow a
 
 ## Claude is not signed in
 
-Document reading, **Ask Claude** and **Web research** each need a way to reach a model. If a run says no model sign-in is set up, or **Ask Claude** says it has no way to reach Claude, open **Settings → Models & keys** and sign in again, or paste an API key. The sign-in opens in your browser and the app waits for you to finish; if the browser did not open, the app shows a link to the sign-in page. That page ends by showing a code instead of returning to the app: copy it, paste it into the box under the link, and choose **Continue**. If the app says the code is not whole, copy it again; it is one long line with a `#` in the middle. At the end of signing in, the browser is sent to an address beginning with `localhost`, which is a page on your own computer. If that page will not load, go back to Watchdog before trying again: the sign-in has often worked anyway, and the app says so within a few seconds. If it has not, a firewall, a VPN or a browser setting that blocks `localhost` is the likely cause.
+Document reading and **Ask Claude** each need a way to reach a model. If a run says no model sign-in is set up, or **Ask Claude** says it has no way to reach Claude, open **Settings → Models & keys** and sign in again, or paste an API key. The sign-in opens in your browser and the app waits for you to finish; if the browser did not open, the app shows a link to the sign-in page. That page ends by showing a code instead of returning to the app: copy it, paste it into the box under the link, and choose **Continue**. If the app says the code is not whole, copy it again; it is one long line with a `#` in the middle. At the end of signing in, the browser is sent to an address beginning with `localhost`, which is a page on your own computer. If that page will not load, go back to Watchdog before trying again: the sign-in has often worked anyway, and the app says so within a few seconds. If it has not, a firewall, a VPN or a browser setting that blocks `localhost` is the likely cause.
 
 The app waits 10 minutes for you to finish in the browser. If you are creating your Claude account or choosing a plan at the same time, that can take longer, and the app then says the sign-in timed out: press **Sign in** again, which is quick once the account exists. While the app is waiting, pressing **Sign in** again carries on with the same sign-in rather than starting a new one, so the browser tab you already have still works. If you closed that tab, press **Cancel** and sign in again.
 
-**Ask Claude** and **Web research** always use Claude, even if the document-reading step is set to another provider, so they need a Claude sign-in or key either way. They can also be billed differently from document reading: **Ask Claude and Research** in **Settings → Models & keys** shows which they use. Set to **Claude subscription**, they need you signed in to Claude, and the sign-in button appears there when you are not. When neither a sign-in nor a key is there for them, the screen says so at the top. If it says Anthropic did not accept the API key, replace the key in **Settings → Models & keys**.
+**Ask Claude** always uses Claude, even if the document-reading step is set to another provider, so it needs a Claude sign-in or key either way. It can also be billed differently from document reading: **Ask Claude** in **Settings → Models & keys** shows which it uses. Set to **Claude subscription**, it needs you signed in to Claude, and the sign-in button appears there when you are not. When neither a sign-in nor a key is there for it, the screen says so at the top. If it says Anthropic did not accept the API key, replace the key in **Settings → Models & keys**.
 
 ## A run or conversation set to use the subscription stopped because it would be billed
 
-Watchdog checks that every call set to use your Claude subscription really does. A run stops, with every unfinished document still queued, and an **Ask Claude** or **Web research** conversation stops, when one of these happens:
+Watchdog checks that every call set to use your Claude subscription really does. A run stops, with every unfinished document still queued, and an **Ask Claude** conversation stops, when one of these happens:
 
 - **Claude Code is not signed in with your Claude account.** Claude Code, the program Watchdog uses to reach Claude on a subscription, is signed in with an Anthropic Console account or a sign-in token, or found an API key on this computer, so its calls would be billed per token to that account. Open **Settings → Models & keys** and sign in again with your Claude account.
 - **A setting names another account.** The message names a setting, such as `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, that sends Claude Code's calls past your sign-in. Remove it from this computer, or set Claude to use an API key instead.
@@ -144,6 +144,14 @@ A document whose extraction fails is logged and set aside, and the rest of the b
 
 The full output of any run, including the reason a document failed, is under **Activity**: select the run on the **Jobs** tab. Watchdog keeps the output of the last 50 runs, including after you close the app.
 
+## A document could not be saved
+
+A run can end with "could not be saved" beside a document. The model's work on it is finished, but Watchdog could not write it into the investigation, most often because the disk or a synced folder refused the file. The other documents in the run are saved, and this one is left out of the briefing.
+
+Nothing it held is lost, and you will not pay to extract it twice. The reason is shown at the end of the run and in **Documents**, under **Staged, awaiting finishing**. Fix the cause, then run **Add documents** again.
+
+If the reason says the stored extraction was damaged, the next run extracts that document again, which is paid for like any extraction.
+
 ## The model declined to answer a document
 
 A document can fail with "the model declined to answer this request". The provider's safety checks refused the page, and they refuse it again every time, so Watchdog stops after one try instead of paying for a second. This tends to happen with pages that are not really text, such as a scan whose text came out as rows of meaningless digits or symbols. Retrying the same document with the same model will fail the same way.
@@ -187,7 +195,7 @@ The investigation has reached the spending limit set on its Overview. Nothing is
 
 ## A conversation stopped at its spending limit
 
-The Ask Claude or Web research conversation has cost as much as its limit allows, so Watchdog stopped it, perhaps in the middle of an answer. What it had written so far stays in the conversation. To carry on, raise the limit under **Settings → Conversations** and ask again, or start a new conversation. See [A spending limit for one conversation](models-and-cost.md#a-spending-limit-for-one-conversation).
+The conversation has cost as much as its limit allows, so Watchdog stopped it, perhaps in the middle of an answer. What it had written so far stays in the conversation. To carry on, raise the limit under **Settings → Conversations** and ask again, or start a new conversation. See [A spending limit for one conversation](models-and-cost.md#a-spending-limit-for-one-conversation).
 
 ## A step routed to a local model fails immediately
 
@@ -311,7 +319,7 @@ It never contains your API keys or sign-ins, your conversations with Claude, the
 
 The dialog shows how large the copy will be before it is written. Even without the originals, the notes and extractions quote the documents and name the people and organizations in them, so treat the copy as investigation material.
 
-When you report a problem, attach the diagnostics report to the issue. Never attach the full copy: issues are public.
+When you report a problem, attach the diagnostics report to the issue. Never attach the full copy: issues are public. If what you found could expose someone's documents or keys, don't describe it in an issue: [report it privately](https://github.com/tomcardoso/watchdog/security/policy) instead.
 
 ### Sharing debugging information
 

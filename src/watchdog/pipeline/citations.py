@@ -44,6 +44,7 @@ _ONE_RE = re.compile(_ONE, re.IGNORECASE)
 FACT_LINK_RE = re.compile(r"\[\[([^\]|#\n]+)#\^(f-[0-9a-f]{4,}(?:-\d+)?)(?:\|([^\]\n]*))?\]\]")
 
 DISPUTED = "disputed"
+INFERRED = "inferred"
 # Appended after a contradiction side whose fact the reporter disputes. `resolutions._callout_text`
 # strips it (and fact fragments), so a callout's id never depends on a mark or a fact link.
 CALLOUT_DISPUTED = " · *disputed*"
@@ -61,10 +62,23 @@ def is_disputed(fact: dict | None) -> bool:
 
 
 def label(fact: dict) -> str:
-    """The compact marker a citation shows: the page, and "disputed" when the reporter disputes
-    the fact."""
+    """The compact marker a citation shows: the page, "inferred" when the document does not say it
+    outright, and "disputed" when the reporter disputes the fact."""
     text = f"p. {fact['page']}" if fact.get("page") else "source"
+    if fact.get("basis") == INFERRED:
+        text += f", {INFERRED}"
     return f"{text}, {DISPUTED}" if is_disputed(fact) else text
+
+
+def warnings(fact: dict) -> list[str]:
+    """What a reader must know about a fact wherever it is reused, in plain words: that it is
+    inferred, that a figure or a quotation was not confirmed on the page, that the reporter
+    disputes it. One list for every place that shows a fact (D516)."""
+    from watchdog.pipeline.write_vault import _figure_verification_note, _quote_verification_note
+    out = [INFERRED] if fact.get("basis") == INFERRED else []
+    out += [n for note in (_figure_verification_note(fact), _quote_verification_note(fact))
+            if (n := note.strip().removeprefix("*(").removesuffix(")*").strip())]
+    return out + ([DISPUTED] if is_disputed(fact) else [])
 
 
 def link(fact: dict) -> str:
@@ -82,14 +96,14 @@ def short_refs_in(text: str) -> list[str]:
 
 
 def cited_blocks(vault: Path, entities: dict) -> set[str]:
-    """The block ids of every fact an entity's written summary or a briefing cites (D497)."""
+    """The block ids of every fact an entity's written summary, a briefing or the story so far cites (D497)."""
     out: set[str] = set()
     for rec in entities.values():
         syn = (rec or {}).get("synthesis") or {}
         refs = {str(k).lower(): v for k, v in (syn.get("fact_refs") or {}).items()}
         for field in ("summary", "analysis"):
             out.update(block_id(refs[r]) for r in short_refs_in(syn.get(field) or "") if r in refs)
-    for page in sorted((Path(vault) / "briefings").glob("*.md")):
+    for page in [Path(vault) / "story.md", *sorted((Path(vault) / "briefings").glob("*.md"))]:
         try:
             text = page.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -238,6 +252,8 @@ def _summary(fact: dict) -> dict:
     return {"id": fact["id"], "sha": fact["sha"], "fact": fact.get("fact") or "",
             "page": fact.get("page"), "title": fact.get("title"), "note": fact.get("note"),
             "date": fact.get("date"), "basis": fact.get("basis"),
+            "document_type": fact.get("document_type"),
+            "warnings": [w for w in warnings(fact) if w not in (INFERRED, DISPUTED)],
             "mark": mark.get("status"), "passage": fact.get("quote") or (
                 fact.get("passage") if fact.get("passage_method") == "matched" else None),
             "passage_page": fact.get("passage_page")}
@@ -287,12 +303,13 @@ CHECKED_DIRS = ("queries", "wiki", "briefings")
 
 
 def pages(vault: Path) -> list[Path]:
-    """The pages under `CHECKED_DIRS`: regular Markdown files that are inside the vault. A
+    """`story.md` and the pages under `CHECKED_DIRS`: regular Markdown files that are inside the vault. A
     symlink, or anything that resolves outside the vault, is skipped, so a check never reads a
     file elsewhere on the computer (D304)."""
     vault = Path(vault)
     root = vault.resolve()
-    out: list[Path] = []
+    story = vault / "story.md"
+    out = [story] if story.is_file() and not story.is_symlink() else []
     for d in CHECKED_DIRS:
         if (vault / d).is_dir():
             out += sorted(p for p in (vault / d).rglob("*.md")
