@@ -56,8 +56,10 @@ async function download(url) {
 }
 
 function extract(archive, ext, into) {
-  // bsdtar (macOS, Windows 10+) reads both formats; on Linux a zip needs unzip.
-  const tries = ext === 'zip' && process.platform === 'linux' ? [['unzip', ['-q', archive, '-d', into]]] : [['tar', ['-xf', archive, '-C', into]]]
+  // bsdtar (macOS, Windows 10+) reads both formats; on Linux a zip needs unzip. Windows' own is
+  // named in full: under Git's bash, `tar` is GNU tar, which takes "C:" for a remote computer.
+  const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar'
+  const tries = ext === 'zip' && process.platform === 'linux' ? [['unzip', ['-q', archive, '-d', into]]] : [[tar, ['-xf', archive, '-C', into]]]
   for (const [cmd, a] of tries) {
     const r = spawnSync(cmd, a, { stdio: 'inherit' })
     if (r.status === 0) return
