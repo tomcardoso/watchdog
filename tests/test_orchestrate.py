@@ -12,7 +12,7 @@ import pytest
 
 from watchdog import model_client, telemetry_db
 from watchdog import auth as auth_module
-from watchdog.pipeline import batch_extract, orchestrate, saving, schemas, timeline
+from watchdog.pipeline import batch_extract, orchestrate, saving, schemas, timeline, timeline_dedup
 
 from tests.test_write_vault import make_extraction, make_vault
 
@@ -513,7 +513,7 @@ def test_select_kept_keeps_survivors_in_original_order():
         {"event": "B", "source_sha256": "sha-b", "page": 2},
         {"event": "C", "source_sha256": "sha-c", "page": 3},
     ]
-    kept = orchestrate._select_kept(
+    kept = timeline_dedup.select_kept(
         events, [{"keep": 0, "duplicates": [1]}, {"keep": 2, "duplicates": []}])
     assert [e["event"] for e in kept] == ["A", "C"]
     assert kept[0]["source_sha256"] == "sha-a"   # authoritative original carried through
@@ -527,7 +527,7 @@ def test_select_kept_unions_entity_tags_of_dropped_duplicates():
         {"event": "Acme filed", "entity_ids": ["acme"]},
         {"event": "Acme filed for bankruptcy", "entity_ids": ["acme", "alice"]},
     ]
-    kept = orchestrate._select_kept(events, [{"keep": 0, "duplicates": [1]}])
+    kept = timeline_dedup.select_kept(events, [{"keep": 0, "duplicates": [1]}])
     assert len(kept) == 1
     assert kept[0]["entity_ids"] == ["acme", "alice"]   # unioned, order-preserving, deduped
     assert events[0]["entity_ids"] == ["acme"]          # original untouched
@@ -536,16 +536,16 @@ def test_select_kept_unions_entity_tags_of_dropped_duplicates():
 def test_select_kept_preserves_events_the_model_never_placed():
     """Dedup must never lose events: an index the model omits from every group stays kept."""
     events = [{"event": "A"}, {"event": "B"}, {"event": "C"}]
-    kept = orchestrate._select_kept(events, [{"keep": 0, "duplicates": []}])
+    kept = timeline_dedup.select_kept(events, [{"keep": 0, "duplicates": []}])
     assert [e["event"] for e in kept] == ["A", "B", "C"]
 
 
 def test_select_kept_falls_back_to_all_on_bad_input():
     events = [{"event": "A"}, {"event": "B"}]
-    assert orchestrate._select_kept(events, None) == events   # missing/non-list → keep all
-    assert orchestrate._select_kept(events, []) == events     # no groups → nothing placed, keep all
+    assert timeline_dedup.select_kept(events, None) == events   # missing/non-list → keep all
+    assert timeline_dedup.select_kept(events, []) == events     # no groups → nothing placed, keep all
     # an out-of-range keep skips the whole group, so its members stay unplaced and are kept
-    assert orchestrate._select_kept(events, [{"keep": 9, "duplicates": [0]}]) == events
+    assert timeline_dedup.select_kept(events, [{"keep": 9, "duplicates": [0]}]) == events
 
 
 def test_select_kept_never_empties_a_date_on_all_invalid_groups(tmp_path):
@@ -553,7 +553,7 @@ def test_select_kept_never_empties_a_date_on_all_invalid_groups(tmp_path):
     must leave every event standing — never an empty `kept` that the collision loop would write
     back as an emptied canonical, silently wiping the date (#250, G2)."""
     events = [{"event": "A"}, {"event": "B"}, {"event": "C"}]
-    kept = orchestrate._select_kept(events, [
+    kept = timeline_dedup.select_kept(events, [
         {"keep": 42, "duplicates": [0, 1]},   # out-of-range keep → group skipped
         {"keep": -1, "duplicates": [2]},      # negative keep → group skipped
         {"keep": "x", "duplicates": None},    # non-int keep → group skipped
@@ -3686,7 +3686,9 @@ def test_post_ingest_runs_timeline_dedup_calls_concurrently_but_capped(tmp_path,
     vault = make_vault(tmp_path)
     for day in range(1, 13):
         _seed_collision(vault, date=f"2020-03-{day:02d}")
-    monkeypatch.setattr(orchestrate, "_TIMELINE_DEDUP_CONCURRENCY", 3)
+    monkeypatch.setattr(orchestrate, "_POST_CALL_CONCURRENCY", 3)
+    monkeypatch.setattr(orchestrate, "_shared_subscription_slots", lambda b: False)
+    monkeypatch.setattr(timeline_dedup, "BUNDLE_EVENTS", 2)      # one date to a call
     state = {"now": 0, "peak": 0}
 
     async def fake(*, task, prompt, schema, model=None, backend=None, max_retries=1, effort=None):
@@ -5569,11 +5571,12 @@ def test_timeline_dedup_splits_a_crowded_date_into_bounded_calls(tmp_path, monke
     """A date with more events than one call may see is deduplicated window by window, and the
     windows' folds are applied together."""
     monkeypatch.setattr(orchestrate, "_DEDUP_MAX_ITEMS", 2)
+    monkeypatch.setattr(timeline_dedup, "BUNDLE_EVENTS", 2)
     vault = make_vault(tmp_path)
     date = "2020-03-15"
     td = vault / ".watchdog" / "timeline"
     td.mkdir(parents=True, exist_ok=True)
-    texts = ["Alpha", "Alpha", "Beta", "Beta"]
+    texts = ["Alpha", "Beta", "Alpha", "Beta"]
     (td / f"{date}.ndjson").write_text(
         "\n".join(json.dumps({"date": date, "event": t, "source_sha256": f"s{i}"})
                   for i, t in enumerate(texts[:2])) + "\n", encoding="utf-8")
