@@ -4,7 +4,8 @@
 
 import { FileText, Info, ListChecks } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Badge, Button, Empty, Kbd, Segmented } from '@renderer/components/ui'
+import { FILTER_NOTE, MarkKeys } from '@renderer/components/FactCheck'
+import { Badge, Button, Empty, Segmented } from '@renderer/components/ui'
 import { docKind, fmtDate, fmtNum } from '@renderer/lib/format'
 import { navigate } from '@renderer/lib/store'
 import type { EntityFact } from '@shared/api'
@@ -109,10 +110,9 @@ export function EntityFacts({ facts }: { facts: EntityFact[] }) {
             { value: 'document', label: 'By document' }
           ]}
         />
-        <span className="faint" style={{ fontSize: 'var(--fs-xs)' }} data-tip="Select a fact, then press Enter to open it, V, D or C to mark it, N for a note, J and K to move">
-          <Kbd>V</Kbd> <Kbd>D</Kbd> <Kbd>C</Kbd>
-        </span>
+        <MarkKeys />
       </div>
+      {FILTER_NOTE[mode] && <p className="facts-note">{FILTER_NOTE[mode]}</p>}
       {shown.length === 0 && <div className="ent-empty-line">No facts in this group.</div>}
       <div data-fact-list>
         {groups

@@ -9,7 +9,8 @@ import { Button, Callout } from '@renderer/components/ui'
 import { countMatches, matchSegments } from '@renderer/lib/findText'
 import { plural } from '@renderer/lib/format'
 import type { DocumentDetail, PagePositions } from '@shared/api'
-import { FindBox, FindNote, Marked, SearchTextInstead, useFindQuery, useRevealCurrent, useTextMatches } from './FindBox'
+import { FindBox, FindNote, SearchTextInstead, useFindQuery, useRevealCurrent, useTextMatches } from './FindBox'
+import { SheetText } from './SheetText'
 import { OcrLayer } from './OcrLayer'
 import { wordsToFind } from './passage'
 import type { JumpTarget } from './PdfViewer'
@@ -151,7 +152,7 @@ export function TextReader({ d, target, note, onOpen, onSearchText }: TextReader
         {d.pages.map((p, i) => (
           <div key={p.page} data-p={p.page} className={'text-sheet' + (flash === p.page ? ' flash' : '')}>
             <span className="text-sheet-num">p. {p.page}</span>
-            <Marked text={p.text} ranges={ranges[i]} offset={offsets[i]} current={find.current} />
+            <SheetText text={p.text} ext={d.ext} ranges={ranges[i]} offset={offsets[i]} current={find.current} />
           </div>
         ))}
       </div>
