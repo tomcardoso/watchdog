@@ -2,8 +2,8 @@
 
 import { Check, ChevronRight, Copy, FileText, Search } from 'lucide-react'
 import { ReactNode, useMemo, useState } from 'react'
-import { findRanges, foldQuery } from '@renderer/lib/findText'
-import { Marked } from './FindBox'
+import { findRanges, foldQuery, type Range } from '@renderer/lib/findText'
+import { SheetText } from './SheetText'
 import { EntityChip } from '@renderer/components/EntityChip'
 import { Markdown } from '@renderer/components/Markdown'
 import { NotesEditor, splitNotes } from '@renderer/components/NotesEditor'
@@ -72,7 +72,9 @@ export function EntitiesTab({ entities }: { entities: DocumentDetail['entities']
 }
 
 // ── Text ─────────────────────────────────────────────────────────────────────
-export function TextTab({ pages, jump, hasViewer, media, initialQuery = '' }: { pages: DocumentDetail['pages']; jump: Jump; hasViewer: boolean; media?: MediaInfo | null; initialQuery?: string }) {
+const NO_RANGES: Range[] = []
+
+export function TextTab({ pages, ext, jump, hasViewer, media, initialQuery = '' }: { pages: DocumentDetail['pages']; ext: string; jump: Jump; hasViewer: boolean; media?: MediaInfo | null; initialQuery?: string }) {
   const [q, setQ] = useState(initialQuery)
   // The same matcher as the viewer's find box: case, accents, quotes, dashes and spaces aside.
   const needle = foldQuery(q) ? q : ''
@@ -97,7 +99,7 @@ export function TextTab({ pages, jump, hasViewer, media, initialQuery = '' }: { 
               {hasViewer && <ChevronRight style={{ width: 11, height: 11 }} />}
             </button>
             <div className="text-tab-page-body">
-              <Marked text={p.text} ranges={ranges?.[i] ?? []} />
+              <SheetText text={p.text} ext={ext} ranges={ranges?.[i] ?? NO_RANGES} />
             </div>
           </section>
         )

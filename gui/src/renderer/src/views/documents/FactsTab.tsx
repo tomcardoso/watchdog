@@ -4,7 +4,8 @@
 import { AlertTriangle, Clock, FileText, SearchX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { EntityChip } from '@renderer/components/EntityChip'
-import { Empty, Kbd, Segmented } from '@renderer/components/ui'
+import { FILTER_NOTE, MarkKeys } from '@renderer/components/FactCheck'
+import { Empty, Segmented } from '@renderer/components/ui'
 import { pageLabel } from '@renderer/lib/media'
 import type { Fact, MediaInfo } from '@shared/api'
 import { FactLine, useFactLines } from './FactLine'
@@ -130,10 +131,10 @@ export function FactsTab({ facts, jump, hasViewer, media, focusId }: { facts: Fa
             { value: 'figures', label: `Figures ${figures}`, tip: 'Facts with a figure or quote Watchdog could not confirm on the page' }
           ]}
         />
-        <span className="faint" style={{ fontSize: 'var(--fs-xs)' }} data-tip="Select a fact, then press Enter to open it, V, D or C to mark it, N for a note, J and K to move">
-          {checked} of {facts.length} checked · <Kbd>V</Kbd> <Kbd>D</Kbd> <Kbd>C</Kbd>
-        </span>
+        <span className="faint" style={{ fontSize: 'var(--fs-xs)' }}>{checked} of {facts.length} checked</span>
+        <MarkKeys />
       </div>
+      {FILTER_NOTE[mode] && <p className="facts-note">{FILTER_NOTE[mode]}</p>}
       {shown.length === 0 && <div className="faint" style={{ padding: '12px 2px' }}>No facts in this group.</div>}
       <div ref={list} data-fact-list>
         {shown.map((f) => (

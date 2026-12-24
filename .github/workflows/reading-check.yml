@@ -1,0 +1,76 @@
+name: Reading check
+
+# Builds the engine the way the app does on a reporter's computer (gui/src/main/engine.ts, run
+# without the app by gui/scripts/engine-cli.mjs), on every platform a release ships for, and reads
+# four real files with it: a PDF, a scan, a Word file and a recording (scripts/reading_check.py).
+# Nothing else in CI installs the document-reading libraries. It calls no AI service.
+#
+# Runs on a pull request that changes what the engine is made of, and by hand on any branch.
+# Installer check does the same with the finished installers, before a release is published.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - gui/engine-versions/**
+      - gui/src/main/engine.ts
+      - gui/scripts/engine-cli.mjs
+      - gui/scripts/fetch-uv.mjs
+      - scripts/reading_check.py
+      - tests/fixtures/reading/**
+      - src/watchdog/gui/engine_setup.py
+      - .github/workflows/reading-check.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  read:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac (Apple silicon), os: macos-latest }
+          - { name: Mac (Intel), os: macos-15-intel }
+          - { name: Windows, os: windows-latest }
+          - { name: Linux, os: ubuntu-latest }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Build the package the app carries
+        run: node gui/scripts/prepare-engine.mjs
+
+      - name: Install the engine as the app does
+        run: node gui/scripts/engine-cli.mjs --user-data "$RUNNER_TEMP/wd" --verbose
+
+      - name: Read four files with it
+        run: |
+          python="$RUNNER_TEMP/wd/engine/venv/bin/python"
+          [ "$RUNNER_OS" = Windows ] && python="$RUNNER_TEMP/wd/engine/venv/Scripts/python.exe"
+          "$python" scripts/reading_check.py --out "$RUNNER_TEMP/reading"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: reading-check-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/reading
+            ${{ runner.temp }}/wd/engine/requirements.lock
+          retention-days: 5
+          if-no-files-found: warn
