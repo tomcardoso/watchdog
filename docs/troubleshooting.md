@@ -303,7 +303,7 @@ It never contains your API keys or sign-ins, your conversations with Claude, the
 
 The dialog shows how large the copy will be before it is written. Even without the originals, the notes and extractions quote the documents and name the people and organizations in them, so treat the copy as investigation material.
 
-When you report a problem, attach the diagnostics report to the issue. Never attach the full copy: issues are public.
+When you report a problem, attach the diagnostics report to the issue. Never attach the full copy: issues are public. If what you found could expose someone's documents or keys, don't describe it in an issue: [report it privately](https://github.com/tomcardoso/watchdog/security/policy) instead.
 
 ### Sharing debugging information
 

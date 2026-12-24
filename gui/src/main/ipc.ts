@@ -2,6 +2,7 @@
 
 import { BrowserWindow, Notification, app, dialog, ipcMain, shell } from 'electron'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getPref, setPref } from './prefs'
 import { PythonBackend, RpcError } from './python'
@@ -12,6 +13,7 @@ import { setAllowedRoots } from './protocol'
 import { addGrant, coveringGrant, isGranted, listGrants, requestGrant, revokeGrant } from './access'
 import { isSetAsideFolder, trashSetAside } from './setAside'
 import { forgetThumbs, getThumb, pruneThumbs, putThumb } from './thumbs'
+import { openDecision } from './openable'
 import { prepareRequest } from './secrets'
 import { childEnv } from './childEnv'
 import { ensureListed, obsidianNeedsRestart } from './obsidian'
@@ -113,7 +115,14 @@ export function registerIpc(backend: PythonBackend, engine: Engine, claude: Clau
     return r.response === 0
   })
 
-  ipcMain.handle('shell:openPath', (_e, p: string) => shell.openPath(p))
+  ipcMain.handle('shell:openPath', (_e, p: unknown) => {
+    const roots = [...listGrants().map((g) => g.path), join(homedir(), '.watchdog', 'skills')]
+    const what = openDecision(p, roots)
+    if (what === 'open') return shell.openPath(p as string)
+    if (what === 'missing') return 'It is no longer there.'
+    shell.showItemInFolder(p as string)
+    return ''
+  })
   // Only in an investigation the user has allowed Watchdog to change (I11), and only what the
   // investigation set aside: the renderer names the investigation and which of the two folders,
   // never a file.
