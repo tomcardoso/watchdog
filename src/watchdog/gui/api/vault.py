@@ -926,7 +926,7 @@ def _sha256_of(path: Path) -> str | None:
 
 def _failure_reasons(vault: Path, names: list[str], mark: str = "FAILED") -> dict[str, str]:
     """The latest `<mark> <name>: <reason>` line in `processing.log` for each of `names`. The mark is
-    `FAILED` for an extraction, `NOT SAVED` for a document extracted and not written (D503)."""
+    `FAILED` for an extraction, `NOT SAVED` for a document extracted and not written (D505)."""
     if not names:
         return {}
     reasons: dict[str, str] = {}

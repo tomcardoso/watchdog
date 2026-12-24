@@ -1169,7 +1169,7 @@ function heldForLanguage(job: Job): number {
   return r?.held_for_language ?? 0
 }
 
-/** Documents a run extracted and could not write (D503). */
+/** Documents a run extracted and could not write (D505). */
 function notSaved(job: Job): { sha256: string; filename: string; reason: string }[] {
   const r = job.result as { not_saved?: { sha256: string; filename: string; reason: string }[] } | null
   return r?.not_saved ?? []

@@ -1,4 +1,4 @@
-"""Names that fit on disk (D502). A file name can hold 255 bytes on the systems Watchdog runs on,
+"""Names that fit on disk (D504). A file name can hold 255 bytes on the systems Watchdog runs on,
 and an accented letter takes two or more. A name made from a document's or an entity's own is cut
 to fit, with a short code from the whole name at the end so two long names stay apart."""
 
