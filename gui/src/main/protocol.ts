@@ -55,7 +55,7 @@ const MEDIA_TYPES: Record<string, string> = {
   mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo'
 }
 
-// What a saved page may load in the document screen's frame: nothing from the internet (D505). The
+// What a saved page may load in the document screen's frame: nothing from the internet (D506). The
 // window's own policy doesn't reach into a frame, so a saved page used to fetch its images and
 // styles from the original site, telling its owner that someone was looking. Pictures and styles
 // inside the file itself still show.
