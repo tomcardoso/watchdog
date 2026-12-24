@@ -1,14 +1,14 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { AddDocumentsButton } from '@renderer/components/EngineWait'
-import { CalendarClock, ChevronDown, ChevronRight, FileText, MoreHorizontal, RefreshCw, Search, Users, X } from 'lucide-react'
+import { AlertTriangle, CalendarClock, ChevronDown, ChevronRight, FileText, Info, MoreHorizontal, RefreshCw, Search, Users, X } from 'lucide-react'
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { EntityAvatar, EntityChip } from '@renderer/components/EntityChip'
 import { DisputedBadge } from '@renderer/components/FactCheck'
-import { Button, Dropdown, Empty, ErrorNote, Modal, Segmented, Skeleton, useDebounced } from '@renderer/components/ui'
+import { Badge, Button, Dropdown, Empty, ErrorNote, Modal, Segmented, Skeleton, useDebounced } from '@renderer/components/ui'
 import { ENTITY_TYPES, TimelineEvent } from '@shared/api'
 import { TYPE_META, typeMeta } from '@renderer/lib/entityTypes'
 import { spanLabel } from '@renderer/lib/dateSpan'
-import { fmtDate, fmtNum, plural } from '@renderer/lib/format'
+import { docKind, fmtDate, fmtNum, plural } from '@renderer/lib/format'
 import { startJob } from '@renderer/lib/jobs'
 import { errorMessage, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
@@ -347,15 +347,20 @@ function EventRow({ ev }: { ev: TimelineEvent }) {
       <div className="tl-dot" style={{ '--dot': first ? typeMeta(first.type).color : 'var(--text-3)' } as CSSProperties} />
       <div className="tl-card">
         <div className="tl-text selectable">{ev.text}</div>
-        {(ev.entities.length > 0 || ev.sha || ev.disputed) && (
+        {(ev.entities.length > 0 || ev.sha || ev.disputed || !!ev.warnings?.length) && (
           <div className="tl-meta">
             {ev.disputed && <DisputedBadge />}
+            {ev.warnings?.map((w) => (
+              <Badge key={w} tone={w === 'inferred' ? 'info' : 'warning'} icon={w === 'inferred' ? Info : AlertTriangle} tip={w === 'inferred' ? 'Reasoned from the document, not stated in it. Verify before relying on it.' : w}>
+                {w === 'inferred' ? 'inferred' : 'check'}
+              </Badge>
+            ))}
             {ev.entities.slice(0, 5).map((e) => <EntityChip key={e.id} id={e.id} name={e.name} type={e.type} />)}
             {ev.entities.length > 5 && <span className="faint" style={{ fontSize: 'var(--fs-xs)' }}>+{ev.entities.length - 5}</span>}
             {ev.sha && ev.filename && (
               <button className="ent-src" onClick={() => navigate({ view: 'document', sha: ev.sha!, page: ev.page ?? undefined })} title="Open the source document">
                 <FileText />
-                <span className="truncate">{ev.filename}{ev.page ? ` · p. ${ev.page}` : ''}</span>
+                <span className="truncate">{ev.document_type ? `${docKind(ev.document_type)}: ` : ''}{ev.filename}{ev.page ? ` · p. ${ev.page}` : ''}</span>
               </button>
             )}
           </div>

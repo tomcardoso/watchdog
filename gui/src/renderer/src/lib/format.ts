@@ -106,3 +106,11 @@ export function plural(n: number, one: string, many?: string): string {
 export function basename(p: string): string {
   return p.split(/[\\/]/).pop() ?? p
 }
+
+/** A document's type to show beside its title ("Statement of claim"), which says how far to trust
+ * what it states. Null when it has none or the title already says it. */
+export function docKind(type: string | null | undefined, title?: string | null): string | null {
+  const t = (type ?? '').replace(/[-_]+/g, ' ').trim()
+  if (!t || (title ?? '').toLowerCase().includes(t.toLowerCase())) return null
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}

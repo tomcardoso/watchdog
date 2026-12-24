@@ -362,6 +362,8 @@ def facts(vault: Path, entity_name: str | None = None, contains: str | None = No
                 "document_date": f.get("doc_date"),
                 "entities": [names_of.get(e) or e for e in f.get("entities") or []],
                 "mark": (f.get("mark") or {}).get("status"), "basis": f.get("basis")}
+        if warned := [w for w in citations.warnings(f) if w not in (citations.INFERRED, citations.DISPUTED)]:
+            item["warnings"] = warned
         size += len(str(item))
         if out and size > FACTS_REPLY_CHARS:
             break

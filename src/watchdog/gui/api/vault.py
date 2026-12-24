@@ -18,7 +18,8 @@ from pathlib import Path
 
 from watchdog.gui import vaultio
 from watchdog.gui.rpc import RpcError, method
-from watchdog.pipeline import text_positions
+from watchdog.pipeline import entity_facts, support, text_positions
+from watchdog.pipeline.write_vault import _defang_links
 from watchdog.gui.vaultio import require_vault, resolve_in_vault
 from watchdog.vault_paths import SET_ASIDE_NAMES, context_dir, incoming_dir, incoming_failed_dir, incoming_skipped_dir
 from watchdog.gui.runlocks import run_locks
@@ -284,6 +285,8 @@ def document(vault: str, sha: str) -> dict:
         "frontmatter": parsed["frontmatter"] if parsed else {},
         "body": parsed["body"] if parsed else "",
         "facts": facts,
+        "summary_md": support.source_summary(_defang_links(row["summary"]), entity_facts.FactIndex(
+            v, entities=ents, documents=docs).document_facts(full)) if row.get("summary") else None,
         "entities": _doc_entities(full, rec, ents),
         "pages": pages,
         "file_metadata": vaultio.plain(file_metadata) if isinstance(file_metadata, dict) else {},
@@ -387,18 +390,18 @@ def _relationships(v: Path, eid: str, ent: dict) -> list[dict]:
 
 
 def _entity_timeline(v: Path, eid: str, ent: dict, docs: dict, ents: dict) -> list[dict]:
-    from watchdog.pipeline import entity_facts
     index = entity_facts.FactIndex(v, ents, docs)
     me = vaultio.entity_ref(ents, eid)
     events = []
     for ev in ent.get("timeline_events") or []:
         if not isinstance(ev, dict) or not (ev.get("event") or "").strip():
             continue
+        fact = index.matching(ev.get("source_sha256"), ev["event"], ev.get("page"))
         events.append(vaultio.timeline_event(
             {"date": ev.get("date"), "event": ev["event"], "page": ev.get("page"),
              "source_sha256": ev.get("source_sha256"), "entity_ids": [eid],
              **{k: ev[k] for k in ("date_end", "date_text", "date_basis") if ev.get(k)}},
-            docs, ents, index))
+            docs, ents, index, fact))
         events[-1]["entities"] = [me]
     events.sort(key=lambda e: vaultio.date_sort_key(e["date"]))
     return events
@@ -407,12 +410,12 @@ def _entity_timeline(v: Path, eid: str, ent: dict, docs: dict, ents: dict) -> li
 def _entity_facts(v: Path, eid: str, ents: dict, docs: dict) -> dict:
     """The entity's facts from the stored extractions, in date order, as the app shows them, plus
     its AI-written synthesis from the registry (D280)."""
-    from watchdog.pipeline import entity_facts
     index = entity_facts.FactIndex(v, ents, docs)
     rows = []
     for f in entity_facts.chronological(index.facts_for(eid)):
         row = fact_row({**f, "entities": f.get("entities") or []}, f["id"], ents, f.get("mark"))
-        row.update({"sha": f["sha"], "title": f.get("title"), "doc_date": f.get("doc_date") or None,
+        row.update({"sha": f["sha"], "title": f.get("title"),
+                    "document_type": f.get("document_type"), "doc_date": f.get("doc_date") or None,
                     "note": f.get("note"),
                     # Reached this entity through a tag the model matched (D333).
                     "link_inferred": eid in (f.get("entities_inferred") or [])})

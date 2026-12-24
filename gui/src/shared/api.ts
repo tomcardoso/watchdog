@@ -224,7 +224,7 @@ export interface Fact {
   figure_note: string | null
   quote_note?: string | null
   added_by: string | null
-  passage: string | null                 // the supporting text: the resolved quote or a matched passage (D270)
+  passage: string | null                 // the supporting text: the resolved quote or the closest passage code found (D270)
   passage_page: number | null
   passage_method: PassageMethod | null   // null: the document predates passages
   passage_score: number | null
@@ -245,6 +245,8 @@ export interface DocumentDetail extends DocumentRow {
   frontmatter: Record<string, unknown>
   body: string
   facts: Fact[]
+  /** `summary` with each sentence linked to the document's facts it restates (D500). */
+  summary_md: string | null
   entities: (EntityRef & { role: string | null })[]
   pages: { page: number; text: string }[]
   file_metadata: Record<string, unknown>
@@ -298,6 +300,9 @@ export interface TimelineEvent {
   page: number | null
   note: string | null
   disputed: boolean                    // the reporter disputes the fact behind it (D285)
+  document_type?: string | null
+  /** What else to know about the fact behind it: inferred, or a figure not confirmed (D500). */
+  warnings?: string[]
   /** `vault.timeline` only: why it is one of the Timeline's key events, or null (D489, D497). */
   key?: 'verified' | 'watchlist' | 'cited' | 'main' | null
 }
@@ -358,6 +363,7 @@ export interface GraphEdge {
 export interface EntityFact extends Fact {
   sha: string
   title: string | null
+  document_type?: string | null
   doc_date: string | null
   note: string | null
   /** The fact reached this entity through a tag an AI model matched (D333). */
@@ -400,6 +406,9 @@ export interface CitedFact {
   note: string | null
   date: string | null
   basis: string | null
+  document_type?: string | null
+  /** Figures or a quotation Watchdog could not confirm on the page, in words (D500). */
+  warnings?: string[]
   mark: VerifyStatus | null
   passage: string | null
   passage_page: number | null

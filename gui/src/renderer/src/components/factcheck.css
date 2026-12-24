@@ -125,7 +125,7 @@
   margin-left: 4px;
 }
 
-/* A matched passage (D270) is evidence the app found, not a quote the model pointed to: quieter
+/* The closest passage (D270) is evidence the app found, not a quote the model pointed to: quieter
    than a quote, and labelled. */
 .fact-passage {
   margin: 0;

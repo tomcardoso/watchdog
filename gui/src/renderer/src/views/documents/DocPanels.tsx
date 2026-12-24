@@ -30,7 +30,7 @@ export function SummaryTab({ d }: { d: DocumentDetail }) {
   const body = useMemo(() => withoutGenerated(rest), [rest])
   return (
     <>
-      {d.summary && <p className="docv-summary">{d.summary}</p>}
+      {d.summary && <Markdown text={d.summary_md ?? d.summary} className="docv-summary" />}
       {body ? <Markdown text={body} /> : !d.summary && <Empty icon={FileText} title="No summary yet">This document has no summary or note body.</Empty>}
     </>
   )

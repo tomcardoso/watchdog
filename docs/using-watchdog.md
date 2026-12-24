@@ -142,7 +142,7 @@ Every fact Watchdog extracts is a claim to check, not a finding. The app gives y
 Under each fact is the text from the document that supports it:
 
 - **A quotation**, when the model quoted the source and Watchdog confirmed the wording is there.
-- **A matched passage**, labelled with its page. Watchdog found it by comparing the fact's names, figures and dates with the sentences on the cited page, using ordinary code, no AI (see [How a passage is found](how-it-works.md#how-a-passage-is-found)). It is the sentence most likely to be the source, not proof that it supports the claim.
+- **The closest passage**, labelled with its page. Watchdog found it by comparing the fact's names, figures and dates with the sentences on the cited page, using ordinary code, no AI (see [How a passage is found](how-it-works.md#how-a-passage-is-found)). It is the sentence most likely to be the source, not proof that it supports the claim.
 - **"No matching passage found"**, when nothing on the cited page shares enough with the fact. It may combine several passages, rest on reasoning, or cite the wrong page. Read the page yourself.
 
 **find on page** beside a passage scrolls the original to it.
@@ -289,7 +289,7 @@ Removed entities are listed under **Removed** at the bottom of the Entities scre
 
 ## Timeline and Network
 
-**Timeline** lays out every dated event by year and month, each linked to its page. Filter it by entity, type, years or a word. An event whose fact you disputed stays, labelled **disputed**.
+**Timeline** lays out every dated event by year and month, each linked to its page. Filter it by entity, type, years or a word. An event whose fact you disputed stays, labelled **disputed**; one the model inferred, or whose figure or quotation did not match its page, says so too.
 
 It opens on **Key events**. An event is one when at least one of these is true: a briefing or an entity's summary cites its fact; you marked its fact verified; or its words, or someone or something it names, match your [watchlist](#watchlist). The other events are not dropped: each month has a line such as "4 more events" that shows them in place, and **Everything** lists them all. Watchdog opens on whichever of the two you chose last, and on **Everything** when you come from an entity's page.
 
@@ -313,7 +313,11 @@ Lead a phrase with `-` to push away from it, or `+` to pull towards another idea
 
 ### Citations
 
-Summaries, briefings and the pages Claude saves cite the facts they rest on, with a marker such as **p. 4**. Hover over it to see the fact and whether you have checked it; click to open the document at that page. A citation of a disputed fact reads **p. 4 · disputed**. One Watchdog cannot match to a stored fact reads **source not found**: that happens when a document is processed again and its facts are reworded, when a merge is undone, or when Claude wrote the citation wrong. **Activity → Maintenance → Check citations** lists every such case.
+Summaries, briefings and the pages Claude saves cite the facts they rest on, with a marker such as **p. 4**. Hover over it to see the fact, the kind of document it comes from, the closest passage, any warnings and whether you have checked it; click to open the document at that page. The marker itself says when a fact needs care: **p. 4 · inferred** for one the model reasoned to, **p. 4 · disputed** for one you marked. One Watchdog cannot match to a stored fact reads **source not found**: that happens when a document is processed again and its facts are reworded, when a merge is undone, or when Claude wrote the citation wrong. **Activity → Maintenance → Check citations** lists every such case.
+
+Watchdog also compares each cited sentence of a summary or briefing with the facts it cites. When a figure, a date or a name in the sentence is in none of them, a note follows it, such as *(check: “March 4, 2022” is not in the cited facts)*. The sentence may still be right, resting on a fact it does not cite, so follow it up. The reverse is not a guarantee: a sentence with no note can use the right figure and still say the wrong thing about it. Rounded figures, and the sum or difference of two cited ones, are accepted.
+
+A document's own summary is written before its facts have citations, so Watchdog adds them, linking each sentence to the facts of that document that match it closely. It leaves a sentence alone when none does.
 
 Sentences without a citation are expected: a model connecting facts or summing up. Anything you publish should rest on cited facts you have checked.
 

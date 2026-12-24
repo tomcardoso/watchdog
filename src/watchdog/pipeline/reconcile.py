@@ -466,6 +466,7 @@ class _FactLedger:
             slug = _unique_doc_slug(vault, _doc_slug(filename), sha, filename, documents)
             documents[sha] = {"title": doc.get("title") or filename, "filename": filename,
                               "document_note": f"documents/{slug}",
+                              "document_type": doc.get("document_type"),
                               "date_of_document": doc.get("date_of_document")}
         self.batch = set(shas)
         self.working = working

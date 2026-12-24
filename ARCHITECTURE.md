@@ -425,7 +425,7 @@ except the journalist's Notes is the only copy of anything.
 | Section | Source | Written by |
 |---|---|---|
 | `## Summary` | registry entry's `synthesis` (summary, analysis, model, date, facts shown/total, citation map, citation counts) | synthesis (§8) or a `/watchdog-entity` session; citations rendered as checked links (§8.6); no byline (D284), never a fact |
-| `## Facts` | every `key_facts` entry in the committed documents' stored extractions whose tags resolve to the entity | deterministic render: date order (fact date, else document date), document and page link, flags, quote or matched passage, reporter's mark, `^f-<hash>` block id; past 40 facts grouped by document (5 each plus every marked fact; the 40 most recent documents in full, earlier ones one line each) |
+| `## Facts` | every `key_facts` entry in the committed documents' stored extractions whose tags resolve to the entity | deterministic render: date order (fact date, else document date), document and page link, flags, quote or closest passage, reporter's mark, `^f-<hash>` block id; past 40 facts grouped by document (5 each plus every marked fact; the 40 most recent documents in full, earlier ones one line each) |
 | `## Contradictions` | registry ledger, minus handled callouts | reconciliation (§8.5) |
 | `## Relationships` | registry roles + stored extractions' roles, grouped by `relationships.View` | deterministic render: one line per counterpart, direction and meaning (canonical label, every source document and page, the documents' wordings when they differ, D291) |
 | `## Notes` | the note on disk | the journalist; never touched |
@@ -586,6 +586,16 @@ Code makes and checks every one; no model ever writes a link a reader sees unche
   "source not found", a session's `check_citations` tool and Maintenance → Check citations list
   them all. A session's `search` tool gives each passage and corpus hit the facts on its page with
   their `cite` link, so a session cites what it found.
+
+**Does the fact support the sentence?** (`pipeline/support.py`, D500, code only.) `check_claims`
+runs on a summary or briefing as its citations are rendered: a cited sentence with a figure, date
+or name that none of its cited facts hold gets `*(check: …)*` after it, and so does one whose every
+citation was dropped. Where one other fact the model was shown plainly holds the missing figure,
+its citation is added instead. Rounding and a sum or difference of two cited figures pass.
+`source_summary` links a document's own summary, written without citations, to that document's
+facts; it is computed when the page is read, never stored. `citations.warnings` is the one list of
+what to be careful of in a fact (inferred, figure or quote not on the page), used by the citation
+card, the Timeline, the fact look-up tool and `facts.csv`; a citation link also says `, inferred`.
 
 Uncited sentences are never flagged: AI-written text may frame and connect what the cited facts
 say (the owner's call).
@@ -1488,9 +1498,10 @@ noted as such.
   the app renders — code has resolved it to a fact that exists now; one that does not resolve is
   dropped (generated text) or shown as "source not found" (a page a session wrote, never rewritten).
   A short ref resolves only through the map stored with the text that cited it, and a contradiction
-  side only within its named document. Uncited sentences are allowed and never flagged; a Disputed
-  fact is cited and labelled, never hidden. *History: D271, D280, D283.* Guarded by
-  `tests/test_citations.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
+  side only within its named document. A cited sentence whose figure, date or name its facts do not
+  hold is marked, never silently kept or removed (D500). Uncited sentences are allowed and never flagged; a Disputed
+  fact is cited and labelled, never hidden. *History: D271, D280, D283, D500.* Guarded by
+  `tests/test_citations.py`, `tests/test_support.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
 - **I15 — A disputed fact is labelled wherever a fact is shown, and never dropped.** A fact the
   reporter marked Disputed stays in every list, note, timeline, export, search result and session
   primer that would hold it, carrying the label "disputed"; no step filters it out. The synthesis,

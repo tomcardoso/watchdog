@@ -138,6 +138,13 @@ function MarkdownImpl({ text, className, onWikilink, compact, command }: { text:
         </a>
       )
     },
+    // What code found when it held a sentence against the facts it cites (D500).
+    em: ({ children }) =>
+      typeof children === 'string' && children.startsWith('(check: ') ? (
+        <span className="md-check" data-tip="Watchdog compared this sentence with the facts it cites. Read the page before relying on it.">{children.slice(1, -1)}</span>
+      ) : (
+        <em>{children}</em>
+      ),
     table: ({ children }) => (
       <div className="md-table-wrap">
         <table>{children}</table>
