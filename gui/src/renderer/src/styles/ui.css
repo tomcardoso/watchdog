@@ -117,7 +117,7 @@
   height: 34px;
   padding: 0 11px;
   border-radius: var(--r-md);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--field-border);
   background: var(--surface);
   color: var(--text);
   transition: border-color var(--dur), box-shadow var(--dur);

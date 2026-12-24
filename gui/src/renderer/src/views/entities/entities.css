@@ -139,7 +139,6 @@
 }
 .ent-pill .n {
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
 }
 .ent-listwrap {
   flex: 1;
