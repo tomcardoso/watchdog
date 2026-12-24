@@ -293,7 +293,7 @@ def test_build_bundle_rewrites_a_summary_left_stale_by_a_merge_or_undo(tmp_path)
     assert build_bundle(vault, [])["entities"] == []     # nothing runs without a batch
 
 
-# ── who gets one, and the rest (D511) ─────────────────────────────────────────
+# ── who gets one, and the rest (D520) ─────────────────────────────────────────
 
 def _crowd(vault, documents=30, **entities):
     """`entities` maps an id to (documents naming it, type, extra fields)."""

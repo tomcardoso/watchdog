@@ -121,7 +121,7 @@ const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: 
 const SHORT: Partial<Record<QueueKind, string>> = { duplicates: 'Duplicates', merges: 'Merges', gaps: 'Gaps', requests: 'Requests' }
 
 export interface QItem extends Omit<ReviewItem, 'kind'> {
-  /** `notes`: a document's reading notes, which are only ever on Worth your time (D508). */
+  /** `notes`: a document's reading notes, which are only ever on Worth your time (D517). */
   kind: ReviewKind | 'notes'
   request?: DocumentRequest
   /** On Worth your time: the item's own title, and why it is on the list (D492). */
