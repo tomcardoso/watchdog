@@ -2,18 +2,28 @@
 
 # Watchdog
 
-**Document intelligence for journalists — drop records in, find connections.**
+**Reads your public records, keeps track of what they say, and links each fact to its source.**
 
 **[Website and documentation →](https://tomcardoso.github.io/watchdog/)**
 
 [![Latest version](https://img.shields.io/github/v/release/tomcardoso/watchdog?label=version)](https://github.com/tomcardoso/watchdog/releases/latest)
 [![CI](https://github.com/tomcardoso/watchdog/actions/workflows/ci.yml/badge.svg)](https://github.com/tomcardoso/watchdog/actions/workflows/ci.yml)
 
-Watchdog is a desktop app for journalists who accumulate large sets of public records — court filings, corporate records, freedom-of-information responses, land registries and so on. You drop documents into an investigation, Watchdog reads every page, pulls out every person, company, address and relationship it finds, and builds them into a linked investigation you can search and question in plain English. Every extracted fact cites the document and page it came from.
+Watchdog is a desktop app for journalists who have more public records than they can read closely and remember: court filings, corporate records, freedom-of-information responses, land registries and so on. You drop documents into an investigation. Watchdog reads each one, summarizes it, records its facts, and compares them with what you already have. You can then search the investigation, question it in plain English, and add to it for as long as the story runs.
+
+## What it is for
+
+- **Keeping track of something that is still unfolding.** A company, a person, a lawsuit, a situation. Add records as they arrive, and Watchdog tells you what they show and what may be worth a closer look.
+- **Finding stories in a set of documents.** It summarizes them and points to contradictions, unusual details and leads.
+- **Checking facts.** Each fact links to the document it came from, usually to the page, so you can read the source yourself.
+- **Mining documents for information.** Names, dates, amounts and relationships become a record you can search and reuse in later reporting.
+- **Deciding what to do next.** It lists what the records leave open and which documents to request.
+
+It is built for medium to large sets of documents, and for sets that keep growing. If you have a handful of files and one question, asking Claude or another AI assistant directly is quicker.
 
 Each investigation is a folder of ordinary Markdown files on your computer, which you can also open in [Obsidian](https://obsidian.md), a free note-taking app. The information-extraction work is done by a large language model: Claude by default, or one from OpenAI, Google, DeepSeek or another provider you choose. The questions are answered by Claude, inside the app.
 
-![The Overview of an investigation in Watchdog: counts of documents, entities and checked facts, a one-paragraph account of where things stand, the latest briefing, and what is waiting on you.](docs/images/app-overview.png)
+![The Overview of an investigation in Watchdog: counts of documents, entities and checked facts, the latest briefing, and what is waiting on you.](docs/images/app-overview.png)
 
 ## Public records only
 
@@ -24,11 +34,11 @@ Never use it with confidential source communications, leaked or unpublished mate
 ## What it does
 
 - **Reads almost anything.** PDFs (scanned or not), Word documents, spreadsheets, images, web pages, audio and video. Scanned documents are OCR'd automatically; a 500-page PDF is no problem. Recordings are transcribed on your computer, with timestamps you can click to hear the passage.
-- **Extracts entities, not just text.** People, companies, addresses, relationships and dates become linked notes, with a page-level citation on every fact.
-- **Builds a timeline.** Date-bound events from every document are assembled into one chronological view of the investigation.
-- **Surfaces what you might miss.** Shared addresses, overlapping directors, an entity that keeps turning up, a new document that contradicts an old one. Contradictions are flagged — they are often stories in themselves.
+- **Extracts entities, not just text.** People, companies, addresses, relationships and dates become linked notes, and each fact cites the document it came from, usually to the page.
+- **Builds a timeline.** Dated events from across your documents are assembled into one chronological view of the investigation.
+- **Points to what you might miss.** Shared addresses, overlapping directors, a name that keeps turning up, a new document that contradicts an old one. It won't catch every contradiction, so finding none doesn't mean the records agree.
 - **Applies specialist knowledge.** Built-in guides for 33 document types teach it what an experienced investigative journalist looks for in corporate filings, court records, land registries and more.
-- **Leaves you in charge.** Every investigation is a folder of plain files you own and annotate. Facts the AI inferred rather than read are marked as such, and everything links back to the source page for verification.
+- **Leaves you in charge.** Every investigation is a folder of plain files you own and annotate. Facts the AI inferred rather than read are marked as such, and you can mark each fact as you check it.
 
 ## How it works
 
@@ -44,7 +54,7 @@ your investigation  linked notes you can browse in the app or in Obsidian;
                     ask Claude questions and get answers cited to a page
 ```
 
-When Watchdog has processed your documents, you read the briefing, explore the people, companies and connections, and ask questions such as "Who are the directors of Shell Co Ltd?" — with every answer cited back to a page.
+When Watchdog has processed your documents, you read the briefing, explore the people, companies and connections, and ask questions such as "Who are the directors of Shell Co Ltd?" — with citations back to your documents.
 
 ## A look inside
 
@@ -53,11 +63,11 @@ These are from the sample investigation that comes with the app, a made-up case 
 | | |
 |---|---|
 | ![A scanned document beside the facts taken from it](docs/images/app-document.png) | ![An entity's page with its summary, facts and relationships](docs/images/app-entity.png) |
-| **Documents.** The original beside the facts taken from it, each fact tied to its page and the passage it rests on. | **Entities.** Everything the documents say about a person or company, with a cited summary and its relationships. |
+| **Documents.** The original beside the facts taken from it, each with its page and the closest matching passage. | **Entities.** Everything the documents say about a person or company, with a cited summary and its relationships. |
 | ![Contradictions between documents in the Review screen](docs/images/app-review.png) | ![Ask Claude answering a question with page citations](docs/images/app-ask.png) |
-| **Review.** Contradictions, leads and possible duplicates, with both sources cited. | **Ask Claude.** Questions answered from the documents, with a page citation for each claim. |
+| **Review.** Contradictions, leads and possible duplicates, with both sources cited. | **Ask Claude.** Questions answered from your documents, with citations. It can also look something up on the web, if you allow it. |
 | ![The timeline of dated events](docs/images/app-timeline.png) | ![The network of entities and relationships](docs/images/app-network.png) |
-| **Timeline.** Every dated event across the investigation, linked to its page. | **Network.** How the people, companies and places connect. |
+| **Timeline.** Dated events from across the investigation, linked to their sources. | **Network.** How the people, companies and places connect. |
 
 For a closer look at what happens to a single document — the OCR pipeline, the information extraction process, the final summarization step — see [this illustrated walkthrough](https://claude.ai/code/artifact/d16050d6-3357-411c-9b88-26271a330435).
 
@@ -105,7 +115,7 @@ For a full first-investigation walkthrough, see [Getting started](https://github
 
 ## A note on AI and mistakes
 
-Watchdog uses AI to read documents, and AI makes mistakes — it can misread a name or draw a wrong inference. Every fact it records links to the source document and page. Facts the model flags as inferred rather than read are marked *(inferred)* — leads to verify, not findings — but the flag is the model's own hint, and an unmarked fact can still be wrong or be its reasoning. Treat what Watchdog builds as a structured first read, not a finished product, and follow the link before you publish anything.
+Watchdog uses AI to read documents, and AI makes mistakes — it can misread a name or draw a wrong inference. Every fact it records links to its source document, usually to the page. Facts the model flags as inferred rather than read are marked *(inferred)* — leads to verify, not findings — but the flag is the model's own hint, and an unmarked fact can still be wrong or be its reasoning. Treat what Watchdog builds as a structured first read, not a finished product, and follow the link before you publish anything.
 
 ## Contributing
 

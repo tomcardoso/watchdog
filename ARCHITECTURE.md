@@ -8,6 +8,16 @@ vault/registry layout or an invariant updates this file in the same change (see
 
 ---
 
+## What Watchdog is for
+
+A journalist has a pile of public records and wants to know what is in it, whether there is a story,
+and what to do next, and to check any of it at the source. The uses, in Tom's order: keeping track of
+evolving matters (people, companies, proceedings, situations) and noticing when something is worth a
+story; finding stories in a document set; fact checking; mining documents for information; deciding
+what to do next. It is meant for medium to large sets that keep growing; plain Claude is better for a
+few files and one question. Weigh a new feature against these uses: the record of facts serves the
+reporter's understanding and is not the product in itself.
+
 ## 1. Design principles
 
 - **Local-first.** Chew (text extraction, OCR, near-duplicate detection) and the search indexes
@@ -1064,7 +1074,8 @@ occurrence, not an entry. It is written only in the finalize commit (`RegistryBa
 idempotently) or by `merge_entities.run`, under the registry lock, and regenerates `merges.md`. Each
 entry's `undo` keeps the merged record's extracted id, documents and fact ids, its registry
 snapshot and the backup path; the staged extraction keeps each moved entity's `extracted_id` and
-each fact's `extracted_entities`. Since D280, `undo.version` 2 adds `changes`: per document, the
+each fact's `extracted_entities`. Since D500, `events` keeps which timeline events
+named the merged record. Since D280, `undo.version` 2 adds `changes`: per document, the
 entity records, facts (with their tags then) and roles that carried the merged id just before the
 fold (`merge_log.carried_items`); a recurring decision accumulates them. A same-document section
 fold (`merge.py`, D282) is logged with rule `same-document-section` and `undo.available: false`.
@@ -1308,8 +1319,13 @@ See D45–D48.
   same version, then downloads the local models (`gui/src/main/engine.ts`,
   `watchdog/gui/engine_setup.py`). It installs in two phases (D272): phase 1 (Python, the wheel,
   the light libraries from `engine_setup core-requirements`) is what first-run setup waits for;
-  phase 2 (the rest of one `uv pip compile` lock, then the models) runs in the background and
-  resumes at launch. Until it finishes the sidecar runs with `WATCHDOG_ENGINE_PENDING=1` and
+  phase 2 (the rest of the libraries, then the models) runs in the background and
+  resumes at launch. The libraries come from the version list the installer carries for its
+  platform (`gui/engine-versions/`, exact versions with hashes, `--require-hashes`, D501), copied to
+  `requirements.lock`; a platform without one (macOS 13 on Apple silicon) resolves its own with `uv
+  pip compile`. A release whose list differs updates the libraries with the wheel. The model step
+  loads each library as well as fetching its files, and reports one that is there but won't load as
+  `broken`. Until it finishes the sidecar runs with `WATCHDOG_ENGINE_PENDING=1` and
   `jobs.start`/`action.run` refuse document-adding operations (`engine_not_ready`);
   `engine.setReady` lifts it without a restart (an operation's `engine` flag, `add` or `index`, says
   which are refused). `engine.json` is versioned (`schema`, finished

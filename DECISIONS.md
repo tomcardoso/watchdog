@@ -4067,3 +4067,17 @@ The same check answered what D495 left open, whether smaller sections add wrong 
 No migration: a stored fact does not say which scale its page used, so the unit can only come back by processing the document again.
 
 Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
+
+### D500 — A merge records which timeline events named the merged record
+
+*2026-12-24.* Undoing a merge gave timeline events back by the tags on their facts. An event can also name someone its own fact does not, because a vaguer restatement of it was folded in and its names added; after an undo, such an event stayed with the survivor, so one person's event was left on another's timeline. A merge of two saved records now keeps, on its log entry's `undo.events`, a short key for each event that named the merged record and whether it named the survivor too, and an undo goes by that first.
+
+No migration: the names a merge already replaced can't be recovered. Undoing a merge made earlier works as it did.
+
+### D501 — A release carries the exact library versions it was tested with
+
+*2026-12-24.* The app used to work out library versions on each reporter's computer, so a new install got whatever was newest that day. On 17 December PyTorch 2.16 removed a function GLiNER needs, and every install after that lost name detection without saying so. Each installer now carries a list for its platform with one version of every library and the hashes of its files (`gui/engine-versions/`), and installs nothing else; the Reading check builds that engine on all four platforms and reads a PDF, a scan, a Word file and a recording before the list is merged. The lists skip versions less than a week old, except Anthropic's libraries and PyTorch. Setup also loads each library, not only its files, and says which one is broken.
+
+An Intel Mac gets its own, older set: PyTorch's last build for it needs NumPy 1, and the newest GLiNER and OpenCV don't run on that. macOS 13 on Apple silicon has no ready-made build of the document reader, so it keeps the old way.
+
+Tradeoff: a fix to a library, security ones included, reaches reporters only with a Watchdog release, so the lists have to be updated for each one. An update that changes the lists downloads more than the app itself. No migration: nothing in an investigation changes.

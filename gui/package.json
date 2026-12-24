@@ -2,7 +2,7 @@
   "name": "watchdog-desktop",
   "productName": "Watchdog",
   "version": "0.1.0",
-  "description": "Desktop app for Watchdog — investigative document intelligence",
+  "description": "Watchdog reads your public records, keeps track of what they say, and links each fact to its source",
   "main": "./out/main/index.js",
   "author": "Tom Cardoso",
   "license": "MIT",
