@@ -21,7 +21,7 @@ import re
 from pathlib import Path
 
 from watchdog.pipeline import sidecar
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -135,9 +135,7 @@ def set_waiting(vault: Path, path: str, values: dict) -> dict:
     if text is None:
         side.unlink(missing_ok=True)
     else:
-        tmp = side.with_name(f".{side.name}.part")
-        tmp.write_text(text, encoding="utf-8")
-        tmp.replace(side)
+        write_text_atomic(side, text)
     return {"filename": f.name, "stage": "waiting", "changed": _changed(before, values)}
 
 

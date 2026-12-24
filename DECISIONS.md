@@ -612,6 +612,14 @@ No migration: a record from before this holds a whole path, which `locate` reads
 
 Tradeoff: a stop between the two steps shows one document both as waiting to be read and as ready until the next reading. A stranded file's sidecar was already gone, so its details are not brought back.
 
+### D504 — Names are cut to fit the disk, and one entity's note never stops a batch
+
+*2026-12-24.* A file name can hold 255 bytes. D452's temporary file was named after its target plus about 30 characters, so a note name over 225 bytes could no longer be saved: a long file name failed its own document on every run, each time paying for post-processing again, and a long entity name stopped every document of its batch and of the ones after. Temporary files now have a short name of their own. `slugify`, which every note and entity id goes through, cuts a name over 150 bytes and ends it with a code from the whole name, so two long names stay apart and the same one always gives the same id. An original keeps its own name unless there is no room beside it for its sidecar. An entity note that can't be written is reported and queued for the next commit, since all it holds is stored; a full disk still stops the batch.
+
+No migration: a record saved under a longer name keeps it, and an extraction staged with one gets a shorter note name when it is saved.
+
+Tradeoff: an entity stored under a name of more than 150 bytes and met again under the cut one is joined by its name, not its id.
+
 ### D505 — Deleting an investigation deletes what is kept about it outside its folder
 
 *2026-12-24.* The dialog said everything went, but only the folder, the usage rows and Obsidian's entry did. Ask Claude's conversations, the output of finished jobs and the app's pictures of first pages stayed, and so did a second copy of every conversation, and of every document read on a Claude subscription, that Claude Code writes to its own folder. `watchdog/traces.py` now removes them all, and the dialog says what Watchdog cannot remove: backups, exports and what a provider keeps. Processing's calls no longer leave a transcript, since nothing resumes them. A conversation still needs its own to be resumed, so it goes when the conversation or the investigation does. Transcripts are matched by the folder recorded inside each, because Claude Code's folder names are ambiguous. **Check vaults** lists what earlier deletions left behind and removes it when asked; nothing is swept up on its own, since a folder that is missing may only have been moved.

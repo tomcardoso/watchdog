@@ -1,11 +1,11 @@
 // One document: the original on the left (a real PDF viewer, image, web page or extracted text),
 // everything Watchdog learned from it on the right.
 
-import { Archive, ArrowLeft, BookOpen, ExternalLink, FileText, FolderOpen, Link2, MessageSquare, Quote, Users, ListChecks, Info, StickyNote } from 'lucide-react'
+import { Archive, ArrowLeft, BookOpen, ExternalLink, FileText, FolderOpen, History, Link2, MessageSquare, MoreHorizontal, Quote, Users, ListChecks, Info, StickyNote } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
-import { Badge, Button, Callout, ErrorNote, Modal, Skeleton, TabPanel, Tabs } from '@renderer/components/ui'
-import { HistoryButton } from '@renderer/components/FileHistory'
+import { Badge, Button, Callout, Dropdown, ErrorNote, Modal, Skeleton, TabPanel, Tabs } from '@renderer/components/ui'
+import { FileHistoryModal } from '@renderer/components/FileHistory'
 import { fmtDate, plural } from '@renderer/lib/format'
 import { fmtDuration } from '@renderer/lib/media'
 import { unreadableText } from '@renderer/lib/readIn'
@@ -78,6 +78,7 @@ export default function DocumentView() {
   const q = useRpc('vault.document', sha ? { vault, sha } : null)
   const [chosen, setTab] = useState<TabId | null>(null)
   const [target, setTarget] = useState<JumpTarget | null>(null)
+  const [history, setHistory] = useState(false)
   // A viewer's "Search the extracted text instead" opens the Text tab with its words (D289).
   const [textQuery, setTextQuery] = useState({ q: '', n: 0 })
   const searchText = useCallback((q: string) => {
@@ -141,6 +142,11 @@ export default function DocumentView() {
     void window.watchdog.shell.openPath(abs).then((err) => err && toast({ kind: 'error', title: 'Could not open the file', body: err }))
   }
 
+  const openNote = async () => {
+    const ok = await window.watchdog.shell.openInObsidian(vault, d.note ?? undefined)
+    if (!ok) toast({ kind: 'info', title: 'Obsidian could not be opened', body: 'Check that Obsidian is installed and this folder is open as a vault.' })
+  }
+
   return (
     <div className="docv">
       {askOpen && (
@@ -159,11 +165,6 @@ export default function DocumentView() {
         </Modal>
       )}
       <header className="docv-head">
-        <nav className="docv-crumbs" aria-label="Breadcrumb">
-          <button onClick={() => navigate({ view: 'documents' })}><ArrowLeft />Documents</button>
-          <span>/</span>
-          <span className="truncate" style={{ maxWidth: 420 }}>{title}</span>
-        </nav>
         <div className="docv-titlerow">
           <div className="grow" style={{ minWidth: 280 }}>
             <h1 className="docv-title selectable">{title}</h1>
@@ -191,25 +192,21 @@ export default function DocumentView() {
             )}
           </div>
           <div className="docv-actions">
-            <Button size="sm" icon={ExternalLink} disabled={!abs} onClick={() => openOriginal()}>Open original</Button>
-            <Button size="sm" icon={FolderOpen} disabled={!abs} onClick={() => abs && window.watchdog.shell.showItemInFolder(abs)}>Show in folder</Button>
-            <Button
-              size="sm"
-              icon={BookOpen}
-              disabled={!d.note}
-              onClick={async () => {
-                const ok = await window.watchdog.shell.openInObsidian(vault, d.note ?? undefined)
-                if (!ok) toast({ kind: 'info', title: 'Obsidian could not be opened', body: 'Check that Obsidian is installed and this folder is open as a vault.' })
-              }}
-            >
-              Open in Obsidian
-            </Button>
-            <Button size="sm" icon={MessageSquare} onClick={() => navigate({ view: 'ask', prompt: `/watchdog-query What does ${title} show?` })}>Ask Claude</Button>
-            <Button size="sm" icon={Archive} onClick={() => void markBackground([d.sha], !d.background)}>
-              {d.background ? 'Not background' : 'Keep as background'}
-            </Button>
             <Button size="sm" icon={Quote} onClick={copyCitation}>Copy citation</Button>
-            <HistoryButton vault={vault} path={d.note} title={title} />
+            <Button size="sm" icon={MessageSquare} onClick={() => navigate({ view: 'ask', prompt: `/watchdog-query What does ${title} show?` })}>Ask Claude</Button>
+            <Dropdown
+              align="right"
+              trigger={(open) => <Button size="sm" icon={MoreHorizontal} tip="More actions" onClick={open} />}
+              items={[
+                { label: 'Open original', icon: ExternalLink, onClick: () => openOriginal(), disabled: !abs },
+                { label: 'Show in folder', icon: FolderOpen, onClick: () => abs && void window.watchdog.shell.showItemInFolder(abs), disabled: !abs },
+                { label: 'Open in Obsidian', icon: BookOpen, onClick: () => void openNote(), disabled: !d.note },
+                { separator: true, label: '' },
+                { label: d.background ? 'Not background' : 'Keep as background', icon: Archive, onClick: () => void markBackground([d.sha], !d.background) },
+                { label: 'Version history', icon: History, onClick: () => setHistory(true), disabled: !d.note }
+              ]}
+            />
+            {history && d.note && <FileHistoryModal vault={vault} path={d.note} title={title} onClose={() => setHistory(false)} />}
           </div>
         </div>
       </header>
@@ -225,6 +222,7 @@ export default function DocumentView() {
           <Panel id="facts" defaultSize="44%" minSize="26%">
             <div className="docv-pane-right">
               <Tabs
+                wrap
                 id="docv"
                 style={{ padding: '0 14px' }}
                 value={tab}
@@ -242,7 +240,7 @@ export default function DocumentView() {
                 {tab === 'facts' && <FactsTab facts={d.facts} jump={jump} hasViewer={hasViewer} media={d.media} focusId={routeFact} />}
                 {tab === 'summary' && <SummaryTab d={d} />}
                 {tab === 'entities' && <EntitiesTab entities={d.entities} />}
-                {tab === 'text' && <TextTab key={textQuery.n} initialQuery={textQuery.q} pages={d.pages} jump={jump} hasViewer={hasViewer} media={d.media} />}
+                {tab === 'text' && <TextTab ext={d.ext} key={textQuery.n} initialQuery={textQuery.q} pages={d.pages} jump={jump} hasViewer={hasViewer} media={d.media} />}
                 {tab === 'details' && <DetailsTab d={d} />}
                 {tab === 'notes' && <NotesTab key={d.sha} d={d} />}
               </TabPanel>
