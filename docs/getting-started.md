@@ -63,7 +63,7 @@ Watchdog handles PDFs (scanned or not), Word documents, spreadsheets, presentati
 
 **Rename files before adding them.** Watchdog uses the filename when labelling documents. `shell-co-annual-report-2023.pdf` is useful; `scan0042.pdf` is not.
 
-**Add a sidecar file for provenance.** To record where a document came from, put a small `.yml` file with the same base name next to it, as in `shell-co-annual-report-2023.pdf` and `shell-co-annual-report-2023.yml`. It can contain a `source`, the date `obtained`, and `notes`; see [Sidecar files](using-watchdog.md#sidecar-files).
+**Add a sidecar file for provenance.** To record where a document came from, put a small `.yml` file next to it, with the document’s full name and `.yml` added, as in `shell-co-annual-report-2023.pdf` and `shell-co-annual-report-2023.pdf.yml`. It can contain a `source`, the date `obtained`, and `notes`; see [Sidecar files](using-watchdog.md#sidecar-files).
 
 **Duplicates are handled automatically.** A document that is byte-identical to one already added, even under a new name, is set aside rather than processed twice. A separate check flags similar-but-not-identical files (a redlined revision, say) for your review, but never skips them.
 

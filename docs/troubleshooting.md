@@ -247,6 +247,10 @@ The record skills — the document-type knowledge — update with the app. Each 
 
 The refresh rewrites the shortcut commands, Watchdog's part of Claude's instructions and Claude's settings. Anything you added to the instructions after Watchdog's part is kept, and so is a shortcut of your own saved under a name that does not start with `watchdog-`. Changes to Watchdog's own shortcuts and to Claude's settings file are replaced.
 
+## A saved document’s original will not open
+
+Version 1.3.0 and earlier could lose track of an original in two cases: you pressed **Stop** while files were being read, or you moved or renamed an investigation while documents were waiting to be processed. The file was never deleted, only left in a hidden folder. The next time you add documents, Watchdog puts it back: with its saved document, or in `incoming/` to be read again. If an original is still missing, add the same file once more, and Watchdog returns it to its saved document without processing it again.
+
 ## An investigation moved or is missing
 
 If you reorganized your files and Watchdog can no longer find an investigation, the **Investigations** list marks it and says what is wrong. Open its **⋯** menu and choose **Move to another folder…**, then pick the folder that now holds it, which points Watchdog at the new location. If the investigation's folder exists but Watchdog does not list it at all, choose **Add existing folder…** on the Investigations screen. **Settings → Check vaults** runs a health check on every investigation and lists any whose folder is missing or broken, or whose [records are damaged](#a-record-file-is-damaged).

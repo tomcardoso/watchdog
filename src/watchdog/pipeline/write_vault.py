@@ -1123,6 +1123,11 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
     for _entity in incoming_entities:
         _entity["type"] = canonical_type(_entity.get("type", ""))
     doc_sha256 = doc["sha256"]
+    # Found again at every commit rather than trusted as recorded: the investigation may have been
+    # moved, renamed or copied since the document was read (D500).
+    from watchdog.pipeline import originals
+    source = originals.locate(vault_path, doc_sha256,
+                              doc.get("original_path") or f"incoming/{doc['filename']}", doc["filename"])
     slug = _doc_slug(doc["filename"])
     doc_title = doc.get("title", doc["filename"])
 
@@ -1156,7 +1161,7 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
             f"morgue/{extraction.get('morgue_entity_id') or NO_SUBJECT_DIR}"
             f"/{extraction.get('morgue_document_type', 'document')}",
             doc["filename"], doc_sha256, documents_reg,
-            arriving=(vault_path / doc.get("original_path", f"incoming/{doc['filename']}")).exists(),
+            arriving=source is not None,
         )
         text = _page_markdown(vault_path, doc_sha256)
         text_relative = _text_path(vault_path, morgue_relative, doc_sha256, text, documents_reg)
@@ -1228,7 +1233,9 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
             "sha256":           doc_sha256,
             "filename":         doc["filename"],
             "title":            doc_title,
-            "original_path":    doc.get("original_path", f"incoming/{doc['filename']}"),
+            "original_path":    (source.relative_to(vault_path).as_posix() if source else
+                                 (documents_reg.get(doc_sha256) or {}).get("original_path")
+                                 or f"incoming/{doc['filename']}"),
             "document_note":    f"documents/{slug}",
             "ingested_at":      _now_iso(),
             "page_count":       doc.get("page_count"),
@@ -1374,8 +1381,7 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
     )
     morgue_dir.mkdir(parents=True, exist_ok=True)
 
-    source = vault_path / doc.get("original_path", f"incoming/{doc['filename']}")
-    if source.exists():
+    if source is not None and source.exists():
         morgue_name = Path(morgue_relative).name
         shutil.move(str(source), str(morgue_dir / morgue_name))
         # No sidecar file survives past chew (D121) — it's filtered/allowlisted into the queue
@@ -1400,6 +1406,10 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
                 parent.rmdir()
             except OSError:
                 pass
+
+    elif not (vault_path / morgue_relative).is_file():
+        print(f"Warning: the original of {doc['filename']} is not in this investigation, so its page "
+              f"links have nothing to open. Add the file again to bring it back.", file=sys.stderr)
 
     # Preserve the Docling text alongside the original so the full document stays greppable in the
     # vault — extraction now indexes this substrate rather than restating it (#140). Best effort.

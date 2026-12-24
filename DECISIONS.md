@@ -4067,3 +4067,11 @@ The same check answered what D495 left open, whether smaller sections add wrong 
 No migration: a stored fact does not say which scale its page used, so the unit can only come back by processing the document again.
 
 Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
+
+### D500 — An original is recorded before it is hidden, by a path inside the investigation
+
+*2026-12-24.* Reading a file moved its original to `.watchdog/staging/` and wrote the queue record seconds later, so a Stop, a crash or a full disk in between left the only copy in a hidden folder nothing looked in, while the run said it was still in `incoming/`. The record is now written first. A file found in `incoming/` with a record but no staged original is one of these, not a duplicate, and the reading finishes its move. The record also held the original's whole path on the computer. After the folder was moved, the document was saved with a link to nothing; processing a copy of the folder took the originals out of the first one. The path is now relative, and `originals.locate` never follows one that leads outside the investigation: it looks in the staging folder, then in `incoming/` for the same bytes. Originals already stranded are returned by the next reading. A sidecar in another encoding, or that is not YAML, no longer stops the reading of every file.
+
+No migration: a record from before this holds a whole path, which `locate` reads by its file name.
+
+Tradeoff: a stop between the two steps shows one document both as waiting to be read and as ready until the next reading. A stranded file's sidecar was already gone, so its details are not brought back.
