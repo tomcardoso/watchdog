@@ -627,3 +627,13 @@ Tradeoff: an entity stored under a name of more than 150 bytes and met again und
 An Intel Mac gets its own, older set: PyTorch's last build for it needs NumPy 1, and the newest GLiNER and OpenCV don't run on that. macOS 13 on Apple silicon has no ready-made build of the document reader, so it keeps the old way.
 
 Tradeoff: a fix to a library, security ones included, reaches reporters only with a Watchdog release, so the lists have to be updated for each one. An update that changes the lists downloads more than the app itself. No migration: nothing in an investigation changes.
+
+### D506 — A failed save is a failed document, and one rule decides what a failure stops
+
+*2026-12-24.* A document that was extracted but could not be written was logged as a warning only: the run counted it as extracted, ended "Done" and described it in the briefing. It is now counted as failed, listed with its reason at the end of the run and in Documents, and left out of the briefing. Its extraction stays, so the next run saves it without paying again. A damaged stored extraction no longer stops the others from being saved. A full disk still stops the saving, since every document after it would fail.
+
+Conflicts between documents are found before saving and written after it. A stop in between lost them for good, because saved facts are not compared with each other again. They are now kept in `.watchdog/pending-contradictions.json` until written.
+
+Extracting one document at a time and submitting a discounted batch each had their own handling of a failure, and one bad document stopped a whole batch. Both now use `run_stop.Stops`: a document's own failure sets that document aside, and a limit, an outage or a refused key stops the run and submits nothing. The state, stopping and saving parts of `orchestrate.py` are now modules of their own; post-processing stays there for now.
+
+No migration: the new file exists only between a save and the steps after it.
