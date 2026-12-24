@@ -46,6 +46,8 @@ test('an answer is finished and announced when the reporter leaves the screen', 
     await expect(page.locator('.chat-assistant').last()).toContainText('The first half', { timeout: 20_000 })
     await go_to({ view: 'documents' })
     await expect(nav.locator('.nav-spin')).toBeVisible()
+    // An answer that ends while the conversation is still on screen is rightly not announced.
+    await expect(composer).toHaveCount(0)
     await shot('working')
     writeFileSync(go, '')
     await expect(nav.locator('.count-pill')).toBeVisible({ timeout: 10_000 })
@@ -77,6 +79,8 @@ test('an answer is finished and announced when the reporter leaves the screen', 
     await card.getByRole('button', { name: 'Allow once' }).click()
     await expect(page.locator('.chat-assistant').last()).toContainText('then the rest', { timeout: 10_000 })
     expect(errors).toEqual([])
+    // Closing while Claude works asks first (D501), and nobody is here to answer.
+    await expect.poll(() => page.evaluate(() => (window as any).watchdog.rpc('chat.working', {}))).toEqual([])
     await app.close()
   } finally {
     await removeTestFolder(root)
