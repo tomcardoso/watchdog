@@ -30,7 +30,7 @@ If you would rather finish a batch on extra usage than wait for your limit to re
 
 ## Choosing models
 
-Each step has its own model, chosen in the **Models** table at the top of **Settings → Models & keys**: classifying, extracting, and the finishing step's housekeeping (matching, contradictions, the timeline, dates) and writing (entity summaries, the briefing). All of them default to Claude Haiku 5.5, Claude's fast, inexpensive model, with extraction set to think hard (the `high` effort level). In Watchdog's own testing, that combination found the most of any setting measured (see [How the defaults were chosen](#how-the-defaults-were-chosen)).
+Each step has its own model, chosen in the **Models** table at the top of **Settings → Models & keys**: classifying, extracting, and the finishing step's housekeeping (matching, contradictions, the timeline, dates) and writing (entity summaries, the briefing). All of them default to Claude Haiku 5.5, Claude's fast, inexpensive model, with extraction set to think hard (the `high` effort level). In Watchdog's own testing, that combination found as many of the items that matter most as any other setting, at a fraction of the cost (see [How the defaults were chosen](#how-the-defaults-were-chosen)).
 
 **Effort** sets how much a model thinks before it answers. Thinking is billed as output, so extractor effort is the biggest cost lever after the model itself. Lower it to `medium` or `low` to cut cost, at some loss of what is found; `xhigh` and `max` go further for the hardest documents, on the models that support them.
 
@@ -74,7 +74,9 @@ Effort levels vary by model. Every current Claude and OpenAI model takes all fiv
 
 ## Local and self-hosted models
 
-A model on your own computer or network costs nothing per page, but the main reason to use one is text that cannot leave the building. Every provider above, Claude included, sends document text to somebody else's server; a local model, on hardware you control, is the one configuration where it never does.
+A model on your own computer or network costs nothing per page, and the text of your documents is not sent to a provider while they are read.
+
+**It does not make Watchdog safe for confidential material.** **Ask Claude** and **Web research** always run on Claude, so a question about an investigation sends text from it to Anthropic, whichever model read the documents. The [public-records rule](getting-started.md) is the same with a local model.
 
 `local` works with any server that speaks the OpenAI-compatible format: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server, [vLLM](https://github.com/vllm-project/vllm) and others. Set **Local model URL** (for example `http://localhost:11434/v1`, Ollama's default), choose a model such as `local:llama-3.3-70b` for a step, and set **Local context window** to the model's real figure, since Watchdog cannot work it out (left unset, it assumes a conservative 8,000 tokens). Most local servers need no key.
 
@@ -181,7 +183,7 @@ A smaller test in December 2026 compared Claude Sonnet 5.6, which replaced Sonne
 
 Neither test has covered Gemini Helium (which replaced Gemini 3.8 Flash) or GPT-6.1 Terra.
 
-None of these needs to reach 100% for Watchdog to be useful: its job is to surface facts for you to check, not to hand over a finished read. In the October test every setting ran once, and single runs of one setting have differed by up to three times, so read a gap there as a lead, not a result. DeepSeek, local models and the finishing steps have not been measured in this run. The full results and method are in the repository's [`benchmarks/`](https://github.com/tomcardoso/watchdog/tree/main/benchmarks) folder.
+Use these figures to compare models, not as a measure of how much Watchdog will find in your documents: the answer key was drafted by an AI model, from six filings about one institution. Watchdog misses things at any setting, so it gives you facts to check, not a finished read. In the October test every setting ran once, and single runs of one setting have differed by up to three times, so read a gap there as a lead, not a result. DeepSeek, local models and the finishing steps have not been measured in this run. The full results and method are in the repository's [`benchmarks/`](https://github.com/tomcardoso/watchdog/tree/main/benchmarks) folder.
 
 ## Settings reference
 

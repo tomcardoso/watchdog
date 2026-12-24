@@ -2,7 +2,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { countMatches, findRanges, fold, foldQuery, matchSegments, splitByRanges } from './findText.ts'
+import { bestPhrase, countMatches, findRanges, fold, foldQuery, matchSegments, splitByRanges } from './findText.ts'
 
 const hits = (hay: string, q: string) => findRanges(hay, q).map((r) => hay.slice(r.start, r.end))
 
@@ -66,4 +66,16 @@ test('splitByRanges cuts text into plain and matched pieces', () => {
     { text: ' 9.', hit: null }
   ])
   assert.equal(fold('A').text, 'a')
+})
+
+test('bestPhrase takes the longest stretch of a passage the page shows', () => {
+  const page = 'Transfer 4471\nThe parcel at Pier 9 was sold for $4,350,000 on\nMarch 3, 2021 to Meridian.'
+  assert.equal(bestPhrase(page, 'The parcel at Pier 9 was sold for $4,350,000 on March 3, 2021 to Meridian.'), 'The parcel at Pier 9 was sold for $4,350,000 on March 3, 2021 to Meridian.')
+  // One word read another way: the longer side of it is still marked.
+  assert.equal(bestPhrase(page, 'The parce1 at Pier 9 was sold for $4,350,000 on March 3, 2021'), 'at Pier 9 was sold for $4,350,000 on March 3, 2021')
+  // A table row keeps its rules in the saved text and loses them on the page.
+  assert.equal(bestPhrase('Buyer Meridian Ltd. $4,350,000', '| Buyer | Meridian Ltd. | $4,350,000 |'), 'Buyer Meridian Ltd. $4,350,000')
+  assert.equal(bestPhrase(page, 'nothing here appears'), null)
+  assert.equal(bestPhrase(page, ''), null)
+  assert.equal(bestPhrase(page, 'to other people entirely'), null)
 })

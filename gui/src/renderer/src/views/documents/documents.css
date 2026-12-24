@@ -693,9 +693,12 @@ mark.find-hit {
   border-radius: 2px;
   padding: 0;
 }
+/* The mark lies over the page's own print, so it stays a light tint: the ring says which match is
+   the current one. */
 mark.find-hit.current {
   background: var(--find-current);
-  outline: 2px solid var(--find-current-ring);
+  outline: 1.5px solid var(--find-current-ring);
+  outline-offset: 1px;
 }
 .pdf-scroll {
   flex: 1;
@@ -746,8 +749,8 @@ mark.find-hit.current {
   font-size: var(--fs-sm);
   pointer-events: none;
 }
-.pdf-slot.flash::after {
-  content: '';
+.pdf-slot-flash {
+  z-index: 3;
   position: absolute;
   inset: -4px;
   border-radius: 4px;
