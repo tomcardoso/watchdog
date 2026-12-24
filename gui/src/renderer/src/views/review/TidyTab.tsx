@@ -241,7 +241,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
   }
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
-  // A record to check (D493) is answered on its own: “Not the same” would mean the opposite there.
+  // A record to check (D494) is answered on its own: “Not the same” would mean the opposite there.
   const tickable = (i: QItem) => kind !== 'merges' || !!i.pair
   const live = visible.filter((i) => !merging.has(i.rid))
   const focusId = focus && live.some((i) => i.rid === focus) ? focus : live[0]?.rid ?? null
@@ -253,7 +253,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
   const sameName = useRpc('review.sameNameGroups', kind === 'merges' && vault ? { vault } : null, { staleTime: 5_000 })
   const nameGroups = (sameName.data?.groups ?? []).filter((g) => g.rids.every((r) => !triage.hidden.has(r) && !merging.has(r)))
 
-  // Near copies of one document, two or more of them open, answered in one go (D493).
+  // Near copies of one document, two or more of them open, answered in one go (D494).
   const copyGroups = useMemo(() => {
     const by = new Map<string, { title: string; rids: string[] }>()
     if (kind === 'duplicates') {
@@ -541,7 +541,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
         </>
       )
     } else if (kind === 'merges') {
-      // One record whose own facts look like two entities (D493): nothing to merge, a merge to check.
+      // One record whose own facts look like two entities (D494): nothing to merge, a merge to check.
       cells = (
         <>
           <td className="rv-tt-main">

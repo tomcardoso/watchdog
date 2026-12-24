@@ -21,12 +21,14 @@ from watchdog import progress
 from watchdog.pipeline import harvest, sidecar, text_positions, transcribe
 from watchdog.pipeline.language import name as language_name
 from watchdog.pipeline.json_io import _read_json_or, write_json_atomic
-from watchdog.pipeline.preprocess import _perf_cpu_count, sha256_file
+from watchdog.pipeline.preprocess import _perf_cpu_count, pdf_page_count, sha256_file
 from watchdog import config as user_config
 from watchdog.vault_paths import (INCOMING_NAME, SET_ASIDE_NAMES, incoming_dir, incoming_failed_dir,
                                   incoming_skipped_dir, unreadable_reasons)
 
 DEFAULT_FILE_TIMEOUT = 600
+# What a slow computer may need for one page: a page to be recognized takes 10 seconds or more on one.
+PAGE_TIMEOUT = 20
 
 # One recording transcribes at a time (see _chew in _run_ingest_inner).
 _MEDIA_SLOT = threading.Semaphore(1)
@@ -203,6 +205,15 @@ def _count_pdf_pages(path: Path) -> int:
         return max(1, len(PdfReader(str(path)).pages))
     except Exception:
         return 1
+
+
+def file_timeout(path: Path) -> int:
+    """Seconds to allow one document: the normal per-file limit, or `PAGE_TIMEOUT` for each page of
+    a long PDF when that is more (D493). The limit guards against a hung process, not a slow one,
+    and each slice of a long PDF still has its own (`chunk_timeout`)."""
+    if path.suffix.lower() != ".pdf":
+        return DEFAULT_FILE_TIMEOUT
+    return max(DEFAULT_FILE_TIMEOUT, pdf_page_count(path) * PAGE_TIMEOUT)
 
 
 def _adaptive_workers(files: list[Path]) -> tuple[int, int, dict]:
@@ -993,7 +1004,7 @@ def _chew_files(
             declared = sidecar.language(side.read_text(encoding="utf-8")) if side.exists() else None
         except OSError:
             declared = None
-        return preprocess_one(path, timeout=DEFAULT_FILE_TIMEOUT, chunk_workers=chunk_workers,
+        return preprocess_one(path, timeout=file_timeout(path), chunk_workers=chunk_workers,
                               language=declared, workers=workers)
 
     # On the Mac's GPU, Docling reads one file at a time (D439): several files' Docling processes,

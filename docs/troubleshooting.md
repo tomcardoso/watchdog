@@ -95,7 +95,7 @@ Watchdog could not convert the file to text, so it set it aside and carried on w
 - **Password-protected PDF** — remove the password and try again.
 - **Corrupted file** — try re-downloading or re-exporting it.
 - **Unsupported format** — check the [supported file types](using-watchdog.md#supported-file-types).
-- **"Timed out after 600s"** — the file took more than 10 minutes to convert, usually a very long scanned PDF. Split it into smaller files and add them separately.
+- **"Timed out after … s"** — reading the file took longer than Watchdog allows: 10 minutes, or 20 seconds a page for a PDF of more than 30 pages. Try again with other programs closed. If it happens again, split the file into smaller ones and add them separately.
 
 If you fixed the file yourself (removed the password, or downloaded or exported it again), choose **Remove** under **Couldn't be read**, then add the fixed copy with **Add documents**. **Remove** moves Watchdog's copy to your computer's trash, from where you can put it back until the trash is emptied; a file you chose with Add documents is still wherever you keep it. If the cause has passed without any change to the file, such as a download that failed, choose **Try again**: the files go back with those waiting to be added, and the Add documents dialog opens to read them.
 
