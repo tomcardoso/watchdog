@@ -1,33 +1,28 @@
-# Classifier-model sweep corpus — not yet populated
+# Classifier corpus
 
-Empty until someone builds it. `benchmark.yaml`'s `classifier_sweep` section needs a
-type-diverse document set to *rank* classifier models against — `corpus/` (corpus-v1) only spans
-two record skills (`bankruptcy`, `financial-statements`), which is enough to smoke-test the
-default classifier but not enough to tell classifier models apart. Until this directory has
-content, `run_benchmark.py` skips the classifier-sweep stage with a one-line notice; the
-extractor sweep, finalizer sweep, and classifier smoke test are unaffected.
+57 public documents covering 31 of the record skills, for comparing classifier models and how many
+opening pages to show them (`classify_pages`). First used 2026-12-23 (#531;
+`benchmarks/2026-12-23-post-processing-long-document-classifier-results.md`).
 
-## What to add
+**The documents are not in the repository.** Some are under copyright, and several concern private
+individuals. What is here:
 
-A handful of real documents, each landing on a different skill from
-`src/watchdog/skills/records/` beyond the two corpus-v1 already covers — for example a
-corporate filing (`corporate-filings`), a real-estate document (`real-estate`), a government
-report (`government-reports`), and a news clipping (`news-clippings`). Public, real documents,
-same sourcing standard as corpus-v1 — no synthetic/fabricated fixtures.
+- `expected.yaml`: each file's right skill, labelled before any run.
+- `sources.tsv`: where each file came from and its sha256, tab-separated.
 
-Alongside the documents:
+## Running it
 
-- `expected.yaml` — a flat mapping of filename to the correct skill, e.g.:
+Download the files into this folder under the names in `sources.tsv` and check their hashes (a web
+page's will have changed). Only each PDF's first five pages are needed. The runner skips the
+classifier sweep until a PDF is here. No `.yml` sidecars: a pinned skill skips classification (D120).
+Do not commit the documents.
 
-  ```yaml
-  "some-corporate-filing.pdf": corporate-filings
-  "some-real-estate-doc.pdf": real-estate
-  ```
+The sweep's `fixed` stages in `benchmark.yaml` use DeepSeek, since classifying is all it measures and
+the app classifies and extracts in one pass. With only an Anthropic key, call
+`orchestrate._classify` on the prepared pages instead, as the first run did.
 
-- A frozen `classify-corpus-v1.sha256` (`shasum -a 256 *.pdf > classify-corpus-v1.sha256`, run
-  from inside this directory), the same freeze discipline `corpus/corpus-v1.sha256` uses —
-  `run_benchmark.py` verifies it before any classifier-sweep arm runs, exactly like the main
-  corpus.
+## Not covered
 
-No `.yml` sidecars — classification must actually run for this stage to mean anything (a pinned
-sidecar skips classification entirely, per D120).
+`vehicle-registrations`, `general-records`, and `bankruptcy` (corpus-v1 has it). No document is a
+badly scanned one, and no letter or bundle with several pages before the real document is included.
+The runner reads only the PDFs, so the seven text and web files need the direct call.

@@ -123,10 +123,16 @@ def test_no_planned_call_crosses_the_line_on_the_corpus_sizes(tmp_path, model, b
             assert got <= est, (model, count, got, est)
 
 
-def test_the_2026_10_31_document_is_now_sectioned_on_haiku(tmp_path):
+@pytest.fixture
+def line_only(monkeypatch):
+    """Haiku 5.5 without its measured text cap (D495), so that the price line is what sizes calls."""
+    monkeypatch.setattr(model_catalog, "catalog_section_text_tokens", lambda _model_id: None)
+
+
+def test_the_2026_10_31_document_is_now_sectioned_on_haiku(tmp_path, line_only):
     """The 70-page document went to Haiku 5.5 as one call of 113,443 prompt tokens: its text was
-    under the text threshold, its prompt was not. It is now two calls, both under the line, and a
-    5-page document still goes whole."""
+    under the text threshold, its prompt was not. The line alone makes it two calls, both under it,
+    and a 5-page document still goes whole."""
     vault = _vault(tmp_path)
     for count, sectioned in ((5, False), (70, True)):
         pages = _pages(count)
@@ -138,7 +144,7 @@ def test_the_2026_10_31_document_is_now_sectioned_on_haiku(tmp_path):
     assert len(result["sections"]) == 2
 
 
-def test_sections_the_line_sizes_are_even(tmp_path):
+def test_sections_the_line_sizes_are_even(tmp_path, line_only):
     """Two calls rather than a full one and a sliver: the line sets the number of sections, then
     the pages are spread evenly across them."""
     vault = _vault(tmp_path)
