@@ -549,7 +549,9 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   fact with its short id, page, warnings and source passage (quote or matched passage, cut to 240
   characters). Disputed facts are included, labelled. The model compares
   new against stored and new against new; a merged survivor's follow-up call treats every fact as
-  new. An oversized entity loses its oldest stored facts, never the new ones. `apply_contradictions`
+  new. An entity with more than 200 stored facts is sent only those closest to the new ones
+  (`related_facts.select`, D522), and is told how many were left out; one still too large for a call
+  loses its oldest, never the new ones. `apply_contradictions`
   files each conflict through `contradiction.run`, which validates both document slugs (D81).
   Applied **after** commit, because it needs the committed documents registry. Basis does not gate
   a contradiction (D214).
