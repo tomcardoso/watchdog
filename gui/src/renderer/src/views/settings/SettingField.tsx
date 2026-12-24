@@ -25,7 +25,7 @@ const LABELS: Record<string, string> = {
   dup_threshold: 'Duplicate threshold',
   embed_model: 'Embedding model',
   rerank_model: 'Reranker model',
-  chew_workers: 'Pre-processing workers',
+  chew_workers: 'Files read at once',
   preprocess_timeout: 'PDF repair timeout',
   identify_downloads: 'Tell websites Watchdog is downloading',
   wayback_save: 'Save to the Wayback Machine',

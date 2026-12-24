@@ -789,3 +789,11 @@ Tradeoff: a release can't be cut without somebody writing a paragraph.
 The gaps kind (D399) is gone: a name the documents mention but nothing was written about, and an entity with no relationships. In a large investigation there were hundreds, and marking one handled told nobody anything. An entity's page marks the names that have no page and searches the documents for them, and Claude's `leads` tool still finds both. A possible same pair now also shows on the pages of its two entities, where a reporter can tell whether they are one.
 
 Tradeoff: nothing lists every unwritten name in one place except by asking Claude. No migration: only reading changes. Marks already made on gaps stay in the store and are not listed under Handled.
+
+### D526 — Maintenance shows five actions, one of them a single repair
+
+*2026-12-24.* Maintenance had sixteen cards named after stages of the pipeline, and a reporter with a missing note had to know whether to rebuild the notes, the timeline or the index. It now shows what someone might do for a reason of their own: bring the investigation up to date, retry, re-check, repair and export. Single stages and the troubleshooting tools are under a closed Advanced section, and the stages are called reading, extraction and finishing wherever the reporter meets them. The code keeps `chew`, `dig` and `bark`.
+
+`repair-investigation` replaces `rebuild-notes` and `refresh-claude-setup`, and takes in the timeline, the index and damaged record files. It is the one engine operation allowed to start on damaged records (D452), and when one can't be put back it leaves the notes alone, since notes written from missing records would lose facts. `reindex` and `rebuild-timeline` stay for Search, a merge and the Timeline screen.
+
+Tradeoff: putting back one deleted note also rebuilds the search index, which takes minutes in a large investigation. No migration: nothing stored changes.

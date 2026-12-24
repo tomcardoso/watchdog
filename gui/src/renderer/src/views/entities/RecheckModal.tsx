@@ -96,7 +96,7 @@ export default function RecheckModal({ open, onClose, ids, name }: { open: boole
                 <div>{costText(e)}</div>
                 <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>
                   Model: {e.model.name}
-                  {e.model.effort ? `, ${e.model.effort} effort` : ''}, the post-processing model in Settings. Every fact pair is shown to the model at least once; {e.calls > 1 ? 'large entities are split across several calls to do that.' : 'this fits in one call.'}
+                  {e.model.effort ? `, ${e.model.effort} effort` : ''}, the finishing model in Settings. Every fact pair is shown to the model at least once; {e.calls > 1 ? 'large entities are split across several calls to do that.' : 'this fits in one call.'}
                 </div>
               </div>
             )}

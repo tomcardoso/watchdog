@@ -503,7 +503,7 @@ def label(cause: dict | None) -> str:
         docs = [d for d in c.get("documents") or [] if isinstance(d, str)]
         total = int(c.get("document_count") or len(docs))
         if not total:
-            text = "Post-processing run"
+            text = "A batch finished"
         else:
             shown = ", ".join(docs[:3])
             more = total - min(3, len(docs))

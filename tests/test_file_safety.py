@@ -271,7 +271,7 @@ def test_an_operation_that_reads_or_pays_stops_before_it_starts(tmp_path):
     from watchdog import ops
     v = _vault(tmp_path)
     (v / ".watchdog/registry/documents.json").write_text("")
-    for name in ("chew", "rebuild-notes"):
+    for name in ("chew", "reindex"):
         with pytest.raises(RecordsDamaged):
             ops.run(name, {}, ops.CollectingReporter(), v)
 

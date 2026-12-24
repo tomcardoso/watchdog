@@ -104,7 +104,7 @@ export default function MigrateModal({ open, onClose }: { open: boolean; onClose
               <div>{costText(e)}</div>
               {e.calls > 0 && (
                 <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>
-                  About {fmtTokens(e.est_tokens)} tokens sent, on the post-processing models in Settings. The spending limit is checked before each step and between calls.
+                  About {fmtTokens(e.est_tokens)} tokens sent, on the finishing models in Settings. The spending limit is checked before each step and between calls.
                 </div>
               )}
             </div>

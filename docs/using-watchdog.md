@@ -412,24 +412,25 @@ If an earlier version holds something that should not be kept, such as a source'
 
 ![The Usage tab under Activity: tokens, cost and time for each run.](images/app-usage.png)
 
-**Maintenance** runs each step of adding documents on its own, plus repairs. Each card says what it does, and anything that sends text to a model shows the public-records warning first.
+**Maintenance** is for when something failed, or for an investigation made with an earlier version. Most of the time you will not need it.
 
 | Card | What it does |
 |---|---|
-| **Pre-processing** | Converts every file waiting to be added to text on your computer, and lists the names and figures on each page. |
-| **Processing** | Extracts facts with a model and stages the result, with **Estimate** first. |
-| **Post-processing** | Finishes a batch: merges entities, flags contradictions, writes summaries, the timeline and the briefing. Safe to run again. |
-| **Requeue failed documents** | Puts failed documents back in the queue. |
-| **Check citations** | Lists citations whose fact can no longer be found. |
-| **Re-check contradictions** | [Re-checks](#re-checking-contradictions) every entity with two or more facts. |
 | **Bring this investigation up to date** | Applies [improvements made since its documents were processed](#bringing-an-investigation-up-to-date). |
-| **Rebuild the timeline** | Regenerates the timeline from the records. |
-| **Rebuild notes** | Rewrites every entity and document note from the records, keeping your notes. No model call. |
-| **Rebuild the search index** | Rebuilds search from what Watchdog has already read, after changing the search model or merging entities. |
-| **Export the graph** | Writes entities and relationships as CSV or a Cypher script for tools such as [Neo4j](https://neo4j.com) or [Gephi](https://gephi.org). |
+| **Retry failed documents** | Opens **Add documents** on the documents whose extraction failed, with the cost first. |
+| **Re-check contradictions** | [Re-checks](#re-checking-contradictions) every entity with two or more facts. |
+| **Repair this investigation** | **Check for problems** looks for missing notes, links that lead nowhere and citations whose fact can no longer be found, and changes nothing. **Repair** writes the notes, the timeline and the search index again from Watchdog's records, keeping your Notes sections. Use it when a note was deleted by mistake, after changing the search model or after merging entities. No AI model is used. |
+| **Export the network for Neo4j or Gephi** | Writes entities and relationships as CSV or a Cypher script, for working on the network in tools such as [Neo4j](https://neo4j.com) or [Gephi](https://gephi.org). |
+
+**Advanced**, closed until you click it, holds the rest:
+
+| Card | What it does |
+|---|---|
+| **Read the files** | Converts every file waiting to be added to text on your computer, and lists the names and figures on each page. |
+| **Extract the facts** | Extracts facts with a model and holds the result back, so you can check it before it is added, with **Estimate** first. |
+| **Finish the batch** | Merges entities, flags contradictions, writes summaries, the timeline and the briefing. Safe to run again. |
 | **Export a copy for troubleshooting** | Writes either a text report of counts alone, safe to post with a report of a problem, or one zip file of Watchdog's records and notes for this investigation, for your own use, never for an issue. The dialog shows the report in full before it is saved. The original documents go in the zip only if you include them. See [sending a copy of the investigation](troubleshooting.md#sending-a-copy-of-the-investigation). |
 | **Saved model reasoning** | Saves one run's model reasoning to a zip, or clears what was saved, when [Save model reasoning](models-and-cost.md#save-model-reasoning) is on. See [sharing debugging information](troubleshooting.md#sharing-debugging-information). |
-| **Refresh Claude setup** | Updates this investigation's instructions and shortcuts for Claude. Watchdog does this by itself whenever a conversation starts; use it to do it now, for example before opening the folder in Claude Code. |
 
 ### Bringing an investigation up to date
 
@@ -466,7 +467,7 @@ The **sample investigation** is listed here with a **Sample** label; its menu ad
 
 Each investigation is an ordinary folder of Markdown files (plain text with light formatting) on your computer, and nothing in it is in a proprietary format. You can do all your work in the app, but the files are yours and stay readable without it. **File → Show in Folder** opens the folder. The parts worth knowing:
 
-- `entities/` and `documents/` hold a note for every entity and document, rebuilt from Watchdog's records on every run, apart from your notes section. A deleted note comes back with **Rebuild notes**.
+- `entities/` and `documents/` hold a note for every entity and document, rebuilt from Watchdog's records on every run, apart from your notes section. A deleted note comes back with **Repair** under **Activity → Maintenance**.
 - `morgue/` holds every original file after it is processed, beside its full extracted text, in a folder named after the entity the document is mainly about. The text has the same name as the original and ends in `.md`, or in `-text.md` when that name is already taken, as it is for an original that is itself a Markdown file. An original stays in the folder it was first put in, even if you retry its extraction. A document that shows no clear subject (an unreadable scan, a cover page) goes in `morgue/_no-subject/` instead, rather than under a made-up "Unknown" entity.
 - `story.md` is the story so far, and `briefings/`, `queries/` and `wiki/` hold what Watchdog and Claude write for you to read.
 - `context.md` is your brief, and `context/` the background material it was drawn from.

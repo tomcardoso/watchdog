@@ -225,11 +225,11 @@ Two settings belong to a single investigation and live on its Overview instead: 
 | OCR languages | English | Languages Apple Vision first reads scanned pages in, as codes such as `en-US,fr-FR`. Watchdog then [detects each document's language](how-it-works.md#the-documents-language) and reads its scanned pages again in it, so this decides the reading only when it can't tell, on pages with too little text. |
 | Garbled-text threshold | `0.6` | One of three signals Watchdog uses to decide a PDF page's text layer is unreadable and needs OCR; at least two must agree, so dense but readable tables are not sent through OCR. |
 
-### Pre-processing
+### Reading
 
 | Field | Default | What it controls |
 |---|---|---|
-| Pre-processing workers | `auto` | Files read in parallel. `auto` adapts to the batch. |
+| Files read at once | `auto` | Files read in parallel. `auto` adapts to the batch. |
 | Chunk size | `40` | Pages per chunk when a large PDF is split for parallel reading. Scanned pages read at a higher resolution go in smaller chunks, so each holds about as much as 40 pages at 216 DPI. |
 | Chunk workers | `auto` | Parallel workers for one large PDF's chunks. Workers and chunk workers multiply, so pin both low on a modest computer. |
 | Chunk timeout | `300` | Seconds before a chunk is stopped. |
@@ -290,7 +290,7 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 
 | Field | Default | What it controls |
 |---|---|---|
-| Embedding model | `BAAI/bge-small-en-v1.5` | The local model that indexes passages for search by meaning. After changing it, run **Rebuild the search index** under Activity → Maintenance. |
+| Embedding model | `BAAI/bge-small-en-v1.5` | The local model that indexes passages for search by meaning. After changing it, choose **Repair** under Activity → Maintenance, which rebuilds the search index. |
 | Reranker model | `BAAI/bge-reranker-base` | The local model that re-orders results. `none` turns it off. |
 
 ### Web archiving

@@ -736,7 +736,7 @@ def test_process_no_finalize_threads_skip_finalize_to_orchestrate_run(wdg_home, 
     assert len(calls) == 1
     assert calls[0].get("skip_finalize") is True
     out = capsys.readouterr().out
-    assert "Post-processing" in out
+    assert "Finish on the Overview" in out
 
 
 def test_process_wait_and_no_finalize_stops_once_queue_drains(wdg_home, tmp_path, monkeypatch):
@@ -958,7 +958,7 @@ def test_process_keyboard_interrupt_mentions_quarantined_docs(wdg_home, tmp_path
 
     out = (capsys.readouterr().out)
     assert "Stopped" in out
-    assert "Requeue failed documents" in out
+    assert "Retry failed documents" in out
 
 
 def test_caffeinate_spawns_on_darwin_when_available(monkeypatch):

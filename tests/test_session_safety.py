@@ -6,8 +6,7 @@ import json
 import pytest
 
 from watchdog import session_tools
-from watchdog.ops import CollectingReporter
-from watchdog.ops.maintenance import refresh_claude_setup
+from watchdog.vault import refresh_claude_setup
 from watchdog.vault import claude_settings, session_may_write, session_settings
 
 
@@ -66,7 +65,7 @@ def test_refresh_writes_the_settings_whole_and_keeps_the_reporters_notes(tmp_pat
     (vault / ".watchdog" / "registry").mkdir(parents=True)
     (vault / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": ["Read(./mine)"]}}))
     (vault / ".claude" / "CLAUDE.md").write_text("<!-- watchdog:begin -->\nSTALE-SECTION\n<!-- watchdog:end -->\nMy notes.\n")
-    refresh_claude_setup(CollectingReporter(), vault)
+    refresh_claude_setup(vault, "V")
     assert json.loads((vault / ".claude" / "settings.json").read_text()) == claude_settings()
     text = (vault / ".claude" / "CLAUDE.md").read_text()
     assert "STALE-SECTION" not in text and text.endswith("My notes.\n") and "<!-- watchdog:end -->" in text

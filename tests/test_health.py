@@ -219,5 +219,7 @@ def test_the_app_shows_only_what_is_damaged_in_plain_words(demo_build, tmp_path)
     report = health.for_reporter(vault)
     missing = next(p for p in report["problems"] if p["kind"] == "missing_notes")
     assert "missing_notes" not in before and missing["count"] == 1
-    assert note.stem in missing["examples"][0] and "Rebuild notes" in missing["fix"]
+    assert note.stem in missing["examples"][0] and "Repair" in missing["fix"]
+    # The links to that note are the same problem, not something to correct by hand.
+    assert {p["kind"] for p in report["problems"]} - before == {"missing_notes"}
     assert report["checked"]["documents"] > 0

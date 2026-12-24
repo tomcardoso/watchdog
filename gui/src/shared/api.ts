@@ -840,10 +840,9 @@ export interface OpParams {
   'write-summary': { id: string }
   migrate: NoParams
   'rebuild-timeline': NoParams
-  'rebuild-notes': NoParams
+  'repair-investigation': NoParams
   'repair-records': NoParams
   'watchlist-check': NoParams
-  'refresh-claude-setup': NoParams
   'research-fetch': { file?: string }
   'fetch-links': { targets: string[] }
   'download-model': { model: string }
