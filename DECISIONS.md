@@ -4068,7 +4068,7 @@ No migration: a stored fact does not say which scale its page used, so the unit 
 
 Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
 
-### D501 — Looking into a site doesn't announce itself to the site
+### D502 — Looking into a site doesn't announce itself to the site
 
 *2026-12-24.* Three ways the subject of an investigation could learn of it. **Downloads** named Watchdog, with a link to its project page, in every site's log; they now give an ordinary browser's identity, with the version of the app's own Chromium so it stays current, and a setting (`identify_downloads`) names Watchdog for a reporter who prefers to be open about it. The Internet Archive, a service the reporter signs in to, is still told. **Saved pages** opened in the document screen fetched their images and styles from the original site, because the window's content policy does not reach into a frame. Every file the app shows now carries a policy that loads nothing from outside, the window itself has no route to the internet, and a page saved without the capture browser no longer holds its images' addresses. Opening one in a browser asks first. **Images in AI-written text** become plain links, since Obsidian loads an outside image as soon as a note is open.
 

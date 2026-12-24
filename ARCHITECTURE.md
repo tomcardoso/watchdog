@@ -1236,7 +1236,7 @@ the journalist's step (I5).
   Chromium with the same address check on every subresource, then saved as one self-contained file
   with scripts stripped, assets inlined and a `default-src 'none'` CSP. Without it, the plain fetch
   is sanitized with `nh3`, image addresses included. Sites see an ordinary browser, or Watchdog's
-  name with `identify_downloads` (`research.user_agent`, D501).
+  name with `identify_downloads` (`research.user_agent`, D502).
 - **Durability.** The worklist survives a crashed session; processing runs warn when URLs are
   queued but not downloaded, and `research-fetch` finishes the download. Failed rows are
   retained. The worklist is shared by every session, so no session writes the file: `research_queue`,
@@ -1305,7 +1305,7 @@ See D45–D48.
   seek. Thumbnails are cached in the app's user-data folder. A recording opens in a player above
   its transcript; its citations read as time ranges (D273).
   Each comes with a policy under which a saved page loads nothing from the internet, and the
-  window's own session has no route out (`main/protocol.ts`, D501).
+  window's own session has no route out (`main/protocol.ts`, D502).
 - **Engine (D267).** The app installs its own Python: a bundled `uv` creates a Python 3.12
   environment under the app's user-data folder (`engine/`) and installs the bundled wheel of the
   same version, then downloads the local models (`gui/src/main/engine.ts`,
