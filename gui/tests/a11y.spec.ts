@@ -42,17 +42,21 @@ async function findings(page: Page): Promise<string[]> {
   })
 }
 
-for (const theme of ['light', 'dark']) {
+for (const theme of ['light', 'dark'] as const) {
   test(`every screen has readable text and named controls (${theme})`, async () => {
     await withSample(async ({ page, go, rpc, vault }) => {
-      await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.evaluate((t) => (window as any).__watchdogApp.getState().setTheme(t), theme)
+      // The app follows the computer's theme until told otherwise, so this holds however far its
+      // start-up has got; setting the theme by hand could be undone by the saved one loading.
+      await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme })
+      const themed = () => page.evaluate(() => document.documentElement.dataset.theme)
+      await expect.poll(themed).toBe(theme)
       const docs = await rpc<{ sha: string; filename: string }[]>('vault.documents', { vault })
       const pdf = docs.find((d) => d.filename.endsWith('.pdf'))!
       const all: string[] = []
       for (const route of [...SCREENS, { view: 'document', sha: pdf.sha, tab: 'facts' }, { view: 'document', sha: pdf.sha, tab: 'details' }]) {
         await go(route)
         await page.waitForTimeout(700)
+        expect(await themed()).toBe(theme)
         for (const f of await findings(page)) all.push(`${route.view}${route.kind ?? route.tab ?? ''} ${f}`)
       }
       if (process.env.WD_AXE) console.log([...new Set(all)].join('\n'))

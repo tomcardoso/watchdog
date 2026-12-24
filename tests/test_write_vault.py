@@ -1574,3 +1574,85 @@ def test_replaying_a_commit_after_a_crash_reuses_its_own_original_and_note(tmp_p
     assert again["morgue_path"] == first["morgue_path"]
     assert again["document_note"] == first["document_note"]
     assert len(list((vault / "morgue").rglob("Order*.pdf"))) == 1
+
+
+# ── _restore_shared: what another document also says survives a retry (D451) ──────────────────
+
+def _shared_registry(tmp_path):
+    """Two documents say the same three things about Ann: her relationship to Acme and one dated
+    event; `s1` alone says two more. The registry keeps each once, under `s1`."""
+    from watchdog.pipeline import entity_facts
+    entity_facts.clear_cache()
+    extracted = tmp_path / ".watchdog" / "extracted"
+    extracted.mkdir(parents=True)
+    acme = {"id": "acme", "name": "Acme", "type": "organization", "aliases": [], "roles": []}
+
+    def doc(sha, facts, roles):
+        (extracted / f"{sha}.json").write_text(json.dumps({
+            "document": {"sha256": sha, "filename": f"{sha}.pdf", "key_facts": facts},
+            "entities": [{"id": "ann", "name": "Ann", "type": "person", "aliases": [], "roles": roles},
+                         {"id": "bob", "name": "Bob", "type": "person", "aliases": [],
+                          "roles": [{"relationship": "auditor of", "target_id": "acme", "page": 8}]},
+                         acme]}))
+    signed = {"fact": "Ann signed the lease.", "date": "2020-05-01", "date_end": "2020-05-03",
+              "basis": "inferred", "entities": ["ann"]}
+    doc("s2", [{**signed, "page": 7}, {"fact": "Ann moved.", "date": "2021-01-01", "entities": ["ann"]}],
+        [{"relationship": "Director of", "target_id": "acme", "page": 6, "basis": "inferred"}])
+    role = {"relationship": "director of", "target_id": "acme", "target_name": "Acme",
+            "target_type": "organization", "page": 2, "basis": "stated", "source_sha256": "s1",
+            "is_reverse": False}
+    back = {**role, "target_id": "ann", "target_name": "Ann", "target_type": "person", "is_reverse": True}
+
+    def event(text, **kw):
+        return {"event": text, "page": 1, "basis": "stated", "source_sha256": "s1", **kw}
+    reg = {
+        "ann": {"id": "ann", "name": "Ann", "type": "person", "appears_in": ["s1", "s2"],
+                "roles": [role, {**role, "relationship": "owner of"}],
+                "timeline_events": [event("Ann signed the lease.", date="2020-05-01", date_end="2020-05-03"),
+                                    event("Ann resigned.", date="2022-01-01")]},
+        "acme": {"id": "acme", "name": "Acme", "type": "organization", "appears_in": ["s1", "s2"],
+                 "roles": [back, {**back, "relationship": "owner of"}], "timeline_events": []},
+        "bob": {"id": "bob", "name": "Bob", "type": "person", "appears_in": ["s2"], "roles": [],
+                "timeline_events": []},
+    }
+    return reg, {s: {"filename": f"{s}.pdf"} for s in ("s1", "s2")}
+
+
+def test_retrying_a_document_keeps_what_another_document_also_says(tmp_path):
+    from watchdog.pipeline.write_vault import _restore_shared, _retract_document
+    reg, docs = _shared_registry(tmp_path)
+    lost = _retract_document(reg, {"ann", "acme"}, "s1")
+    assert reg["ann"]["roles"] == reg["ann"]["timeline_events"] == reg["acme"]["roles"] == []
+    _restore_shared(tmp_path, reg, docs, lost, "s1")
+
+    # The relationship s2 also states is back, with s2's page and wording, and so is its mirror.
+    assert [(r["relationship"], r["target_id"], r["target_name"], r["target_type"], r["page"],
+             r["basis"], r["source_sha256"], r["is_reverse"]) for r in reg["ann"]["roles"]] == \
+        [("Director of", "acme", "Acme", "organization", 6, "inferred", "s2", False)]
+    assert [(r["relationship"], r["target_id"], r["source_sha256"], r["is_reverse"])
+            for r in reg["acme"]["roles"]] == [("Director of", "ann", "s2", True)]
+    # So is the event, dated and marked as s2 has it. What only s1 said, and what s2 says that the
+    # registry never lost, is not added.
+    assert [(e["event"], e["date"], e["date_end"], e["page"], e["basis"], e["source_sha256"])
+            for e in reg["ann"]["timeline_events"]] == \
+        [("Ann signed the lease.", "2020-05-01", "2020-05-03", 7, "inferred", "s2")]
+
+
+def test_retrying_a_document_adds_nothing_the_new_reading_already_gave(tmp_path):
+    from watchdog.pipeline.write_vault import _restore_shared, _retract_document
+    reg, docs = _shared_registry(tmp_path)
+    first = json.loads(json.dumps(reg["ann"]))
+    lost = _retract_document(reg, {"ann", "acme"}, "s1")
+    reg["ann"].update(appears_in=["s2", "s1"], roles=first["roles"], timeline_events=first["timeline_events"])
+    _restore_shared(tmp_path, reg, docs, lost, "s1")
+    assert reg["ann"]["roles"] == first["roles"]
+    assert reg["ann"]["timeline_events"] == first["timeline_events"]
+
+
+def test_retrying_the_only_document_that_said_it_restores_nothing(tmp_path):
+    from watchdog.pipeline.write_vault import _restore_shared, _retract_document
+    reg, docs = _shared_registry(tmp_path)
+    reg["ann"]["appears_in"] = ["s1"]
+    lost = _retract_document(reg, {"ann", "acme"}, "s1")
+    _restore_shared(tmp_path, reg, docs, lost, "s1")
+    assert reg["ann"]["roles"] == reg["ann"]["timeline_events"] == reg["acme"]["roles"] == []
