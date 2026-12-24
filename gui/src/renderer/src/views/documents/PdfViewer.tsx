@@ -18,11 +18,13 @@ import type { PagePositions } from '@shared/api'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { FindBox, FindNote, SearchTextInstead } from './FindBox'
 import { OcrLayer } from './OcrLayer'
+import { wordsToFind } from './passage'
 import type { PositionsSource } from './positions'
 
 export interface JumpTarget {
   page: number
   nonce: number
+  /** A passage to mark on that page: the longest stretch of it the page shows is found. */
   find?: string
 }
 
@@ -58,6 +60,12 @@ type PageKind = PageInfo['kind']
 
 function itemStrs(tc: TextContent): string[] {
   return tc.items.filter((it) => 'str' in it).map((it) => ('str' in it ? it.str : ''))
+}
+
+function textOf(info: PageInfo): string {
+  if (info.kind === 'pdf') return info.strs.join('\n')
+  if (info.kind === 'ocr') return info.pos.lines.map((l) => l[4]).join('\n')
+  return info.kind === 'extracted' ? info.text : ''
 }
 
 function countOn(info: PageInfo, q: string): number {
@@ -221,11 +229,14 @@ const PageSlot = memo(function PageSlot({ pdf, num, w, h, scale, active, flash, 
   }, [current, query, layerKey])
 
   return (
-    <div className={'pdf-slot' + (flash ? ' flash' : '')} data-page={num} style={{ width: w, height: h }} key={flash}>
+    <div className="pdf-slot" data-page={num} style={{ width: w, height: h }}>
       {!active && <div className="pdf-slot-num">{num}</div>}
       <div className="pdf-canvas-host" ref={host} />
       <div ref={layer} style={{ position: 'absolute', inset: 0 }} />
       {active && ocr && <OcrLayer pos={ocr} width={w} height={h} query={query} hitOffset={hitOffset} current={current} />}
+      {/* Its own element, so a new flash restarts the animation without rebuilding the page: the
+          canvas and text layer are drawn by hand into this slot and would be lost with it. */}
+      {flash > 0 && <div className="pdf-slot-flash" key={flash} />}
     </div>
   )
 })
@@ -268,8 +279,13 @@ export function PdfViewer({ path, target, onFailed, positions, extracted, onSear
   const [scanning, setScanning] = useState(false)
   const [cur, setCur] = useState(0)
   const [revealTick, setRevealTick] = useState(0)
+  const lastCur = useRef(-1)
   const findInput = useRef<HTMLInputElement>(null)
   const infoCache = useRef(new Map<number, Promise<PageInfo>>())
+  // The page a jump asked to find its passage on: its matches come first. Null once the reader
+  // types a search of their own. `jumps` runs the same words again for another jump.
+  const findPage = useRef<number | null>(null)
+  const [jumps, setJumps] = useState(0)
 
   // Load the document and every page's size (page 1 first, the rest in the background).
   useEffect(() => {
@@ -406,19 +422,6 @@ export function PdfViewer({ path, target, onFailed, positions, extracted, onSear
     [offs, n]
   )
 
-  // Jump requests from outside (fact citations, ?page=).
-  const handled = useRef(0)
-  useEffect(() => {
-    if (!target || !pdf || !cw || target.nonce === handled.current) return
-    handled.current = target.nonce
-    pendingJump.current = { page: Math.min(n, Math.max(1, target.page)), until: Date.now() + 1200 }
-    goTo(target.page, true)
-    setFlash({ page: Math.min(n, Math.max(1, target.page)), n: target.nonce })
-    const t = setTimeout(() => setFlash(null), 1700)
-    if (target.find) setQuery(target.find)
-    return () => clearTimeout(t)
-  }, [target, pdf, cw, goTo, n])
-
   // Zoom.
   const zoomBy = useCallback((f: number) => setZoom(Math.min(5, Math.max(0.25, +(scale * f).toFixed(3)))), [scale])
   useEffect(() => {
@@ -477,9 +480,46 @@ export function PdfViewer({ path, target, onFailed, positions, extracted, onSear
     [getText, positions, extractedByPage]
   )
 
+  // Jump requests from outside (fact citations, ?page=).
+  const handled = useRef(0)
+  useEffect(() => {
+    if (!target || !pdf || !cw || target.nonce === handled.current) return
+    handled.current = target.nonce
+    const page = Math.min(n, Math.max(1, target.page))
+    pendingJump.current = { page, until: Date.now() + 1200 }
+    goTo(page, true)
+    setFlash({ page, n: target.nonce })
+    const search = (words: string) => {
+      setQuery(words)
+      setDebounced(words)
+      setJumps((j) => j + 1)
+    }
+    const passage = target.find
+    if (passage) {
+      findPage.current = page
+      // Another jump, or a search the reader types meanwhile, wins over a slow page.
+      void getInfo(page).then((info) => {
+        if (handled.current === target.nonce && findPage.current === page) search(wordsToFind(textOf(info), passage))
+      })
+    } else if (findPage.current !== null) {
+      // The last jump's passage says nothing about this page; the reader's own search stays.
+      findPage.current = null
+      search('')
+    }
+  }, [target, pdf, cw, goTo, n, getInfo])
+  useEffect(() => {
+    if (!flash) return
+    const t = setTimeout(() => setFlash(null), 1700)
+    return () => clearTimeout(t)
+  }, [flash])
+
   const q = foldQuery(debounced) ? debounced : ''
   useEffect(() => {
+    const first = findPage.current
     setCur(0)
+    lastCur.current = -1
+    // Matches from an earlier search must not scroll the page away from the jump's.
+    if (first) setHitCounts([])
     if (!q || !pdf) {
       setHitCounts([])
       setScanning(false)
@@ -495,7 +535,8 @@ export function PdfViewer({ path, target, onFailed, positions, extracted, onSear
         if (dead) return
         counts[i - 1] = countOn(info, q)
         found[i - 1] = info.kind
-        if (i % 25 === 0 || i === pdf.numPages) {
+        if (i === first && counts[i - 1]) setCur(counts.slice(0, i - 1).reduce((a, b) => a + b, 0))
+        if (i === first || i === pdf.numPages || (i % 25 === 0 && i > (first ?? 0))) {
           setHitCounts(counts.slice())
           setKinds(found.slice())
         }
@@ -505,7 +546,7 @@ export function PdfViewer({ path, target, onFailed, positions, extracted, onSear
     return () => {
       dead = true
     }
-  }, [q, pdf, getInfo])
+  }, [q, pdf, getInfo, jumps])
 
   const hitOffsets = useMemo(() => {
     const o = new Array<number>(hitCounts.length)
@@ -524,7 +565,6 @@ export function PdfViewer({ path, target, onFailed, positions, extracted, onSear
 
   // Scroll the current match into view (and nudge to its page first if it isn't rendered yet). A
   // match found only in the extracted text has no mark: its page is shown instead.
-  const lastCur = useRef(-1)
   useEffect(() => {
     if (!total || cur >= total || !curPage) return
     if (curUnplaced) {
@@ -588,7 +628,7 @@ export function PdfViewer({ path, target, onFailed, positions, extracted, onSear
         />
         <span className="pdf-pagelabel tnum">of {n || '…'}</span>
         <span className="sep" />
-        <FindBox inputRef={findInput} query={query} onQuery={setQuery} active={!!q} total={total} current={cur} scanning={scanning} onStep={step} disabled={!n} />
+        <FindBox inputRef={findInput} query={query} onQuery={(v) => { findPage.current = null; setQuery(v) }} active={!!q} total={total} current={cur} scanning={scanning} onStep={step} disabled={!n} />
         <span className="spacer" />
         <Button variant="ghost" size="sm" icon={ZoomOut} tip="Zoom out" onClick={() => zoomBy(1 / 1.2)} disabled={!n} />
         <span className="pdf-zoomlabel">{Math.round(scale * 100)}%</span>
