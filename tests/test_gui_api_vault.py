@@ -713,6 +713,13 @@ def test_context_missing_until_the_brief_has_text(rich_vault):
     assert call("vault.summary", vault=V(rich_vault))["context_missing"] is False
 
 
+def test_the_blank_form_is_not_a_brief(rich_vault):
+    text = call("vault.briefForm", vault=V(rich_vault))["text"]
+    assert "## Key questions" in text
+    (rich_vault / "context.md").write_text(text)
+    assert call("vault.summary", vault=V(rich_vault))["context_missing"] is True
+
+
 def test_context_files_skip_hidden(rich_vault):
     (rich_vault / "context" / "sub").mkdir()
     (rich_vault / "context" / "sub" / "b.pdf").write_bytes(b"1234")

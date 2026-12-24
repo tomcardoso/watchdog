@@ -4,11 +4,16 @@ Stdlib-only by design (mirrors `pipeline/abort.py`'s pattern) so both the operat
 `pipeline/*.py` module can import it with no circular-import risk.
 """
 
+import errno
 import json
 import os
 import threading
 import time
 from pathlib import Path
+
+
+# An `OSError` that every later write would meet too.
+DISK_FULL = frozenset({errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)})
 
 
 class RecordsDamaged(RuntimeError):
@@ -46,7 +51,8 @@ def write_text_atomic(path: Path, text: str, durable: bool = True) -> None:
     path = Path(path)
     if path.is_symlink():
         path = path.resolve()
-    tmp = path.with_name(f".{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+    # Not named after `path`: the longer name would not fit for one near the system's limit (D504).
+    tmp = path.with_name(f".{os.getpid()}-{threading.get_ident()}.tmp")
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(text)

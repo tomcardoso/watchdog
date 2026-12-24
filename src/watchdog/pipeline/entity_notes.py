@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 from watchdog.pipeline import citations, entity_facts, own_text, support
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import DISK_FULL, _read_json_or
 
 # 3 (D283): document notes carry a block id on each fact line, so a citation can link to it, and
 # summaries render their citations as links.
@@ -319,7 +319,8 @@ def write_entities(vault: Path, ids, entities: dict, documents: dict, *,
     for the search indexes, which the caller updates once its registries are persisted. `notes`
     maps an id to a Notes section to use instead of the one on disk (a merge carrying the merged
     record's notes over). Text the reporter typed elsewhere in the note moves into Notes
-    (`own_text`, D453)."""
+    (`own_text`, D453). A note that can't be written is said and tried again at the next commit;
+    it never stops the others, since everything in it is stored (D504)."""
     from watchdog.pipeline import resolutions
     from watchdog.pipeline.write_vault import _assert_in_vault
     from watchdog.pipeline import relationships as rel
@@ -329,13 +330,17 @@ def write_entities(vault: Path, ids, entities: dict, documents: dict, *,
     view = rel.View(vault, index=index)
     resolved = resolved if resolved is not None else resolutions.resolved_ids(vault)
     keeper = own_text.Keeper(vault)
-    out = []
+    out, unwritten = [], {}
     for eid in sorted(set(ids)):
         entry = entities.get(eid)
         if not isinstance(entry, dict) or not entry.get("note_path"):
             continue
         path = _assert_in_vault(vault / f"{entry['note_path']}.md", vault, "entity note_path")
-        old = path.read_text(encoding="utf-8") if path.exists() else None
+        try:
+            old = path.read_text(encoding="utf-8") if path.exists() else None
+        except (OSError, UnicodeDecodeError) as e:
+            unwritten[eid] = e
+            continue
         callouts = list(entry.get("contradictions") or [])
         body = "\n\n".join(resolutions.filter_callouts(callouts, resolved))
         stats = citations.new_stats()
@@ -351,8 +356,21 @@ def write_entities(vault: Path, ids, entities: dict, documents: dict, *,
             # short ref was never in the map are dropped from the text and counted here.
             synthesis["citations"] = stats
         if content != old:
-            own_text.write(vault, path, content)
+            try:
+                own_text.write(vault, path, content)
+            except OSError as e:
+                if e.errno in DISK_FULL:     # nothing after it could be saved either
+                    raise
+                unwritten[eid] = e
+                continue
         out.append((entry["note_path"], entry["name"], content))
+    if unwritten:
+        _add_stale(vault, set(unwritten))
+        for eid, e in unwritten.items():
+            reason = getattr(e, "strerror", None) or type(e).__name__
+            print(f"Warning: the note of {entities[eid].get('name') or eid} could not be written "
+                  f"({reason}). What it holds is saved, and the note is tried again next time.",
+                  file=sys.stderr)
     return out
 
 
@@ -454,6 +472,13 @@ def _stale_path(vault: Path) -> Path:
 DOC_PREFIX = "doc:"     # a queued document note, by sha, beside the entity ids
 
 
+def _add_stale(vault: Path, items: set[str]) -> None:
+    """Remember notes to write at the next commit."""
+    from watchdog.pipeline.write_vault import _write_json_atomic
+    pending = set(_read_json_or(_stale_path(vault), []) or []) | items
+    _write_json_atomic(_stale_path(vault), sorted(pending))
+
+
 def take_stale(vault: Path) -> set[str]:
     """The notes a write outside the commit could not refresh, cleared: entity ids, and documents
     as `doc:<sha>`."""
@@ -484,7 +509,7 @@ def refresh(vault: Path, ids, docs=()) -> bool:
     free; otherwise remember them for the next commit pass, which renders them before it persists.
     Used after a reporter's mark, which takes only the ledger's own lock (D271) and must never wait
     on a long commit."""
-    from watchdog.pipeline.write_vault import _try_registry_lock, _write_json_atomic
+    from watchdog.pipeline.write_vault import _try_registry_lock
     vault = Path(vault)
     ids, docs = set(ids), set(docs)
     reg = vault / ".watchdog" / "registry"
@@ -501,8 +526,7 @@ def refresh(vault: Path, ids, docs=()) -> bool:
                                        _read_json_or(reg / "entities.json", {}),
                                        _read_json_or(reg / "documents.json", {}), embed=False)
             return True
-    pending = set(_read_json_or(_stale_path(vault), []) or []) | ids | {DOC_PREFIX + s for s in docs}
-    _write_json_atomic(_stale_path(vault), sorted(pending))
+    _add_stale(vault, ids | {DOC_PREFIX + s for s in docs})
     return False
 
 
