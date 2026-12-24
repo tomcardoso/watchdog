@@ -17,7 +17,8 @@ name: App release
 # Python `test` job (ruff, then the suite), `app-checks` (the app's typecheck and unit tests) and
 # `e2e` (every platform) all start together. `app`, the installer builds, needs every one of them,
 # so no installer is built, signed or notarized while a check is still running or after one has
-# failed. Then `release` (which creates the tag, then the draft release), then `screenshots`,
+# failed. Then `installed` installs each one on a fresh computer and reads real files with it (D501),
+# and nothing is published unless that passes. Then `release` (which creates the tag, then the draft release), then `screenshots`,
 # which runs only after a stable release is published.
 
 on:
@@ -79,6 +80,11 @@ jobs:
           PROJECT=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
           if [ "$CHANNEL" = stable ] && [ "$PROJECT" != "$VERSION" ]; then
             echo "::error::pyproject.toml's version is $PROJECT; bump it to $VERSION before tagging $TAG"
+            exit 1
+          fi
+          # A stable release opens with a short account of what changed, written with the version bump.
+          if [ "$CHANNEL" = stable ] && ! PROBLEM=$(python3 scripts/release_notes.py check "$VERSION" 2>&1); then
+            echo "::error::$PROBLEM"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -240,9 +246,19 @@ jobs:
           # The installers are compressed already; zipping them again only costs time.
           compression-level: 0
 
+  installed:
+    # Each installer just built, installed on a fresh computer of its kind and used to read real
+    # files (installer-check.yml, D501). A test build runs it too, so a release candidate can be
+    # checked without publishing anything: Installer check passing is the go-ahead.
+    needs: [app]
+    uses: ./.github/workflows/installer-check.yml
+    permissions:
+      contents: read
+      actions: read
+
   release:
     # `app` needs every check, so its success implies theirs.
-    needs: [version, app]
+    needs: [version, app, installed]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -307,21 +323,11 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" --method POST "${ARGS[@]}" --jq '.body' \
             > generated.md || : > generated.md
           [ "$(cat generated.md)" = "null" ] && : > generated.md
-          {
-            echo "Watchdog desktop app $VERSION ($CHANNEL)."
-            echo
-            echo "Download the installer for your computer below: the .dmg for a Mac (arm64 for Apple silicon, x64 for Intel), the Setup .exe for Windows, the .AppImage for Linux. An installed copy offers later $CHANNEL releases itself, under Check for Updates (in the Watchdog menu on a Mac, the Help menu on Windows and Linux)."
-            if [ "$CHANNEL" = beta ]; then
-              echo
-              if [ "$WINDOWS_SIGNED" = true ]; then
-                echo "This is a test release."
-              else
-                echo "This is a test release. The Windows installer is not signed yet, so Windows shows a warning the first time it runs: choose More info, then Run anyway."
-              fi
-            fi
-            echo
-            cat generated.md
-          } > notes.md
+          ARGS=(--channel "$CHANNEL" --generated generated.md)
+          [ "$WINDOWS_SIGNED" = true ] || ARGS+=(--unsigned-windows)
+          # The hand-written account and list first (release-notes/, D502).
+          python scripts/release_notes.py show "$VERSION" "${ARGS[@]}" > notes.md
+          cat notes.md
 
       - name: Publish the versioned release
         run: |
@@ -363,7 +369,7 @@ jobs:
           gh release view "$ROLLING" --json assets --jq '.assets[].name' | while read -r NAME; do
             echo "$NEW" | grep -qxF "$NAME" || gh release delete-asset "$ROLLING" "$NAME" -y
           done
-          { echo "Always the newest $CHANNEL of the Watchdog app: now $VERSION. This page's files are replaced by each $CHANNEL release, and installed copies check here for updates; [$TAG](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG) keeps this version's files for good."; echo; tail -n +2 notes.md; } > rolling.md
+          { echo "Always the newest $CHANNEL of the Watchdog app: now $VERSION. This page's files are replaced by each $CHANNEL release, and installed copies check here for updates; [$TAG](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG) keeps this version's files for good."; echo; cat notes.md; } > rolling.md
           gh release edit "$ROLLING" --notes-file rolling.md --latest=false
 
   screenshots:
