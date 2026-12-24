@@ -315,6 +315,6 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 - **Version history.** How much history the open investigation keeps, and **Clear history…**; see [History and your notes](using-watchdog.md#history-and-your-notes).
 - **Record skills.** Every skill, to read, and the folder for your own; see [Record skills](how-it-works.md#record-skills).
 - **Appearance.** Light, dark or system theme, and details of the engine the app runs.
-- **Check vaults.** Checks every investigation's folder.
+- **Check vaults.** Checks every investigation's folder, and lists [conversations left from investigations deleted earlier](using-watchdog.md#what-deleting-an-investigation-removes).
 - **Setup.** The state of the engine, the models, the helper tools, the add-ons and the folders Watchdog uses. **Repair or reinstall the engine** reinstalls it without touching your investigations, settings or models. **Download missing models** fetches any that failed to download, and **Download now** fetches the transcription model, or installs the capture browser, ahead of time.
 - **About.** The app's version and the engine's, the one to give when reporting a problem.

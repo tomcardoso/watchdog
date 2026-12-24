@@ -114,8 +114,9 @@ Uninstalling Watchdog does not touch your investigations, which are ordinary fol
    - Mac: `~/Library/Application Support/Watchdog`
    - Windows: `%APPDATA%\Watchdog`
    - Linux: `~/.config/Watchdog`
-3. **Remove the `.watchdog` folder in your home folder** (`~/.watchdog`, or `C:\Users\<you>\.watchdog` on Windows). It holds your settings, the list of your investigations, your saved API keys and the list of allowed folders. Delete it only if you want to start from nothing.
-4. **Keep or delete your investigations.** They are the folders you chose in setup (by default `Investigations` in your home folder). Delete them only if you no longer need the work; this cannot be undone.
+3. **Remove the `.watchdog` folder in your home folder** (`~/.watchdog`, or `C:\Users\<you>\.watchdog` on Windows). It holds your settings, the list of your investigations, your saved API keys, the list of allowed folders, your Ask Claude and Web research conversations and the output of past runs. Delete it only if you want to start from nothing.
+4. **Remove Claude Code's copies of your conversations.** Claude Code, the Anthropic program Watchdog uses to talk to Claude, keeps them in `.claude/projects` in your home folder, one folder for each investigation, named after its path. If you also use Claude Code yourself, remove only the folders named after your investigations.
+5. **Keep or delete your investigations.** They are the folders you chose in setup (by default `Investigations` in your home folder). Delete them only if you no longer need the work; this cannot be undone.
 
 On a Mac, the Library folder is hidden. In Finder, choose **Go → Go to Folder…** and paste the path. 
 

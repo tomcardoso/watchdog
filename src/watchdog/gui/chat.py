@@ -55,6 +55,7 @@ def relocate_saved(old: Path, new: Path) -> int:
     Claude still lists them and can resume them. `old` may be resolved before the folder moved.
     Returns the chats changed. Claude Code finds a session by its id from any folder, so the
     conversation itself needs nothing."""
+    from watchdog.pipeline.json_io import write_private_json
     d = chats_dir()
     if not d.is_dir():
         return 0
@@ -69,9 +70,7 @@ def relocate_saved(old: Path, new: Path) -> int:
         if not isinstance(saved, str) or not saved or (saved not in olds and str(Path(saved).resolve()) not in olds):
             continue
         data["vault"] = str(new)
-        tmp = d / f".{path.stem}.tmp"
-        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, path)
+        write_private_json(path, data)
         changed += 1
     return changed
 
@@ -81,8 +80,8 @@ def _now() -> str:
 
 
 def chats_dir() -> Path:
-    from watchdog import config
-    return config.home() / "gui" / "chats"
+    from watchdog import traces
+    return traces.chats_dir()
 
 
 def make_client(options):
@@ -146,7 +145,8 @@ def build_options(session: "Session", can_use_tool):
                   # tools go through it too, which remembers the reporter's yes (D509).
                   allowed_tools=[session_tools.tool_name(t) for t in session_tools.PREAPPROVED],
                   disallowed_tools=list(DISALLOWED_TOOLS))
-    kwargs["env"] = session_auth_env(session)
+    from watchdog.model_client import CLAUDE_QUIET_ENV
+    kwargs["env"] = {**CLAUDE_QUIET_ENV, **session_auth_env(session)}
     # Claude Code ends a turn once this process has spent the budget (#875): it counts every model
     # call, subagents and web search fees included, from the process's start, so the budget is
     # what is left of the limit. A resumed session's earlier spend is not counted again.
@@ -481,6 +481,9 @@ class Session:
         self.updated = self.started
         self.messages: list[dict] = []
         self.sdk_session_id: str | None = None
+        # The id Claude Code files its transcript under, known from the start of the first turn, so
+        # a conversation stopped before any answer can still have it deleted (D511).
+        self.transcript_id: str | None = None
         self.client = None
         self.lock: asyncio.Lock | None = None
         self.permissions: dict[str, asyncio.Future] = {}
@@ -530,7 +533,7 @@ class Session:
     def record(self) -> dict:
         return {"session": self.id, "vault": str(self.vault), "mode": self.mode, "title": self.title,
                 "started": self.started, "updated": self.updated, "model": self.model,
-                "sdk_session_id": self.sdk_session_id, "cost_usd": self.cost, "key_label": self.key_label,
+                "sdk_session_id": self.sdk_session_id, "transcript_id": self.transcript_id, "cost_usd": self.cost, "key_label": self.key_label,
                 "usage_totals": self.usage_totals, "messages": self.messages}
 
 
@@ -747,12 +750,14 @@ class ChatManager:
         return msg
 
     def save(self, s: Session) -> None:
+        """Write the conversation, readable only by its owner, in a folder only they can open:
+        it holds the reporter's questions and what the documents say (D511)."""
+        from watchdog.pipeline.json_io import write_private_json
         try:
             d = chats_dir()
             d.mkdir(parents=True, exist_ok=True)
-            tmp = d / f".{s.id}.tmp"
-            tmp.write_text(json.dumps(s.record(), ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, d / f"{s.id}.json")
+            d.chmod(0o700)
+            write_private_json(d / f"{s.id}.json", s.record())
         except OSError:
             pass
 
@@ -939,6 +944,8 @@ class ChatManager:
             if message.subtype == "init" and isinstance(message.data, dict):
                 from watchdog.pipeline import session_usage
                 s.auth_mode = session_usage.auth_mode_from_source(message.data.get("apiKeySource")) or s.auth_mode
+                if isinstance(message.data.get("session_id"), str):
+                    s.transcript_id = message.data["session_id"]
                 source = message.data.get("apiKeySource")
                 if not s.sdk_session_id and isinstance(message.data.get("session_id"), str):
                     # Known before the first answer, so a conversation cut off there can carry on.
@@ -1176,6 +1183,7 @@ class ChatManager:
         s.started, s.updated = data.get("started", s.started), data.get("updated", s.updated)
         s.messages = data.get("messages") or []
         s.sdk_session_id = data.get("sdk_session_id")
+        s.transcript_id = data.get("transcript_id")
         s.cost = data.get("cost_usd") or 0.0
         s.key_label = data.get("key_label")
         s.usage_totals = data.get("usage_totals")
@@ -1236,8 +1244,10 @@ class ChatManager:
                 self.close(sid)
             except RpcError:
                 pass
+        from watchdog import traces
         try:
-            self.load(sid)
+            data = self.load(sid)
+            traces.forget_transcripts_of(data)
             (chats_dir() / f"{sid}.json").unlink()
         except (RpcError, OSError):
             pass

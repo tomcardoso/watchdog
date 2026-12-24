@@ -1324,7 +1324,7 @@ See D45–D48, D509.
   `skip_warning`; without it the operation declines the gate and sends nothing.
 - **Claude sessions** (`chat.*`) use the Claude Agent SDK with `cwd` set to the vault, the project
   source loaded for the vault's `CLAUDE.md` and `/watchdog-*` commands, and the app's own settings
-  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/`. Each
+  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/` (owner-only; Claude Code keeps its own copy, which goes when the chat is deleted, D511). Each
   session gets the in-process MCP server `watchdog` (`create_sdk_mcp_server`, its read-only tools
   pre-approved through `allowed_tools`, the writers asked), the primer in its system prompt, its
   hooks as Python callbacks, an allowlist of built-in tools and no shell (D299, D304). A tool runs
@@ -1603,3 +1603,9 @@ noted as such.
   saved is reported as failed, with its extraction kept, and what reconciliation found is on disk
   until it is applied (D506). *History: D241, D451, D452, D453, D454, D503, D504, D506.* Guarded by
   `tests/test_file_safety.py`, `tests/test_originals.py` and `tests/test_failed_saves.py`.
+- **I24 — Deleting an investigation removes everything Watchdog keeps about it on this computer.**
+  Whatever is stored outside the folder and names an investigation or holds its text (chats, job
+  output, telemetry rows, page pictures, Claude Code's transcripts) is removed by
+  `watchdog/traces.py`, `telemetry_db.purge_vault` or the app's `forgetThumbs`; a new store outside
+  the folder is added there in the same change. A model call that is never resumed leaves no
+  transcript at all. *History: D261, D511.* Guarded by `tests/test_traces.py`.
