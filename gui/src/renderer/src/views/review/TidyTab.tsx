@@ -22,6 +22,7 @@ import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useVault } from '@renderer/lib/store'
 import { MergeLogSection, MergesToCheck, SamePairView, TierBadge } from './MergesTab'
 import MergeModal from '../entities/MergeModal'
+import { focusRow, inList, rowKey, useRowFocus } from './rowKeys'
 import type { QItem, Triage } from './ReviewView'
 
 export type TidyKind = 'merges' | 'duplicates' | 'requests' | 'gaps'
@@ -411,16 +412,17 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      const t = e.target as HTMLElement
-      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      const may = rowKey(e)
+      if (!may) return
       const cur = live.find((i) => i.rid === focusId)
       const k = e.key.toLowerCase()
       if (k === 'j' || e.key === 'ArrowDown') {
         e.preventDefault()
+        if (!inList(e) && focusRow(focusId)) return
         move(1)
       } else if (k === 'k' || e.key === 'ArrowUp') {
         e.preventDefault()
+        if (!inList(e) && focusRow(focusId)) return
         move(-1)
       } else if ((k === 'h' || k === 'e') && cur) {
         e.preventDefault()
@@ -450,9 +452,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  useEffect(() => {
-    if (focusId) document.querySelector(`[data-rid="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [focusId])
+  useRowFocus(focusId)
 
   const allTicked = live.length > 0 && tickedLive.length === live.filter(tickable).length && tickedLive.length > 0
   const cols = kind === 'merges' ? 5 : 4
@@ -595,7 +595,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
     }
     return (
       <Fragment key={it.rid}>
-        <tr data-rid={it.rid} className={cx('rv-tt-row', focused && 'focused', isTicked && 'ticked', busy && 'busy')} onMouseDown={() => setFocus(it.rid)}>
+        <tr data-rid={it.rid} tabIndex={focused ? 0 : -1} className={cx('rv-tt-row', focused && 'focused', isTicked && 'ticked', busy && 'busy')} onMouseDown={() => setFocus(it.rid)}>
           <td className="rv-tt-check" onMouseDown={(e) => e.stopPropagation()}>
             <input type="checkbox" checked={isTicked} disabled={busy || !tickable(it)} onChange={() => toggle(it.rid)} aria-label="Tick" data-tip="Tick (X)" data-tip-pos="right" />
           </td>

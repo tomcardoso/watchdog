@@ -4,6 +4,26 @@
   height: 100vh;
 }
 
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  z-index: 100;
+  transform: translate(-50%, -200%);
+  padding: 8px 14px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  -webkit-app-region: no-drag;
+}
+.skip-link:focus {
+  transform: translate(-50%, 0);
+}
+.main-scroll:focus-visible {
+  box-shadow: none;
+}
+
 /* ── Sidebar ─────────────────────────────────────────────────────────────── */
 .sidebar {
   display: flex;

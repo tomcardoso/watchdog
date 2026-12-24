@@ -186,10 +186,14 @@ function Shell() {
   const View = VIEWS[view]
   return (
     <div className={`app platform-${window.watchdog.platform}`}>
+      {/* First in the Tab order, and seen only when the keyboard reaches it. */}
+      <button className="skip-link" onClick={() => document.querySelector<HTMLElement>('.main-scroll')?.focus()}>
+        Skip to the page
+      </button>
       <Sidebar />
       <main className="main">
         <Topbar />
-        <div className="main-scroll">
+        <div className="main-scroll" tabIndex={-1}>
           <Suspense
             fallback={
               <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
