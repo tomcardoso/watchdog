@@ -80,6 +80,8 @@ export function pinnedCore(core: string[], list: string): string[] {
 }
 /** The environment variable the backend reads while phase 2 is incomplete (engine_setup.PENDING_ENV). */
 export const PENDING_ENV = 'WATCHDOG_ENGINE_PENDING'
+/** The same, while only the search reranker is still to come (engine_setup.RANKING_ENV). */
+export const RANKING_ENV = 'WATCHDOG_RANKING_PENDING'
 
 const STEP_DEFS: { id: string; label: string; optional: boolean; phase: 1 | 2 }[] = [
   { id: 'python', label: 'Python', optional: false, phase: 1 },
@@ -88,8 +90,9 @@ const STEP_DEFS: { id: string; label: string; optional: boolean; phase: 1 | 2 }[
   { id: 'docling', label: 'Document conversion (Docling)', optional: true, phase: 2 },
   { id: 'gliner', label: 'Name detection (GLiNER)', optional: true, phase: 2 },
   { id: 'embedding', label: 'Search embedding', optional: true, phase: 2 },
-  { id: 'reranker', label: 'Search reranker', optional: true, phase: 2 },
-  { id: 'ocr', label: 'Text recognition for scans', optional: true, phase: 2 }
+  { id: 'ocr', label: 'Text recognition for scans', optional: true, phase: 2 },
+  // Last: documents can be added once every step before it has run (`reading`).
+  { id: 'reranker', label: 'Search reranker', optional: true, phase: 2 }
 ]
 const MODEL_STEPS = STEP_DEFS.filter((s) => s.phase === 2 && s.id !== 'libraries').map((s) => s.id)
 
@@ -148,6 +151,8 @@ export interface InstallOptions {
   fresh?: boolean
   /** Called once phase 1 is in place, before phase 2 starts: the moment to (re)start the backend. */
   onCore?: () => Promise<void> | void
+  /** Called when only the search reranker is left to download: documents can be added from here. */
+  onReading?: () => Promise<void> | void
 }
 
 const osName = (): string => ({ darwin: 'mac', win32: 'win' } as Record<string, string>)[process.platform] ?? 'linux'
@@ -245,6 +250,9 @@ export class Engine {
   private flushTimer: ReturnType<typeof setTimeout> | null = null
   private simulatedCore = false
   private simulatedDone = false
+  /** This run, or an earlier one since the app opened, got as far as the reranker. */
+  private readingDone = false
+  private readingCall: Promise<void> | null = null
   private simulatedFailed = false
   /** Set by the caller when the backend is running on a Python that is not the managed one. */
   externalPython: string | null = null
@@ -390,6 +398,11 @@ export class Engine {
     return this.engineState() === 'ready' && !!rec && PHASES.every((p) => rec.phases.includes(p)) && !!rec.models
   }
 
+  /** Everything that reads documents is in place; at most the search reranker is still to come. */
+  reading(): boolean {
+    return this.complete() || this.readingDone
+  }
+
   /** Phase 1 is in place and phase 2 is not: what the app resumes at launch. */
   needsBackground(): boolean {
     return !this.running && this.canInstall() && this.engineState() === 'ready' && !this.complete()
@@ -402,6 +415,7 @@ export class Engine {
       state: this.running ? 'installing' : this.state === 'failed' || this.state === 'cancelled' ? this.state : es,
       engine: es,
       complete: this.complete(),
+      reading: this.reading(),
       dir: this.dir,
       installedVersion: rec?.wheelVersion ?? null,
       bundledVersion: this.bundledVersion(),
@@ -412,7 +426,7 @@ export class Engine {
       forceOnboarding: this.env.WATCHDOG_FORCE_ONBOARDING ?? null,
       simulated: !!this.simulate,
       setupConfigExists: existsSync(join(homedir(), '.watchdog', 'config.json')),
-      run: { id: this.runId, state: this.state, phase: this.phase, steps: this.steps, log: this.log.slice(-400), error: this.error }
+      run: { id: this.runId, state: this.state, phase: this.phase, reading: this.reading(), steps: this.steps, log: this.log.slice(-400), error: this.error }
     }
   }
 
@@ -435,7 +449,7 @@ export class Engine {
 
   private publish(): void {
     const log = this.pendingLog.splice(0)
-    this.opts.emit({ id: this.runId, state: this.state, phase: this.phase, steps: this.steps.map((s) => ({ ...s })), log, error: this.error })
+    this.opts.emit({ id: this.runId, state: this.state, phase: this.phase, reading: this.reading(), steps: this.steps.map((s) => ({ ...s })), log, error: this.error })
   }
 
   private addLog(line: string): void {
@@ -562,10 +576,14 @@ export class Engine {
     this.log = []
     this.pendingLog = []
     this.steps = this.freshSteps()
+    // Phase 1 replaces what the documents are read with.
+    if (opts.fresh || (!opts.external && this.engineState() !== 'ready')) this.readingDone = false
+    this.readingCall = null
     this.publish()
     try {
       if (this.simulate) await this.simulateRun(opts)
       else await this.realRun(opts)
+      await this.readingCall
       this.state = 'done'
     } catch (e) {
       const msg = (e as Error).message
@@ -594,6 +612,18 @@ export class Engine {
       this.publish()
     }
     return this.state
+  }
+
+  /** The reranker's turn has come, and it is the last step. The caller hears before any screen does,
+   * so the backend accepts documents by the time a button offers to add them. */
+  private readingPlaced(opts: InstallOptions): void {
+    if (this.readingDone || this.readingCall) return
+    this.readingCall = Promise.resolve(opts.onReading?.())
+      .catch((e) => this.addLog(`warning: ${(e as Error).message}`))
+      .then(() => {
+        this.readingDone = true
+        this.publish()
+      })
   }
 
   private async enterPhase2(opts: InstallOptions): Promise<void> {
@@ -694,6 +724,7 @@ export class Engine {
         try {
           const ev = JSON.parse(line.slice(PROGRESS_PREFIX.length)) as { kind: string; step: string; state: string; detail: string | null }
           if (ev.kind !== 'engine' || !MODEL_STEPS.includes(ev.step)) return
+          if (ev.step === 'reranker') this.readingPlaced(opts)
           if (ev.state === 'start') this.setStep(ev.step, 'running', 'Downloading')
           else if (ev.state === 'ok') {
             results[ev.step] = 'ok'
@@ -811,6 +842,7 @@ export class Engine {
         this.setStep(id, 'done', null)
         continue
       }
+      if (id === 'reranker') this.readingPlaced(opts)
       this.setStep(id, 'running', 'Downloading')
       const pace = def.phase === 2 && sim.slowPhase2 ? 9000 : sim.slow ? 1400 : 600
       for (const l of lines[id] ?? [`Fetching ${def.label}`]) {

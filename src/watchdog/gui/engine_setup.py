@@ -56,8 +56,9 @@ STEPS: list[tuple[str, str]] = [
     ("docling", "Document conversion (Docling)"),
     ("gliner", "Name detection (GLiNER)"),
     ("embedding", "Search embedding"),
-    ("reranker", "Search reranker"),
     ("ocr", "Text recognition for scans"),
+    # Last: the app lets documents be added once every step before it has run.
+    ("reranker", "Search reranker"),
 ]
 
 # Models downloaded only when first needed, never during setup: (id, label). Each one also needs
@@ -81,6 +82,9 @@ PHASE1_EXTRA = ("numpy",)
 
 # Set by the app while phase 2 is incomplete, for the backend and everything it starts.
 PENDING_ENV = "WATCHDOG_ENGINE_PENDING"
+# Set instead while only the search reranker is still downloading: everything works, and search ranks
+# without it rather than fetch a second copy (embed.py).
+RANKING_ENV = "WATCHDOG_RANKING_PENDING"
 ENGINE_NOT_READY = ("Watchdog is still setting up. You can add documents when its one-time "
                     "download finishes.")
 

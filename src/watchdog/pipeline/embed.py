@@ -112,6 +112,13 @@ def _rerank_enabled() -> bool:
     return (_rerank_model_name() or "").strip().lower() not in ("", "none", "off", "false", "0")
 
 
+def _rerank_downloading() -> bool:
+    """The app's setup is still fetching the reranker: loading it here would wait on the same
+    1 GB download, so results keep their fused order until it is in place."""
+    from watchdog.gui.engine_setup import RANKING_ENV
+    return os.environ.get(RANKING_ENV) == "1"
+
+
 _rerank_notified = False
 
 
@@ -540,7 +547,7 @@ def _hybrid_corpus_search(query: str, dense: "np.ndarray", meta: list[dict],
         bm25_order = [j for j in bm25_order if keep[j]]
     order = _rrf(dense_order, bm25_order) if bm25_order else dense_order
     pool = order[:_RERANK_POOL]
-    if rerank and _rerank_enabled() and len(pool) > 1:
+    if rerank and _rerank_enabled() and len(pool) > 1 and not _rerank_downloading():
         try:
             reranker = _get_reranker()
             scores = list(reranker.rerank(query, [meta[cidx[j]].get("text", "") for j in pool]))

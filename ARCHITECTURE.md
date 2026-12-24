@@ -1337,7 +1337,9 @@ See D45–D48.
   `requirements.lock`; a platform without one (macOS 13 on Apple silicon) resolves its own with `uv
   pip compile`. A release whose list differs updates the libraries with the wheel. The model step
   loads each library as well as fetching its files, and reports one that is there but won't load as
-  `broken`. Until it finishes the sidecar runs with `WATCHDOG_ENGINE_PENDING=1` and
+  `broken`. The search reranker comes last, and nothing waits for it:
+  once the other steps have run (`Engine.reading`) documents can be added, and search keeps its fused
+  order (`WATCHDOG_RANKING_PENDING`). Until then the sidecar runs with `WATCHDOG_ENGINE_PENDING=1` and
   `jobs.start`/`action.run` refuse document-adding operations (`engine_not_ready`);
   `engine.setReady` lifts it without a restart (an operation's `engine` flag, `add` or `index`, says
   which are refused). `engine.json` is versioned (`schema`, finished
