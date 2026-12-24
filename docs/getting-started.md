@@ -6,7 +6,17 @@ Two things to keep in mind before you begin.
 
 > **Public records only.** Your original files never leave your computer — all the file conversion and OCR happens locally. But the extracted text of each document (a plain-text representation of its contents) is sent to a cloud AI model for analysis. That is why Watchdog must only be used on documents that are public or presumptively public. Never process confidential source material, leaked documents, private correspondence, or anything that could identify a source. If in doubt, do not process it.
 
-> **Verify before you publish.** AI extraction makes mistakes. Every fact Watchdog extracts links back to its source document and page, and facts the model inferred rather than read are marked as inferred — those are leads, not findings. Follow the link to the page before you publish anything.
+> **Verify before you publish.** AI extraction makes mistakes. Every fact Watchdog extracts links back to its source document, usually to the page, and facts the model inferred rather than read are marked as inferred — those are leads, not findings. Follow the link to the page before you publish anything.
+
+## Is Watchdog right for this?
+
+Watchdog is for the moment you have a pile of public records and want to know what is in it. People use it to follow a company, a person, a lawsuit or a situation as new records arrive; to find stories in a set of documents; to check facts; to mine records for names, dates and amounts; and to decide what to request or report next.
+
+It reads every document you add once, and keeps the facts it recorded with links to where they came from. That takes some setup and some time, so it is worth most on medium to large sets of documents, and on sets that grow over weeks or months. Other tools suit other jobs:
+
+- **A few files and one question.** Asking Claude or another AI assistant directly is quicker.
+- **A very large archive to search or share with colleagues.** Look at [Google Pinpoint](https://journaliststudio.google.com/pinpoint/about).
+- **Material that is not public.** Do not use Watchdog. [Datashare](https://icij.gitbook.io/datashare), from the International Consortium of Investigative Journalists, searches documents on your own computer. Decide with your newsroom whether it suits what you have.
 
 ## Try the sample investigation
 
@@ -106,7 +116,7 @@ Choose **Review** for the items Watchdog flagged. It opens on **Worth your time*
 
 ## Ask Claude
 
-Choose **Ask Claude** and type a question, such as "Who are the directors of Shell Co Ltd?". Claude answers from the documents in your investigation and cites the source for every claim; it goes to the web only when the question needs it, and asks you first. You can follow up ("what else has she signed?") in the same conversation. Past conversations are listed on the left, and you can start a new one with **New conversation**.
+Choose **Ask Claude** and type a question, such as "Who are the directors of Shell Co Ltd?". Claude answers from the documents in your investigation and cites its sources; it goes to the web only when the question needs it, and asks you first. You can follow up ("what else has she signed?") in the same conversation. Past conversations are listed on the left, and you can start a new one with **New conversation**.
 
 Start a new conversation for a new line of inquiry rather than reusing one that has run long. At the start of each conversation, Claude is given a short account of where the whole investigation stands, which Watchdog builds from its records, so it knows the state of things without re-reading everything, and a fresh conversation has the most working room for your questions.
 

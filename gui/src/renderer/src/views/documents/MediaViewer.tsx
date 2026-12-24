@@ -8,6 +8,7 @@ import { Callout, cx } from '@renderer/components/ui'
 import { fmtClock, fmtDuration, pageSpan, seekTime, transcriptLines, VIDEO_EXTS } from '@renderer/lib/media'
 import type { DocumentDetail, MediaInfo } from '@shared/api'
 import { FindBox, FindNote, Marked, SearchTextInstead, useFindQuery, useRevealCurrent, useTextMatches } from './FindBox'
+import { passageSnippet } from './passage'
 import type { JumpTarget } from './PdfViewer'
 
 interface Props {
@@ -60,7 +61,7 @@ export function MediaViewer({ d, media, abs, target, onSearchText }: Props) {
   useEffect(() => {
     if (!target) return
     const page = d.pages.find((p) => p.page === target.page)
-    const at = seekTime(media, page?.text, target.page, target.find)
+    const at = seekTime(media, page?.text, target.page, target.find && passageSnippet(target.find))
     play(at, false)
     // The line to mark: the one the seek lands on, or the page's first line when it starts in a pause.
     const stamps = transcriptLines(page?.text ?? '').map((l) => l.at).filter((x): x is number => x !== null)
