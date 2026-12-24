@@ -1133,6 +1133,16 @@ def current_state(vault: str) -> dict:
     return {"text": cs.build(require_vault(vault))}
 
 
+@method("vault.briefForm")
+def brief_form(vault: str) -> dict:
+    """What writing the brief by hand starts from: the form, with the description already in it."""
+    from watchdog import brief
+    from watchdog.projects import load as load_projects
+    v = require_vault(vault)
+    info = next((i for i in load_projects().values() if Path(i["path"]).resolve() == v.resolve()), None) or {}
+    return {"text": brief.form(info.get("name") or v.name, info.get("description") or "")}
+
+
 @method("vault.writeFile")
 def write_file(vault: str, path: str, text: str, base: str | None = None) -> dict:
     """Write a file the reporter owns. With `base` (the text the editor loaded), a file changed
