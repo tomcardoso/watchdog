@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react'
 import { Spinner } from '@renderer/components/ui'
 import { call, invalidate, useEvent } from '@renderer/lib/rpc'
+import { onChatPermission, onChatStatus } from '@renderer/lib/chats'
 import { onJobFinished, onJobProgress, onJobStarted } from '@renderer/lib/jobs'
 import { useEngineSync } from '@renderer/lib/engine'
 import { applyTheme, Route, Theme, useApp } from '@renderer/lib/store'
@@ -167,6 +168,8 @@ function Shell() {
     useApp.getState().upsertJob(job)
     onJobFinished(job)
   })
+  useEvent('chat.status', onChatStatus)
+  useEvent('chat.permission', onChatPermission)
   useEffect(() => {
     const onCmd = (e: Event) => {
       const name = (e as CustomEvent<string>).detail

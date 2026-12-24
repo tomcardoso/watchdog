@@ -1270,11 +1270,21 @@ export interface Methods {
   'chat.start': [{ vault: string; mode: ChatMode; model?: string | null; prompt?: string }, { session: string }]
   'chat.send': [{ session: string; text: string }, { ok: boolean }]
   'chat.interrupt': [{ session: string }, { ok: boolean }]
+  // The screen no longer shows it: a turn in progress carries on (D500).
+  'chat.leave': [{ session: string }, { working: boolean; research_queued: number }]
+  'chat.working': [Record<string, never>, { session: string; title: string; vault: string }[]]
   'chat.close': [{ session: string }, { ok: boolean; research_queued: number }]
   'chat.closeVault': [{ vault: string }, { closed: number }]
   'chat.permission': [{ session: string; request_id: string; allow: boolean; for_conversation?: boolean }, { ok: boolean }]
   'chat.list': [{ vault: string }, ChatSessionRow[]]
-  'chat.get': [{ session: string }, { session: string; mode: ChatMode; title: string; messages: ChatMessage[] }]
+  'chat.get': [{ session: string }, {
+    session: string; mode: ChatMode; title: string; messages: ChatMessage[]
+    /** Still open on the engine's side; the fields below come only then. */
+    live: boolean
+    state?: 'thinking' | 'idle'
+    permissions?: Events['chat.permission'][]
+    cost_usd?: number; limit_usd?: number | null; turn_cost_usd?: number | null
+  }]
   'chat.resume': [{ session: string }, { session: string }]
   'chat.delete': [{ session: string }, { ok: boolean }]
 }
@@ -1292,9 +1302,12 @@ export interface Events {
   'job.finished': { job: Job }
   'chat.delta': { session: string; message_id: string; text: string }
   'chat.message': { session: string; message: ChatMessage }
-  'chat.permission': { session: string; request_id: string; tool: string; input: unknown; description: string | null; title?: string | null; scope?: string | null; once_only?: boolean; note?: string | null }
+  'chat.permission': { session: string; request_id: string; tool: string; input: unknown; description: string | null; title?: string | null; scope?: string | null; once_only?: boolean; note?: string | null; vault?: string; mode?: ChatMode; chat_title?: string }
   'chat.status': {
     session: string
+    vault?: string
+    mode?: ChatMode
+    title?: string
     state: 'thinking' | 'idle' | 'closed' | 'error'
     detail: string | null
     cost_usd: number | null

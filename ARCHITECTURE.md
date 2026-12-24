@@ -1001,6 +1001,13 @@ starts or resumes, where Watchdog has folder access (D354). The limit of all
 this: the Anthropic key still reaches the Claude Code process as `ANTHROPIC_API_KEY` in API-key mode,
 and nothing the session can start runs a command, so nothing else sees it.
 
+**Leaving a conversation (D500).** A turn never depends on the screen: `chat.leave` marks a session
+unwatched and its turn goes on; once idle and unwatched for `IDLE_CLOSE_S` (10 minutes) it closes,
+and `chat.get` on an open one watches it again and returns the answer so far and the cards waiting.
+Closing one mid-turn interrupts it first, so its cost is reported and recorded. The renderer keeps
+every working conversation in `lib/chats.ts`, whichever screen is open, for the sidebar's marks and
+the toasts; quitting asks first (`chat.working`, `quitGuard.ts`).
+
 **Session primer (D285).** The app appends `primer.session_text(vault)` (`build`, never
 raising) to a session's system prompt when it connects, at the start and on every resume (D299);
 the system prompt survives compaction. It holds the questions

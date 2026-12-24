@@ -4,17 +4,24 @@
 
 import { basename } from 'node:path'
 
+export interface WorkingChat { session: string; title: string; vault: string }
 export interface RunningJob { id: string; label: string; vault: string | null; state: string }
 
-/** The question to ask before quitting, or null when nothing is running. */
-export function quitQuestion(jobs: RunningJob[]): { message: string; detail: string } | null {
+/** The question to ask before quitting, or null when nothing is running and Claude is not
+ * answering anywhere (D500). */
+export function quitQuestion(jobs: RunningJob[], chats: WorkingChat[] = []): { message: string; detail: string } | null {
   const running = jobs.filter((j) => j.state === 'running')
-  if (!running.length) return null
-  const lines = running.map((j) => (j.vault ? `${j.label} (${basename(j.vault)})` : j.label))
+  const answering = chats.map((c) => `Claude is answering “${c.title}” (${basename(c.vault)})`)
+  const kept = 'What Claude has written so far is kept, and you can carry on the conversation later.'
+  if (!running.length) {
+    if (!answering.length) return null
+    return { message: 'Stop Claude and quit?', detail: `${answering.join('\n')}\n\n${kept}` }
+  }
+  const lines = [...running.map((j) => (j.vault ? `${j.label} (${basename(j.vault)})` : j.label)), ...answering]
   const one = running.length === 1
   return {
     message: one ? 'Stop this run and quit?' : `Stop ${running.length} runs and quit?`,
-    detail: `${lines.join('\n')}\n\nQuitting stops ${one ? 'it' : 'them'}. Documents already finished are kept; add documents again later to finish the rest.`
+    detail: `${lines.join('\n')}\n\nQuitting stops ${one ? 'it' : 'them'}. Documents already finished are kept; add documents again later to finish the rest.${answering.length ? ` ${kept}` : ''}`
   }
 }
 
@@ -32,7 +39,8 @@ export async function confirmQuit(
   } catch {
     return true
   }
-  const q = quitQuestion(jobs)
+  const chats = (await call('chat.working', {}).catch(() => [])) as WorkingChat[]
+  const q = quitQuestion(jobs, chats)
   if (!q) return true
   if (!(await ask(q))) return false
   const running = jobs.filter((j) => j.state === 'running')
