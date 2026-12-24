@@ -43,9 +43,8 @@ def create(name: str, *, description: str = "", parent: Path | None = None) -> P
     slug = slugify(name)
     if not slug:
         sys.exit("Error: the name is not usable; use letters or numbers.")
-    # Most filesystems cap a single path component at 255 bytes. Check bytes, not characters:
-    # slugify keeps non-ASCII word characters, which can be several bytes each in UTF-8.
-    if len(slug.encode("utf-8")) > 255:
+    # The folder's name is cut to fit (D501); a name this long is still a mistake, such as a paste.
+    if len(name.encode("utf-8")) > 255:
         sys.exit("Error: the name is too long; shorten it.")
     vault = (parent or projects.projects_dir()) / slug
     if vault.exists():

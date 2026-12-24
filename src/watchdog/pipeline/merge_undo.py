@@ -36,6 +36,7 @@ import json
 from pathlib import Path
 
 from watchdog.pipeline import entity_facts, merge_log
+from watchdog.pipeline.file_names import short_slug
 from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
 
@@ -356,7 +357,7 @@ def _undo_unlocked(vault: Path, merge_id: str, by: str | None) -> dict:
         "id": new, "name": snap.get("name") or (record or {}).get("name") or entry["merged"].get("name") or new,
         "type": etype, "aliases": list(snap.get("aliases") or []),
         "appears_in": [], "note_path": snap.get("note_path") if new == merged and snap.get("note_path")
-        else f"entities/{_type_dir(etype)}/{new}",
+        else f"entities/{_type_dir(etype)}/{short_slug(new)}",
         "roles": [], "timeline_events": [], "contradictions": list(snap.get("contradictions") or []),
         "date_first_seen": snap.get("date_first_seen") or _today(), "date_last_updated": _today(),
     }
