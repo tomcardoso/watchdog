@@ -154,6 +154,9 @@ class SessionTools:
         if index_stats(vault)["total"] == 0:
             return _json({**_build_search_json(query, [], []),
                           "note": "This investigation has no search index yet; no documents have been processed."})
+        if allowed is None:
+            from watchdog import saved_pages
+            saved_pages.refresh_index(vault)
         min_score = threshold if threshold is not None else -1.0
         only = (set().union(*(doc_ids(sha, r.get("filename")) for sha, r in allowed.items()))
                 if allowed is not None else None)
@@ -356,18 +359,30 @@ class SessionTools:
 
     def find_documents(self, name: str | None = None, document_type: str | None = None,
                        date_from: str | None = None, date_to: str | None = None, entity: str | None = None,
-                       without_entities: bool = False, start: int | None = None, limit: int | None = None) -> str:
-        """The documents matching every filter, with their notes and own dates (D464)."""
+                       without_entities: bool = False, start: int | None = None, limit: int | None = None,
+                       added_from: str | None = None, added_to: str | None = None,
+                       briefing: str | None = None) -> str:
+        """The documents matching every filter, with their notes, dates and summaries (D464, D507)."""
         from watchdog import session_lookup
         return _json(session_lookup.find_documents(self._require_vault(), name, document_type, date_from,
-                                                   date_to, entity, bool(without_entities), start, limit))
+                                                   date_to, entity, bool(without_entities), start, limit,
+                                                   added_from, added_to, briefing))
 
     def leads(self, kind: str | None = None, start: int | None = None) -> str:
         """Entities named but never profiled, recurring but unconnected, with open contradictions,
         or with inferred relationships to verify. No model call. Every kind's first items, or one
         `kind` from `start` (D464)."""
         from watchdog.pipeline import leads as _leads
-        data = _leads.scan(self._require_vault())
+        from watchdog import triage
+        vault = self._require_vault()
+        data = _leads.scan(vault)
+        # What Review's sorting, or the reporter, set aside stays out here too (D492, D507).
+        aside, left_out = triage.set_aside(vault), 0
+        for c in data.get("contradictions") or []:
+            kept = [x for x in c.get("callouts") or [] if x.get("rid") not in aside]
+            left_out += len(c.get("callouts") or []) - len(kept)
+            c["callouts"], c["count"] = kept, len(kept)
+        data["contradictions"] = [c for c in data.get("contradictions") or [] if c["callouts"]]
         if kind is not None and kind not in data:
             raise ToolError(f"`kind` is one of {', '.join(data)}.")
         if start and kind is None:
@@ -378,6 +393,9 @@ class SessionTools:
             u.pop("docs", None)                       # shas, which name nothing a session can use
             u["mentions"] = [{k: v for k, v in m.items() if k != "sha"} for m in u["mentions"][:LEADS_MENTIONS]]
         out: dict = {"total": _leads.total(data), "counts": {k: len(v) for k, v in data.items()}}
+        if left_out:
+            out["set_aside"] = (f"{left_out} contradiction(s) are left out: Review set them aside as two sides "
+                                "of a dispute, a likely slip or a repeat. Don't report them as new.")
         first = max(0, int(start or 0))
         if first and first >= len(data[kind]):
             raise ToolError(f"There are {len(data[kind])} leads of that kind; `start` is past the last.")
@@ -552,6 +570,7 @@ class SessionTools:
         recorded, and the page's citations checked (D415). Returns the link to give the reporter."""
         import re
         from watchdog.gui.vaultio import split_frontmatter
+        from watchdog import saved_pages
         from watchdog.pipeline import citations, page_notes
         vault = self._require_writable()
         from watchdog.vault import session_may_write
@@ -585,6 +604,7 @@ class SessionTools:
                 text = page_notes.with_section(text, kept)
             elif page_notes.section(text) is None:
                 text = page_notes.with_section(text, "<!-- Journalist annotations — never overwritten. -->")
+            text = saved_pages.stamp(text)
             file.parent.mkdir(parents=True, exist_ok=True)
             page_notes._write_atomic(file, text if text.endswith("\n") else text + "\n")
         check = json.loads(self.check_citations([rel]))
@@ -997,14 +1017,20 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
         }, "additionalProperties": False}),
     "find_documents": (
         "List this investigation's documents, oldest first by their own date, by any mix of filters (none "
-        "lists them all). Returns JSON: each with `title`, `filename`, `type`, `date`, `pages`, `note` "
-        "(its note's path, without .md) and how many entities it names. `next_start` says where to go on "
+        "lists them all). Returns JSON: each with `title`, `filename`, `type`, `date`, the day it was `added` "
+        "to the investigation, `pages`, `note` (its note's path, without .md), how many entities it names "
+        "and its `summary` (shortened in a long list; the note has it whole). For what a batch brought in, "
+        "use `briefing`; for what is new since a day, `added_from`. `next_start` says where to go on "
         "when more match.",
         {"type": "object", "properties": {
             "name": {**_STR, "description": "Part of a document's title, file name or note."},
             "document_type": {**_STR, "description": "Only documents of this type (part of it works)."},
             "date_from": {**_STR, "description": "Only documents dated from this: YYYY, YYYY-MM or YYYY-MM-DD."},
             "date_to": {**_STR, "description": "Only documents dated up to this."},
+            "added_from": {**_STR, "description": "Only documents added to the investigation on or after this day."},
+            "added_to": {**_STR, "description": "Only documents added on or before this day."},
+            "briefing": {**_STR, "description": "Only the documents of the batch behind this briefing "
+                                               "(briefings/<date and time>)."},
             "entity": {**_STR, "description": "Only documents that name this entity (its id or name)."},
             "without_entities": {"type": "boolean", "description": "Only documents no entity was taken from."},
             "start": {**_INT, "minimum": 0, "description": "The `next_start` of the last call."},

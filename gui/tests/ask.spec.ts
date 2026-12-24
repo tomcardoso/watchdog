@@ -78,6 +78,17 @@ test('an answer is finished and announced when the reporter leaves the screen', 
     writeFileSync(go, '')
     await card.getByRole('button', { name: 'Allow once' }).click()
     await expect(page.locator('.chat-assistant').last()).toContainText('then the rest', { timeout: 10_000 })
+
+    // Asked from a document, a question names it, and starts a conversation of its own (D507).
+    await go_to({ view: 'ask', about: { title: 'Pier 9 lease', ref: 'documents/pier-9-lease' } })
+    await expect(page.locator('.chat-cmd-chip')).toContainText('About: Pier 9 lease')
+    await expect(page.locator('.chat-user-bubble')).toHaveCount(0)
+    await composer.fill('Who signed?\nWhen?')
+    await composer.press('Enter')
+    await expect(page.locator('.chat-assistant').last()).toContainText('About “Pier 9 lease” (documents/pier-9-lease): Who signed?', { timeout: 10_000 })
+    await expect(page.locator('.chat-user-bubble')).toHaveText('About: Pier 9 leaseWho signed?\nWhen?')
+    await expect(page.locator('.chat-cmd-chip')).toHaveCount(0)
+    await shot('about')
     expect(errors).toEqual([])
     // Closing while Claude works asks first (D501), and nobody is here to answer.
     await expect.poll(() => page.evaluate(() => (window as any).watchdog.rpc('chat.working', {}))).toEqual([])

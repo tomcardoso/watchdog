@@ -4,6 +4,7 @@
 import { create } from 'zustand'
 import type { Job, LogLine, Project, ReviewKind } from '@shared/api'
 import type { Track } from './addTrack'
+import type { About } from './askAbout'
 
 // ── routes ───────────────────────────────────────────────────────────────────
 export type Route =
@@ -20,7 +21,9 @@ export type Route =
   | { view: 'watchlist' }
   | { view: 'briefings'; path?: string }
   | { view: 'note'; path: string }
-  | { view: 'ask'; session?: string; prompt?: string }
+  // `prompt` is sent at once; `about` opens a box for a question about that page (D507), with any
+  // `prompt` waiting in it.
+  | { view: 'ask'; session?: string; prompt?: string; about?: About }
   | { view: 'context'; session?: string; start?: boolean }
   | { view: 'research'; session?: string }
   | { view: 'activity'; job?: string; tab?: string }

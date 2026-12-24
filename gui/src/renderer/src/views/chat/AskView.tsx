@@ -49,6 +49,7 @@ export default function AskView() {
       placeholder="Ask a question about the documents…"
       session={r.session}
       prompt={r.prompt}
+      about={r.about}
       empty={(api) => <Empty api={api} name={project.name} />}
       samplePlayback
     />

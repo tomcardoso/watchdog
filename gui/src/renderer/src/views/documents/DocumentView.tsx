@@ -173,7 +173,7 @@ export default function DocumentView() {
           </div>
           <div className="docv-actions">
             <Button size="sm" icon={Quote} onClick={copyCitation}>Copy citation</Button>
-            <Button size="sm" icon={MessageSquare} onClick={() => navigate({ view: 'ask', prompt: `/watchdog-query What does ${title} show?` })}>Ask Claude</Button>
+            <Button size="sm" icon={MessageSquare} disabled={!d.note} onClick={() => d.note && navigate({ view: 'ask', about: { title, ref: d.note } })}>Ask about this</Button>
             <Dropdown
               align="right"
               trigger={(open) => <Button size="sm" icon={MoreHorizontal} tip="More actions" onClick={open} />}

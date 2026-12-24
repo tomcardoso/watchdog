@@ -316,7 +316,8 @@ def refresh_setup(vault: Path) -> None:
 def first_prompt(vault: Path, mode: str, text: str | None) -> str | None:
     """The session's opening prompt: for Ask, the query skill on the question (the bare question
     when the vault has no `/watchdog-query`, since an unknown slash command would lose it)."""
-    text = " ".join((text or "").split())
+    # Line breaks stay: a pasted list or table is unreadable as one line (D507).
+    text = "\n".join(line.rstrip() for line in (text or "").strip().splitlines())
     if mode == "ask":
         if not text:
             return None
@@ -365,8 +366,23 @@ def _record_session(vault: Path, kind: str = "session") -> None:
     history.safe_snapshot(vault, {"kind": kind}, scope)
 
 
+# The first line of a question asked about one thing, as the app writes it (lib/askAbout.ts).
+_ABOUT_RE = re.compile(r"^About “(.+?)” \((?:briefings|documents|entities|queries|wiki)/[^)]*\): ")
+
+
+# A conversation that opens with a command is named for what it does.
+_COMMAND_TITLES = {"watchdog-request": "Records request", "watchdog-surface": "Find connections",
+                   "watchdog-entity": "Refresh a summary", "watchdog-wiki": "Thread pages",
+                   "watchdog-health": "Check the investigation", "watchdog-research": "Research",
+                   "watchdog-context": "Seed context"}
+
+
 def _title(mode: str, text: str | None) -> str:
-    text = " ".join((text or "").split())
+    text = _ABOUT_RE.sub("", " ".join((text or "").split()))
+    command = re.match(r"/([\w-]+)\s*(.*)", text)
+    if command:
+        name, rest = _COMMAND_TITLES.get(command[1]), command[2]
+        return (f"{name}: {rest}" if name and rest else name or rest or "Ask")[:60]
     base = {"ask": "Ask", "context": "Seed context", "research": "Research"}[mode]
     if mode == "context" or not text:
         return base
@@ -1011,6 +1027,8 @@ class ChatManager:
         if not s.sdk_session_id and s.client is None and not text.lstrip().startswith("/"):
             # Reopened with nothing on Claude's side to resume: start again on what was asked.
             prompt = first_prompt(s.vault, s.mode, _with_earlier(s, text)) or text
+        if not any(m.get("role") == "user" for m in s.messages):
+            s.title = _title(s.mode, text)      # opened on a command, or before anything was typed
         self.add_message(s, "user", text)
         self._start_turn(s, prompt)
 

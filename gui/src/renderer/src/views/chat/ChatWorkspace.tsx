@@ -5,9 +5,10 @@ import { ArrowUp, CornerDownLeft, FastForward, Plus, Square, Trash2 } from 'luci
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatMessage, ChatMode, ChatSessionRow } from '@shared/api'
 import { Badge, Button, Callout, Segmented, Skeleton, cx } from '@renderer/components/ui'
-import { Markdown } from '@renderer/components/Markdown'
+import { Markdown, useOpenWikilink } from '@renderer/components/Markdown'
 import { call, errorMessage, invalidate, useEvent, useRpc, type RpcFailure } from '@renderer/lib/rpc'
 import { answered, useChats } from '@renderer/lib/chats'
+import { splitAbout, withAbout, type About } from '@renderer/lib/askAbout'
 import { chatLinks, commandFromHref } from '@renderer/lib/chatLinks'
 import { fmtCost, fmtRelative } from '@renderer/lib/format'
 import { navigate, toast, useApp } from '@renderer/lib/store'
@@ -46,6 +47,8 @@ interface Props {
   view: 'ask' | 'research' | 'context'
   session?: string
   prompt?: string
+  /** Open an empty box for a question about this page (D507). */
+  about?: About
   /** Start a session of this mode as soon as the screen opens (the Overview's “Read it”). */
   autoStart?: ChatMode
   onSessionEnded?: (queued: number) => void
@@ -58,9 +61,16 @@ let localId = 1
 // Set once the reporter has been told that their own questions in the sample go to Claude.
 const SAMPLE_COST_NOTED = 'watchdog.sampleAskCostNoted'
 
+function AboutLink({ about }: { about: About }) {
+  const open = useOpenWikilink()
+  return <button type="button" className="chat-about" onClick={() => void open(about.ref)}>About: {about.title}</button>
+}
+
 /** A sent message with a leading command shown by its label, as the shortcuts name it. */
 function userText(text: string): ReactNode {
   const { command, rest } = splitCommand(text)
+  const { about, rest: asked } = splitAbout(command?.name === '/watchdog-query' ? rest : text)
+  if (about) return <><AboutLink about={about} />{asked}</>
   if (!command) return text
   return <><span className="chat-user-cmd" title={command.name}>{command.label}</span>{rest && <> {rest}</>}</>
 }
@@ -112,6 +122,7 @@ export default function ChatWorkspace(p: Props) {
     shownKey.current = draftKey
     setTextState(DRAFTS.get(draftKey) ?? '')
   }, [draftKey])
+  const [about, setAbout] = useState<About | null>(null)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -357,6 +368,7 @@ export default function ChatWorkspace(p: Props) {
     setLive(false)
     reset()
     setText('')
+    setAbout(null)
     navigate({ view: p.view }, { replace: true })
     setTimeout(() => composer.current?.focus(), 0)
   }
@@ -368,14 +380,30 @@ export default function ChatWorkspace(p: Props) {
   useEffect(() => {
     // A prompt arriving while a conversation is open (the palette's "Ask Claude") goes into it,
     // as if typed.
-    // In the sample nothing reaches Claude (D307, D309): the prepared questions stand in.
-    if (!p.prompt || demo) lastPrompt.current = null
+    // In the sample a question of the reporter's own waits in the box (D309): sending it is a
+    // deliberate step there, with its cost explained.
+    if (p.prompt && demo && !p.about) {
+      setText(splitCommand(p.prompt).command?.name === '/watchdog-query' ? splitCommand(p.prompt).rest : p.prompt)
+      setTimeout(() => composer.current?.focus(), 0)
+    }
+    if (!p.prompt || demo || p.about) lastPrompt.current = null
     else if (p.prompt !== lastPrompt.current) {
       lastPrompt.current = p.prompt
       handledPrompt.current = true
       void begin(p.prompt)
     }
   }, [p.prompt]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!p.about) return
+    const page = p.about
+    fresh()
+    setAbout(page)
+    if (p.prompt) {
+      // Suggested wording waits in the box, to be changed or sent.
+      DRAFTS.set(`${vault}\u0000${p.view}\u0000`, p.prompt)
+      setTextState(p.prompt)
+    }
+  }, [p.about]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (p.autoStart && !handledPrompt.current && !sessionRef.current && !p.session) {
       handledPrompt.current = true
@@ -385,7 +413,7 @@ export default function ChatWorkspace(p: Props) {
   // Opened with nothing in particular to show while Claude is working, or has just answered, in a
   // conversation of this kind: go back to it (D501).
   useEffect(() => {
-    if (p.session || p.prompt || p.autoStart) return
+    if (p.session || p.prompt || p.about || p.autoStart) return
     const back = Object.values(useChats.getState().chats).filter((c) => c.vault === vault && p.modes.includes(c.mode)).pop()
     if (back) navigate({ view: p.view, session: back.session }, { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -449,8 +477,10 @@ export default function ChatWorkspace(p: Props) {
   }
   useEffect(resize, [text])
   const send = () => {
-    const t = text.trim()
-    if (!t || busy || state === 'thinking') return
+    const typed = text.trim()
+    if (!typed || busy || state === 'thinking') return
+    const t = about && !typed.startsWith('/') ? withAbout(about, typed) : typed
+    setAbout(null)
     if (demo) {
       void askOwn(t)
       return
@@ -711,6 +741,12 @@ export default function ChatWorkspace(p: Props) {
               </div>
             )}
             <div className="chat-composer">
+              {about && !lead && (
+                <span className="chat-cmd-chip" title={`Your question is about ${about.title}`}>
+                  <span className="truncate">About: {about.title}</span>
+                  <button type="button" aria-label="Ask about the whole investigation instead" onClick={() => setAbout(null)}>×</button>
+                </span>
+              )}
               {lead && (
                 <span className="chat-cmd-chip" title={lead.command.name}>
                   {lead.command.label}

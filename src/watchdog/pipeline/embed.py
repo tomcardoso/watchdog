@@ -468,6 +468,16 @@ def add_note(vault_path: Path, note_path: str, content: str) -> None:
     (_notes_dir(vault_path) / f"{fid}.json").write_text(json.dumps(meta, ensure_ascii=False))
 
 
+def remove_note(vault_path: Path, note_path: str) -> None:
+    """Take a note that is no longer on disk out of the index."""
+    fid = _note_id(note_path)
+    found = [p for p in (_notes_dir(vault_path) / f"{fid}.npy", _notes_dir(vault_path) / f"{fid}.json") if p.exists()]
+    if found:
+        _invalidate_cache(vault_path)
+        for p in found:
+            p.unlink(missing_ok=True)
+
+
 def _embed_query(query: str) -> "np.ndarray | None":
     """Embed a query into a single unit vector, honouring +/- arithmetic and the bge
     query prefix. Returns None when the query has no usable terms."""

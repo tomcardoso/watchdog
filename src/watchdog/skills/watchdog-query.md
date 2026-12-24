@@ -30,9 +30,13 @@ Identify:
 - **Document type** — `mcp__watchdog__find_documents` with `document_type` (part of it works), and `entity` for the documents that name someone.
 - **Date range** — `timeline.md` is grouped under `## <year>` headings and already sorted chronologically; jump straight to the years in range instead of scanning the whole file. For a *document's* own date (as opposed to when the events in it took place), use `find_documents` with `date_from` and `date_to`.
 
+**A question about one thing.** A question that begins `About “…” (briefings/…):`, `(documents/…)` or `(entities/…)` was asked from that page in the app: answer it about that briefing's batch, document, entity or saved page (`queries/…`, `wiki/…`) unless it plainly asks for more. For a batch, start with `mcp__watchdog__find_documents` and `briefing` set to it: it lists the documents that batch added, with their summaries. For "what did I add this week", use `added_from`.
+
 **The facts tool applies these facets for you.** `mcp__watchdog__facts` lists recorded facts matching every filter you give: `entity` (an id or name), `contains` (words or a figure; `41306825` finds `$41,306,825`), `documents`, `document_type`, `date_from`/`date_to`. Each fact comes with its `cite` link, date, page, document and the journalist's `mark`. When more match than one reply holds, `next_start` says where to go on; `undated` counts matching facts a date range left out because nothing dates them. Reach for it first when a question gathers facts across documents or years: a figure in each annual report, everything recorded about an entity in 2023, every payment to a company. It is far cheaper than reading whole notes.
 
 A facet narrows which notes you read, not what you conclude from them — read the narrowed set in full, and if you reach for the semantic lane below, restrict attention to hits whose `filename`/note falls in that narrowed set rather than re-filtering by hand.
+
+**Start from what is already answered.** The primer lists the answers and threads saved in this investigation, with how many documents about their subjects were added since. Read any that bears on the question before gathering evidence, build on it, and check it against those newer documents. A saved page is an earlier answer, not a source: cite the facts it cites, never the page as proof. If your answer changes what a page says, update that page rather than saving a second one, and tell the journalist what changed.
 
 Read the relevant vault files. Prioritise in this order:
 

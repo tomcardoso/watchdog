@@ -1173,7 +1173,7 @@ export interface Methods {
   'vault.pipeline': [{ vault: string }, PipelineState]
   'vault.details': [{ vault: string; sha?: string; path?: string }, DocDetails]
   'vault.briefings': [{ vault: string }, BriefingRow[]]
-  'vault.notes': [{ vault: string }, { path: string; kind: 'query' | 'request' | 'wiki'; title: string; modified: string }[]]
+  'vault.notes': [{ vault: string }, { path: string; kind: 'query' | 'request' | 'wiki'; title: string; modified: string; newer: number }[]]
   'vault.readFile': [{ vault: string; path: string }, { text: string; exists: boolean }]
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
   'vault.currentState': [{ vault: string }, { text: string }]
