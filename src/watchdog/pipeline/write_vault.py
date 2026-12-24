@@ -1124,7 +1124,7 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
         _entity["type"] = canonical_type(_entity.get("type", ""))
     doc_sha256 = doc["sha256"]
     # Found again at every commit rather than trusted as recorded: the investigation may have been
-    # moved, renamed or copied since the document was read (D501).
+    # moved, renamed or copied since the document was read (D503).
     from watchdog.pipeline import originals
     source = originals.locate(vault_path, doc_sha256,
                               doc.get("original_path") or f"incoming/{doc['filename']}", doc["filename"])

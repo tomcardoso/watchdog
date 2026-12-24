@@ -4074,7 +4074,7 @@ Tradeoff: a long document costs about half as much again to extract on Haiku and
 
 No migration: the names a merge already replaced can't be recovered. Undoing a merge made earlier works as it did.
 
-### D501 — An original is recorded before it is hidden, by a path inside the investigation
+### D503 — An original is recorded before it is hidden, by a path inside the investigation
 
 *2026-12-24.* Reading a file moved its original to `.watchdog/staging/` and wrote the queue record seconds later, so a Stop, a crash or a full disk in between left the only copy in a hidden folder nothing looked in, while the run said it was still in `incoming/`. The record is now written first. A file found in `incoming/` with a record but no staged original is one of these, not a duplicate, and the reading finishes its move. The record also held the original's whole path on the computer. After the folder was moved, the document was saved with a link to nothing; processing a copy of the folder took the originals out of the first one. The path is now relative, and `originals.locate` never follows one that leads outside the investigation: it looks in the staging folder, then in `incoming/` for the same bytes. Originals already stranded are returned by the next reading. A sidecar in another encoding, or that is not YAML, no longer stops the reading of every file.
 
