@@ -122,23 +122,26 @@ def help_text(text: str | None) -> str | None:
 
 @method("settings.schema")
 def schema() -> dict:
-    from watchdog.settings import MODEL_STEP_KEYS, SECTIONS as _CONFIGURE_SECTIONS, SETTINGS as _CONFIGURE_KEYS
+    from watchdog.settings import MODEL_STEP_KEYS, ADVANCED_SECTIONS, SECTIONS, SETTINGS as _CONFIGURE_KEYS, UNLISTED, default_value
 
     config = _read_config()
-    shown: set[str] = set()
-    sections = []
-    for title, blurb, keys in _CONFIGURE_SECTIONS:
-        rows = [_setting(k, _CONFIGURE_KEYS[k], config) for k in keys if k in _CONFIGURE_KEYS]
-        shown.update(k for k in keys if k in _CONFIGURE_KEYS)
-        sections.append({"title": title, "blurb": blurb, "keys": rows})
+
+    def rows(keys):
+        return [_setting(k, _CONFIGURE_KEYS[k], config) for k in keys]
+
+    sections = [{"title": title, "blurb": blurb, "keys": rows(keys)} for title, blurb, keys in SECTIONS]
+    sections += [{"title": title, "blurb": blurb, "keys": rows(keys), "advanced": True}
+                 for title, blurb, keys in ADVANCED_SECTIONS]
+    # A value set when Settings still listed it goes on applying, so it has to be seen (D527).
+    changed = [k for k in UNLISTED if config.get(k) not in (None, "", default_value(k))]
+    if changed:
+        sections.append({"title": "Changed on this computer", "advanced": True, "keys": rows(changed),
+                         "blurb": "Settings that are no longer listed because the default suits every case we know "
+                                  "of. These have a value of their own here, which still applies. Reset one and it "
+                                  "goes from this page."})
     # Listed for any reader of the schema, but shown on Models & keys rather than as a section.
     sections.append({"title": "Step models", "blurb": "", "hidden": True,
-                     "keys": [_setting(k, _CONFIGURE_KEYS[k], config) for k in MODEL_STEP_KEYS]})
-    shown.update(MODEL_STEP_KEYS)
-    leftovers = [k for k in _CONFIGURE_KEYS if k not in shown]
-    if leftovers:
-        sections.append({"title": "Other", "blurb": "",
-                         "keys": [_setting(k, _CONFIGURE_KEYS[k], config) for k in leftovers]})
+                     "keys": rows(MODEL_STEP_KEYS)})
     return {"sections": sections}
 
 

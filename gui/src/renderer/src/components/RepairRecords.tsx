@@ -1,5 +1,5 @@
 // The Repair button beside an investigation whose record files can't be read (D452): puts back the
-// last good version from its history. Shown by both lists of what "Check vaults" finds.
+// last good version from its history. Shown by both lists of what "Check investigations" finds.
 
 import { Wrench } from 'lucide-react'
 import { useState } from 'react'

@@ -231,4 +231,4 @@ def test_setting_is_declared_off_and_listed():
     assert settings.SETTINGS["save_reasoning"]["default"] is False
     help_text = settings.SETTINGS["save_reasoning"]["help"]
     assert "restate what your documents say" in help_text and "disk space" in help_text
-    assert any("save_reasoning" in keys for _t, _b, keys in settings.SECTIONS)
+    assert any("save_reasoning" in keys for _t, _b, keys in settings.ADVANCED_SECTIONS)

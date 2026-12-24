@@ -540,7 +540,7 @@ function ReasoningCard() {
           <Button size="sm" icon={FolderOpen} disabled={!chosen} onClick={() => void save()}>Save a run’s reasoning…</Button>
           {zip && <Button size="sm" variant="ghost" icon={Download} onClick={() => window.watchdog.shell.showItemInFolder(zip)}>Show in folder</Button>}
           <Button size="sm" variant="ghost" disabled={!runs.length} onClick={() => setConfirmClear(true)}>Clear saved reasoning</Button>
-          {!q.data?.enabled && <Button size="sm" variant="ghost" onClick={() => navigate({ view: 'settings', tab: 'troubleshooting' })}>Turn on in Settings</Button>}
+          {!q.data?.enabled && <Button size="sm" variant="ghost" onClick={() => navigate({ view: 'settings', tab: 'advanced' })}>Turn on in Settings</Button>}
         </div>
       }
       options={
@@ -553,7 +553,7 @@ function ReasoningCard() {
         ) : undefined
       }
     >
-      To help diagnose a problem, turn on Save model reasoning in Settings → Troubleshooting, add or retry the documents that show it, then save that run’s reasoning here and send the file to whoever is helping you. The reasoning can restate what your documents say: send it only to someone you would show them to, never to a public issue.
+      To help diagnose a problem, turn on Save model reasoning in Settings → Advanced, add or retry the documents that show it, then save that run’s reasoning here and send the file to whoever is helping you. The reasoning can restate what your documents say: send it only to someone you would show them to, never to a public issue.
       {runs.length > 0 ? ` ${plural(runs.length, 'run')} saved, ${fmtBytes(total)}.` : ' Nothing is saved yet.'}
       <Modal
         open={confirmClear}

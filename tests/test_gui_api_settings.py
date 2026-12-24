@@ -1,7 +1,6 @@
 """`settings.*`, `auth.*`, `skills.*` and `setup.check` handlers."""
 
 import json
-import re
 import stat
 
 import pytest
@@ -35,22 +34,29 @@ def mode_bits(path):
 
 # ── settings.schema ──────────────────────────────────────────────────────────────
 
-def test_schema_covers_every_key_once_in_section_order(wdg_home):
+def test_schema_lists_the_plain_settings_then_the_advanced_ones(wdg_home):
     s = call("settings.schema")
-    assert [sec["title"] for sec in s["sections"]] == [t for t, _, _ in settings_mod.SECTIONS] + ["Step models"]
+    plain, advanced = settings_mod.SECTIONS, settings_mod.ADVANCED_SECTIONS
+    assert [(sec["title"], sec.get("advanced", False)) for sec in s["sections"]] == [
+        *((t, False) for t, _, _ in plain), *((t, True) for t, _, _ in advanced), ("Step models", False)]
     assert s["sections"][-1]["hidden"] is True
     keys = [k["key"] for sec in s["sections"] for k in sec["keys"]]
-    assert sorted(keys) == sorted(settings_mod.SETTINGS) and len(keys) == len(set(keys))
+    assert sorted(keys) == sorted(set(settings_mod.SETTINGS) - set(settings_mod.UNLISTED)) and len(keys) == len(set(keys))
     assert s["sections"][0]["keys"][0]["key"] == "projects_dir"
-    assert s["sections"][0]["blurb"] == "Where investigations are created."
     json.dumps(s)
 
 
-def test_schema_unlisted_keys_land_in_other(wdg_home, monkeypatch):
-    monkeypatch.setitem(settings_mod.SETTINGS, "brand_new", {"short": "New", "help": "x", "type": "int", "default": 1})
-    s = call("settings.schema")
-    assert s["sections"][-1]["title"] == "Other"
-    assert [k["key"] for k in s["sections"][-1]["keys"]] == ["brand_new"]
+def test_an_unlisted_setting_is_shown_only_while_it_has_its_own_value(wdg_home):
+    """D527: a value set before the setting was unlisted still applies, so it stays in sight."""
+    def changed():
+        return [k["key"] for sec in call("settings.schema")["sections"]
+                if sec["title"] == "Changed on this computer" for k in sec["keys"]]
+    call("settings.set", key="shingle_size", value="3")          # the default, stored
+    assert changed() == []
+    call("settings.set", key="shingle_size", value="5")
+    assert changed() == ["shingle_size"]
+    call("settings.set", key="shingle_size", value="3")
+    assert changed() == []
 
 
 def keyed(schema):
@@ -60,7 +66,7 @@ def keyed(schema):
 def test_schema_kinds_and_choices(wdg_home):
     k = keyed(call("settings.schema"))
     assert k["auto_approve"]["kind"] == "bool" and k["extract_concurrency"]["kind"] == "int"
-    assert k["garbled_threshold"]["kind"] == "float" and k["projects_dir"]["kind"] == "path"
+    assert k["dup_threshold"]["kind"] == "float" and k["projects_dir"]["kind"] == "path"
     assert k["ocr_engine"]["kind"] == "choice" and k["ocr_engine"]["choices"][0] == "auto"
     assert k["extractor_effort"]["kind"] == "effort"
     assert k["extractor_effort"]["choices"] == ["low", "medium", "high", "xhigh", "max"]
@@ -80,8 +86,8 @@ def test_schema_current_default_and_display(wdg_home):
     assert k["extract_concurrency"]["current"] == 7 and k["extract_concurrency"]["display"] == "7"
     assert k["extract_concurrency"]["default"] == 20 and k["extract_concurrency"]["is_set"] is True
     assert k["extractor_model"]["current"] == "sonnet-5.6" and k["extractor_model"]["default"] == "haiku"
-    assert k["garbled_threshold"]["current"] is None and k["garbled_threshold"]["display"] == "0.6"
-    assert k["garbled_threshold"]["is_set"] is False
+    assert k["dup_threshold"]["current"] is None and k["dup_threshold"]["display"] == "0.85"
+    assert k["dup_threshold"]["is_set"] is False
     assert k["auto_approve"]["display"] == "true"
     assert k["classifier_model"]["display"] == "haiku"
     assert k["finalizer_writing_model"]["display"] == "(not set)"
@@ -94,11 +100,10 @@ def test_schema_never_returns_a_secret(wdg_home):
     assert "set" in secret["display"] and secret["is_set"] is True
 
 
-def test_schema_has_no_ansi_and_resolves_auto_budgets(wdg_home):
+def test_schema_has_no_ansi(wdg_home):
     s = call("settings.schema")
     text = json.dumps(s)
     assert "\\u001b" not in text and "\x1b" not in text
-    assert re.fullmatch(r"auto \(\d+ — haiku\)", keyed(s)["section_token_threshold"]["display"])
 
 
 def test_schema_help_is_dedented(wdg_home):

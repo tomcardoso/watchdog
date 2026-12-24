@@ -66,7 +66,7 @@ Watchdog checks that every call set to use your Claude subscription really does.
 
 - **Claude Code is not signed in with your Claude account.** Claude Code, the program Watchdog uses to reach Claude on a subscription, is signed in with an Anthropic Console account or a sign-in token, or found an API key on this computer, so its calls would be billed per token to that account. Open **Settings → Models & keys** and sign in again with your Claude account.
 - **A setting names another account.** The message names a setting, such as `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, that sends Claude Code's calls past your sign-in. Remove it from this computer, or set Claude to use an API key instead.
-- **Extra usage started paying.** Your subscription's limit was reached and your Claude account is set to carry on with paid extra usage. Turn off extra usage in your Claude account's settings, or wait until the limit has reset before adding the documents again: while the limit is still passed, the next run stops again at its first paid call. If you want runs to carry on and pay for extra usage instead, turn on **Allow extra usage** under **Settings → Claude subscription**.
+- **Extra usage started paying.** Your subscription's limit was reached and your Claude account is set to carry on with paid extra usage. Turn off extra usage in your Claude account's settings, or wait until the limit has reset before adding the documents again: while the limit is still passed, the next run stops again at its first paid call. If you want runs to carry on and pay for extra usage instead, turn on **Allow extra usage** under **Settings → Cost and approval**.
 
 A run set to use the subscription keeps refusing Claude calls until it ends, and a stopped conversation refuses further questions: start a new one. If extra usage was the reason, **Activity → Usage** lists the calls that may have been charged, and the subscription stays off in that investigation until you choose **I've checked this** there.
 
@@ -176,7 +176,7 @@ When OpenAI, DeepSeek, Gemini or another metered provider refuses a call but say
 
 Two things help when a rate limit stops a run:
 
-- **Lower how many documents are read at once.** In **Add documents**, open **Options** and lower **Documents at once** for that run. To change it for every run, set **Extraction concurrency** under **Settings → Processing**; see [Processing](models-and-cost.md#processing) for its defaults.
+- **Lower how many documents are read at once.** In **Add documents**, open **Options** and lower **Documents at once** for that run. To change it for every run, set **Documents extracted at once** under **Settings → Advanced**; see [the Settings reference](models-and-cost.md#advanced) for its defaults.
 - **Wait out the limit.** In **Options**, switch on **Wait out rate limits**. Instead of stopping, the run sleeps until the limit resets and resumes by itself, repeating until the queue is done. This suits an overnight run.
 
 Without it, the run stops cleanly on a rate limit. Nothing is lost: every document already processed is saved, so adding documents again picks up only what is still queued.
@@ -195,7 +195,7 @@ The investigation has reached the spending limit set on its Overview. Nothing is
 
 ## A conversation stopped at its spending limit
 
-The conversation has cost as much as its limit allows, so Watchdog stopped it, perhaps in the middle of an answer. What it had written so far stays in the conversation. To carry on, raise the limit under **Settings → Conversations** and ask again, or start a new conversation. See [A spending limit for one conversation](models-and-cost.md#a-spending-limit-for-one-conversation).
+The conversation has cost as much as its limit allows, so Watchdog stopped it, perhaps in the middle of an answer. What it had written so far stays in the conversation. To carry on, raise the limit under **Settings → Cost and approval** and ask again, or start a new conversation. See [A spending limit for one conversation](models-and-cost.md#a-spending-limit-for-one-conversation).
 
 ## A step routed to a local model fails immediately
 
@@ -229,7 +229,7 @@ Entity and document notes are rewritten from Watchdog's own records, so nothing 
 
 Watchdog keeps what it has read, and what you decided, in a few record files inside the investigation. A failing disk or a sync service can leave one of them cut off or empty. When that happens, Watchdog says **One of this investigation's record files is damaged**, names the file, and saves nothing over it. Adding documents and most other changes wait until it is repaired.
 
-Open **Settings → Check vaults** and choose **Repair** beside the investigation. Watchdog puts back the last good version from the investigation's [history](using-watchdog.md#history-and-your-notes), then rebuilds the notes and the timeline. A change made after that version was recorded is lost, so look over your most recent marks and merges. The damaged file is kept in the investigation's hidden `.watchdog/damaged` folder.
+Open **Settings → Check investigations** and choose **Repair** beside the investigation. Watchdog puts back the last good version from the investigation's [history](using-watchdog.md#history-and-your-notes), then rebuilds the notes and the timeline. A change made after that version was recorded is lost, so look over your most recent marks and merges. The damaged file is kept in the investigation's hidden `.watchdog/damaged` folder.
 
 If the history holds no good version, for example because you cleared it, Watchdog leaves the file as it is and says so. Restore the investigation's folder from a backup.
 
@@ -265,7 +265,7 @@ Version 1.3.0 and earlier could lose track of an original in two cases: you pres
 
 ## An investigation moved or is missing
 
-If you reorganized your files and Watchdog can no longer find an investigation, the **Investigations** list marks it and says what is wrong. Open its **⋯** menu and choose **Move to another folder…**, then pick the folder that now holds it, which points Watchdog at the new location. If the investigation's folder exists but Watchdog does not list it at all, choose **Add existing folder…** on the Investigations screen. **Settings → Check vaults** runs a health check on every investigation and lists any whose folder is missing or broken, or whose [records are damaged](#a-record-file-is-damaged).
+If you reorganized your files and Watchdog can no longer find an investigation, the **Investigations** list marks it and says what is wrong. Open its **⋯** menu and choose **Move to another folder…**, then pick the folder that now holds it, which points Watchdog at the new location. If the investigation's folder exists but Watchdog does not list it at all, choose **Add existing folder…** on the Investigations screen. **Settings → Check investigations** runs a health check on every investigation and lists any whose folder is missing or broken, or whose [records are damaged](#a-record-file-is-damaged).
 
 When you point Watchdog at a different folder, it asks permission to work there; see [Folder access](using-watchdog.md#folder-access).
 
@@ -325,7 +325,7 @@ When you report a problem, attach the diagnostics report to the issue. Never att
 
 Some problems, such as a model returning far fewer facts than it should, can only be explained by what the model wrote while thinking. Watchdog does not keep that unless you ask it to:
 
-1. Turn on **Settings → Troubleshooting → [Save model reasoning](models-and-cost.md#save-model-reasoning)**.
+1. Turn on **Settings → Advanced → [Save model reasoning](models-and-cost.md#save-model-reasoning)**.
 2. Reproduce the problem: add the documents again, or use **Retry extraction** on the one that went wrong.
 3. Open **Activity → Maintenance → Advanced → Saved model reasoning**, choose the run and choose **Save a run's reasoning…**. Watchdog writes one zip file to the folder you pick, with that run's reasoning, its usage record and its lines from the processing log. Nothing is uploaded.
 4. Send the zip to whoever is helping you, then turn the setting off again and choose **Clear saved reasoning**.

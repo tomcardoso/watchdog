@@ -163,7 +163,7 @@ export function NotesEditor({
         <span className="notes-owner">
           {editing ? 'Markdown works here: **bold**, lists, and [[links]] to notes. ' : ''}
           Only you write here. {promise}
-          {settings && (shared === true ? ' Claude can read these notes in Ask Claude, as Settings → Conversations allows.' : ' Claude is not shown these notes.')}
+          {settings && (shared === true ? ' Claude can read these notes in Ask Claude, as Settings → Privacy allows.' : ' Claude is not shown these notes.')}
         </span>
       </div>
     </section>

@@ -102,7 +102,7 @@ export default function ProjectsView() {
           </div>
           <div className="row gap-8 wrap proj-hero-actions">
             <Button icon={Stethoscope} variant="ghost" onClick={() => setDialog({ kind: 'doctor' })}>
-              Check vaults
+              Check investigations
             </Button>
             <Button icon={Compass} variant="ghost" onClick={() => void exploreSample()}>
               Sample investigation
@@ -177,7 +177,7 @@ export default function ProjectsView() {
 function healthText(p: Project): string {
   if (p.health === 'missing') return 'The folder is no longer where Watchdog last saw it.'
   if (p.health === 'not_a_vault') return 'The folder exists but is not a Watchdog vault.'
-  if (p.health === 'registry_corrupt') return 'The investigation\u2019s registry file is damaged. Run Check vaults for details.'
+  if (p.health === 'registry_corrupt') return 'The investigation\u2019s registry file is damaged. Run Check investigations for details.'
   return p.health ?? ''
 }
 
@@ -556,7 +556,7 @@ function DoctorDialog({ onClose }: { onClose: () => void }) {
     <Modal
       open
       onClose={onClose}
-      title="Check vaults"
+      title="Check investigations"
       sub="Looks for investigations whose folders are missing, damaged or out of date."
       width="wide"
       footer={

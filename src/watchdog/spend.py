@@ -170,7 +170,7 @@ def extra_usage_message(flag: dict) -> str:
             "been charged. Watchdog won't use your subscription here again until you've looked: "
             "open Activity → Usage and confirm you've checked it. Turning off extra usage in your "
             "Claude account's settings stops it happening again; to let runs carry on and pay for "
-            "it instead, turn on Allow extra usage under Settings → Claude subscription.")
+            "it instead, turn on Allow extra usage under Settings → Cost and approval.")
 
 
 # ── recorded spend ───────────────────────────────────────────────────────────────────────

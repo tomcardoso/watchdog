@@ -96,7 +96,7 @@ A record skill is a plain Markdown file that encodes what an experienced investi
 
 Watchdog ships with skills for 33 document types. A quick classification step, on a small, inexpensive model, reads each document's opening pages and picks the closest skill. A document that matches none is read with [general records](https://github.com/tomcardoso/watchdog/blob/main/src/watchdog/skills/records/general-records.md), a framework for any unfamiliar record. **Settings → Record skills** lets you read every skill in full.
 
-You can skip classification by pinning a skill: for one run with **Record skill** in the Add documents options, permanently with **Default skill** under [Processing](models-and-cost.md#processing), or for one document with a [sidecar file](using-watchdog.md#sidecar-files).
+You can skip classification by pinning a skill: for one run with **Record skill** in the Add documents options, permanently with **Record skill for every document** under [Settings → Advanced](models-and-cost.md#advanced), or for one document with a [sidecar file](using-watchdog.md#sidecar-files).
 
 Skills are jurisdiction-agnostic by default: universal principles come first, with specific jurisdictions (Canada, US, UK, Australia, EU) treated as examples, not defaults.
 

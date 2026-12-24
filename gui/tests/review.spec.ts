@@ -20,8 +20,9 @@ test('everything outside the short list is in one list with a filter', async () 
     if (shot('x')) await page.screenshot({ path: shot('review-open.png') })
     const filter = page.locator('.rv-kinds')
     await filter.getByRole('button', { name: /Contradictions/ }).click()
+    // The whole list stays drawn for a moment after the click.
+    await expect.poll(() => cards.count()).toBeLessThan(all)
     await expect(cards.first()).toBeVisible()
-    expect(await cards.count()).toBeLessThan(all)
 
     // A pair is decided with both records in view, so the mixed list sends you there.
     await filter.getByRole('button', { name: /^All/ }).click()
