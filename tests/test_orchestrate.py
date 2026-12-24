@@ -12,7 +12,7 @@ import pytest
 
 from watchdog import model_client, telemetry_db
 from watchdog import auth as auth_module
-from watchdog.pipeline import batch_extract, orchestrate, schemas, timeline
+from watchdog.pipeline import batch_extract, orchestrate, saving, schemas, timeline
 
 from tests.test_write_vault import make_extraction, make_vault
 
@@ -4729,7 +4729,7 @@ def test_finish_batch_item_stamps_extraction_provenance(tmp_path):
     assert doc["extract_model"] == "claude-sonnet-5-6"
     assert doc["extract_effort"] == "medium"
 
-    orchestrate._commit_extracted(vault, "sha1")
+    saving._commit_extracted(vault, "sha1")
     docs = json.loads((vault / ".watchdog" / "registry" / "documents.json").read_text())
     entry = docs["sha1"]
     assert entry["record_skill_hash"] == hashlib.sha256(b"SKILL BODY").hexdigest()[:12]
