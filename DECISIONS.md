@@ -4067,3 +4067,9 @@ The same check answered what D495 left open, whether smaller sections add wrong 
 No migration: a stored fact does not say which scale its page used, so the unit can only come back by processing the document again.
 
 Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
+
+### D500 — A merge records which timeline events named the merged record
+
+*2026-12-24.* Undoing a merge gave timeline events back by the tags on their facts. An event can also name someone its own fact does not, because a vaguer restatement of it was folded in and its names added; after an undo, such an event stayed with the survivor, so one person's event was left on another's timeline. A merge of two saved records now keeps, on its log entry's `undo.events`, a short key for each event that named the merged record and whether it named the survivor too, and an undo goes by that first.
+
+No migration: the names a merge already replaced can't be recovered. Undoing a merge made earlier works as it did.
