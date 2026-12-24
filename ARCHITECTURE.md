@@ -961,7 +961,7 @@ A processing run started with an estimate keeps it (D404): as the `estimate` key
 filename, model, tokens, cost. Each file pre-processing finishes adds a `reads` row (D436, `telemetry_db.record_read`, from `preprocess_batch._chew_files`; not the sample's files): outcome, pages, size, wall time, the per-step `timings` as JSON, Docling's device, the OCR engine and platform, the worker counts, and a `chew_id` grouping one reading; never page text. Off with the `telemetry` setting; deleting an investigation with its folder removes its rows
 (D247).
 
-**The reporter's own notes (D502).** `watchdog/private_notes.py` keeps the `## Notes` sections and the
+**The reporter's own notes (D503).** `watchdog/private_notes.py` keeps the `## Notes` sections and the
 notes on marked facts out of a session unless `claude_reads_notes` is on: a hook before each Read
 stops a page at the line before the heading and refuses `verification.md` and `.watchdog/`, Write
 and Edit are refused on `queries/` and `wiki/` pages (`save_page` writes them), and `search` and
@@ -981,7 +981,7 @@ runs a command, starts agents, schedules prompts, runs workflows or changes fold
 permission card, never Claude Code's own judge. What it needs from Watchdog is a tool of the
 in-process MCP server `watchdog` (`watchdog/session_tools.py`): `search` (filters by document, type
 and date; an `exact` lane run only for short or quoted wording; a result trimmed to fit one reply,
-D414), `find_text` (the lines of the vault's pages holding a word, in place of Grep, D502), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
+D414), `find_text` (the lines of the vault's pages holding a word, in place of Grep, D503), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
 in a subprocess, D416; `read_page` points to it with `view` on a page whose text lost something,
 `session_lookup.pages_to_view`, D491) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
 excerpt is checked against the page's stored text and drawn by the app from the original, D415),
@@ -1439,7 +1439,7 @@ noted as such.
   tool may change only the session's own pages; a tool that changes the records asks the reporter;
   an app session has no shell and runs nothing a vault's own settings declare (hooks, MCP servers);
   its sessions are denied `~/.watchdog`; and the reporter's own notes reach it only when they allow
-  that. *History: D78, D110, D154, D241, D257, D299, D304, D502.*
+  that. *History: D78, D110, D154, D241, D257, D299, D304, D503.*
 - **I7 — The vault mutates only at the finalize commit.** Extraction stages
   `.watchdog/extracted/<sha>.json` and touches no committed state. Every vault write happens in the
   serial, sha-sorted commit pass, after the pre-commit fold and merges — so a reconcile failure

@@ -166,7 +166,7 @@ def build_options(session: "Session", can_use_tool):
 # session pages (the edit hook below refuses anything else), the web for research (each fetch asks
 # unless the research command pre-approves it), a to-do list, and Skill, which a command uses to
 # hand over to another (`/watchdog-query` suggests `/watchdog-wiki`). No Grep: it would search the
-# reporter's own notes, so Watchdog's `find_text` takes its place (D502).
+# reporter's own notes, so Watchdog's `find_text` takes its place (D503).
 SESSION_TOOLS = ("Read", "Glob", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
                  "TodoWrite", "Skill")
 
@@ -295,7 +295,7 @@ def _vault_only_edits(vault: Path):
 
 
 def _private_reads(vault: Path):
-    """Keeps the reporter's own notes out of what Read returns (D502). A failure refuses the read."""
+    """Keeps the reporter's own notes out of what Read returns (D503). A failure refuses the read."""
     async def hook(input_data, tool_use_id, context):
         from watchdog import private_notes
         tool_input = input_data.get("tool_input") or {}

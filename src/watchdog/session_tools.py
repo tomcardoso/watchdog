@@ -171,7 +171,7 @@ class SessionTools:
                                              keys=set(allowed) if allowed is not None else None)
             except Exception as e:  # noqa: BLE001 — reported, never read as "no matches"
                 error = str(e)
-        # The reporter's own notes are cut before anything is shaped from these (D502).
+        # The reporter's own notes are cut before anything is shaped from these (D503).
         notes, exact_hits = private_notes.filter_search(notes, exact_hits, _query_terms(wording or query))
         exact_hits = exact_hits[:top]
         out = _fit_search(_build_search_json(query, passages, notes, exact_hits, vault=vault),
@@ -192,7 +192,7 @@ class SessionTools:
 
     def find_text(self, words: list[str], folder: str | None = None) -> str:
         """The lines of the vault's pages holding any of `words`, in place of Claude Code's Grep,
-        which would read the reporter's own notes (D502)."""
+        which would read the reporter's own notes (D503)."""
         from watchdog import private_notes
         return _json(private_notes.find_text(self._require_vault(), words, folder))
 

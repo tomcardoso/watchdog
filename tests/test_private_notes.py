@@ -1,4 +1,4 @@
-"""The reporter's own notes stay out of an Ask Claude session (`watchdog/private_notes.py`, D502)."""
+"""The reporter's own notes stay out of an Ask Claude session (`watchdog/private_notes.py`, D503)."""
 
 import pytest
 

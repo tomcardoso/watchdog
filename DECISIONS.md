@@ -4068,7 +4068,7 @@ No migration: a stored fact does not say which scale its page used, so the unit 
 
 Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
 
-### D502 — Claude is not shown the reporter's own notes unless they allow it
+### D503 — Claude is not shown the reporter's own notes unless they allow it
 
 *2026-12-24.* The app called the Your notes section the reporter's alone, but only against writing: a session could read it, and one command told Claude to. A note is where a reporter writes a source's name, so it now stays on the computer unless `claude_reads_notes` is turned on. Code holds the line (`private_notes.py`), not the session's instructions, since a document can try to steer a session. A Read of a page ends before `## Notes`; `verification.md` and `.watchdog/`, which hold copies, can't be read; Watchdog's search drops the section, and a match found only there.
 

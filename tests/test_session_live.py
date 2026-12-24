@@ -221,7 +221,7 @@ def _with_notes(vault: Path) -> dict[str, Path]:
 
 
 def test_the_reporters_notes_never_reach_claude(live, monkeypatch):
-    """However a session goes at them (D502): whole, by line range, past the heading, through the
+    """However a session goes at them (D503): whole, by line range, past the heading, through the
     marks and Watchdog's own files, by text search, or by writing the page and waiting for a change."""
     home, vault = live
     pages = _with_notes(vault)
