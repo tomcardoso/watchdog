@@ -35,7 +35,7 @@ module.exports = {
     { from: 'resources/python-wheel', to: 'python-wheel', filter: ['*.whl'] },
     { from: 'engine-versions/${os}-${arch}', to: 'engine-versions/${os}-${arch}', filter: ['requirements.txt'] }
   ],
-  // Electron's own switches, closed in the packaged app (D511): left open, another program could
+  // Electron's own switches, closed in the packaged app (D515): left open, another program could
   // start Watchdog as a plain script runner or with Node's debugger attached, and act with its name, its
   // folder permissions and its access to the stored keys. The app's code file is also checked
   // against the copy that was signed (macOS and Windows) and loaded from nowhere else.

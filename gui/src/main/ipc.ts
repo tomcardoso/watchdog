@@ -185,7 +185,8 @@ export function registerIpc(backend: PythonBackend, engine: Engine, claude: Clau
  * Install, repair or finish the managed engine (engine.ts). Progress arrives as 'engine.progress'
  * events; this resolves with the final status. The backend is stopped only when phase 1 has work
  * to do (the files it runs from are replaced), and started again as soon as phase 1 is in place,
- * so the app is usable while phase 2 continues. When phase 2 finishes the running backend is told
+ * so the app is usable while phase 2 continues. When only the search reranker is left, and
+ * again when phase 2 finishes, the running backend is told
  * (`engine.setReady`) rather than restarted, so an open Ask Claude conversation is not cut off.
  */
 export async function runInstall(backend: PythonBackend, engine: Engine, fresh: boolean): Promise<EngineStatus> {
@@ -200,7 +201,8 @@ export async function runInstall(backend: PythonBackend, engine: Engine, fresh: 
       if (!coreWork) return
       await backend.start()
       void loadRoots(backend)
-    }
+    },
+    onReading: () => backend.engineReady(false)
   })
   if (state === 'done') await backend.engineReady()
   return engine.status()

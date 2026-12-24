@@ -463,6 +463,15 @@ def test_rerank_reorders_pool(vault, monkeypatch):
     assert results[0]["text"] == "third passage"
 
 
+def test_search_does_not_wait_for_a_reranker_setup_is_still_downloading(vault, monkeypatch):
+    from watchdog.gui.engine_setup import RANKING_ENV
+    embed_mod.add_document(vault, "doc.pdf", _pages("alpha", "beta"))
+    monkeypatch.setenv(RANKING_ENV, "1")
+    monkeypatch.setattr(embed_mod, "_rerank_enabled", lambda: True)
+    monkeypatch.setattr(embed_mod, "_get_reranker", lambda: pytest.fail("loaded the reranker"))
+    assert embed_mod.search(vault, "alpha", top_n=2, scope="corpus", rerank=True)
+
+
 def test_rerank_failure_falls_back_to_fusion(vault, monkeypatch, capsys):
     embed_mod.add_document(vault, "doc.pdf", _pages("alpha", "beta"))
 

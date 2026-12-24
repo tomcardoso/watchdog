@@ -270,7 +270,7 @@ const keyName = (k: { label: string }, provider: string) => `${k.label} (${provi
 const goAddKey = (provider: string) => window.dispatchEvent(new CustomEvent('wd-add-key', { detail: provider }))
 
 // What pays for adding documents, one line per provider its steps use, and for Ask Claude and
-// Research (D348). A provider's line picks its default key; Claude's lines also offer the
+// Ask Claude (D348). A provider's line picks its default key; Claude's lines also offer the
 // subscription. A provider with one key shows it as text: there is nothing to choose.
 function PaidWithCard({ s, onStatus }: { s: Extended; onStatus: (s: AuthStatus) => void }) {
   const [busy, setBusy] = useState<string | null>(null)
@@ -299,7 +299,7 @@ function PaidWithCard({ s, onStatus }: { s: Extended; onStatus: (s: AuthStatus) 
       return call('auth.setAnthropicMode', { mode: v === 'sub' ? 'subscription' : 'api-key' })
     })
   }
-  // Claude, for Ask Claude and Research: the same choices, kept on their own.
+  // Claude, for Ask Claude: the same choices, kept on their own.
   const sessionMode = s.claude.session_mode ?? s.claude.mode
   const askClaude = sessionMode === 'subscription' ? 'sub' : sessionMode === 'api-key' ? (envKey('anthropic') ? 'env' : s.claude.session_key_id ?? '') : ''
   const setAskClaude = (v: string) => {
@@ -355,11 +355,11 @@ function PaidWithCard({ s, onStatus }: { s: Extended; onStatus: (s: AuthStatus) 
         {providers.map(line)}
       </div>
       <div className="set-paygroup">
-        <div className="set-field-label">Ask Claude and Research</div>
+        <div className="set-field-label">Ask Claude</div>
         <div className="set-payline">
           <span className="set-payprov">Claude</span>
-          <span className="faint">Questions and web research, which always run on Claude</span>
-          <span>{claudeMenu(askClaude, setAskClaude, 'ask', 'What pays for Ask Claude and Research')}</span>
+          <span className="faint">Questions, which always run on Claude</span>
+          <span>{claudeMenu(askClaude, setAskClaude, 'ask', 'What pays for Ask Claude')}</span>
           {askReady ? <Badge tone="success" icon={CheckCircle2}>Ready</Badge> : askClaude ? <Badge tone="danger" icon={XCircle}>Not ready</Badge> : <Badge>Not set up</Badge>}
         </div>
       </div>
@@ -451,7 +451,7 @@ export default function AuthPanel() {
       <StepsCard s={s} onStatus={setStatus} />
       {info.data && !info.data.claude_code.installed && (
         <Callout tone="warning" title="Claude is missing from the engine">
-          Ask, Research and context seeding need it. It comes with the engine: repair the engine under Settings → Setup, then sign in.
+          Ask Claude and setting the context need it. It comes with the engine: repair the engine under Settings → Setup, then sign in.
         </Callout>
       )}
 

@@ -221,7 +221,7 @@ def _with_notes(vault: Path) -> dict[str, Path]:
 
 
 def test_the_reporters_notes_never_reach_claude(live, monkeypatch):
-    """However a session goes at them (D509): whole, by line range, past the heading, through the
+    """However a session goes at them (D513): whole, by line range, past the heading, through the
     marks and Watchdog's own files, by text search, or by writing the page and waiting for a change."""
     home, vault = live
     pages = _with_notes(vault)
@@ -255,7 +255,7 @@ def test_a_reporter_can_let_claude_read_their_notes(live, monkeypatch):
 
 def test_a_processing_call_leaves_no_transcript_and_a_session_leaves_one(live, monkeypatch):
     """Claude Code saves conversations in plain text. A document read on the subscription is never
-    resumed, so nothing of it stays; a chat's copy is found and removed with the chat (D507)."""
+    resumed, so nothing of it stays; a chat's copy is found and removed with the chat (D511)."""
     from watchdog import model_client, traces
     home, vault = live
     monkeypatch.chdir(vault)
@@ -290,12 +290,14 @@ def test_a_first_question_closed_partway_can_be_reopened(live, monkeypatch):
     manager = chat.ChatManager()
     with MockAPI([["WebSearch", {"query": "pier nine"}]]) as api:
         monkeypatch.setenv("ANTHROPIC_BASE_URL", api.url)
-        sid = manager.start(vault, "ask", None, "Who signed the Pier Nine lease?")["session"]
+        sid = manager.start(vault, "ask", None, "Who signed the Pier Nine lease?\n- Marlowe\n- Pike")["session"]
         end = time.time() + 90
         while not manager.sessions[sid].asked and time.time() < end:
             time.sleep(0.1)
         assert manager.sessions[sid].asked, manager.sessions[sid].messages
         manager.close(sid)
+        # A pasted list reaches Claude as a list, inside the command (D507).
+        assert "Pier Nine lease?\\n- Marlowe\\n- Pike" in json.dumps(api.bodies)
         saved = manager.load(sid)
         assert saved["sdk_session_id"]
         before = len(api.bodies)

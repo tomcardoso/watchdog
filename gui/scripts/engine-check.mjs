@@ -128,6 +128,26 @@ await check('simulated run: phase 1, then onCore, then phase 2, then complete', 
   assert.equal(engine.needsBackground(), false)
 })
 
+await check('documents can be added when only the reranker is left, and stay so if that is cancelled', async () => {
+  const { engine, events } = engineAt({ simulate: 'resume' })
+  const at = []
+  const run = engine.install({
+    onReading: () => {
+      const left = engine.status().run.steps.filter((s) => s.state === 'pending' || s.state === 'running').map((s) => s.id)
+      at.push([left, engine.complete()])
+      setTimeout(() => engine.cancel(), 50)
+    }
+  })
+  assert.equal(engine.reading(), false)
+  assert.equal(await run, 'cancelled')
+  assert.deepEqual(at, [[['reranker'], false]])
+  assert.equal(events.at(-1).reading, true)
+  assert.equal(engine.complete(), false)
+  assert.equal(await engine.install({ onReading: () => at.push('again') }), 'done')
+  assert.equal(at.length, 1)
+  assert.equal(engine.complete(), true)
+})
+
 await check('simulated resume: phase 1 already in place, only phase 2 runs', async () => {
   const { engine, events } = engineAt({ simulate: 'resume' })
   assert.equal(engine.engineState(), 'ready')
