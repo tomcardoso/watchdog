@@ -4067,3 +4067,11 @@ The same check answered what D495 left open, whether smaller sections add wrong 
 No migration: a stored fact does not say which scale its page used, so the unit can only come back by processing the document again.
 
 Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
+
+### D500 — Deleting an investigation deletes what is kept about it outside its folder
+
+*2026-12-24.* The dialog said everything went, but only the folder, the usage rows and Obsidian's entry did. Ask Claude's conversations, the output of finished jobs and the app's pictures of first pages stayed, and so did a second copy of every conversation, and of every document read on a Claude subscription, that Claude Code writes to its own folder. `watchdog/traces.py` now removes them all, and the dialog says what Watchdog cannot remove: backups, exports and what a provider keeps. Processing's calls no longer leave a transcript, since nothing resumes them. A conversation still needs its own to be resumed, so it goes when the conversation or the investigation does. Transcripts are matched by the folder recorded inside each, because Claude Code's folder names are ambiguous. **Check vaults** lists what earlier deletions left behind and removes it when asked; nothing is swept up on its own, since a folder that is missing may only have been moved.
+
+Ask Claude sessions also now switch off Claude Code's usage and error reports, as processing already did (#491), and saved conversations are readable only by their owner.
+
+Tradeoff: conversations the reporter had in Claude Code itself, in that folder, are deleted too, as they are about the same documents; the docs say so. The page pictures are a cache, now cleared after 60 days, so an old one is drawn again. No migration: nothing in an investigation changes.
