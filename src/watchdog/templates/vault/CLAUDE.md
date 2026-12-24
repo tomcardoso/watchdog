@@ -1,7 +1,7 @@
 <!-- watchdog:begin — Watchdog rewrites everything down to the end marker when it updates this investigation's Claude setup. Put your own notes below it. -->
 # {name} — Watchdog
 
-Each session starts with a primer Watchdog builds from the investigation's records (the app puts it in the system prompt when the session starts, so it stays through compaction; it is not rebuilt mid-session): the journalist's questions, the counts, the most-mentioned entities, what is waiting on the journalist and the latest briefings. It covers the whole investigation. Read `context.md` for the full statement of what this investigation is about. This session runs inside the Watchdog desktop app. If the user asks about documents that haven't appeared yet, they may still be waiting for pre-processing (converting the files on this computer), processing (extracting facts with a model) or post-processing (merging entities and writing the briefing); the Documents screen and Activity in the app show what is waiting.
+Each session starts with a primer Watchdog builds from the investigation's records (the app puts it in the system prompt when the session starts, so it stays through compaction; it is not rebuilt mid-session): the journalist's questions, the counts, the most-mentioned entities, what is waiting on the journalist and the latest briefings. It covers the whole investigation. Read `context.md` for the full statement of what this investigation is about. This session runs inside the Watchdog desktop app. If the user asks about documents that haven't appeared yet, they may still be waiting for reading (converting the files on this computer), extraction (pulling out facts with a model) or finishing (merging entities and writing the briefing); the Documents screen and Activity in the app show what is waiting.
 
 The vault is written by Watchdog's pipeline, which the journalist runs from the app — not by this session. Entity notes, document notes, the registry, and `timeline.md` are pipeline-owned: read them freely, but change them only through Watchdog's tools below, never by editing the files or the registry by hand.
 
@@ -68,7 +68,7 @@ These change the investigation's records, so the app asks the journalist first (
 
 No other file in the vault can be written from this session: not the notes, `timeline.md`, `watchlist.md`, `.watchdog/`, nor `.claude/`.
 
-Every tool works on this investigation only. Adding documents (pre-processing, processing and post-processing), merging entities and marking items handled are the journalist's to do in the app, not this session's.
+Every tool works on this investigation only. Adding documents (reading, extraction and finishing), merging entities and marking items handled are the journalist's to do in the app, not this session's.
 
 Watchdog's tools exist only in the app's Ask Claude. Opened in Claude Code outside the app, this folder gives Claude these instructions and the vault's permission rules, but none of the tools: read the notes directly instead, and tell the journalist that searching, checking citations and writing entity summaries need the app.
 

@@ -114,10 +114,10 @@
       <div class="window">
         <div class="window-bar"><span></span><span></span><span></span><em>Watchdog — Port Calder Waterfront (sample)</em></div>
         <div class="window-screens">
-          <figure class="screen active" data-shot="overview"><img class="only-light" src="images/app-overview.png" width="1440" height="900" alt="The Overview: counts of documents and checked facts, the latest briefing and what is waiting on you."><img class="only-dark" src="images/app-overview-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
-          <figure class="screen" data-shot="document"><img class="only-light" src="images/app-document.png" width="1440" height="900" alt="A scanned document beside the facts taken from it, each with its source passage." loading="lazy"><img class="only-dark" src="images/app-document-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
+          <figure class="screen active" data-shot="overview"><img class="only-light" src="images/app-overview.png" width="1440" height="900" alt="The Overview: a box to ask a question, the story so far and what is waiting on you."><img class="only-dark" src="images/app-overview-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
+          <figure class="screen" data-shot="document"><img class="only-light" src="images/app-document.png" width="1440" height="900" alt="A document beside the facts taken from it, with the passage behind one of them marked." loading="lazy"><img class="only-dark" src="images/app-document-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
           <figure class="screen" data-shot="entity"><img class="only-light" src="images/app-entity.png" width="1440" height="900" alt="An entity's page: a cited summary, its facts and its relationships." loading="lazy"><img class="only-dark" src="images/app-entity-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
-          <figure class="screen" data-shot="review"><img class="only-light" src="images/app-review.png" width="1440" height="900" alt="Review: contradictions between documents, with both sources cited." loading="lazy"><img class="only-dark" src="images/app-review-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
+          <figure class="screen" data-shot="review"><img class="only-light" src="images/app-review.png" width="1440" height="900" alt="Review: the items worth your time first, such as contradictions, with both sources cited." loading="lazy"><img class="only-dark" src="images/app-review-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
           <figure class="screen" data-shot="timeline"><img class="only-light" src="images/app-timeline.png" width="1440" height="900" alt="The timeline of dated events, each linked to its page." loading="lazy"><img class="only-dark" src="images/app-timeline-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
           <figure class="screen" data-shot="network"><img class="only-light" src="images/app-network.png" width="1440" height="900" alt="The network of people, companies and places." loading="lazy"><img class="only-dark" src="images/app-network-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
           <figure class="screen" data-shot="ask"><img class="only-light" src="images/app-ask.png" width="1440" height="900" alt="Ask Claude answering a question with a page citation for each claim." loading="lazy"><img class="only-dark" src="images/app-ask-dark.png" width="1440" height="900" alt="" loading="lazy"></figure>
@@ -161,7 +161,7 @@
         <span class="stage-num">3</span>
         <span class="where both">Both</span>
         <h3>Finishing</h3>
-        <p>Watchdog gathers every fact about each person, company and place into one note. A model decides which names refer to the same entity, flags contradictions and writes a briefing. Code then removes any citation that doesn't point to a recorded fact. It can't tell whether the fact supports the sentence, so that check is yours.</p>
+        <p>Watchdog gathers every fact about each person, company and place into one note. A model decides which names refer to the same entity, flags contradictions, says what the new documents change and updates the story so far. Code then removes any citation that doesn't point to a recorded fact, and marks a cited sentence when its figures, dates or names aren't in the facts it cites. It can't tell whether a sentence with the right figure says the right thing, so that check is yours.</p>
       </li>
     </ol>
     <p class="section-more reveal"><a class="more" href="how-it-works.html">The full explanation, in plain English <span aria-hidden="true">→</span></a></p>
@@ -313,7 +313,7 @@
         </div>
         <div>
           <h3><span class="where cloud">Goes to the model you choose</span></h3>
-          <ul><li>Each document's extracted text</li><li>Your investigation's brief</li><li>Facts, names and short quotations, for the write-up</li><li>Your questions to Claude</li></ul>
+          <ul><li>Each document's extracted text</li><li>Your investigation's brief</li><li>Facts, names and short quotations, for the write-up</li><li>Your questions to Claude, and whatever it reads to answer them</li></ul>
         </div>
       </div>
       <p class="records-never">Never use Watchdog for confidential source communications, leaked or unpublished material, private correspondence, or anything that could identify a source. That holds even if you read documents with a model on your own computer, because Ask Claude always sends text to Anthropic.</p>

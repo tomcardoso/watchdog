@@ -13,7 +13,7 @@ Watchdog is a desktop app for journalists who have more public records than they
 
 ## What it is for
 
-- **Keeping track of something that is still unfolding.** A company, a person, a lawsuit, a situation. Add records as they arrive, and Watchdog tells you what they show and what may be worth a closer look.
+- **Keeping track of something that is still unfolding.** A company, a person, a lawsuit, a situation. Add records as they arrive, and Watchdog tells you what they change, keeps one page on where the whole investigation stands, and points to what may be worth a closer look.
 - **Finding stories in a set of documents.** It summarizes them and points to contradictions, unusual details and leads.
 - **Checking facts.** Each fact links to the document it came from, usually to the page, so you can read the source yourself.
 - **Mining documents for information.** Names, dates, amounts and relationships become a record you can search and reuse in later reporting.
@@ -23,7 +23,7 @@ It is built for medium to large sets of documents, and for sets that keep growin
 
 Each investigation is a folder of ordinary Markdown files on your computer, which you can also open in [Obsidian](https://obsidian.md), a free note-taking app. The information-extraction work is done by a large language model: Claude by default, or one from OpenAI, Google, DeepSeek or another provider you choose. The questions are answered by Claude, inside the app.
 
-![The Overview of an investigation in Watchdog: counts of documents, entities and checked facts, the latest briefing, and what is waiting on you.](docs/images/app-overview.png)
+![The Overview of an investigation in Watchdog: a box to ask a question, the story so far, and what is waiting on you.](docs/images/app-overview.png)
 
 ## Public records only
 
@@ -54,7 +54,7 @@ your investigation  linked notes you can browse in the app or in Obsidian;
                     ask Claude questions and get answers cited to a page
 ```
 
-When Watchdog has processed your documents, you read the briefing, explore the people, companies and connections, and ask questions such as "Who are the directors of Shell Co Ltd?" — with citations back to your documents.
+When Watchdog has processed your documents, you read the briefing and the story so far, explore the people, companies and connections, and ask questions such as "Who are the directors of Shell Co Ltd?" — with citations back to your documents.
 
 ## A look inside
 
@@ -62,10 +62,10 @@ These are from the sample investigation that comes with the app, a made-up case 
 
 | | |
 |---|---|
-| ![A scanned document beside the facts taken from it](docs/images/app-document.png) | ![An entity's page with its summary, facts and relationships](docs/images/app-entity.png) |
+| ![A document beside the facts taken from it](docs/images/app-document.png) | ![An entity's page with its summary, facts and relationships](docs/images/app-entity.png) |
 | **Documents.** The original beside the facts taken from it, each with its page and the closest matching passage. | **Entities.** Everything the documents say about a person or company, with a cited summary and its relationships. |
 | ![Contradictions between documents in the Review screen](docs/images/app-review.png) | ![Ask Claude answering a question with page citations](docs/images/app-ask.png) |
-| **Review.** Contradictions, leads and possible duplicates, with both sources cited. | **Ask Claude.** Questions answered from your documents, with citations. It can also look something up on the web, if you allow it. |
+| **Review.** The few open items worth your time first, such as contradictions, with both sources cited. | **Ask Claude.** Questions answered from your documents, with citations. It can also look something up on the web, if you allow it. |
 | ![The timeline of dated events](docs/images/app-timeline.png) | ![The network of entities and relationships](docs/images/app-network.png) |
 | **Timeline.** Dated events from across the investigation, linked to their sources. | **Network.** How the people, companies and places connect. |
 
