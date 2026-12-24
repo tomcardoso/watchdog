@@ -282,8 +282,8 @@ SETTINGS = {
             "When a document is sectioned (see section_token_threshold), pages are grouped into\n"
             "  sections targeting roughly this many estimated tokens each.\n"
             "  'auto' (default): half the threshold (model-aware), so a document just over the\n"
-            "  threshold splits into two sections; on Claude Haiku 5.5, about 35000. Set a fixed number to pin it as an advanced\n"
-            "  override.\n"
+            "  threshold splits into two sections; on Claude Haiku 5.5, about 17500. Set a fixed number to\n"
+            "  pin it as an advanced override.\n"
             "  Note: a fixed number does NOT rescale when you change extractor_model — pin it back to\n"
             "  'auto' (or re-check the value) if you switch to a model with a different context window."
         ),

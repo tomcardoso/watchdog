@@ -331,7 +331,7 @@ copies the kept descriptor back into the queue and runs a forced extraction limi
 from the kept copy (`ingest_setup.reextract_queue`) without writing. A restored descriptor the run
 did not re-extract is taken back out. Nothing is retried automatically.
 
-**Large documents (D89, D196, D202, D370, D429, D495).** A document over `section_token_threshold` is split into
+**Large documents (D89, D196, D202, D370, D429, D495, D499).** A document over `section_token_threshold` is split into
 overlapping page-range sections, packed greedily by per-page token estimates, and merged
 (`merge.merge_extractions`), a fact that two sections read on their shared page and worded
 differently kept once (`merge._fold_overlap_repeats`, D486). The first section is extracted alone; every later one then runs at
@@ -341,7 +341,8 @@ run's semaphore and, on a subscription, the shared slots), workers waiting for a
 the document's own slot has taken the last section. Threshold and budget default to 0.6 and 0.3 of the extractor's context
 window, measured on the document text, then divided by the model's `tokenizer_ratio` (catalogue
 value, or the vault's own calibration, D180, D190, D198). A model measured to miss facts in longer
-text has both capped by the catalogue's `section_text_tokens` (Haiku 5.5: 35,000 est tokens, D495). On a model priced by prompt length
+text has the threshold capped by the catalogue's `section_text_tokens` (Haiku 5.5: 35,000 est tokens, D495)
+and the budget by half of it (17,500, D499). On a model priced by prompt length
 (`long_context_threshold`) the whole prompt is planned under the line, less 5% for estimate error
 (D370): `section.plan_calls` counts the fixed part rendered with the real prompt builders for the
 document's skill and brief (system prompt and schema included), each page's candidate-checklist

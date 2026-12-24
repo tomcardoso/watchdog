@@ -210,6 +210,24 @@ def test_extract_prompt_warns_about_conversion_artifacts():
     assert "rows can merge" in text
 
 
+def test_extract_prompt_asks_for_the_unit_beside_a_figure_printed_in_thousands():
+    """D499: a statement headed "in thousands of dollars" gave facts whose dollar amounts were a
+    thousand times too small, because the heading does not travel with the fact."""
+    p = prompts.build_extract_prompt(
+        pages_text="x", skill_text="", sidecar=None, brief=None, known_document_types=[])
+    text = _flat(p)
+    assert "UNITS." in text
+    assert "put the unit beside every such figure" in text
+
+
+def test_section_prompt_says_the_rest_of_the_document_is_read_elsewhere():
+    """D499: a section ending just before a schedule reported the schedule as missing."""
+    p = prompts.build_section_prompt(
+        pages_text="x", skill_text="", carry_forward="", section_label="pages 1-5",
+        is_first=True, known_document_types=[])
+    assert "never record that something is missing" in _flat(p)
+
+
 def test_extract_prompt_carries_no_vault_state():
     """Extraction is stateless (#381/D118): no EXISTING_ENTITIES / EXISTING_TIMELINE block in
     any content block — entity resolution and the contradiction check moved to the finalizer."""

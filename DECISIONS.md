@@ -4057,3 +4057,13 @@ Tried on six real court filings (three pleadings that open or answer a case, a c
 No migration: rewording stored facts needs a model to read every document again and would change their ids, losing the reporter's marks. Processing a document again does it for that document.
 
 Tradeoff: attributed facts are longer, and a bland procedural fact may pick up a needless "alleges". Nothing checks the wording in code.
+
+### D499 — Figures keep their unit, a section never reports the rest of the document missing, and Haiku's sections are halved
+
+*2026-12-24.* Checking stored facts against their pages found few plain errors (about 1%) but one systematic one: on statements headed "in thousands of dollars", Haiku 5.5 copied the printed digits without the unit about two times in three, so the fact read a thousand times too small once away from its page. The extraction prompt now asks for the unit beside each figure ("$41,250 thousand"), with the digits as printed, which keeps the figure check matching the page. In six runs after the change no figure lost its unit. The section prompt now says the rest of the document is read separately, because a section that ended just before a schedule reported the schedule as missing.
+
+The same check answered what D495 left open, whether smaller sections add wrong facts: they did not. On a 398-page report, sections of 17,500 est tokens found 86 to 88 of 97 key items against 75 to 81 at 35,000. So the section budget is half the catalogue's `section_text_tokens`, the convention every other model already follows, while the size above which a document is split stays 35,000: on two documents of 47 and 70 pages the ranges overlapped, and splitting shorter ones was not tested. Figures in `benchmarks/2026-12-24-wrong-facts-section-size-results.md`.
+
+No migration: a stored fact does not say which scale its page used, so the unit can only come back by processing the document again.
+
+Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
