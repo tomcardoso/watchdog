@@ -1059,7 +1059,7 @@ def briefings(vault: str) -> list[dict]:
 def notes(vault: str) -> list[dict]:
     """Pages conversations save: answers and records-request drafts (`request-…`) in `queries/`,
     thread pages in `wiki/`, most recently modified first. `newer` counts the documents about a
-    page's subjects added since (D504)."""
+    page's subjects added since (D505)."""
     from watchdog import saved_pages
     return [{**p, "modified": datetime.datetime.fromtimestamp(p["modified"], datetime.timezone.utc)
              .isoformat(timespec="seconds")} for p in saved_pages.pages(require_vault(vault))]

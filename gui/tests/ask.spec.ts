@@ -77,7 +77,7 @@ test('an answer is finished and announced when the reporter leaves the screen', 
     await card.getByRole('button', { name: 'Allow once' }).click()
     await expect(page.locator('.chat-assistant').last()).toContainText('then the rest', { timeout: 10_000 })
 
-    // Asked from a document, a question names it, and starts a conversation of its own (D503).
+    // Asked from a document, a question names it, and starts a conversation of its own (D504).
     await go_to({ view: 'ask', about: { title: 'Pier 9 lease', ref: 'documents/pier-9-lease' } })
     await expect(page.locator('.chat-cmd-chip')).toContainText('About: Pier 9 lease')
     await expect(page.locator('.chat-user-bubble')).toHaveCount(0)

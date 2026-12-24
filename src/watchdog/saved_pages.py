@@ -1,4 +1,4 @@
-"""The pages conversations save: answers and request letters in `queries/`, threads in `wiki/` (D504).
+"""The pages conversations save: answers and request letters in `queries/`, threads in `wiki/` (D505).
 
 They are the reporter's own accumulated conclusions, so a later conversation has to be able to find
 them: the primer lists them, search covers them, and a page older than the documents since added
