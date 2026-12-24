@@ -55,6 +55,7 @@ import yaml
 
 from watchdog.pipeline.entity_norm import name_variants
 from watchdog.pipeline.entity_type import canonical_type
+from watchdog.pipeline.file_names import LIMIT, fit, short_slug
 from watchdog.pipeline.json_io import _read_json_or, write_records, write_text_atomic
 from watchdog.vault_paths import full_text_path, incoming_dir
 
@@ -86,12 +87,12 @@ NO_SUBJECT_DIR = "_no-subject"
 
 
 def slugify(text: str) -> str:
-    """Convert arbitrary text to a URL-safe kebab-case slug."""
+    """Convert arbitrary text to a URL-safe kebab-case slug, cut to fit a file name (D504)."""
     s = text.lower().strip()
     s = re.sub(r"[^\w\s-]", "", s)
     s = re.sub(r"[\s_]+", "-", s)
     s = re.sub(r"-+", "-", s)
-    return s.strip("-")
+    return short_slug(s.strip("-"))
 
 
 def _type_dir(entity_type: str) -> str:
@@ -140,11 +141,19 @@ def _file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _original_name(filename: str, sha256: str) -> str:
+    """The name an original is filed under: its own, with the start of `sha256` added when given
+    or when its own is too long to leave room for the sidecar beside it."""
+    p = Path(filename)
+    if not sha256 and len(filename.encode("utf-8")) + 4 <= LIMIT:
+        return filename
+    return fit(p.stem, f"-{sha256[:6]}{p.suffix}" if sha256 else p.suffix, room=4)
+
+
 def find_original(vault_path: Path, filename: str, sha256: str) -> str | None:
     """Where in `morgue/` the original with these bytes is, vault-relative, or None. Looks only at
     files under the names `_unique_morgue_path` gives `filename`."""
-    p = Path(filename)
-    names = {filename, f"{p.stem}-{sha256[:6]}{p.suffix}"}
+    names = {filename, _original_name(filename, ""), _original_name(filename, sha256)}
     for f in sorted((vault_path / "morgue").rglob("*")):
         if f.name in names and f.is_file() and _file_sha256(f) == sha256:
             return f.relative_to(vault_path).as_posix()
@@ -166,13 +175,12 @@ def _unique_morgue_path(vault_path: Path, morgue_dir: str, filename: str, sha256
         found = find_original(vault_path, filename, sha256)
         if found or placed:
             return found or placed
-    relative = f"{morgue_dir}/{filename}"
+    relative = f"{morgue_dir}/{_original_name(filename, '')}"
     taken = {p for s, e in documents_reg.items() if s != sha256
              for p in (e.get("morgue_path"), full_text_path(e))}
     existing = vault_path / relative
     if relative in taken or (existing.is_file() and _file_sha256(existing) != sha256):
-        p = Path(filename)
-        relative = f"{morgue_dir}/{p.stem}-{sha256[:6]}{p.suffix}"
+        relative = f"{morgue_dir}/{_original_name(filename, sha256)}"
     return relative
 
 
@@ -200,7 +208,7 @@ def _text_path(vault_path: Path, morgue_relative: str, sha256: str, text: str | 
             return True
         except (OSError, ValueError):
             return False
-    names = (f"{p.stem}.md", f"{p.stem}-text.md", f"{p.stem}-text-{sha256[:6]}.md")
+    names = [fit(p.stem, end) for end in (".md", "-text.md", f"-text-{sha256[:6]}.md")]
     return next((c for c in (p.with_name(n).as_posix() for n in names) if free(c)),
                 p.with_name(names[-1]).as_posix())
 
@@ -737,7 +745,7 @@ def _new_entity(entity: dict, doc_sha256: str) -> dict:
         "type":             entity["type"],
         "aliases":          list(entity.get("aliases", [])),
         "appears_in":       [doc_sha256],
-        "note_path":        f"entities/{_type_dir(entity['type'])}/{entity['id']}",
+        "note_path":        f"entities/{_type_dir(entity['type'])}/{short_slug(entity['id'])}",
         "roles":            roles,
         "timeline_events":  events,
         "contradictions":   [c.strip() for c in entity.get("contradictions") or [] if c.strip()],
@@ -1159,7 +1167,7 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
 
         morgue_relative = _unique_morgue_path(
             vault_path,
-            f"morgue/{extraction.get('morgue_entity_id') or NO_SUBJECT_DIR}"
+            f"morgue/{short_slug(extraction.get('morgue_entity_id') or '') or NO_SUBJECT_DIR}"
             f"/{extraction.get('morgue_document_type', 'document')}",
             doc["filename"], doc_sha256, documents_reg,
             arriving=source is not None,
