@@ -12,7 +12,7 @@ import type { Route } from '@renderer/lib/store'
  * ends. */
 function StillDownloading() {
   if (useEngineGate().ready) return null
-  return <p><strong>Read documents is off for now.</strong> It turns on when Watchdog’s one-time download finishes; the bar at the bottom of the sidebar shows how far along it is. Carry on with the tour, and choose Add documents afterwards to try this step.</p>
+  return <p><strong>Read documents is off for now.</strong> It turns on once Watchdog has downloaded what it needs to read them; the bar at the bottom of the sidebar shows how far along it is. Carry on with the tour, and choose Add documents afterwards to try this step.</p>
 }
 
 export interface TourStep {

@@ -6,6 +6,7 @@ import type { AuthStatus, KeyStorage, LabelledKey } from '@shared/api'
 import { Badge, Button, Callout, Dropdown, ErrorNote, Skeleton } from '@renderer/components/ui'
 import { plural } from '@renderer/lib/format'
 import { ModelPicker, modelLabel, providerName } from '@renderer/components/ModelPicker'
+import { TermsNote } from '@renderer/components/TermsNote'
 import { ClaudeSignIn } from '@renderer/components/ClaudeSignIn'
 import { call, errorMessage, queryClient, useRpc } from '@renderer/lib/rpc'
 import { toast } from '@renderer/lib/store'
@@ -187,6 +188,7 @@ function KeyRow({ provider, label, stored, keys, pays, opening, onClosed, onStat
             </Button>
             <Button variant="ghost" onClick={() => open(null)}>Cancel</Button>
           </div>
+          {(form.kind === 'add' || form.kind === 'replace') && <TermsNote provider={provider} />}
           {form.kind === 'add' && keys.length > 0 && <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>Your current default keeps working. Each investigation can choose which key it bills, on its Overview.</div>}
           {form.kind === 'limit' && <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>What {form.label} pays for in Watchdog on this computer, across every investigation, from now. Once it is reached, processing and Ask Claude stop before sending anything more on this key. Leave it blank for no limit. A limit set with {label} itself is still the one it enforces.</div>}
           {err && <div className="field-error">{err}</div>}
@@ -268,7 +270,7 @@ const keyName = (k: { label: string }, provider: string) => `${k.label} (${provi
 const goAddKey = (provider: string) => window.dispatchEvent(new CustomEvent('wd-add-key', { detail: provider }))
 
 // What pays for adding documents, one line per provider its steps use, and for Ask Claude and
-// Research (D348). A provider's line picks its default key; Claude's lines also offer the
+// Ask Claude (D348). A provider's line picks its default key; Claude's lines also offer the
 // subscription. A provider with one key shows it as text: there is nothing to choose.
 function PaidWithCard({ s, onStatus }: { s: Extended; onStatus: (s: AuthStatus) => void }) {
   const [busy, setBusy] = useState<string | null>(null)
@@ -297,7 +299,7 @@ function PaidWithCard({ s, onStatus }: { s: Extended; onStatus: (s: AuthStatus) 
       return call('auth.setAnthropicMode', { mode: v === 'sub' ? 'subscription' : 'api-key' })
     })
   }
-  // Claude, for Ask Claude and Research: the same choices, kept on their own.
+  // Claude, for Ask Claude: the same choices, kept on their own.
   const sessionMode = s.claude.session_mode ?? s.claude.mode
   const askClaude = sessionMode === 'subscription' ? 'sub' : sessionMode === 'api-key' ? (envKey('anthropic') ? 'env' : s.claude.session_key_id ?? '') : ''
   const setAskClaude = (v: string) => {
@@ -353,11 +355,11 @@ function PaidWithCard({ s, onStatus }: { s: Extended; onStatus: (s: AuthStatus) 
         {providers.map(line)}
       </div>
       <div className="set-paygroup">
-        <div className="set-field-label">Ask Claude and Research</div>
+        <div className="set-field-label">Ask Claude</div>
         <div className="set-payline">
           <span className="set-payprov">Claude</span>
-          <span className="faint">Questions and web research, which always run on Claude</span>
-          <span>{claudeMenu(askClaude, setAskClaude, 'ask', 'What pays for Ask Claude and Research')}</span>
+          <span className="faint">Questions, which always run on Claude</span>
+          <span>{claudeMenu(askClaude, setAskClaude, 'ask', 'What pays for Ask Claude')}</span>
           {askReady ? <Badge tone="success" icon={CheckCircle2}>Ready</Badge> : askClaude ? <Badge tone="danger" icon={XCircle}>Not ready</Badge> : <Badge>Not set up</Badge>}
         </div>
       </div>
@@ -449,7 +451,7 @@ export default function AuthPanel() {
       <StepsCard s={s} onStatus={setStatus} />
       {info.data && !info.data.claude_code.installed && (
         <Callout tone="warning" title="Claude is missing from the engine">
-          Ask, Research and context seeding need it. It comes with the engine: repair the engine under Settings → Setup, then sign in.
+          Ask Claude and setting the context need it. It comes with the engine: repair the engine under Settings → Setup, then sign in.
         </Callout>
       )}
 

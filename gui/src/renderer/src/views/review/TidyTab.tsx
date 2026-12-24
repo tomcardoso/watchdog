@@ -9,7 +9,7 @@
 // "These are copies", "Different documents" and "Mark handled" write the resolutions store, as
 // every other queue does.
 
-import { ArrowUpRight, Check, CheckCircle2, CircleDashed, Copy, Files, GitCompare, GitMerge, ListChecks, ListTree, MessageCircle, RefreshCw, Undo2, X } from 'lucide-react'
+import { ArrowUpRight, Check, CheckCircle2, CircleDashed, Copy, FilePen, Files, GitCompare, GitMerge, ListChecks, ListTree, MessageCircle, RefreshCw, Undo2, X } from 'lucide-react'
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { DocumentRow, MergeGroupResult, MergePairsResult, RequestGroup, SameNameGroup, SamePair } from '@shared/api'
 import { Badge, Button, Callout, Empty, ErrorNote, Kbd, Segmented, Skeleton, cx } from '@renderer/components/ui'
@@ -118,6 +118,12 @@ function PairDoc({ label, doc, fallback }: { label: string; doc?: DocumentRow; f
 
 /** The question Ask Claude opens with for a lead or a gap: who or what the entity is, with the
  * documents that name it when there are any. */
+/** Drafts one records request for these documents, through the request command (D507). */
+export function requestPrompt(what: string[], source?: string): string {
+  const head = `/watchdog-request One request${source ? ` to ${source}` : ''} for:`
+  return what.length === 1 && !source ? `/watchdog-request ${what[0]}` : `${head}\n${what.map((w) => `- ${w}`).join('\n')}`
+}
+
 export function leadPrompt(item: QItem): string {
   const name = item.title.split(' — ')[0].replace(/`/g, '')
   const cited = item.request?.cited_in ?? item.cited ?? []
@@ -634,6 +640,11 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
                 · {plural(list.length, 'request')}
                 {g ? ` · cited by ${plural(g.documents, 'document')}` : ''}
               </span>
+              {groupLive.length > 0 && (
+                <Button size="sm" variant="ghost" icon={FilePen} tip="One letter for every request here. Claude drafts it with you, and you file it." onClick={() => navigate({ view: 'ask', prompt: requestPrompt(groupLive.map((i) => i.request!.what), key ? g?.label ?? key : undefined) })}>
+                  Draft a request
+                </Button>
+              )}
               {g?.grouped_by === 'model' && (
                 <>
                   <span className="faint" data-tip={`An AI model grouped these ways of naming one place: ${(g.wordings ?? []).map((w) => `“${w}”`).join(', ')}`}>
@@ -920,6 +931,11 @@ function Detail({ item, kind, docs, onMerge, onPrimary, onDifferent, onKeep, onW
         {onWorth && (
           <Button size="sm" icon={ListChecks} onClick={onWorth} tip="Adds it to Worth your time, where it stays until you handle it">
             Worth my time
+          </Button>
+        )}
+        {r && (
+          <Button size="sm" icon={FilePen} onClick={() => navigate({ view: 'ask', prompt: requestPrompt([r.what]) })}>
+            Draft a request
           </Button>
         )}
         {(kind === 'gaps' || (kind === 'merges' && !item.pair)) && item.note && (

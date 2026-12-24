@@ -16,7 +16,6 @@ const TITLES: Record<string, string> = {
   briefings: 'Reports',
   note: 'Note',
   ask: 'Ask Claude',
-  research: 'Web research',
   activity: 'Activity',
   settings: 'Settings'
 }
