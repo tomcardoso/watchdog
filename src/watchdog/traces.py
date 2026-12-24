@@ -1,4 +1,4 @@
-"""What is kept about an investigation outside its own folder, and removing it (D505).
+"""What is kept about an investigation outside its own folder, and removing it (D506).
 
 Deleting an investigation used to delete the folder and leave its words elsewhere on the computer:
 

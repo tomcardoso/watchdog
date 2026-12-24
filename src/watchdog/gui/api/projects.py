@@ -191,7 +191,7 @@ def doctor() -> dict:
 @method("projects.leftovers")
 def leftovers() -> list[str]:
     """The folders of investigations deleted earlier whose conversations or job output are still
-    on this computer (`watchdog.traces`, D505)."""
+    on this computer (`watchdog.traces`, D506)."""
     from watchdog import traces
     return traces.leftovers()
 
