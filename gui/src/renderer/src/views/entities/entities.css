@@ -858,26 +858,22 @@
 .ent-fact-src .truncate {
   max-width: 420px;
 }
-.ent-fact-toggle {
-  all: unset;
-  cursor: pointer;
-  display: inline-flex;
+.ent-roles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ent-role {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-  width: fit-content;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-.ent-fact-toggle:hover {
-  color: var(--accent-text);
+.ent-role .r {
+  font-weight: 620;
 }
-.ent-fact-toggle:focus-visible {
-  box-shadow: var(--focus-ring);
-  border-radius: var(--r-sm);
-}
-.ent-fact-toggle svg {
-  width: 12px;
-  height: 12px;
+.ent-role .r::first-letter {
+  text-transform: uppercase;
 }
 .ent-fact-group {
   margin-bottom: 16px;

@@ -166,8 +166,7 @@ test('every screen renders against the demo investigation', async () => {
     await expect(page.locator('.srch-lane', { hasText: 'By meaning' }).locator('.srch-hit, .faint:not(.srch-lane-sub)').first()).toBeVisible({ timeout: 60_000 })
     if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'everywhere.png') })
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'timeline' }))
-    // Key events (D489): the other events fold into a line per month that opens in place.
-    await page.getByRole('button', { name: 'Key events', exact: true }).click()
+    // It opens on the key events (D497); the others fold into a line per month that opens in place.
     await expect(page.locator('.page-sub')).toHaveText(/^\d+ key events of \d+$/)
     if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'timeline-key.png') })
     const fold = page.locator('.tl-fold').first()
@@ -206,6 +205,12 @@ test('every screen renders against the demo investigation', async () => {
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'entity', id: 'city-of-port-calder' }))
     const factRow = page.locator('[data-fact-id]').first()
     await factRow.focus()
+    // A fact is a line that opens in place (D497).
+    await expect(factRow.locator('.fcheck')).toHaveCount(0)
+    await page.keyboard.press('Enter')
+    await expect(factRow.locator('.fcheck')).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(factRow.locator('.fcheck')).toHaveCount(0)
     await page.keyboard.press('v')
     await expect(factRow).toHaveClass(/is-marked-verified/, { timeout: 10_000 })
     await page.keyboard.press('n')

@@ -1,21 +1,17 @@
-// The document reader's Facts tab: each fact with its page, its source passage (D270) and the
-// reporter's own check (D271). Keyboard: J/K or the arrow keys move between facts, V/D/C mark the
-// focused fact Verified, Disputed or Can't verify (again to clear), N edits its note.
+// The document reader's Facts tab: each fact as a line (FactLine) that opens on its source passage
+// (D270), its warnings in words, the entities it names and the reporter's own check (D271).
 
-import { AlertTriangle, Clock, FileText, Info, SearchX } from 'lucide-react'
+import { AlertTriangle, Clock, FileText, SearchX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { EntityChip } from '@renderer/components/EntityChip'
-import { DisputedBadge, FactCheck, handleMarkKey, useMarks } from '@renderer/components/FactCheck'
-import { Badge, Empty, Kbd, Segmented, cx } from '@renderer/components/ui'
-import { fmtDate } from '@renderer/lib/format'
+import { Empty, Kbd, Segmented } from '@renderer/components/ui'
 import { pageLabel } from '@renderer/lib/media'
 import type { Fact, MediaInfo } from '@shared/api'
+import { FactLine, useFactLines } from './FactLine'
 import type { JumpTarget } from './PdfViewer'
 
 type Jump = (t: Omit<JumpTarget, 'nonce'>) => void
 type Mode = 'all' | 'unchecked' | 'unlocated' | 'inferred' | 'figures'
-
-const INFERRED_TIP = 'Reasoned from the document, not stated — verify before relying on it'
 
 function figureExplain(note: string): string {
   if (/another page/i.test(note)) return 'The number is in the document, but not on the page this fact cites. The page link may be wrong.'
@@ -72,20 +68,47 @@ export function Passage({ f, jump, hasViewer, media }: { f: Fact; jump: Jump; ha
   return null
 }
 
+/** What Watchdog could not confirm about a fact's figures or quotation, in words. */
+export function FactWarnings({ f }: { f: Fact }) {
+  return (
+    <>
+      {f.figure_note && (
+        <div className="fact-warn">
+          <AlertTriangle />
+          <div>
+            <b>Figure check.</b> {figureExplain(f.figure_note)}
+            <div className="faint selectable" style={{ marginTop: 2 }}>{f.figure_note.replace(/^\(|\)$/g, '')}</div>
+          </div>
+        </div>
+      )}
+      {f.quote_note && (
+        <div className="fact-warn">
+          <AlertTriangle />
+          <div>
+            <b>Quote check.</b> The quoted wording could not be confirmed verbatim in the source. Check it against the page before quoting it.
+            <div className="faint selectable" style={{ marginTop: 2 }}>{f.quote_note.replace(/^\(|\)$/g, '')}</div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
 export function FactsTab({ facts, jump, hasViewer, media, focusId }: { facts: Fact[]; jump: Jump; hasViewer: boolean; media?: MediaInfo | null; focusId?: string }) {
   const [mode, setMode] = useState<Mode>('all')
-  // A cited fact (D283): scroll it into view and select it, once its row is on screen.
+  const lines = useFactLines()
+  const { marks, setOpen } = lines
+  // A cited fact (D283): open it, scroll it into view and select it, once its row is on screen.
   useEffect(() => {
     if (!focusId) return
+    setOpen((o) => ({ ...o, [focusId]: true }))
     const t = window.setTimeout(() => {
       const row = list.current?.querySelector<HTMLElement>(`[data-fact-id="${CSS.escape(focusId)}"]`)
       row?.scrollIntoView({ block: 'center' })
       row?.focus({ preventScroll: true })
     }, 60)
     return () => window.clearTimeout(t)
-  }, [focusId, facts])
-  const [noteFor, setNoteFor] = useState<string | null>(null)
-  const marks = useMarks()
+  }, [focusId, facts, setOpen])
   const list = useRef<HTMLDivElement>(null)
   const markOf = (f: Fact) => marks.get(f.id, f.mark)
   const inferred = facts.filter((f) => f.basis === 'inferred').length
@@ -97,12 +120,6 @@ export function FactsTab({ facts, jump, hasViewer, media, focusId }: { facts: Fa
     mode === 'all' ? true : mode === 'inferred' ? f.basis === 'inferred' : mode === 'figures' ? !!(f.figure_note || f.quote_note) : mode === 'unlocated' ? f.passage_method === 'unlocated' : !markOf(f)
   )
   if (!facts.length) return <Empty icon={FileText} title="No facts recorded">Nothing was extracted as a discrete fact from this document. The summary and full text are still available.</Empty>
-
-  const move = (from: HTMLElement, d: number) => {
-    const rows = Array.from(list.current?.querySelectorAll<HTMLElement>('[data-fact-id]') ?? [])
-    const i = rows.indexOf(from)
-    rows[Math.min(rows.length - 1, Math.max(0, i + d))]?.focus()
-  }
 
   return (
     <>
@@ -118,82 +135,43 @@ export function FactsTab({ facts, jump, hasViewer, media, focusId }: { facts: Fa
             { value: 'figures', label: `Figures ${figures}`, tip: 'Facts with a figure or quote Watchdog could not confirm on the page' }
           ]}
         />
-        <span className="faint" style={{ fontSize: 'var(--fs-xs)' }} data-tip="Select a fact, then press V, D or C to mark it, N for a note, J and K to move">
+        <span className="faint" style={{ fontSize: 'var(--fs-xs)' }} data-tip="Select a fact, then press Enter to open it, V, D or C to mark it, N for a note, J and K to move">
           {checked} of {facts.length} checked · <Kbd>V</Kbd> <Kbd>D</Kbd> <Kbd>C</Kbd>
         </span>
       </div>
       {shown.length === 0 && <div className="faint" style={{ padding: '12px 2px' }}>No facts in this group.</div>}
-      <div ref={list}>
-        {shown.map((f) => {
-          const mark = markOf(f)
-          return (
-            <article
-              className={cx('fact', f.figure_note && 'warn', mark && `is-marked-${mark.status}`, f.id === focusId && 'is-cited')}
-              key={f.id}
-              data-fact-id={f.id}
-              tabIndex={0}
-              aria-label={`Fact${f.page ? `, page ${f.page}` : ''}${mark ? `, marked ${mark.status}` : ''}`}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return
-                const k = e.key.toLowerCase()
-                if (k === 'j' || e.key === 'ArrowDown') {
-                  e.preventDefault()
-                  move(e.currentTarget, 1)
-                } else if (k === 'k' || e.key === 'ArrowUp') {
-                  e.preventDefault()
-                  move(e.currentTarget, -1)
-                } else if (handleMarkKey(e, f.id, mark, marks, () => setNoteFor(f.id))) {
-                  e.preventDefault()
-                }
-              }}
-            >
-              <div className="fact-top">
-                {f.date && <span className="fact-date">{fmtDate(f.date)}</span>}
-                {f.page ? (
-                  <button
-                    className="fact-page"
-                    onClick={() => jump({ page: f.page!, find: media && (f.quote || f.passage) ? passageSnippet((f.quote || f.passage)!) : undefined })}
-                    data-tip={media ? `Play page ${f.page} of the recording` : hasViewer ? `Show page ${f.page}` : `Page ${f.page}`}
-                  >
-                    {media ? <Clock /> : <FileText />}{pageLabel(media, f.page)}
-                  </button>
-                ) : null}
-                {f.basis === 'inferred' && <Badge tone="info" icon={Info} tip={INFERRED_TIP}>inferred</Badge>}
-                {f.figure_note && <Badge tone="warning" icon={AlertTriangle} tip="A figure in this fact was not found where it was cited">check figure</Badge>}
-                {mark?.status === 'disputed' && <DisputedBadge />}
-                {f.added_by && <span className="faint" style={{ fontSize: 'var(--fs-xs)' }}>added by {f.added_by}</span>}
+      <div ref={list} data-fact-list>
+        {shown.map((f) => (
+          <FactLine
+            key={f.id}
+            f={f}
+            lines={lines}
+            label={`Fact${f.page ? `, page ${f.page}` : ''}`}
+            cited={f.id === focusId}
+            aside={
+              f.page ? (
+                <button
+                  className="fact-page"
+                  onClick={() => jump({ page: f.page!, find: media && (f.quote || f.passage) ? passageSnippet((f.quote || f.passage)!) : undefined })}
+                  data-tip={media ? `Play page ${f.page} of the recording` : hasViewer ? `Show page ${f.page}` : `Page ${f.page}`}
+                >
+                  {media ? <Clock /> : <FileText />}{pageLabel(media, f.page)}
+                </button>
+              ) : null
+            }
+          >
+            <Passage f={f} jump={jump} hasViewer={hasViewer} media={media} />
+            <FactWarnings f={f} />
+            {f.entities.length > 0 && (
+              <div className="fact-ents">
+                {f.entities.map((e) => (
+                  <EntityChip key={e.id} id={e.id} name={e.name} type={e.type} />
+                ))}
               </div>
-              <div className="fact-text selectable">{f.fact}</div>
-              <Passage f={f} jump={jump} hasViewer={hasViewer} media={media} />
-              {f.figure_note && (
-                <div className="fact-warn">
-                  <AlertTriangle />
-                  <div>
-                    <b>Figure check.</b> {figureExplain(f.figure_note)}
-                    <div className="faint selectable" style={{ marginTop: 2 }}>{f.figure_note.replace(/^\(|\)$/g, '')}</div>
-                  </div>
-                </div>
-              )}
-              {f.quote_note && (
-                <div className="fact-warn">
-                  <AlertTriangle />
-                  <div>
-                    <b>Quote check.</b> The quoted wording could not be confirmed verbatim in the source. Check it against the page before quoting it.
-                    <div className="faint selectable" style={{ marginTop: 2 }}>{f.quote_note.replace(/^\(|\)$/g, '')}</div>
-                  </div>
-                </div>
-              )}
-              {f.entities.length > 0 && (
-                <div className="fact-ents">
-                  {f.entities.map((e) => (
-                    <EntityChip key={e.id} id={e.id} name={e.name} type={e.type} />
-                  ))}
-                </div>
-              )}
-              <FactCheck id={f.id} mark={mark} marks={marks} noteOpen={noteFor === f.id} setNoteOpen={(v) => setNoteFor(v ? f.id : null)} />
-            </article>
-          )
-        })}
+            )}
+            {f.added_by && <span className="faint" style={{ fontSize: 'var(--fs-xs)' }}>Added by {f.added_by}</span>}
+          </FactLine>
+        ))}
       </div>
     </>
   )

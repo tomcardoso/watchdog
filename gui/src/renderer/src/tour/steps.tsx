@@ -59,7 +59,7 @@ export function tourSteps(open: { add: () => void; closeAdd: () => void }): Tour
       body: (t) => (
         <>
           <p>An entity is a person, organization, public body, place, asset or court case named in the documents. This page gathers every fact about {t.entity.name}, each with the document and page it came from.</p>
-          <p>Under a fact, Show the matched passage opens the sentence it was drawn from. The summary above is written from these facts and cites them.</p>
+          <p>Click a fact to see the sentence it was drawn from and to mark it. The summary above is written from these facts and cites them.</p>
         </>
       ),
       route: (t) => ({ view: 'entity', id: t.entity.id }),
@@ -131,7 +131,7 @@ export function tourSteps(open: { add: () => void; closeAdd: () => void }): Tour
       title: 'The timeline',
       body: () => (
         <>
-          <p>Every dated fact lands on the timeline, linked to its source page. Filter it by entity, type or year to see the order in which things happened.</p>
+          <p>Every dated fact lands on the timeline, linked to its source page. It opens on the key events, such as those the briefing cites; Everything shows the rest. Filter it by entity, type or year to see the order in which things happened.</p>
           <p>The bars show how many events fall in each year; select one to jump to it.</p>
         </>
       ),

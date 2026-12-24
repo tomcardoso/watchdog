@@ -140,6 +140,7 @@ class FactIndex:
         self._appears: dict[str, set[str]] = {}
         self._ids: dict[str, list[str]] = {}
         self._by_note: dict[str, str] | None = None
+        self._by_text: dict[str, dict[str, list[dict]]] = {}
 
     # ── documents ────────────────────────────────────────────────────────────────
 
@@ -278,7 +279,11 @@ class FactIndex:
         want = normalize_fact_text(text)
         if not sha or not want:
             return None
-        same = [f for f in self.document_facts(sha) if normalize_fact_text(f.get("fact") or "") == want]
+        if sha not in self._by_text:       # one pass per document, however many events ask
+            by_text = self._by_text[sha] = {}
+            for f in self.document_facts(sha):
+                by_text.setdefault(normalize_fact_text(f.get("fact") or ""), []).append(f)
+        same = self._by_text[sha].get(want, [])
         return next((f for f in same if f.get("page") == page), same[0] if same else None)
 
     def fact(self, fid: str) -> dict | None:

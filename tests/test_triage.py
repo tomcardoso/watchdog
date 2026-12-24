@@ -497,6 +497,8 @@ def test_key_event_rules():
     assert key(ids=("a", "b")) == "main"
     assert key(ids=("a", "a")) is None                            # the same one twice is one
     assert key(ids=("a", "b"), background=True) is None
+    assert key(cited=True) == key(ids=("a", "b"), cited=True) == "cited"
+    assert key(cited=True, background=True) is None
     assert key(verified=True, background=True) == "verified"
     assert key(terms=[_term("clerk roy")], background=True) == "watchlist"       # an entity's name
     assert key("The Pier lease ended.", terms=[_term("pier")]) == "watchlist"    # the event's words
@@ -504,8 +506,49 @@ def test_key_event_rules():
 
 def test_the_timeline_says_which_events_are_key(rich_vault):
     events = call("vault.timeline", vault=str(rich_vault))["events"]
-    assert {e["key"] for e in events} <= {None, "verified", "watchlist", "main"}
+    assert {e["key"] for e in events} <= {None, "verified", "watchlist", "cited", "main"}
     plain = next(e for e in events if e["key"] is None)
     (rich_vault / "watchlist.md").write_text(plain["text"] + "\n", encoding="utf-8")
     again = call("vault.timeline", vault=str(rich_vault))["events"]
     assert next(e for e in again if e["text"] == plain["text"])["key"] == "watchlist"
+
+
+def test_events_a_summary_or_briefing_cites_are_key(rich_vault):
+    """D497: citations decide the key events; ties between main entities stand in until there are any."""
+    import json
+    from watchdog.pipeline import citations, entity_facts
+    vault = rich_vault
+    for page in (vault / "briefings").glob("*.md"):
+        page.unlink()
+    path = vault / ".watchdog" / "registry" / "entities.json"
+    ents = json.loads(path.read_text(encoding="utf-8"))
+    for rec in ents.values():
+        rec.pop("synthesis", None)
+    path.write_text(json.dumps(ents), encoding="utf-8")
+    events = call("vault.timeline", vault=str(vault))["events"]
+    assert "cited" not in {e["key"] for e in events}
+
+    # The stored facts behind the events: a timeline event is a dated fact's words (D26).
+    extracted = vault / ".watchdog" / "extracted"
+    extracted.mkdir(exist_ok=True)
+    for sha in {e["sha"] for e in events if e["sha"]}:
+        facts = [{"fact": e["text"], "page": e["page"], "date": e["date"]} for e in events if e["sha"] == sha]
+        (extracted / f"{sha}.json").write_text(
+            json.dumps({"document": {"key_facts": facts}, "entities": []}), encoding="utf-8")
+    entity_facts.clear_cache()
+    index = entity_facts.FactIndex(vault)
+    found = [f for e in events if e["sha"] and (f := index.matching(e["sha"], e["text"], e["page"]))]
+    by_summary, by_briefing = found[0], next(f for f in found if f["id"] != found[0]["id"])
+    eid = next(iter(ents))
+    # `fact_refs` holds every fact the model was shown; only the one it cites counts.
+    ents[eid]["synthesis"] = {"summary": "It happened [f:aaaa].", "analysis": "",
+                              "fact_refs": {"f:aaaa": by_summary["id"], "f:bbbb": found[-1]["id"]}}
+    path.write_text(json.dumps(ents), encoding="utf-8")
+    (vault / "briefings").mkdir(exist_ok=True)
+    (vault / "briefings" / "2026-01-02-0900.md").write_text(
+        f"# News\n\nIt mattered {citations.link(by_briefing)}.\n", encoding="utf-8")
+    assert citations.cited_blocks(vault, ents) == {citations.block_id(by_summary["id"]),
+                                                   citations.block_id(by_briefing["id"])}
+    after = call("vault.timeline", vault=str(vault))["events"]
+    assert {e["text"] for e in after if e["key"] == "cited"} == {by_summary["fact"], by_briefing["fact"]}
+    assert "main" not in {e["key"] for e in after}
