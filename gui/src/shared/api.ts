@@ -414,6 +414,12 @@ export interface CitationStatus {
   label?: string | null
 }
 
+/** What `vault.checkRecords` found (watchdog/health.py): one entry per kind of damage. */
+export interface RecordsReport {
+  checked: { documents: number; entities: number; saved_pages: number }
+  problems: { kind: string; title: string; count: number; fix: string; examples: string[] }[]
+}
+
 export interface CitationReport {
   checked: number
   citations: number
@@ -604,7 +610,7 @@ export interface DocumentLanguage {
 }
 
 /** An investigation's spending limit and the processing spend recorded since its last reset
- * (D324). Recorded cost only: Claude subscription calls, Ask Claude and Research don't count. */
+ * (D324). Recorded cost only: Claude subscription calls, Ask Claude don't count. */
 export interface SpendingStatus {
   limit_usd: number | null
   reset_at: string | null
@@ -992,13 +998,13 @@ export interface AuthStatus {
     mode: string
     logged_in: boolean
     reason: string | null
-    // How Ask Claude, Research and setting the context are billed (D318); `session_mode_own` when
+    // How Ask Claude and setting the context are billed (D318); `session_mode_own` when
     // they have their own choice rather than following processing.
     session_mode?: string | null
     session_mode_own?: boolean
     signed_in?: boolean
     session_reason?: string | null
-    /** The stored Anthropic key Ask Claude and Research pay with on an API key (D348). */
+    /** The stored Anthropic key Ask Claude pay with on an API key (D348). */
     session_key_id?: string | null
   }
   /** One row per step (D347): `config_key` is the setting its model picker writes, `set` whether
@@ -1091,6 +1097,8 @@ export interface ResearchStatus {
 }
 
 // ── chat ─────────────────────────────────────────────────────────────────────
+/** `research`: a conversation from the Web research screen of an earlier version (D509), which can
+ *  be read and carried on in Ask Claude but not started. */
 export type ChatMode = 'ask' | 'context' | 'research'
 export interface ChatMessage {
   id: string
@@ -1167,6 +1175,7 @@ export interface Methods {
   'vault.resolveLink': [{ vault: string; target: string }, ResolvedLink]
   'vault.citations': [{ vault: string; links: string[] }, Record<string, CitationStatus>]
   'vault.checkCitations': [{ vault: string }, CitationReport]
+  'vault.checkRecords': [{ vault: string }, RecordsReport]
   'vault.troubleshootingSize': [{ vault: string }, TroubleshootingSize]
   'vault.diagnosticsReport': [{ vault: string }, { text: string }]
   'vault.reasoningRuns': [{ vault: string }, ReasoningRuns]

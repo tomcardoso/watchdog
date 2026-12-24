@@ -1,4 +1,4 @@
-// The conversation screen shared by Ask and Research: past sessions on the left, the live
+// The conversation screen shared by Ask and Context: past sessions on the left, the live
 // conversation on the right, a composer, permissions, tool calls and cost.
 
 import { ArrowUp, CornerDownLeft, FastForward, Plus, Square, Trash2 } from 'lucide-react'
@@ -41,10 +41,10 @@ interface Props {
   placeholder: string
   /** Shown when there is no conversation yet. */
   empty: (api: WorkspaceApi) => ReactNode
-  /** Rendered between the header and the messages (research sources, for example). */
+  /** Rendered between the header and the messages (sources from the web, for example). */
   strip?: (api: WorkspaceApi) => ReactNode
   /** Route to open sessions under. */
-  view: 'ask' | 'research' | 'context'
+  view: 'ask' | 'context'
   session?: string
   prompt?: string
   /** Open an empty box for a question about this page (D507). */
@@ -76,7 +76,7 @@ function userText(text: string): ReactNode {
 }
 
 // Unsent text in the composer, per investigation, screen and conversation ('' for a new one), so
-// leaving Ask Claude or Web research and coming back finds it again. Memory only: it lasts until
+// leaving Ask Claude and coming back finds it again. Memory only: it lasts until
 // the app quits and is never written to disk, since a draft can quote a document.
 const DRAFTS = new Map<string, string>()
 
@@ -181,7 +181,7 @@ export default function ChatWorkspace(p: Props) {
     }
     if (s.state === 'error') setFailure(s.detail ?? 'The session stopped with an error.')
     // A turn may have saved a page to Reports (a thread, an answer), so its list and count refresh.
-    if (s.state === 'idle' || s.state === 'closed') invalidate('chat.list', 'vault.notes', 'vault.briefings')
+    if (s.state === 'idle' || s.state === 'closed') invalidate('chat.list', 'vault.notes', 'vault.briefings', 'research.')
   }, [])
   const apply = useCallback(
     (kind: string, data: never) => {
@@ -247,12 +247,9 @@ export default function ChatWorkspace(p: Props) {
     if (!id || !liveRef.current) return
     liveRef.current = false
     void call('chat.leave', { session: id })
-      .then((r) => {
-        invalidate('research.', 'chat.list')
-        if (r.research_queued && p.view === 'research') toast({ kind: 'info', title: `${r.research_queued} ${r.research_queued === 1 ? 'source' : 'sources'} queued`, body: 'Open Web research to download them.' })
-      })
+      .then(() => invalidate('research.', 'chat.list'))
       .catch(() => undefined)
-  }, [p.view])
+  }, [])
 
   const attach = (id: string, isLive: boolean) => {
     sessionRef.current = id
@@ -525,7 +522,7 @@ export default function ChatWorkspace(p: Props) {
     const command = m ? SLASH.find((c) => c.name === m[1].toLowerCase()) : undefined
     return command ? { command, rest: text.slice(m![0].length) } : null
   }, [text])
-  const sugg = useMemo(() => (/^\/[^\s]*$/.test(text) ? SLASH.filter((s) => s.name.startsWith(text.toLowerCase()) && s.name !== '/watchdog-context') : []), [text])
+  const sugg = useMemo(() => (/^\/[^\s]*$/.test(text) ? SLASH.filter((s) => s.offered && s.name.startsWith(text.toLowerCase())) : []), [text])
 
   const api: WorkspaceApi = {
     begin,
@@ -644,7 +641,7 @@ export default function ChatWorkspace(p: Props) {
             {!cc!.installed ? 'The engine needs repairing: see Settings → Setup.' : (authReason ?? 'Sign in to Claude, or add an Anthropic API key, under Settings → Models & keys.')}
           </Callout>
         )}
-        {p.strip?.(api)}
+        {!demo && !off && p.strip?.(api)}
 
         <div
           className="chat-scroll"
@@ -717,7 +714,7 @@ export default function ChatWorkspace(p: Props) {
             )}
             {off && (
               <Callout tone="info" title="Not available in the sample">
-                Web research would send the sample to a real model, so it is switched off here. Create your own investigation to use it.
+                Setting the context would send the sample to a real model, so it is switched off here. Create your own investigation to use it.
               </Callout>
             )}
             {setupNeeded && (
@@ -757,7 +754,7 @@ export default function ChatWorkspace(p: Props) {
                 ref={composer}
                 rows={1}
                 value={lead ? lead.rest : text}
-                placeholder={demo ? 'Ask your own question, or choose a prepared one' : off ? 'This is off in the sample investigation' : lead ? (lead.command.takesInput ? 'Add your question, or press Enter' : 'Press Enter to run it') : p.placeholder}
+                placeholder={demo ? 'Ask your own question, or choose a prepared one' : off ? 'This is off in the sample investigation' : lead ? (lead.command.takesInput ? 'Add your question, or press Enter' : 'Press Enter to run it, or say what to look for') : p.placeholder}
                 disabled={off}
                 onChange={(e) => setText(lead ? `${lead.command.name} ${e.target.value}` : e.target.value)}
                 onKeyDown={(e) => {

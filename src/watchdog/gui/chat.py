@@ -1,6 +1,6 @@
 """Claude Code sessions inside the app, run through the Claude Agent SDK in the vault's folder.
 
-Ask Claude, setting the context and web research run here: the session
+Ask Claude and setting the context run here: the session
 starts in the vault with `setting_sources=["project"]`, so the vault's own `.claude/` settings,
 `CLAUDE.md` and `/watchdog-*` commands apply, and the first prompt wraps a question for the query skill. Watchdog's own tools come from an in-process MCP server (`watchdog/session_tools.py`),
 its hooks are Python callbacks here, and the session has no shell (D299).
@@ -24,10 +24,12 @@ import threading
 import uuid
 from pathlib import Path
 
-from watchdog.gui import rpc
+from watchdog.gui import rpc, web_access
 from watchdog.gui.rpc import RpcError
 
-MODES = ("ask", "context", "research")
+# `research` is a conversation from the separate Web research screen, before the web became part of
+# asking (D509). It can be read and carried on, never started.
+MODES = ("ask", "context")
 # The models a conversation can run on (D313). Always named, never left to Claude Code, whose own
 # default can be Opus.
 CHAT_MODELS = ("sonnet", "haiku")
@@ -140,10 +142,9 @@ def build_options(session: "Session", can_use_tool):
                   # Claude Code adds stays off until it is reviewed here.
                   tools=list(SESSION_TOOLS),
                   # Only the read-only Watchdog tools run without asking; the four that write go
-                  # through `can_use_tool`, the app's permission card (D304). A research session
-                  # also searches and reads the web without asking (D344).
-                  allowed_tools=[session_tools.tool_name(t) for t in session_tools.PREAPPROVED]
-                  + (list(RESEARCH_WEB_TOOLS) if session.mode == "research" else []),
+                  # through `can_use_tool`, the app's permission card (D304). The web's
+                  # tools go through it too, which remembers the reporter's yes (D509).
+                  allowed_tools=[session_tools.tool_name(t) for t in session_tools.PREAPPROVED],
                   disallowed_tools=list(DISALLOWED_TOOLS))
     kwargs["env"] = session_auth_env(session)
     # Claude Code ends a turn once this process has spent the budget (#875): it counts every model
@@ -171,17 +172,11 @@ def build_options(session: "Session", can_use_tool):
 
 
 # The built-in Claude Code tools a session has (D304). Reading and searching the vault, editing its
-# session pages (the edit hook below refuses anything else), the web for research (each fetch asks
-# unless the research command pre-approves it), a to-do list, and Skill, which a command uses to
-# hand over to another (`/watchdog-query` suggests `/watchdog-wiki`).
+# session pages (the edit hook below refuses anything else), the web (see `gui/web_access.py` for
+# when it asks), a to-do list, and Skill, which a command uses to hand over to another
+# (`/watchdog-surface` suggests `/watchdog-query`).
 SESSION_TOOLS = ("Read", "Glob", "Grep", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
                  "TodoWrite", "Skill")
-
-# Pre-approved in a Web research session only (D344): searching the web and reading pages is the
-# whole job there, and a card per host buried the conversation; querying an open-data API with
-# Watchdog's `fetch_data` is the same kind of reading (D434). Elsewhere they still ask. None can
-# write to the investigation; a fetched page stays untrusted data (I6).
-RESEARCH_WEB_TOOLS = ("WebSearch", "WebFetch", "mcp__watchdog__fetch_data")
 
 # Belt and braces behind the allowlist: a session has no shell (D299) and nothing that starts other
 # agents, schedules prompts, runs workflow scripts or moves the session to another folder (D304),
@@ -318,15 +313,38 @@ def first_prompt(vault: Path, mode: str, text: str | None) -> str | None:
     when the vault has no `/watchdog-query`, since an unknown slash command would lose it)."""
     # Line breaks stay: a pasted list or table is unreadable as one line (D507).
     text = "\n".join(line.rstrip() for line in (text or "").strip().splitlines())
-    if mode == "ask":
+    if mode != "context":
         if not text:
             return None
         has_skill = (vault / ".claude" / "commands" / "watchdog-query.md").exists()
         return f"/watchdog-query {text}" if has_skill else text
-    if mode == "context":
-        _seed_context(vault)
-        return "/watchdog-context"
-    return f"/watchdog-research {text}".strip()
+    _seed_context(vault)
+    return "/watchdog-context"
+
+
+# Commands an earlier version had, and what each now asks for (D509), so one typed from habit or
+# suggested in an older answer still works.
+_RETIRED = {
+    "watchdog-research": "Look on the web, and in the documents, for this: {}",
+    "watchdog-wiki": "Bring what the documents show about this together on one saved page: {}",
+    "watchdog-health": "Check this investigation's records for damage with the check_vault tool, and tell me "
+                       "what it found and what fixes it. {}",
+}
+_RETIRED_ALONE = {
+    "watchdog-research": "Which of this investigation's open questions could the web help with? Look into the "
+                         "most useful one.",
+    "watchdog-wiki": "Which line of inquiry has grown enough to deserve a saved page of its own? Write it.",
+}
+
+
+def current_command(text: str) -> str:
+    """`text`, with a command that no longer exists turned into the question it stood for."""
+    m = re.match(r"/([\w-]+)\s*([\s\S]*)", text.strip())
+    if not m or m[1] not in _RETIRED:
+        return text
+    rest = m[2].strip()
+    ask = _RETIRED[m[1]].format(rest).strip() if rest or m[1] not in _RETIRED_ALONE else _RETIRED_ALONE[m[1]]
+    return f"/watchdog-query {ask}"
 
 
 def _with_earlier(s: "Session", text: str) -> str:
@@ -386,7 +404,7 @@ def _title(mode: str, text: str | None) -> str:
     base = {"ask": "Ask", "context": "Seed context", "research": "Research"}[mode]
     if mode == "context" or not text:
         return base
-    return (text if mode == "ask" else f"{base}: {text}")[:60]
+    return text[:60]
 
 
 _SESSION_KEY_NOTE = ("This conversation is set to use your Claude subscription, but Claude Code on "
@@ -413,12 +431,11 @@ _LIMIT_STOPPED_NOTE = ("Watchdog stopped this answer because the conversation re
                        "Conversations, or start a new conversation.")
 
 
-def cost_limit(mode: str) -> float | None:
-    """The most a conversation in `mode` may cost (#875): `research_cost_limit_usd` for Web
-    research, `ask_cost_limit_usd` otherwise. None when it is set to 0, for no limit."""
+def cost_limit() -> float | None:
+    """The most a conversation may cost (#875), or None when it is set to 0, for no limit."""
     from watchdog import config
     from watchdog.settings import SETTINGS
-    key = "research_cost_limit_usd" if mode == "research" else "ask_cost_limit_usd"
+    key = "ask_cost_limit_usd"
     raw = config.get(key)
     try:
         value = float(raw if raw is not None else SETTINGS[key]["default"])
@@ -432,7 +449,7 @@ def ceiling(session: "Session") -> float | None:
     conversation's limit. On the subscription, the limit only while Allow extra usage is on:
     with it off, extra usage already stops a conversation (D406), and Claude Code's budget, which
     counts every answer at published rates, would stop conversations that cost nothing."""
-    limit = cost_limit(session.mode)
+    limit = cost_limit()
     if limit is None:
         return None
     if session.subscription:
@@ -471,6 +488,10 @@ class Session:
         # only, never saved with the chat, so they end when the chat is closed or the app quits,
         # and a resumed chat asks again.
         self.allowed: set[str] = set()
+        # The web (D509): the addresses this conversation has been given, in `web_access.normal`
+        # form, and whether the reporter has said no since their last message.
+        self.web_seen: set[str] = set()
+        self.web_refused = False
         self.tools: dict[str, dict] = {}           # tool_use id -> its message
         self.stream_id: str | None = None
         self.stream_text = ""                      # the text streamed so far under `stream_id`
@@ -550,6 +571,12 @@ _UNTIL = "until this conversation closes (ten minutes after you leave it, or whe
 _HISTORY = "Every change is recorded in version history, so you can see what was there before."
 
 
+_WEB_REFUSED = ("The reporter does not want the web used for this. Don't try again in this answer: answer from the "
+                "investigation's documents, and say what they can't settle.")
+_SITE_REFUSED = ("The reporter does not want that request sent. Carry on without it, or use an address a search "
+                 "result gave you.")
+
+
 def _entity_name(vault: Path, entity_id) -> str:
     from watchdog.pipeline.json_io import _read_json_or
     entry = _read_json_or(Path(vault) / ".watchdog" / "registry" / "entities.json", {}).get(entity_id)
@@ -557,22 +584,39 @@ def _entity_name(vault: Path, entity_id) -> str:
     return name or str(entity_id)
 
 
-def session_tools_web() -> tuple[str, ...]:
-    from watchdog.session_tools import WEB_TOOLS
-    return WEB_TOOLS
+def _web_request(tool: str, tool_input: dict, seen: set[str]) -> dict:
+    """The card for the web (D509): one yes for looking around, and one per site for an address
+    that Claude put together itself."""
+    given = web_access.address(tool_input)
+    if tool == web_access.SEARCH or web_access.normal(given) in seen:
+        what = (f"Search the web for “{(tool_input or {}).get('query', '')}”." if tool == web_access.SEARCH
+                else f"Open {given}")
+        scope = "searching the web and opening the pages it finds"
+        return {"title": "Look on the web", "description": what, "scope": scope, "once_only": False,
+                "for_conversation_first": True, "scope_key": web_access.WEB_KEY,
+                "note": f"“Allow for this conversation” covers {scope}, {_UNTIL}. What it searches for is sent "
+                        "to the search service. It still asks before it sends a request of its own to a new site."}
+    host = web_access.host(given)
+    scope = f"requests to {host}"
+    return {"title": f"Send a request to {host}", "scope": scope, "once_only": False,
+            "description": f"Open {given}\nClaude put this address together itself. Everything in it is sent to that site.",
+            "scope_key": f"site:{host}",
+            "note": f"“Allow for this conversation” covers {scope}, {_UNTIL}."}
 
 
-def permission_request(vault: Path, tool: str, tool_input: dict) -> dict:
+def permission_request(vault: Path, tool: str, tool_input: dict, seen: set[str] | None = None) -> dict:
     """What the permission card says about a tool call, and what an "Allow for this conversation"
     answer covers (D304, D308). For the Watchdog tools that write, it covers the whole tool (every
     entity) until the chat is closed; `contradiction_add` is never remembered, so each one is a
     deliberate yes. For a built-in tool it covers the tool within one scope: a folder of the vault
-    for a file tool, a web site for a fetch, one command for Skill.
+    for a file tool, one command for Skill. The web has its own rules (`_web_request`); `seen` is the
+    addresses the conversation has been given.
 
     Returns `{title, description, scope, scope_key, once_only, note}`: `scope` is the plain-words
     label for what a conversation-long answer covers (None for the whole tool, or when `once_only`),
     `note` the sentence the card shows under the buttons."""
-    from urllib.parse import urlsplit
+    if tool in web_access.TOOLS:
+        return _web_request(tool, tool_input, seen or set())
     inp = tool_input if isinstance(tool_input, dict) else {}
     title, description, scope, part = tool, None, None, None
     once_only, changes = False, False
@@ -580,7 +624,7 @@ def permission_request(vault: Path, tool: str, tool_input: dict) -> dict:
     if tool.startswith(prefix):
         name = tool[len(prefix):]
         title = _WATCHDOG_TOOL_TITLES.get(name, name.replace("_", " "))
-        changes = name not in session_tools_web()
+        changes = name != "wayback_archive"
         scope = _WATCHDOG_TOOL_SCOPES.get(name)
         if name == "write_entity":
             entity = _entity_name(vault, inp.get("entity_id"))
@@ -596,16 +640,6 @@ def permission_request(vault: Path, tool: str, tool_input: dict) -> dict:
             description = "Add to the watchlist: " + ", ".join(terms[:10]) + ("…" if len(terms) > 10 else "")
         elif name == "timeline":
             description = "Write the timeline page again from the stored events."
-        elif name == "fetch_data":
-            from urllib.parse import urlencode
-            url = str(inp.get("url") or "")
-            params = inp.get("params") if isinstance(inp.get("params"), dict) else {}
-            if params:
-                url += ("&" if "?" in url else "?") + urlencode({k: str(v) for k, v in params.items()})
-            host = urlsplit(url).hostname or "?"
-            part, scope = f"host:{host}", f"fetching data from {host}"
-            description = (f"Fetch {url} and give Claude the response as it is. What is in the "
-                           "address, the query included, is sent to that site.")
         elif name == "wayback_archive":
             description = (f"Ask the Internet Archive to save {inp.get('url', '')}. Watchdog sends it "
                            "with your Wayback Machine keys; Claude gets back only the archive link.")
@@ -617,16 +651,10 @@ def permission_request(vault: Path, tool: str, tool_input: dict) -> dict:
         scope = f"changes to files in {folder}" if folder.endswith("/") else f"changes to {folder}"
         description = f"Change {rel or raw}."
         changes = True
-    elif tool == "WebFetch":
-        host = urlsplit(str(inp.get("url") or "")).hostname or "?"
-        part, scope = f"host:{host}", f"fetching pages on {host}"
-        description = f"Fetch {inp.get('url')}"
     elif tool == "Skill":
         name = str(inp.get("skill") or inp.get("command") or "?")
         part, scope = f"skill:{name}", f"running /{name.lstrip('/')}"
         description = f"Run the /{name.lstrip('/')} command."
-    elif tool == "WebSearch":
-        description = f"Search the web for “{inp.get('query', '')}”."
     if once_only:
         scope = None
         note = ("Watchdog asks about each contradiction separately, so recording one is always your "
@@ -643,8 +671,7 @@ def permission_request(vault: Path, tool: str, tool_input: dict) -> dict:
 def _check_session_key(vault: Path, mode: str = "ask") -> None:
     """Refuse to open a session whose investigation chose an Anthropic key this computer lacks.
     In the sample investigation only Ask Claude opens, for the reporter's own questions (#839):
-    processing there never reaches a real model (D307), and neither do Web research or setting
-    the context."""
+    processing there never reaches a real model (D307), and neither does setting the context."""
     from watchdog import auth
     from watchdog.ops import sample
     if mode != "ask" and sample.is_sample_folder(vault):
@@ -730,8 +757,11 @@ class ChatManager:
     # ── a turn ──────────────────────────────────────────────────────────────────────────
     async def _can_use_tool(self, s: Session, tool: str, tool_input: dict, ctx):
         from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
-        ask = permission_request(s.vault, tool, tool_input)
+        web = tool in web_access.TOOLS
+        ask = permission_request(s.vault, tool, tool_input, s.web_seen)
         key = ask["scope_key"]
+        if web and s.web_refused:
+            return PermissionResultDeny(message=_WEB_REFUSED)
         if not ask["once_only"] and key in s.allowed:
             return PermissionResultAllow()
         request_id = uuid.uuid4().hex
@@ -740,9 +770,10 @@ class ChatManager:
         description = ask["description"] or getattr(ctx, "title", None) or f"Claude wants to use {tool}."
         # Kept until answered, so a reporter who comes back to the conversation finds the card (D501).
         s.asked[request_id] = {"session": s.id, "request_id": request_id, "tool": tool,
-                               "input": tool_input, "description": description,
+                               "input": tool_input, "description": description, "scope_key": key,
                                "title": ask["title"], "scope": ask["scope"],
-                               "once_only": ask["once_only"], "note": ask["note"]}
+                               "once_only": ask["once_only"], "note": ask["note"],
+                               "for_conversation_first": ask.get("for_conversation_first", False)}
         rpc.emit("chat.permission", {**s.asked[request_id], "vault": str(s.vault), "mode": s.mode,
                                      "chat_title": s.title})
         try:
@@ -753,8 +784,23 @@ class ChatManager:
         if allow:
             if for_conversation and not ask["once_only"]:
                 s.allowed.add(key)
+                if key == web_access.WEB_KEY:
+                    self._answer_alike(s, key)
             return PermissionResultAllow()
+        if web:
+            if key != web_access.WEB_KEY:
+                return PermissionResultDeny(message=_SITE_REFUSED)
+            s.web_refused = True
+            return PermissionResultDeny(message=_WEB_REFUSED)
         return PermissionResultDeny(message="The user declined this action.")
+
+    def _answer_alike(self, s: Session, key: str) -> None:
+        """Claude often starts several searches at once: a yes for the conversation answers the
+        cards already waiting on the same question."""
+        for rid, asked in list(s.asked.items()):
+            fut = s.permissions.get(rid)
+            if asked.get("scope_key") == key and fut is not None and not fut.done():
+                fut.set_result((True, False))
 
     async def _connect(self, s: Session) -> None:
         if s.client is not None:
@@ -939,6 +985,8 @@ class ChatManager:
                     msg = s.tools[block.tool_use_id]
                     msg["tool"]["result"] = _block_text(block.content)
                     msg["tool"]["is_error"] = bool(block.is_error)
+                    if not block.is_error and msg["tool"]["name"] in web_access.TOOLS:
+                        s.web_seen |= web_access.found(msg["tool"]["name"], msg["tool"]["input"], msg["tool"]["result"])
                     rpc.emit("chat.message", {"session": s.id, "message": msg})
         elif isinstance(message, ResultMessage):
             if message.session_id:
@@ -995,6 +1043,8 @@ class ChatManager:
         self.sessions[s.id] = s
         self.save(s)
         if opening:
+            opening = current_command(opening)
+            s.web_seen |= {web_access.normal(u) for u in web_access.urls(prompt or "")}
             self.add_message(s, "user", opening)
             self._start_turn(s, opening)
         else:
@@ -1023,7 +1073,9 @@ class ChatManager:
             limit = ceiling(s)
             if limit is not None and s.cost >= limit - 1e-9:
                 raise RpcError(_LIMIT_REACHED_NOTE.format(limit=limit), code="cost_limit")
-        prompt = text
+        prompt = current_command(text)
+        s.web_refused = False
+        s.web_seen |= {web_access.normal(u) for u in web_access.urls(text)}
         if not s.sdk_session_id and s.client is None and not text.lstrip().startswith("/"):
             # Reopened with nothing on Claude's side to resume: start again on what was asked.
             prompt = first_prompt(s.vault, s.mode, _with_earlier(s, text)) or text
@@ -1125,6 +1177,12 @@ class ChatManager:
         s.cost = data.get("cost_usd") or 0.0
         s.key_label = data.get("key_label")
         s.usage_totals = data.get("usage_totals")
+        for m in s.messages:
+            if m.get("role") == "user":
+                s.web_seen |= {web_access.normal(u) for u in web_access.urls(m.get("text"))}
+            elif (m.get("tool") or {}).get("name") in web_access.TOOLS and not m["tool"].get("is_error"):
+                t = m["tool"]
+                s.web_seen |= web_access.found(t["name"], t.get("input") or {}, t.get("result") or "")
         _check_session_key(s.vault, s.mode)
         refresh_setup(s.vault)
         self.sessions[sid] = s

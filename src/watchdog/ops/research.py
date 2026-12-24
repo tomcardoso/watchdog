@@ -89,7 +89,7 @@ def _report(rep, results: list, *, wayback, failures_kept: bool) -> int:
         rep.log("These pages were saved as text. Full page snapshots (images, styles, "
                 "client-rendered pages) need the capture browser, which is not installed.")
     if failed:
-        rep.log(f"Skipped {len(failed)}" + (" (they stay queued; retry from Web research)"
+        rep.log(f"Skipped {len(failed)}" + (" (they stay queued; try again from Ask Claude)"
                                              if failures_kept else "") + ":")
         for r in failed:
             rep.log(f"  {r.url}  {r.error}")

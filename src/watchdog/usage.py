@@ -1,7 +1,7 @@
 """Token, cost and latency of an investigation's runs, as Activity → Usage shows them.
 
 Reads `.watchdog/registry/usage/usage-<ts>.json` (D50) and groups calls by stage (classifier,
-extractor, finalizer, plus Ask Claude and web research sessions). Cost comes from each record, as
+extractor, finalizer, plus Ask Claude sessions). Cost comes from each record, as
 computed by `model_client` at call time."""
 
 import json

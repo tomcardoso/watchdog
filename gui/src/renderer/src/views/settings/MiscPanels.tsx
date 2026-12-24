@@ -326,7 +326,7 @@ export function SetupPanel() {
       <section className="card set-card">
         <div className="set-card-head"><div className="card-title">Helper tools</div></div>
         <div style={{ padding: '0 18px 10px' }}>
-          {m && <Item ok={!!m.claude_cli} label="Claude (for Ask Claude and Research)" hint="Comes with the engine. Repair the engine if it is missing." />}
+          {m && <Item ok={!!m.claude_cli} label="Claude (for Ask Claude)" hint="Comes with the engine. Repair the engine if it is missing." />}
           {c.deps.filter((d) => d.label !== 'Claude Code').map((d) => <Item key={d.label} ok={d.ok} label={d.ok ? d.label : `${d.label} is not installed`} hint={HELPER_NOTES[d.label] ?? d.hint} optional />)}
         </div>
       </section>
