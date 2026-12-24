@@ -7,6 +7,7 @@ import json
 import re
 from pathlib import Path
 
+from watchdog import brief
 from watchdog.vault import count_awaiting_post, count_awaiting_processing, count_failed, count_incoming
 from watchdog.vault_paths import context_dir
 
@@ -88,18 +89,11 @@ def summary(vault: Path) -> dict:
         "failed": count_failed(vault),
         "research_urls": research.pending_count(vault),
         "context_unseeded": bool(ctx_dir.is_dir() and find_files([ctx_dir])
-                                 and not (vault / "context.md").exists()),
-        # No brief yet, or an empty one: the Overview asks for it first (D342).
-        "context_missing": not _has_text(vault / "context.md"),
+                                 and brief.read(vault) is None),
+        # No brief yet, or only the blank form: the Overview asks for it first (D342).
+        "context_missing": brief.read(vault) is None,
     }
 
-
-
-def _has_text(path: Path) -> bool:
-    try:
-        return bool(path.read_text(encoding="utf-8", errors="replace").strip())
-    except OSError:
-        return False
 
 def has_work(s: dict) -> bool:
     """Whether adding documents has anything to do."""
