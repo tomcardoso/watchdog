@@ -1,4 +1,4 @@
-// What the window may have the computer open (D509): a folder, or a document of a kind Watchdog
+// What the window may have the computer open (D510): a folder, or a document of a kind Watchdog
 // reads, inside a folder the reporter has allowed or Watchdog's own. Opening hands a file to
 // whatever program the computer uses for it, and for a program or script that means running it, so
 // anything else is only shown in its folder.
