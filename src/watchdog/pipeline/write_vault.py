@@ -87,7 +87,7 @@ NO_SUBJECT_DIR = "_no-subject"
 
 
 def slugify(text: str) -> str:
-    """Convert arbitrary text to a URL-safe kebab-case slug, cut to fit a file name (D501)."""
+    """Convert arbitrary text to a URL-safe kebab-case slug, cut to fit a file name (D502)."""
     s = text.lower().strip()
     s = re.sub(r"[^\w\s-]", "", s)
     s = re.sub(r"[\s_]+", "-", s)
@@ -1132,7 +1132,7 @@ def run(extraction_path: Path, vault_path: Path, neardup_file: Path | None = Non
         _entity["type"] = canonical_type(_entity.get("type", ""))
     doc_sha256 = doc["sha256"]
     # Found again at every commit rather than trusted as recorded: the investigation may have been
-    # moved, renamed or copied since the document was read (D500).
+    # moved, renamed or copied since the document was read (D501).
     from watchdog.pipeline import originals
     source = originals.locate(vault_path, doc_sha256,
                               doc.get("original_path") or f"incoming/{doc['filename']}", doc["filename"])

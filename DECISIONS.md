@@ -4068,7 +4068,7 @@ No migration: a stored fact does not say which scale its page used, so the unit 
 
 Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
 
-### D500 — An original is recorded before it is hidden, by a path inside the investigation
+### D501 — An original is recorded before it is hidden, by a path inside the investigation
 
 *2026-12-24.* Reading a file moved its original to `.watchdog/staging/` and wrote the queue record seconds later, so a Stop, a crash or a full disk in between left the only copy in a hidden folder nothing looked in, while the run said it was still in `incoming/`. The record is now written first. A file found in `incoming/` with a record but no staged original is one of these, not a duplicate, and the reading finishes its move. The record also held the original's whole path on the computer. After the folder was moved, the document was saved with a link to nothing; processing a copy of the folder took the originals out of the first one. The path is now relative, and `originals.locate` never follows one that leads outside the investigation: it looks in the staging folder, then in `incoming/` for the same bytes. Originals already stranded are returned by the next reading. A sidecar in another encoding, or that is not YAML, no longer stops the reading of every file.
 
@@ -4076,7 +4076,7 @@ No migration: a record from before this holds a whole path, which `locate` reads
 
 Tradeoff: a stop between the two steps shows one document both as waiting to be read and as ready until the next reading. A stranded file's sidecar was already gone, so its details are not brought back.
 
-### D501 — Names are cut to fit the disk, and one entity's note never stops a batch
+### D502 — Names are cut to fit the disk, and one entity's note never stops a batch
 
 *2026-12-24.* A file name can hold 255 bytes. D452's temporary file was named after its target plus about 30 characters, so a note name over 225 bytes could no longer be saved: a long file name failed its own document on every run, each time paying for post-processing again, and a long entity name stopped every document of its batch and of the ones after. Temporary files now have a short name of their own. `slugify`, which every note and entity id goes through, cuts a name over 150 bytes and ends it with a code from the whole name, so two long names stay apart and the same one always gives the same id. An original keeps its own name unless there is no room beside it for its sidecar. An entity note that can't be written is reported and queued for the next commit, since all it holds is stored; a full disk still stops the batch.
 

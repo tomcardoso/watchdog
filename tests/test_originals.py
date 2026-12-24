@@ -1,4 +1,4 @@
-"""An original is never left where nothing points at it (D500): stopped between reading and
+"""An original is never left where nothing points at it (D501): stopped between reading and
 recording, in an investigation moved or copied while documents wait, or beside a broken note."""
 
 import errno

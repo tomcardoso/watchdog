@@ -1,4 +1,4 @@
-"""Long names never block a document or an investigation (D501)."""
+"""Long names never block a document or an investigation (D502)."""
 
 import json
 
