@@ -43,7 +43,7 @@ Each investigation lives in its own folder on your computer: your documents, plu
 The dialog asks for three things:
 
 - **Name.** Use one that will still make sense in six months.
-- **One-line description.** Optional, and you can change it later from the Overview. It is the first thing Watchdog knows about your investigation, which is useful when you have several open at once.
+- **What are you trying to find out?** A sentence or two, as a question. Watchdog saves it as the investigation's brief, which goes to the AI model with every document, so leave out source names and unpublished tips. It also appears under the name on the Overview. You can leave it empty and set the context later.
 - **Where to keep it.** The default is the investigations folder you chose in setup. If you pick a different folder, Watchdog asks permission to work there; see [Folder access](using-watchdog.md#folder-access).
 
 Choose **Create investigation**. Watchdog makes a folder named after the investigation (for example `shell-company-investigation`) and sets up everything it needs inside it. You never need to open the folder, but [Your files and Obsidian](using-watchdog.md#your-files-and-obsidian) explains what is in it.
@@ -52,15 +52,15 @@ The investigation opens on its **Overview**. It is empty until you add documents
 
 ## Set the context
 
-Before adding records, tell Watchdog what you are investigating. Until you do, the Overview asks for it first.
+Before adding records, tell Watchdog what you are investigating. If you answered **What are you trying to find out?** when you created the investigation, that is enough to start, and you can come back to this section when you know more. If you did not, the Overview asks for it first.
 
 Open **Context**, under Work in the sidebar. Choose **Add background files…** to give Watchdog what you already hold: published stories as PDFs, notes, screenshots of relevant web pages, anything that describes the scope. They are copied into the investigation's `context/` folder; they are background for the brief, not documents to process. Then choose **Build it with Claude**.
 
-Claude reads the background files and interviews you — who the key people and companies are, what you are looking for, what documents you expect. It then writes `context.md`, an investigative brief that persists across every future conversation and tells Claude what you already know. You can also write the brief yourself with **Write it yourself**.
+Claude reads the background files and interviews you — who the key people and companies are, what you are looking for, what documents you expect. It then writes `context.md`, an investigative brief that persists across every future conversation and tells Claude what you already know. You can also write the brief yourself with **Write it yourself**, which opens a short form with headings to fill in. Until something is filled in, the form counts as no brief, and nothing is sent.
 
 Two things to keep in mind about the brief. First, it is sent to the AI model with every document you add, and used for the briefing, so it leaves your computer just as the documents do: keep source names, contact details, unpublished tips and anything confidential out of it, and out of the background files. Second, write it as open questions rather than conclusions: "I want to understand how the Pier 9 contract was awarded" or "I want to explore who owns the numbered company", not "the councillor hid her conflict". The model reads every document with the brief in view, and a brief that states what you expect to find can lead it to read the documents that way. Claude drafts the brief in this style; you can edit it at any time under **Context**. It also proposes a short list of watchlist candidates (names, companies and addresses drawn from the same material) for you to accept, edit or skip. Anything you approve is added to the watchlist right away.
 
-The brief noticeably improves the quality of summaries and of connection-finding. Once it exists, the Overview shows a prompt to read any background files added since.
+The brief noticeably improves the quality of summaries and of connection-finding.
 
 ## Add documents
 
@@ -81,9 +81,9 @@ Watchdog handles PDFs (scanned or not), Word documents, spreadsheets, presentati
 
 The Add documents dialog takes you through four steps.
 
-1. **Choose.** Pick files or folders. The dialog also shows anything already waiting. **Estimate cost** shows what the run is likely to cost before you commit, and **Options** lets you change the models and other settings for this run only. The defaults are fine for a first run.
+1. **Choose.** Pick files or folders. The dialog also shows anything already waiting. **Options** lets you change the models and other settings for this run only. The defaults are fine for a first run.
 2. **Reading documents.** Watchdog copies the files into the investigation (your originals stay where they are) and converts them to text on your computer, using OCR for scans and transcribing recordings. The first recording you add also downloads the transcription model, once. Nothing is sent anywhere during this step.
-3. **Before anything is sent.** This is the public-records confirmation. It shows the exact number of documents about to be sent and which model will receive them. Nothing goes until you choose **Acknowledge and add**. If you set Watchdog to skip this pause for runs that use only your Claude subscription, you see a short notice instead; see [Auto-approve](models-and-cost.md#auto-approve). If every step runs on a model server on this computer, there is nothing to confirm and this step is skipped; see [Local and self-hosted models](models-and-cost.md#local-and-self-hosted-models).
+3. **Before anything is sent.** This is the public-records confirmation. It shows the exact number of documents about to be sent, which model will receive them, and what the run is likely to cost and how long it may take. Nothing goes until you choose **Acknowledge and add**; **Back** returns to your files with nothing sent. If you set Watchdog to skip this pause for runs that use only your Claude subscription, you see a short notice instead; see [Auto-approve](models-and-cost.md#auto-approve). If every step runs on a model server on this computer, there is nothing to confirm and this step is skipped; see [Local and self-hosted models](models-and-cost.md#local-and-self-hosted-models).
 4. **Adding.** Watchdog extracts entities, facts and timeline events from each document, writes everything to the investigation, and produces a **briefing**.
 
 A bar across the top of the dialog shows how far the whole run has got, from reading to the briefing; [Adding documents](using-watchdog.md#adding-documents) explains it. Large documents can take several minutes each to extract, so a long pause on one document is normal. On a Claude subscription, a large first batch can reach your plan's usage limit, which stops the run; nothing finished is lost, and [Hitting rate limits](troubleshooting.md#hitting-rate-limits) explains what to do. You can choose **Hide** to close the dialog; the run continues, and its progress stays visible in the corner of the window. **Stop** ends the run cleanly, and adding the documents again picks up where it left off. **Activity** lists every run with its full output.

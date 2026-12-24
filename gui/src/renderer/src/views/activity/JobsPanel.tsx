@@ -6,6 +6,8 @@ import type { Job, LogLine, OpParams } from '@shared/api'
 import { Badge, Button, Empty, Progress, Segmented, Spinner, cx } from '@renderer/components/ui'
 import { call } from '@renderer/lib/rpc'
 import { startJob } from '@renderer/lib/jobs'
+import { GuideLink } from '@renderer/components/GuideLink'
+import { runFailure, type RunResult } from '@renderer/lib/failure'
 import { basename, fmtDateTime, fmtDuration, fmtRelative } from '@renderer/lib/format'
 import { toast, useApp } from '@renderer/lib/store'
 import { progressText } from '@renderer/shell/JobDock'
@@ -118,6 +120,9 @@ function JobDetail({ job }: { job: Job & { log: LogLine[] } }) {
     await call('jobs.cancel', { id: job.id }).catch((e) => toast({ kind: 'error', title: 'Could not stop the job', body: String(e.message) }))
   }
 
+  const adds = job.op === 'add' || job.op === 'dig' || job.op === 'bark'
+  const why = adds && job.state === 'failed' ? runFailure(job.result as RunResult | null, [...job.log].reverse().find((l) => /^\s*Error/i.test(l.text))?.text) : null
+
   const rerun = async () => {
     if (job.op === 'add' || job.op === 'dig') {
       // Sent to a model: the acknowledgement is asked again, never carried over.
@@ -167,7 +172,10 @@ function JobDetail({ job }: { job: Job & { log: LogLine[] } }) {
           </div>
         )}
         {job.state === 'failed' && job.exit_code === 2 && (
-          <div className="act-note">This run stopped partway in a way that picks up on its own. Run it again to continue from where it left off.</div>
+          <div className="act-note">{why ? `${why.title}. ${why.body}` : 'This run stopped partway. Run it again to continue from where it left off.'}</div>
+        )}
+        {job.state === 'failed' && job.exit_code !== 2 && why && (
+          <div className="act-note">{why.title}. {why.body} {why.guide && <GuideLink href={why.guide}>What to do</GuideLink>}</div>
         )}
         <div className="row" style={{ gap: 8, marginTop: 6 }}>
           {running ? (
