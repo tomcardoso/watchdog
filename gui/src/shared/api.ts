@@ -245,7 +245,7 @@ export interface DocumentDetail extends DocumentRow {
   frontmatter: Record<string, unknown>
   body: string
   facts: Fact[]
-  /** `summary` with each sentence linked to the document's facts it restates (D501). */
+  /** `summary` with each sentence linked to the document's facts it restates (D503). */
   summary_md: string | null
   entities: (EntityRef & { role: string | null })[]
   pages: { page: number; text: string }[]
@@ -301,7 +301,7 @@ export interface TimelineEvent {
   note: string | null
   disputed: boolean                    // the reporter disputes the fact behind it (D285)
   document_type?: string | null
-  /** What else to know about the fact behind it: inferred, or a figure not confirmed (D501). */
+  /** What else to know about the fact behind it: inferred, or a figure not confirmed (D503). */
   warnings?: string[]
   /** `vault.timeline` only: why it is one of the Timeline's key events, or null (D489, D497). */
   key?: 'verified' | 'watchlist' | 'cited' | 'main' | null
@@ -407,7 +407,7 @@ export interface CitedFact {
   date: string | null
   basis: string | null
   document_type?: string | null
-  /** Figures or a quotation Watchdog could not confirm on the page, in words (D501). */
+  /** Figures or a quotation Watchdog could not confirm on the page, in words (D503). */
   warnings?: string[]
   mark: VerifyStatus | null
   passage: string | null

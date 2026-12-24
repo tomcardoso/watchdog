@@ -1,4 +1,4 @@
-"""Whether model prose is borne out by the facts it cites (`pipeline/support.py`, D501)."""
+"""Whether model prose is borne out by the facts it cites (`pipeline/support.py`, D503)."""
 
 from watchdog.pipeline import support
 
