@@ -49,7 +49,7 @@ def apply_one(
     entry = entities_reg[entity_id]
     meta = dict(meta or {})
     if (entry.get("synthesis") or {}).get("requested"):
-        meta["requested"] = True        # the reporter asked for this one: runs keep it current (D508)
+        meta["requested"] = True        # the reporter asked for this one: runs keep it current (D509)
     entry["synthesis"] = {
         "version": entity_notes.SYNTHESIS_VERSION,
         "summary": (new_summary or "").strip(),

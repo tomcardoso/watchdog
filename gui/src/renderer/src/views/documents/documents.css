@@ -1454,7 +1454,7 @@ mark.find-hit.current {
   font-size: var(--fs-sm);
 }
 
-/* What the model noted while reading, under the summary (D505): set apart, since it is not fact. */
+/* What the model noted while reading, under the summary (D506): set apart, since it is not fact. */
 .docv-leads {
   margin: 0 0 18px;
 }

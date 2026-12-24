@@ -98,7 +98,7 @@ def summary(vault: str) -> dict:
         "name": vaultio.vault_name(v),
         "path": str(v),
         "briefing": briefing,
-        # The story so far (D507), or null; and whether to offer writing one, which an
+        # The story so far (D508), or null; and whether to offer writing one, which an
         # investigation of a single batch doesn't need: its briefing is the whole account.
         "story": (written := story.status(v, docs)),
         "story_offer": written is None and len(home.run_briefings(v)) > 1,

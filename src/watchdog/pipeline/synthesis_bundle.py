@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the entity-synthesis bundle and apply the synthesized prose (D26, D129, D238, D280).
 
-Gathers the entities touched this batch that matter to the investigation (`chosen`, D508) and
+Gathers the entities touched this batch that matter to the investigation (`chosen`, D509) and
 hands the model each entity's FACTS — read from the stored extractions (`entity_facts`), each with
 its D271 id as a short citation, date, document, page and warnings — not its earlier prose. A large
 entity's facts are cut to a budget (this batch's facts, the reporter's verified ones, then the most
@@ -31,7 +31,7 @@ FACT_MAX = 120
 FACT_BUDGET_CHARS = 24_000
 _ROLE_MAX = 15
 
-# Who gets a summary without being asked (D508). At most this many a run, apart from summaries a
+# Who gets a summary without being asked (D509). At most this many a run, apart from summaries a
 # merge or an undo left wrong; the rest are written when the reporter asks for one.
 AUTO_MAX = 25
 _HUB_TYPES = frozenset({"person", "organization", "public-body"})
@@ -124,7 +124,7 @@ def _touched(vault_path: Path, shas, index: entity_facts.FactIndex) -> dict[str,
 
 
 def chosen(vault_path: Path, candidates, index: entity_facts.FactIndex, brief: str | None) -> list[str]:
-    """Which of `candidates` get a summary without being asked, the most wanted first (D508): a
+    """Which of `candidates` get a summary without being asked, the most wanted first (D509): a
     record whose summary a merge or an undo left wrong, always; then, up to `AUTO_MAX`, one whose
     summary the reporter asked for or had Claude write, one the context names or the watchlist
     matches, one that a document is mainly about, and a person or body named in many of the

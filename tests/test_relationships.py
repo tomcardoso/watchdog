@@ -66,7 +66,7 @@ def vault(tmp_path):
 
 
 def _group(vault, canonical="lawyer at"):
-    """A grouping recorded by an earlier version, before the wording pass was dropped (D508)."""
+    """A grouping recorded by an earlier version, before the wording pass was dropped (D509)."""
     relationships.path(vault).write_text(json.dumps({
         "schema_version": 1, "evaluated": {"ann-vale|orme-lake": ["counsel with", "lawyer at"]},
         "groups": [{"id": "rel:a", "from": "ann-vale", "to": "orme-lake", "status": "active",
