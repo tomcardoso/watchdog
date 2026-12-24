@@ -33,15 +33,15 @@ const TRANSFORMERS = 'transformers>=5.25,<6'
 export const PLATFORMS = {
   'mac-arm64': { uv: 'aarch64-apple-darwin', macos: '14.0', overrides: [TRANSFORMERS] },
   // PyTorch's last build for an Intel Mac (2.2.2) was made for NumPy 1 and can't use NumPy 2, which
-  // py3langid asks for but doesn't need, nor transformers 5. docling-parse and cryptography have no
-  // current build for one either, so they are left out (a requirement no computer meets): Docling
-  // opens PDFs with pypdfium2 instead (preprocess.py), and nothing Watchdog runs uses the other.
-  // `overrides` replaces what every library asks for; `constraints` only narrows it, here to the
-  // last releases that really do run on NumPy 1 and, for GLiNER, on that PyTorch.
+  // py3langid asks for but doesn't need, nor transformers 5. docling-parse has no current build for
+  // one either, so it is left out (a requirement no computer meets) and Docling opens PDFs with
+  // pypdfium2 (preprocess._pdf_backend). `overrides` replaces what every library asks for;
+  // `constraints` only narrows it, here to the last releases that really do run on NumPy 1 and, for
+  // GLiNER, on that PyTorch.
   'mac-x64': {
     uv: 'x86_64-apple-darwin', macos: '13.0',
-    overrides: ['numpy<2', 'transformers<5', ...['docling-parse', 'cryptography'].map((p) => `${p}; sys_platform == 'never'`)],
-    constraints: ['scipy<1.18', 'opencv-python-headless<4.12', 'gliner<0.2.27']
+    overrides: ['numpy<2', 'transformers<5', "docling-parse; sys_platform == 'never'"],
+    constraints: ['scipy<1.18', 'pandas<3', 'opencv-python-headless<4.12', 'gliner<0.2.27']
   },
   'win-x64': { uv: 'x86_64-pc-windows-msvc', torch: 'cpu', overrides: [TRANSFORMERS] },
   'linux-x64': { uv: 'x86_64-unknown-linux-gnu', torch: 'cpu', overrides: [TRANSFORMERS] }
