@@ -5,7 +5,6 @@ __pycache__/
 .claude/settings.local.json
 .claude/worktrees/
 benchmarks/.vaults/
-benchmarks/.fixture-capture/
 # Individual benchmark runs. A run's numbers are only valid against the commit that produced
 # them, so a committed run reads as authoritative long after it stopped being true (pre-D145
 # Claude costs, pre-#547 Gemini costs, the #542 section counts). FINDINGS.md is the durable

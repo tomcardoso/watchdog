@@ -143,7 +143,7 @@ def reindex(rep, vault: Path) -> dict:
 
     n_notes = 0
     for md_path in _note_paths(vault):
-        note_path = str(md_path.relative_to(vault).with_suffix(""))
+        note_path = md_path.relative_to(vault).with_suffix("").as_posix()
         text = md_path.read_text(encoding="utf-8")
         embed.add_note(vault, note_path, text)
         kind = "document" if note_path.startswith("documents/") else "entity"
@@ -151,7 +151,7 @@ def reindex(rep, vault: Path) -> dict:
         n_notes += 1
 
     for md_path, kind, title in _fixed_note_specs(vault):
-        note_path = str(md_path.relative_to(vault).with_suffix(""))
+        note_path = md_path.relative_to(vault).with_suffix("").as_posix()
         fulltext.add_note(vault, note_path, kind, title, md_path.read_text(encoding="utf-8"))
 
     from watchdog import saved_pages

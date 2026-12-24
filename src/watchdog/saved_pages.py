@@ -11,6 +11,8 @@ import re
 import threading
 from pathlib import Path
 
+from watchdog.pipeline.json_io import replace
+
 _FOLDERS = (("queries", "query"), ("wiki", "wiki"))
 _LINK = re.compile(r"\[\[((?:entities|documents)/[^\]|#]+)")
 _STATE = "saved-pages.json"
@@ -168,7 +170,7 @@ def refresh_index(vault: Path, meaning: bool = True) -> None:
             if changed:
                 tmp = state_file.with_suffix(".tmp")
                 tmp.write_text(json.dumps(seen, ensure_ascii=False), encoding="utf-8")
-                tmp.replace(state_file)
+                replace(tmp, state_file)
         except Exception as e:  # noqa: BLE001
             import sys
             print(f"  Warning: saved pages could not be added to the search index: {e}", file=sys.stderr)

@@ -39,7 +39,6 @@ from dataclasses import dataclass
 from functools import lru_cache, partial
 from pathlib import Path
 
-from watchdog import fixture_capture
 from watchdog import auth
 from watchdog.model_catalog import (
     _OPENAI_PRICING,
@@ -1889,8 +1888,6 @@ async def _complete_with_pagination(backend_fn, backend: str, prompt, model_id: 
         prefix = text
         out = await backend_fn(prompt, model_id, schema, api_key, max_tokens, effort_arg,
                                prefix=prefix)
-        fixture_capture.capture("continuation", backend=backend, model_id=model_id, task=task,
-                                round=rounds, prefix=prefix, continuation_text=out.get("text"))
         text += out.get("text") or ""
         usage = _merge_usage(usage, out.get("usage"))
         cost += out.get("cost_usd") or 0.0
@@ -2022,8 +2019,6 @@ async def _acomplete_json(*, task: str, prompt: str | list[dict], schema: dict, 
             else:
                 last_err = "output truncated at the model's max-token ceiling"
             was_truncated = True
-            fixture_capture.capture("truncation", backend=chosen, model_id=model_id, task=task,
-                                    text=out.get("text"), usage=out.get("usage"))
             break
 
         if _is_refused(out.get("stop_reason")):
@@ -2033,21 +2028,13 @@ async def _acomplete_json(*, task: str, prompt: str | list[dict], schema: dict, 
             last_err = (f"the model declined to answer this request (stop reason: "
                         f"{stop_reason}) — retrying the same input will not help")
             was_refused = True
-            fixture_capture.capture("refusal", backend=chosen, model_id=model_id, task=task,
-                                    text=out.get("text"), usage=out.get("usage"))
             break
 
         parsed = _extract_json(out["text"])
         if parsed is None:
             last_err = "response was not valid JSON"
-            fixture_capture.capture("malformed_json", backend=chosen, model_id=model_id,
-                                    task=task, text=out["text"])
         else:
-            removed = _prune_unknown(parsed, schema)
-            if removed:
-                fixture_capture.capture("schema_drift", backend=chosen, model_id=model_id,
-                                        task=task, removed=removed, text=out["text"])
-            pruned_all += removed
+            pruned_all += _prune_unknown(parsed, schema)
             errors = _validate(parsed, schema)
             if not errors:
                 return ModelResult(

@@ -281,7 +281,7 @@ def _run_unlocked(vault_path: Path, keep_id: str, merge_id: str, log_entry: dict
         backup_paths.append(hidden.path(vault_path))
     backup_dir = _snapshot(vault_path, "merge-entities", backup_paths)
     if backup_dir:
-        log_entry["undo"]["backup"] = str(Path(backup_dir).relative_to(vault_path)) \
+        log_entry["undo"]["backup"] = Path(backup_dir).relative_to(vault_path).as_posix() \
             if Path(backup_dir).is_relative_to(vault_path) else str(backup_dir)
 
     stats["contradictions"] = len(keep["contradictions"])

@@ -5,8 +5,6 @@ each vault's own registries. Mutations (new, rename, archive, …) run operation
 from __future__ import annotations
 
 import json
-import os
-from collections import Counter
 from pathlib import Path
 
 from watchdog.gui import vaultio
@@ -90,58 +88,6 @@ def list_projects(all: bool = False) -> list[dict]:
 def get(slug: str) -> dict:
     slug, info = _find(slug)
     return project_dict(slug, info)
-
-
-@method("projects.forPath")
-def for_path(path: str) -> dict | None:
-    if not isinstance(path, str) or not path.strip():
-        return None
-    target = os.path.realpath(Path(path).expanduser())
-    for slug, info in vaultio.registered_projects().items():
-        try:
-            if os.path.realpath(info["path"]) == target:
-                return project_dict(slug, info)
-        except (KeyError, TypeError, OSError):
-            continue
-    return None
-
-
-@method("projects.status")
-def status(slug: str) -> dict:
-    from watchdog.projects import vault_size as _vault_size
-    from watchdog.pipeline import orchestrate
-
-    slug, info = _find(slug)
-    project = project_dict(slug, info)
-    vault = Path(project["path"])
-    by_type: Counter = Counter()
-    documents_by_type: Counter = Counter()
-    locks = {"chew": None, "ingest": None}
-    stopped_run = None
-    pending = None
-    size = 0
-    if project["health"] in (None, "registry_corrupt"):
-        for ent in vaultio.load_entities(vault).values():
-            if isinstance(ent, dict) and ent.get("type"):
-                by_type[vaultio.entity_type(ent["type"])] += 1
-        for doc in vaultio.load_documents(vault).values():
-            if isinstance(doc, dict) and doc.get("document_type"):
-                documents_by_type[doc["document_type"]] += 1
-        from watchdog.gui.runlocks import run_locks
-        rl = run_locks(vault)
-        locks, stopped_run = rl["locks"], rl["stopped_run"]
-        if orchestrate.has_pending_finalization(vault):
-            pending = orchestrate.pending_finalization(vault)
-        size = _vault_size(vault)
-    return {
-        "project": project,
-        "by_type": dict(by_type.most_common()),
-        "documents_by_type": dict(documents_by_type.most_common()),
-        "locks": locks,
-        "stopped_run": stopped_run,
-        "pending_finalization": pending,
-        "size_bytes": size,
-    }
 
 
 @method("projects.log")

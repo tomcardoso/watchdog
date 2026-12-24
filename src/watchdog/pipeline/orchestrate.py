@@ -597,19 +597,6 @@ def _end_usage_run(vault: Path, est_input_tokens: int | None = None) -> tuple[st
     return path, totals
 
 
-def latest_usage(vault: Path) -> dict | None:
-    """The most recent ingest run's token/cost totals (F5, #222), or None if none exist yet —
-    the Overview surfaces this so a subscription user can see what a dump cost before
-    deciding whether to kick off another one."""
-    files = usage_files(vault)
-    if not files:
-        return None
-    data = _read_json_or(files[-1], None)
-    if data is None:
-        return None
-    return data.get("totals")
-
-
 DEFAULT_CLASSIFY_PAGES = defaults.CLASSIFY_PAGES
 # The record skill a document falls back to when classification names nothing usable.
 _FALLBACK_SKILL = "general-records.md"
@@ -1308,7 +1295,7 @@ def _resplit_section(vault: Path, sha: str, sec: dict) -> list[dict]:
         out.append({"index": sec["index"],
                     "label": _half_label(half, sec["label"], i, len(halves)),
                     "paginated": sec.get("paginated", False),
-                    "pages_path": str(path.relative_to(vault))})
+                    "pages_path": path.relative_to(vault).as_posix()})
     return out
 
 

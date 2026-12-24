@@ -465,7 +465,7 @@ def test_op_merges_and_reports(tmp_path):
     result = merge_entities(rep, vault, keep="alice-smith", merge="a-smith-duplicate")
     assert "Merged A. Smith into Alice Smith" in rep.text
     assert "Rebuild the search index" in rep.text
-    assert result["backup_dir"] and ".watchdog/backups/" in result["backup_dir"]
+    assert result["backup_dir"] and ".watchdog/backups/" in Path(result["backup_dir"]).as_posix()
     entities = json.loads((vault / ".watchdog" / "registry" / "entities.json").read_text())
     assert "a-smith-duplicate" not in entities
 

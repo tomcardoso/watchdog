@@ -37,14 +37,13 @@ from __future__ import annotations
 import asyncio
 import datetime
 import json
-import os
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from watchdog import progress
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, replace
 
 SCHEMA_VERSION = 1
 STAMP_FILE = "migrations.json"
@@ -82,7 +81,7 @@ def _save(vault: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    replace(tmp, path)
 
 
 def _version() -> str:
@@ -737,7 +736,7 @@ def _long_prompt_scan(ctx: Context, write: bool) -> dict:
             data["totals"] = totals
             tmp = uf.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(tmp, uf)
+            replace(tmp, uf)
     return out
 
 

@@ -41,13 +41,12 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
-import os
 import re
 import sys
 import unicodedata
 from pathlib import Path
 
-from watchdog.pipeline.json_io import write_records
+from watchdog.pipeline.json_io import replace, write_records
 
 _SCHEMA_VERSION = 1
 ID_SCHEME = 1
@@ -476,5 +475,5 @@ def render(vault: Path, data: dict | None = None, docs: dict | None = None) -> P
     path = vault / NOTE_FILE
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    replace(tmp, path)
     return path

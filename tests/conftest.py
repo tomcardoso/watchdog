@@ -25,6 +25,20 @@ _share_model_caches()
 
 
 @pytest.fixture(autouse=True)
+def home_on_windows(monkeypatch):
+    """Windows finds the home folder in USERPROFILE and ignores HOME, so a test that moves HOME
+    would read the real one there: move both."""
+    if os.name == "nt":
+        setenv = monkeypatch.setenv
+
+        def both(name, value, prepend=None):
+            setenv(name, value, prepend)
+            if name == "HOME":
+                setenv("USERPROFILE", value)
+        monkeypatch.setenv = both
+
+
+@pytest.fixture(autouse=True)
 def reset_pipeline_config_caches():
     """Reset module-level config caches before every test to prevent cross-test pollution."""
     import watchdog.pipeline.preprocess as preprocess_mod

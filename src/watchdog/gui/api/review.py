@@ -160,14 +160,6 @@ def resolved(vault: str) -> dict:
     return {"items": out}
 
 
-@method("review.leads")
-def leads(vault: str) -> dict:
-    from watchdog.pipeline import leads as _leads
-
-    found = _leads.scan(require_vault(vault))
-    return {**found, "total": _leads.total(found)}
-
-
 def _watch_recording(v, what: str):
     from watchdog.pipeline import history
     return history.recording(v, {"kind": "edit", "file": "watchlist.md", "what": what}, ["watchlist.md"])

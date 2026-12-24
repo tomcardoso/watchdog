@@ -38,11 +38,10 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
 from pathlib import Path
 
 from watchdog.pipeline import resolutions
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, replace
 
 JUDGEMENT = ("contradictions", "leads", "alerts")
 TIDY_UP = ("duplicates", "merges")
@@ -500,7 +499,7 @@ def mark_opened(vault: Path, at: str | None = None) -> dict:
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps({"schema_version": _SEEN_VERSION, "opened_at": at}, indent=2) + "\n",
                    encoding="utf-8")
-    os.replace(tmp, p)
+    replace(tmp, p)
     return {"opened_at": at, "previous": previous}
 
 

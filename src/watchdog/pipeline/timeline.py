@@ -407,14 +407,14 @@ def collisions(vault: Path) -> list[dict]:
             if others:
                 result.append({
                     "date": date,
-                    "canonical": str(canonical.relative_to(vault)),
-                    "raw": [str(rf.relative_to(vault)) for rf in others],
+                    "canonical": canonical.relative_to(vault).as_posix(),
+                    "raw": [rf.relative_to(vault).as_posix() for rf in others],
                 })
         else:
             result.append({
                 "date": date,
-                "canonical": str(g["canonical"].relative_to(vault)),
-                "raw": [str(rf.relative_to(vault)) for rf in raw_files],
+                "canonical": g["canonical"].relative_to(vault).as_posix(),
+                "raw": [rf.relative_to(vault).as_posix() for rf in raw_files],
             })
     return result
 

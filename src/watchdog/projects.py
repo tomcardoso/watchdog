@@ -8,7 +8,6 @@ Each entry is keyed by the investigation's slug: `{"name", "path", "created_at",
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -85,27 +84,6 @@ def load_registry(vault: Path) -> dict | None:
     if not reg.exists():
         return None
     return json.loads(reg.read_text())
-
-
-def vault_size(vault: Path) -> int:
-    """Total bytes under `vault`. `os.scandir` reuses the listing's own metadata where the
-    platform provides it, instead of a separate stat per file."""
-    total = 0
-    stack = [str(vault)]
-    while stack:
-        try:
-            with os.scandir(stack.pop()) as it:
-                for entry in it:
-                    try:
-                        if entry.is_dir(follow_symlinks=False):
-                            stack.append(entry.path)
-                        elif entry.is_file(follow_symlinks=False):
-                            total += entry.stat(follow_symlinks=False).st_size
-                    except OSError:
-                        pass
-        except OSError:
-            pass
-    return total
 
 
 def check_locks(vault: Path) -> None:

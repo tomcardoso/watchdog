@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from watchdog.ops import op, require_vault
+from watchdog.pipeline.json_io import replace
 
 # Always included: Watchdog's records of the investigation and the notes rendered from them.
 ALWAYS_DIRS = (
@@ -204,7 +205,7 @@ def troubleshooting_copy(rep, vault: Path, *, output: str, originals: bool = Fal
                     rep.warn(f"Left out {e.arcname}: {err.strerror or err}.")
                 if i % 200 == 0:
                     rep.progress("stage", stage="troubleshooting-copy", done=i, total=len(entries))
-        os.replace(part, target)
+        replace(part, target)
     except BaseException:
         part.unlink(missing_ok=True)
         raise

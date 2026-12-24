@@ -73,12 +73,12 @@ def run(vault: Path, sha256: str, *, keep_section_checkpoints: bool = False) -> 
     for p in fixed:
         if p.exists():
             p.unlink()
-            removed.append(str(p.relative_to(vault)))
+            removed.append(p.relative_to(vault).as_posix())
     if tmp.exists():
         for pattern in globs:
             for p in sorted(tmp.glob(pattern)):
                 p.unlink()
-                removed.append(str(p.relative_to(vault)))
+                removed.append(p.relative_to(vault).as_posix())
 
     # Durable extraction artifact (#403 phase 1). Aborting a document means discarding its
     # extraction, so this goes too if present — in practice abort fires on extraction *failure*,
@@ -86,14 +86,14 @@ def run(vault: Path, sha256: str, *, keep_section_checkpoints: bool = False) -> 
     extracted_file = vault / ".watchdog" / "extracted" / f"{sha256}.json"
     if extracted_file.exists() and not committed:
         extracted_file.unlink()
-        removed.append(str(extracted_file.relative_to(vault)))
+        removed.append(extracted_file.relative_to(vault).as_posix())
 
     # Raw timeline files for this sha (named {date}_{sha[:7]}.ndjson). Canonical
     # files have no sha suffix, so they are never matched here.
     if timeline.exists() and not committed:
         for p in sorted(timeline.glob(f"*_{sha256[:7]}.ndjson")):
             p.unlink()
-            removed.append(str(p.relative_to(vault)))
+            removed.append(p.relative_to(vault).as_posix())
 
     # Move the queue file out of the active queue into a holding area so it is
     # preserved (re-ingestable) but not retried automatically.
@@ -107,7 +107,7 @@ def run(vault: Path, sha256: str, *, keep_section_checkpoints: bool = False) -> 
         failed_dir.mkdir(parents=True, exist_ok=True)
         dest = failed_dir / queue_file.name
         queue_file.replace(dest)
-        requeue_path = str(dest.relative_to(vault))
+        requeue_path = dest.relative_to(vault).as_posix()
 
     log = processing_log(vault)
     try:

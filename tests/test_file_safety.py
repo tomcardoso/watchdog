@@ -441,3 +441,26 @@ def test_an_event_with_an_unusual_line_break_stays_in_the_timeline(tmp_path):
     _commit(v, "a.pdf", b"a", [ACME], [_fact("Before\u2028after", ["acme-corp"], "2020-01-02")])
     timeline.rebuild_timeline(v, quiet=True)
     assert "after" in (v / "timeline.md").read_text()
+
+
+def test_a_file_moved_into_place_waits_for_a_reader_on_windows(monkeypatch):
+    """Windows refuses to replace a file another process has open for reading, so two runs that
+    looked at one lock at the same moment failed instead of taking turns."""
+    from types import SimpleNamespace
+
+    from watchdog.pipeline import json_io
+    calls = []
+
+    def busy_twice(tmp, path):
+        calls.append((tmp, path))
+        if len(calls) < 3:
+            raise PermissionError(13, "Access is denied")
+    monkeypatch.setattr(json_io, "os", SimpleNamespace(name="nt", replace=busy_twice))
+    json_io.replace("a.tmp", "a.json")
+    assert calls == [("a.tmp", "a.json")] * 3
+
+    calls.clear()
+    monkeypatch.setattr(json_io, "os", SimpleNamespace(name="posix", replace=busy_twice))
+    with pytest.raises(PermissionError):    # elsewhere a refusal is a real one
+        json_io.replace("a.tmp", "a.json")
+    assert len(calls) == 1

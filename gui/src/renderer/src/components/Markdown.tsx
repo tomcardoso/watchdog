@@ -177,12 +177,3 @@ export function plainText(md: string | null | undefined, max = 240): string {
     .trim()
   return s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s
 }
-
-export function MarkdownSection({ title, text, empty }: { title: ReactNode; text: string | null | undefined; empty?: ReactNode }) {
-  return (
-    <section className="md-section">
-      <h3 className="md-section-title">{title}</h3>
-      {text && text.trim() ? <Markdown text={text} /> : <div className="faint">{empty ?? 'Nothing here yet.'}</div>}
-    </section>
-  )
-}

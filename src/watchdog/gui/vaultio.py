@@ -24,7 +24,7 @@ from typing import Any
 import yaml
 
 from watchdog.gui.rpc import RpcError
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, replace
 from watchdog.vault_paths import full_text_path, is_vault
 
 # ── small text helpers ───────────────────────────────────────────────────────────
@@ -77,8 +77,7 @@ def split_sections(body: str) -> dict[str, str]:
     """`{lowercased ## heading: raw markdown}` for a note body, in order.
 
     Headings inside code fences don't split. Everything from `## Notes` to the end of the file
-    belongs to `notes` — the same rule `write_vault._extract_notes_section` applies when it
-    preserves the journalist's annotations — so a `## ` heading typed inside the notes stays
+    belongs to `notes`, as when a note is rewritten around the journalist's annotations, so a `## ` heading typed inside the notes stays
     part of them. A repeated heading keeps its first occurrence."""
     sections: dict[str, str] = {}
     current: str | None = None
@@ -241,7 +240,7 @@ def write_text_atomic(path: Path, text: str) -> None:
             os.chmod(tmp, path.stat().st_mode & 0o777)
         except OSError:
             pass
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

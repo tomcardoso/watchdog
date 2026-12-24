@@ -35,6 +35,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+from watchdog.pipeline.json_io import replace
+
 FORMAT = 1
 UNIT = "line"
 _DIR = "text-positions"
@@ -136,7 +138,7 @@ def write(vault: Path, sha256: str, positions: dict | None) -> Path | None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-        os.replace(tmp, target)
+        replace(tmp, target)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

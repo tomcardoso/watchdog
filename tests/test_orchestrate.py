@@ -2730,7 +2730,6 @@ def test_aborted_run_partial_is_consolidated_at_next_run_start(tmp_path):
         assert len(data["calls"]) == 1
         assert data["calls"][0]["input_tokens"] == 42
 
-        assert orchestrate.latest_usage(vault)["input_tokens"] == 42
     finally:
         orchestrate._end_usage_run(vault)
 
@@ -3233,44 +3232,7 @@ def test_log_md_ingest_entry_includes_usage_line(tmp_path, monkeypatch):
     assert "$0.0" in log   # non-zero cost rendered
 
 
-def test_latest_usage_none_before_any_ingest(tmp_path):
-    vault = make_vault(tmp_path)
-    assert orchestrate.latest_usage(vault) is None
-
-
-def test_latest_usage_returns_the_most_recent_run(tmp_path):
-    vault = make_vault(tmp_path)
-    reg = vault / ".watchdog" / "registry" / "usage"
-    reg.mkdir(parents=True, exist_ok=True)
-    (reg / "usage-20260101T000000Z.json").write_text(
-        json.dumps({"calls": [], "totals": {"input_tokens": 1, "output_tokens": 1,
-                                            "cache_read_tokens": 0, "cache_write_tokens": 0,
-                                            "cost_usd": 0.001}}))
-    (reg / "usage-20260102T000000Z.json").write_text(
-        json.dumps({"calls": [], "totals": {"input_tokens": 999, "output_tokens": 999,
-                                            "cache_read_tokens": 0, "cache_write_tokens": 0,
-                                            "cost_usd": 0.05}}))
-    totals = orchestrate.latest_usage(vault)
-    assert totals["input_tokens"] == 999
-
-
-def test_latest_usage_prefers_new_subfolder_over_legacy_when_newer(tmp_path):
-    vault = make_vault(tmp_path)
-    reg = vault / ".watchdog" / "registry"
-    (reg / "usage-20260101T000000Z.json").write_text(
-        json.dumps({"calls": [], "totals": {"input_tokens": 1, "output_tokens": 1,
-                                            "cache_read_tokens": 0, "cache_write_tokens": 0,
-                                            "cost_usd": 0.001}}))
-    usage_dir = reg / "usage"
-    usage_dir.mkdir(parents=True)
-    (usage_dir / "usage-20260102T000000Z.json").write_text(
-        json.dumps({"calls": [], "totals": {"input_tokens": 999, "output_tokens": 999,
-                                            "cache_read_tokens": 0, "cache_write_tokens": 0,
-                                            "cost_usd": 0.05}}))
-    totals = orchestrate.latest_usage(vault)
-    assert totals["input_tokens"] == 999
-
-
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill ends the process outright on Windows")
 def test_orchestrator_cancels_gracefully_on_sigint(tmp_path, monkeypatch):
     """Ctrl+C during extraction → cancelled summary, no traceback, unfinished docs keep
     their queue file, and post-ingest is skipped."""
@@ -3302,6 +3264,7 @@ def test_orchestrator_cancels_gracefully_on_sigint(tmp_path, monkeypatch):
     assert (vault / ".watchdog" / "queue" / "bbb222.json").exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="stands in for Windows, where every run is this case")
 def test_orchestrator_survives_unavailable_signal_handler(tmp_path, monkeypatch):
     """On platforms where asyncio can't install a SIGINT handler at all — e.g. Windows'
     Proactor event loop, whose add_signal_handler always raises NotImplementedError — the
