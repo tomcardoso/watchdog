@@ -1,4 +1,4 @@
-// The conversations Claude is working in, whichever screen is open (D500): the sidebar marks them,
+// The conversations Claude is working in, whichever screen is open (D501): the sidebar marks them,
 // and a toast says when one that is not on screen has answered or needs the reporter.
 
 import { create } from 'zustand'

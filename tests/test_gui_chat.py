@@ -983,7 +983,7 @@ def test_ask_claude_opens_a_real_session_in_the_sample(env, monkeypatch):
     assert e.value.code == "sample"
 
 
-# ── leaving a conversation while Claude works (D500) ─────────────────────────────────────────
+# ── leaving a conversation while Claude works (D501) ─────────────────────────────────────────
 
 class SlowClient(FakeClient):
     """A turn that waits until the test releases it, or until it is interrupted."""

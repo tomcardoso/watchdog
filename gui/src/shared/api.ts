@@ -1270,7 +1270,7 @@ export interface Methods {
   'chat.start': [{ vault: string; mode: ChatMode; model?: string | null; prompt?: string }, { session: string }]
   'chat.send': [{ session: string; text: string }, { ok: boolean }]
   'chat.interrupt': [{ session: string }, { ok: boolean }]
-  // The screen no longer shows it: a turn in progress carries on (D500).
+  // The screen no longer shows it: a turn in progress carries on (D501).
   'chat.leave': [{ session: string }, { working: boolean; research_queued: number }]
   'chat.working': [Record<string, never>, { session: string; title: string; vault: string }[]]
   'chat.close': [{ session: string }, { ok: boolean; research_queued: number }]

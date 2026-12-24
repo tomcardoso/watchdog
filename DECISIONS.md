@@ -4068,7 +4068,7 @@ No migration: a stored fact does not say which scale its page used, so the unit 
 
 Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
 
-### D500 — Claude finishes an answer when the reporter leaves the screen
+### D501 — Claude finishes an answer when the reporter leaves the screen
 
 *2026-12-24.* Leaving Ask Claude closed the conversation, on the reasoning that an open session costs money. An idle one sends nothing; what closing did was throw away a paid answer whenever the reporter opened a document or followed a citation while waiting, and a first question cut off that way could not be reopened. A turn now runs to its end whichever screen is open, the sidebar marks a conversation that is working, has answered or waits on a permission card, and an idle one nobody is looking at closes after ten minutes, since each holds a Claude Code process. "Allow for this conversation" therefore lasts until then. Closing a conversation mid-turn (End session, deleting it, a rename, quitting) interrupts it and waits a few seconds, because Watchdog learns what a turn cost only from its result; before, that spending was never recorded.
 

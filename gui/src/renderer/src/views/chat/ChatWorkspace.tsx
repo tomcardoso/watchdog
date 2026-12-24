@@ -230,7 +230,7 @@ export default function ChatWorkspace(p: Props) {
     }
   }, [])
 
-  /** Show something else: Claude finishes what it is doing, and the sidebar says when (D500). */
+  /** Show something else: Claude finishes what it is doing, and the sidebar says when (D501). */
   const leave = useCallback(() => {
     const id = sessionRef.current
     if (!id || !liveRef.current) return
@@ -383,13 +383,13 @@ export default function ChatWorkspace(p: Props) {
     }
   }, [p.autoStart]) // eslint-disable-line react-hooks/exhaustive-deps
   // Opened with nothing in particular to show while Claude is working, or has just answered, in a
-  // conversation of this kind: go back to it (D500).
+  // conversation of this kind: go back to it (D501).
   useEffect(() => {
     if (p.session || p.prompt || p.autoStart) return
     const back = Object.values(useChats.getState().chats).filter((c) => c.vault === vault && p.modes.includes(c.mode)).pop()
     if (back) navigate({ view: p.view, session: back.session }, { replace: true })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  // Leaving the screen never stops Claude: the answer is finished and saved (D500).
+  // Leaving the screen never stops Claude: the answer is finished and saved (D501).
   useEffect(() => leave, [leave])
   // Which conversation is on screen, so its answers aren't announced.
   useEffect(() => {

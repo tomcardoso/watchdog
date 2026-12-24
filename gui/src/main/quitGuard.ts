@@ -8,7 +8,7 @@ export interface WorkingChat { session: string; title: string; vault: string }
 export interface RunningJob { id: string; label: string; vault: string | null; state: string }
 
 /** The question to ask before quitting, or null when nothing is running and Claude is not
- * answering anywhere (D500). */
+ * answering anywhere (D501). */
 export function quitQuestion(jobs: RunningJob[], chats: WorkingChat[] = []): { message: string; detail: string } | null {
   const running = jobs.filter((j) => j.state === 'running')
   const answering = chats.map((c) => `Claude is answering “${c.title}” (${basename(c.vault)})`)

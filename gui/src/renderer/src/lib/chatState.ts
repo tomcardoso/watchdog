@@ -1,4 +1,4 @@
-// What each conversation Claude is working in looks like from the rest of the app (D500): a small
+// What each conversation Claude is working in looks like from the rest of the app (D501): a small
 // pure state machine, kept apart from lib/chats.ts so it can be tested without the app.
 
 export type LiveState = 'working' | 'waiting' | 'done'

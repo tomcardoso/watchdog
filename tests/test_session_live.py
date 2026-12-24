@@ -208,7 +208,7 @@ def test_a_write_tool_allowed_for_the_conversation_is_not_asked_again(live, monk
 
 
 def test_a_first_question_closed_partway_can_be_reopened(live, monkeypatch):
-    """D500: closed while its first tool call waits on the reporter, a conversation still has its
+    """D501: closed while its first tool call waits on the reporter, a conversation still has its
     Claude Code session, so reopening it resumes with the question in it."""
     import time
     from watchdog.gui import chat, rpc

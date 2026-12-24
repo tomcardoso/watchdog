@@ -9,7 +9,7 @@ Every session runs on one asyncio event loop in a daemon thread; RPC handlers (w
 thread pool) submit coroutines with `run_coroutine_threadsafe`. Tool permissions are asked of the
 app: `can_use_tool` emits `chat.permission` and waits on a future the app's `chat.permission`
 answer resolves. Leaving the screen never stops a turn: the session finishes it, and closes once it
-has been idle and unwatched for `IDLE_CLOSE_S` (D500). Transcripts are saved as JSON under `~/.watchdog/gui/chats/<session>.json` with the
+has been idle and unwatched for `IDLE_CLOSE_S` (D501). Transcripts are saved as JSON under `~/.watchdog/gui/chats/<session>.json` with the
 SDK's own session id, so a saved chat can be resumed.
 """
 
@@ -36,7 +36,7 @@ DEFAULT_CHAT_MODEL = "sonnet"
 # one read of a large file or a page image already passes; the session then dies with "JSON message
 # exceeded maximum buffer size".
 MAX_MESSAGE_BYTES = 64 * 1024 * 1024
-# How long a conversation nobody is looking at stays open once it is idle (D500). An idle session
+# How long a conversation nobody is looking at stays open once it is idle (D501). An idle session
 # sends nothing to the model, but it holds a Claude Code process.
 IDLE_CLOSE_S = 600
 # How long closing a conversation waits for an interrupted turn to report what it cost.
@@ -481,7 +481,7 @@ class Session:
         self.budget_stopped = False
         self.closed = False
         # A turn queued or running, whether the screen is showing this conversation, the cards it is
-        # waiting on, and the timer that closes it once idle and unwatched (D500).
+        # waiting on, and the timer that closes it once idle and unwatched (D501).
         self.turns = 0
         self.watched = True
         self.asked: dict[str, dict] = {}
@@ -723,7 +723,7 @@ class ChatManager:
         fut = asyncio.get_running_loop().create_future()
         s.permissions[request_id] = fut
         description = ask["description"] or getattr(ctx, "title", None) or f"Claude wants to use {tool}."
-        # Kept until answered, so a reporter who comes back to the conversation finds the card (D500).
+        # Kept until answered, so a reporter who comes back to the conversation finds the card (D501).
         s.asked[request_id] = {"session": s.id, "request_id": request_id, "tool": tool,
                                "input": tool_input, "description": description,
                                "title": ask["title"], "scope": ask["scope"],
@@ -1035,7 +1035,7 @@ class ChatManager:
         self.loop().call_soon_threadsafe(lambda: fut.done() or fut.set_result((bool(allow), bool(for_conversation))))
 
     def leave(self, sid: str) -> dict:
-        """The screen no longer shows this conversation (D500). A turn in progress carries on; once
+        """The screen no longer shows this conversation (D501). A turn in progress carries on; once
         idle, the conversation closes after `IDLE_CLOSE_S` unless the reporter comes back."""
         s = self._get(sid)
         s.watched = False
@@ -1140,7 +1140,7 @@ class ChatManager:
 
     def get(self, sid: str) -> dict:
         """A conversation as the screen shows it. One still open is watched from here on, and comes
-        with what is under way: the answer so far, the cards waiting and the cost (D500)."""
+        with what is under way: the answer so far, the cards waiting and the cost (D501)."""
         s = self.sessions.get(sid)
         d = s.record() if s else self.load(sid)
         out = {"session": sid, "mode": d["mode"], "title": d["title"], "messages": list(d["messages"]),
