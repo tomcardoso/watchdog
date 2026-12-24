@@ -25,19 +25,26 @@ export const COOLDOWN = '7 days'
 const NO_COOLDOWN = ['torch', 'torchvision', 'anthropic', 'claude-agent-sdk']
 const PYTHON = '3.12' // engine.ts's PYTHON_VERSION
 
+// GLiNER 0.2.30 caps transformers below the release that fixed GHSA-p9cj-vqc4-6qf6, though it runs on
+// it. Drop this once the lists hold GLiNER 0.2.31, which allows it.
+const TRANSFORMERS = 'transformers>=5.25,<6'
+
 // The oldest macOS each list runs on is MACOS_MIN in engine.ts: ready-made builds stop there.
 export const PLATFORMS = {
-  'mac-arm64': { uv: 'aarch64-apple-darwin', macos: '14.0' },
+  'mac-arm64': { uv: 'aarch64-apple-darwin', macos: '14.0', overrides: [TRANSFORMERS] },
   // PyTorch's last build for an Intel Mac (2.2.2) was made for NumPy 1 and can't use NumPy 2, which
-  // py3langid asks for but doesn't need. `overrides` replaces what every library asks for;
-  // `constraints` only narrows it, here to the last releases that really do run on NumPy 1 and,
-  // for GLiNER, on that PyTorch.
+  // py3langid asks for but doesn't need, nor transformers 5. docling-parse and cryptography have no
+  // current build for one either, so they are left out (a requirement no computer meets): Docling
+  // opens PDFs with pypdfium2 instead (preprocess.py), and nothing Watchdog runs uses the other.
+  // `overrides` replaces what every library asks for; `constraints` only narrows it, here to the
+  // last releases that really do run on NumPy 1 and, for GLiNER, on that PyTorch.
   'mac-x64': {
-    uv: 'x86_64-apple-darwin', macos: '13.0', overrides: ['numpy<2'],
+    uv: 'x86_64-apple-darwin', macos: '13.0',
+    overrides: ['numpy<2', 'transformers<5', ...['docling-parse', 'cryptography'].map((p) => `${p}; sys_platform == 'never'`)],
     constraints: ['scipy<1.18', 'opencv-python-headless<4.12', 'gliner<0.2.27']
   },
-  'win-x64': { uv: 'x86_64-pc-windows-msvc', torch: 'cpu' },
-  'linux-x64': { uv: 'x86_64-unknown-linux-gnu', torch: 'cpu' }
+  'win-x64': { uv: 'x86_64-pc-windows-msvc', torch: 'cpu', overrides: [TRANSFORMERS] },
+  'linux-x64': { uv: 'x86_64-unknown-linux-gnu', torch: 'cpu', overrides: [TRANSFORMERS] }
 }
 
 const here = dirname(fileURLToPath(import.meta.url))

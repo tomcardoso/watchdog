@@ -19,5 +19,5 @@ The lists leave out any version less than a week old, because a hijacked release
 ## Platforms
 
 - **Mac, Apple silicon**: macOS 14 or later, the oldest with ready-made builds of the document reader. On macOS 13 the app still resolves versions on the computer itself, as it did before there were lists; that install is untested.
-- **Mac, Intel**: macOS 13 or later, on older versions. PyTorch stopped making Intel Mac builds at 2.2.2, which holds back NumPy, GLiNER, OpenCV, transformers and Docling. These get no more fixes.
+- **Mac, Intel**: macOS 13 or later. PyTorch stopped making Intel Mac builds at 2.2.2, which holds back NumPy, GLiNER, OpenCV and transformers; these get no more fixes, so GitHub keeps listing alerts for them. Docling and Pillow, which open the reporter's files, are current. docling-parse and cryptography have no current Intel build and are left out: Docling opens PDFs with pypdfium2 there.
 - **Windows** and **Linux**: PyTorch's processor-only builds.

@@ -822,7 +822,7 @@ def build_converter(force_ocr: bool, *, load_models: bool = True, ocr_scale: flo
             _orient_rapidocr_by_page()
         else:  # tesseract, or auto without RapidOCR
             ocr_opts = _make_tesseract_opts(force_ocr, required=engine == "tesseract")
-    # A Docling without the option (the last one an Intel Mac can run, D505) always reads at 3x.
+    # An older Docling without the option always reads at 3x.
     has_scale = "scale" in type(ocr_opts).model_fields
     if force_ocr and ocr_scale and has_scale:
         ocr_opts.scale = ocr_scale
@@ -839,10 +839,11 @@ def build_converter(force_ocr: bool, *, load_models: bool = True, ocr_scale: flo
             device=AcceleratorDevice.MPS if device == "mps" else AcceleratorDevice.CPU),
         **_keep_parsed_pages(PdfPipelineOptions),
     )
+    backend = _pdf_backend()
+    if not backend and force_ocr and has_scale:
+        backend = _ocr_render_scale(PdfFormatOption, ocr_opts.scale)
     converter = DocumentConverter(
-        format_options={InputFormat.PDF: PdfFormatOption(
-            pipeline_options=pipeline_options,
-            **(_ocr_render_scale(PdfFormatOption, ocr_opts.scale) if force_ocr and has_scale else {}))}
+        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options, **backend)}
     )
     if load_models:
         _load_models(converter, InputFormat.PDF)
@@ -1008,6 +1009,17 @@ def _page_images(page, reader) -> list[tuple[float, float]]:
     walk(content if isinstance(content, ContentStream) else ContentStream(content, reader),
          page.get("/Resources"), (1.0, 0.0, 0.0, 1.0, 0.0, 0.0), 0)
     return found
+
+
+def _pdf_backend() -> dict:
+    """`backend` naming pypdfium2 where docling-parse isn't installed: it has no current build for an
+    Intel Mac, so that engine leaves it out (gui/scripts/lock-engine.mjs). Docling's own PDF reader
+    everywhere else."""
+    from importlib.util import find_spec
+    if find_spec("docling_parse") is not None:
+        return {}
+    from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
+    return {"backend": PyPdfiumDocumentBackend}
 
 
 def _ocr_render_scale(format_option_cls, scale: float) -> dict:
