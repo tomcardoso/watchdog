@@ -185,7 +185,8 @@ def test_obsidian_vault_list_is_writable_but_not_its_folder(home):
     """Creating an investigation adds it to Obsidian's vault list, under the home folder but outside
     any granted folder; folder access refused that write without a word (D483). Only the list
     itself is allowed: Obsidian keeps its own data beside it."""
-    (home / ".config" / "obsidian").mkdir(parents=True)
+    data = home / "Library" / "Application Support" if sys.platform == "darwin" else home / ".config"
+    (data / "obsidian").mkdir(parents=True)
     code = """
         import json
         import watchdog
