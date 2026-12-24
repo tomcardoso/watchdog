@@ -75,7 +75,7 @@ A document's details are where it came from (`source`), when you got it (`obtain
 
 The simplest way to set them is **Edit details**, which writes the sidecar for you:
 
-- **Before a document is added:** in the strip above **Documents**, the pencil beside a file waiting to be added, or one read and awaiting extraction.
+- **Before a document is added:** under **Not yet added** on **Documents**, the pencil beside a file waiting to be added, or one read and waiting for the model.
 - **Afterwards:** on the document's **Details** tab.
 
 Changing the source, the date obtained or the notes costs nothing and is saved at once: the document's note shows the new source and date straight away, and its earlier version stays in [history](#history-and-your-notes). Changing the record skill of a document already extracted means extracting it again, which is billed, so Watchdog shows the same estimate and public-records acknowledgement as **Retry extraction** and changes nothing until you agree. That is only possible while the document's text is still kept for a retry (as it is for an extraction flagged as having few facts); otherwise the record skill cannot be changed there. The language is used when the document is read, so it can be set only on a file waiting to be added.
@@ -94,7 +94,7 @@ language: French
 
 ## Reading a document
 
-**Documents** shows every document as a grid of first-page thumbnails or a sortable list. A strip above it shows files not yet in the investigation (waiting, failed or set aside), with **Retry** (put failed documents back and run them again) and **Requeue** (put them back without running them). Files that could not be read have **Try again** (read the same files again) and **Remove** (move Watchdog's copies to the trash, for when you will add a fixed file); see [A file could not be read](troubleshooting.md#a-file-could-not-be-read). Files set aside as duplicates or for having no text have **Remove** too; see [A file was set aside](troubleshooting.md#a-file-was-set-aside).
+**Documents** shows every document as a grid of first-page thumbnails or a sortable list. **Not yet added**, above it, shows files not yet in the investigation (waiting, failed or set aside), says why any failed, and has **Retry** (send failed documents to the model again) and **Put back** (leave them waiting for the next time you add documents). Files that could not be read have **Try again** (read the same files again) and **Remove** (move Watchdog's copies to the trash, for when you will add a fixed file); see [A file could not be read](troubleshooting.md#a-file-could-not-be-read). Files set aside as duplicates or for having no text have **Remove** too; see [A file was set aside](troubleshooting.md#a-file-was-set-aside).
 
 Documents that nearly match one another, such as many copies of one summons, are listed as one, with a note of how many are behind it. **Show copies** lists them all. Every copy is still in the investigation, with its own facts, and a search finds each of them. A pair you marked **Different documents** in [Review](#duplicates) is listed separately.
 
@@ -325,11 +325,11 @@ Sentences without a citation are expected: a model connecting facts or summing u
 
 ## Context
 
-**Context** holds the investigation's brief, `context.md`, and the background material behind it. The brief says what you are investigating, as open questions; it is sent to the model with every document you add and shapes every briefing, so the Overview asks for it until it exists. See [Set the context](getting-started.md#set-the-context) for what to put in it and what to leave out.
+**Context** holds the investigation's brief, `context.md`, and the background material behind it. The brief says what you are investigating, as open questions; it is sent to the model with every document you add and shapes every briefing, so the Overview asks for it until it says something. The question you typed when you created the investigation is its first version. See [Set the context](getting-started.md#set-the-context) for what to put in it and what to leave out.
 
 - **Add background files…** copies files you choose (published stories, notes, screenshots) into the investigation's `context/` folder. The originals stay where they are, and nothing is added as a document.
 - **Build it with Claude**, or **Update with Claude** once a brief exists, starts a conversation on this screen: Claude reads the background files, interviews you, and writes or updates the brief. If there are none, it asks for some first; add them with **Add background files…**, which stays above the conversation, and tell Claude when they are in. Background files can be PDFs (scanned or not), Word, PowerPoint and Excel files, saved web pages, images or plain text. Watchdog converts them to text on your computer, the same way it reads documents, so a large file can take a minute; Claude checks any name or figure that came from OCR against the page itself. Past context conversations are listed here too.
-- **Edit** changes the brief by hand, and **History** shows its earlier versions.
+- **Edit**, or **Write it yourself** when there is no brief, changes it by hand, and **History** shows its earlier versions.
 
 ## Watchlist
 

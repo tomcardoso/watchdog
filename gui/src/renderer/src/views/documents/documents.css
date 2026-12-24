@@ -410,6 +410,7 @@
   display: flex;
   gap: 8px;
   align-items: baseline;
+  flex-wrap: wrap;
   min-width: 0;
   padding: 2px 0;
 }
@@ -422,8 +423,9 @@
   min-width: 0;
   flex: 1 1 0;
 }
-.pipe-file .why.err {
-  color: var(--danger);
+.pipe-file .note {
+  flex: 1 1 100%;
+  color: var(--text-2);
 }
 .pipe-file .btn {
   flex: none;
