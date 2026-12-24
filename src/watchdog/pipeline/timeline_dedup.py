@@ -1,4 +1,4 @@
-"""Which timeline events are worth asking the model about, and how many go in one call (D507).
+"""Which timeline events are worth asking the model about, and how many go in one call (D521).
 
 `plan` compares, for each date several documents share, only the events that have a name or a figure
 in common, and puts as many dates in a call as fit. The model says which events restate each other;
