@@ -236,6 +236,32 @@ benchmarks/bench precision aggregate <out-dir>
 Read the `unsupported` rows first. An unsupported fact is a different and worse failure than a
 trivial one, and averaging the two together hides it.
 
+### Whether the record skills help
+
+`record_skills_test.py` is a run of its own, outside `bench`: ten public documents of ten types,
+each read with its matched record skill, with that skill cut to its fields and red flags, and with
+the general one, three times each. Its docstring lists the steps. It calls the API only with
+`WATCHDOG_BENCH_ANTHROPIC_KEY`, and stops before `--budget` (US$5 unless given).
+
+1. Download the ten files named in `DOCS` from the addresses in `corpora/classify/sources.tsv`
+   into a folder outside the repository, check their hashes, and run `--prepare`. Replace a
+   document whose pages have no text with another of a different type, in `DOCS`, before going on.
+2. Write `keys/<file>.yaml` in the work folder for every document, before any run: a list of items,
+   each with an `id`, a `page`, a `kind` and a one-sentence `text` that the page states outright.
+   First, without opening any record skill, write 10 to 15 `core` items: what a reporter would need
+   from the document. Then open the matched skill and write 5 to 10 `skill` items: things on the
+   pages that its fields or red flags ask for and the `core` list lacks. Check every item against
+   its page. Never change a key after seeing a run.
+3. `--estimate`, then `--run`, then `--judge`. Read 30 verdicts yourself, before looking at which
+   way each document was read, and say in the results how many you disagree with.
+4. `--sample`, mark each fact against its page, then `--report`.
+
+Decide by this, fixed before the run. A difference counts only when the two ways' ranges over the
+three repeats do not overlap and it is not down to one or two documents. If `short` is not worse
+than `matched` on either kind of item, nor on wrong facts, the skills can be shortened. If `general`
+matches `matched` too, say so plainly: the skills are not earning their upkeep on extraction. Ten
+documents can't settle any single skill.
+
 ## 8. Update the model index
 
 ```
