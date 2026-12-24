@@ -148,7 +148,7 @@ The full output of any run, including the reason a document failed, is under **A
 
 A run can end with "could not be saved" beside a document. The model's work on it is finished, but Watchdog could not write it into the investigation, most often because the disk or a synced folder refused the file. The other documents in the run are saved, and this one is left out of the briefing.
 
-Nothing it held is lost, and you will not pay to extract it twice. The reason is shown at the end of the run and in **Documents**, under **Staged, awaiting finishing**. Fix the cause, then run **Add documents** again.
+Nothing it held is lost, and you will not pay to extract it twice. The reason is shown at the end of the run and in **Documents**, under **Not yet added**, in **Read by the model, waiting to be written up**. Fix the cause, then choose **Finish them** there, or run **Add documents** again.
 
 If the reason says the stored extraction was damaged, the next run extracts that document again, which is paid for like any extraction.
 
