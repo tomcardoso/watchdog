@@ -292,6 +292,7 @@ test('every screen renders against the demo investigation', async () => {
     await page.getByRole('button', { name: 'Select', exact: true }).click()
     await page.getByRole('button', { name: /^Select all \d+ shown$/ }).click()
     await page.getByRole('button', { name: 'Keep as background' }).click()
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
     await expect(page.getByRole('button', { name: /^Background only \(\d+\)$/ })).toBeVisible({ timeout: 10_000 })
     if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'bg-documents.png') })
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'review', kind: 'contradictions' }))
@@ -304,8 +305,11 @@ test('every screen renders against the demo investigation', async () => {
     await page.getByRole('button', { name: 'Select', exact: true }).click()
     await page.getByRole('button', { name: /^Select all \d+ shown$/ }).click()
     if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'bg-select.png') })
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
+    await expect(page.getByRole('button', { name: /^Background only/ })).toBeVisible()
     await page.getByRole('button', { name: 'Not background' }).click()
     await expect(page.getByRole('button', { name: /^Background only/ })).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByRole('button', { name: 'Not background' })).toHaveCount(0)
 
     // Tooltips (one layer for the app) stay inside the window, even for a control at the top edge of
     // a panel that hides its overflow, such as the document viewer's toolbar.
@@ -453,6 +457,11 @@ test('every screen renders against the demo investigation', async () => {
     // inside the window at a small size.
     await page.setViewportSize({ width: 1000, height: 700 })
     await page.evaluate(() => (window as any).__watchdogApp.getState().setPalette(true))
+    // A question about Watchdog finds the guide, with the search and the question still first.
+    await page.locator('[cmdk-input]').fill('how do I verify a fact')
+    await expect(page.locator('[cmdk-item]', { hasText: 'Marking facts' })).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('[cmdk-item]').first()).toContainText('Search documents for')
+    if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'palette-guide.png') })
     await page.locator('[cmdk-input]').fill('port')
     await expect(page.locator('[cmdk-item]').nth(5)).toBeVisible({ timeout: 10_000 })
     {

@@ -91,7 +91,7 @@ def test_recent_run_calls_reads_whole_runs_of_the_model_newest_first(tmp_path, m
 
 
 def test_rounding_is_coarser_for_longer_times():
-    assert te._span(30, 50) == "about 1 minute"
-    assert te._span(130, 290) == "about 2 to 5 minutes"
-    assert te._span(11 * 60, 23 * 60) == "about 10 to 25 minutes"
-    assert te._span(50 * 60, 100 * 60) == "about 50 minutes to 2 hours"
+    assert te.span(30, 50) == "about 1 minute"
+    assert te.span(130, 290) == "about 2 to 5 minutes"
+    assert te.span(11 * 60, 23 * 60) == "about 10 to 25 minutes"
+    assert te.span(50 * 60, 100 * 60) == "about 50 minutes to 2 hours"
