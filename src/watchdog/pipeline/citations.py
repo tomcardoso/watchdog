@@ -73,7 +73,7 @@ def label(fact: dict) -> str:
 def warnings(fact: dict) -> list[str]:
     """What a reader must know about a fact wherever it is reused, in plain words: that it is
     inferred, that a figure or a quotation was not confirmed on the page, that the reporter
-    disputes it. One list for every place that shows a fact (D507)."""
+    disputes it. One list for every place that shows a fact (D516)."""
     from watchdog.pipeline.write_vault import _figure_verification_note, _quote_verification_note
     out = [INFERRED] if fact.get("basis") == INFERRED else []
     out += [n for note in (_figure_verification_note(fact), _quote_verification_note(fact))
