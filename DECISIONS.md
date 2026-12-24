@@ -620,6 +620,14 @@ No migration: a record saved under a longer name keeps it, and an extraction sta
 
 Tradeoff: an entity stored under a name of more than 150 bytes and met again under the cut one is joined by its name, not its id.
 
+### D505 — A release carries the exact library versions it was tested with
+
+*2026-12-24.* The app used to work out library versions on each reporter's computer, so a new install got whatever was newest that day. On 17 December PyTorch 2.16 removed a function GLiNER needs, and every install lost name detection without saying so, until a new GLiNER on 24 December happened to fix it. Each installer now carries a list for its platform with one version of every library and the hashes of its files (`gui/engine-versions/`), and installs nothing else; the Reading check builds that engine on all four platforms and reads a PDF, a scan, a Word file and a recording before the list is merged. The lists skip versions less than a week old, except Anthropic's libraries and PyTorch. Setup also loads each library, not only its files, and says which one is broken.
+
+An Intel Mac gets its own, older set: PyTorch's last build for it needs NumPy 1, and the newest GLiNER and OpenCV don't run on that. macOS 13 on Apple silicon has no ready-made build of the document reader, so it keeps the old way.
+
+Tradeoff: a fix to a library, security ones included, reaches reporters only with a Watchdog release, so the lists have to be updated for each one. An update that changes the lists downloads more than the app itself. No migration: nothing in an investigation changes.
+
 ### D506 — Deleting an investigation deletes what is kept about it outside its folder
 
 *2026-12-24.* The dialog said everything went, but only the folder, the usage rows and Obsidian's entry did. Ask Claude's conversations, the output of finished jobs and the app's pictures of first pages stayed, and so did a second copy of every conversation, and of every document read on a Claude subscription, that Claude Code writes to its own folder. `watchdog/traces.py` now removes them all, and the dialog says what Watchdog cannot remove: backups, exports and what a provider keeps. Processing's calls no longer leave a transcript, since nothing resumes them. A conversation still needs its own to be resumed, so it goes when the conversation or the investigation does. Transcripts are matched by the folder recorded inside each, because Claude Code's folder names are ambiguous. **Check vaults** lists what earlier deletions left behind and removes it when asked; nothing is swept up on its own, since a folder that is missing may only have been moved.
