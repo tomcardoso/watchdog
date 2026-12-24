@@ -1,8 +1,9 @@
-import { cpSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { Plugin } from 'vite'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
+import { sections } from './src/shared/guide'
 
 // pdf.js loads some of its pieces at run time: the decoders for JPEG 2000 and JBIG2 images (the
 // usual encodings of scanned court and government records; without them a scanned page draws
@@ -32,6 +33,20 @@ function pdfjsAssets(): Plugin {
   }
 }
 
+// The headings of docs/ and the words under each, for finding help from the ⌘K box (lib: shared/guide.ts).
+function guideIndex(): Plugin {
+  const docs = resolve('../docs')
+  return {
+    name: 'guide-index',
+    resolveId: (id) => (id === 'virtual:guide' ? '\0guide' : null),
+    load(id) {
+      if (id !== '\0guide') return null
+      const pages = readdirSync(docs).filter((f) => f.endsWith('.md'))
+      return `export default ${JSON.stringify(pages.flatMap((f) => sections(f, readFileSync(join(docs, f), 'utf8'))))}`
+    }
+  }
+}
+
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
@@ -48,7 +63,7 @@ export default defineConfig({
         '@shared': resolve('src/shared')
       }
     },
-    plugins: [react(), pdfjsAssets()],
+    plugins: [react(), pdfjsAssets(), guideIndex()],
     worker: { format: 'es' }
   }
 })

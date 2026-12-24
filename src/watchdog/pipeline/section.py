@@ -41,6 +41,7 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
+from watchdog import brief as investigation_brief
 from watchdog import config as user_config
 
 
@@ -302,8 +303,7 @@ def prompt_profile(pf: dict, *, skill_text=_UNKNOWN, brief=_UNKNOWN, model: str 
     if skill_text is _UNKNOWN:
         skill_text = largest_skill_text()
     if brief is _UNKNOWN:
-        path = (vault / "context.md") if vault is not None else None
-        brief = path.read_text(encoding="utf-8") if path is not None and path.exists() else None
+        brief = investigation_brief.read(vault) if vault is not None else None
     pages = pf.get("pages") or []
     page_count = pf.get("page_count") or len(pages)
     by_num = {p.get("page"): p.get("markdown", "") for p in pages}
