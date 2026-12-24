@@ -193,16 +193,43 @@ def test_a_rebuild_keeps_the_reporters_notes(tmp_path):
     assert text.endswith("## Notes\n\nMine.\n")
 
 
-def test_the_rebuild_notes_operation_rebuilds_the_vault(tmp_path, monkeypatch):
+def _repair(vault, monkeypatch, embedder=False):
     from watchdog import ops
+    monkeypatch.setattr("watchdog.pipeline.embed.embedder_available", lambda: embedder)
+    indexed = []
+    monkeypatch.setattr("watchdog.ops.reindex.reindex", lambda rep, v: indexed.append(v))
+    rep = ops.CollectingReporter()
+    return ops.run("repair-investigation", {}, rep, vault), rep, indexed
+
+
+def test_the_repair_writes_everything_again_from_the_records(tmp_path, monkeypatch):
     vault, _ = _marked_vault(tmp_path)
     (vault / "entities" / "person" / "x.md").unlink()
-    monkeypatch.setattr("watchdog.ops.ingest.is_vault", lambda p: True)
-    rep = ops.CollectingReporter()
-    out = ops.run("rebuild-notes", {}, rep, vault)
-    assert out["entities"] >= 1 and "No AI model was used" in rep.text
+    (vault / "timeline.md").unlink(missing_ok=True)
+    out, rep, indexed = _repair(vault, monkeypatch, embedder=True)
+    assert out["entities"] >= 1 and out["indexed"] and indexed == [vault.resolve()]
     assert rep.events[0] == {"kind": "stage", "stage": "rebuild-notes", "done": None, "total": None}
+    assert (vault / "entities" / "person" / "x.md").exists() and (vault / "timeline.md").exists()
+    assert (vault / ".claude" / "settings.json").exists()
+
+
+def test_the_repair_without_the_search_tools_still_writes_the_notes(tmp_path, monkeypatch):
+    vault, _ = _marked_vault(tmp_path)
+    (vault / "entities" / "person" / "x.md").unlink()
+    out, rep, indexed = _repair(vault, monkeypatch)
+    assert not out["indexed"] and not indexed and "search index was left as it is" in rep.warnings[0]
     assert (vault / "entities" / "person" / "x.md").exists()
+
+
+def test_the_repair_leaves_the_notes_when_a_record_cannot_be_put_back(tmp_path, monkeypatch):
+    """The records no version of which is readable: notes written from them would lose facts."""
+    vault, _ = _marked_vault(tmp_path)
+    note = vault / "entities" / "person" / "x.md"
+    before = note.read_text()
+    (vault / ".watchdog" / "registry" / "hidden.json").write_text('{"cut')
+    out, rep, indexed = _repair(vault, monkeypatch, embedder=True)
+    assert out["unrepaired"] == ["hidden.json"] and not indexed
+    assert note.read_text() == before and "left as they were" in " ".join(rep.warnings)
 
 
 def test_a_summary_written_before_a_merge_or_undo_says_it_is_out_of_date():

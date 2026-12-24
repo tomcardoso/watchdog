@@ -148,19 +148,19 @@
       <li class="stage reveal">
         <span class="stage-num">1</span>
         <span class="where local">On your computer</span>
-        <h3>Pre-processing</h3>
+        <h3>Reading</h3>
         <p>Each file is turned into text you can search. <a href="https://github.com/docling-project/docling">Docling</a> reads the layout and tables, scanned pages go through OCR one at a time, <a href="https://github.com/openai/whisper">Whisper</a> transcribes recordings, and a small model, <a href="https://github.com/urchade/GLiNER">GLiNER</a>, lists the names on each page alongside the figures and dates, so one buried in a table is less likely to be missed. Nothing is sent anywhere.</p>
       </li>
       <li class="stage reveal">
         <span class="stage-num">2</span>
         <span class="where cloud">The AI model you choose</span>
-        <h3>Processing</h3>
-        <p>A model works out what kind of record it is, then reads the whole document with a guide for that kind, noting the facts that matter and where they appear, with the list of names and figures from pre-processing as a checklist.</p>
+        <h3>Extraction</h3>
+        <p>A model works out what kind of record it is, then reads the whole document with a guide for that kind, noting the facts that matter and where they appear, with the list of names and figures from the first stage as a checklist.</p>
       </li>
       <li class="stage reveal">
         <span class="stage-num">3</span>
         <span class="where both">Both</span>
-        <h3>Post-processing</h3>
+        <h3>Finishing</h3>
         <p>Watchdog gathers every fact about each person, company and place into one note. A model decides which names refer to the same entity, flags contradictions and writes a briefing. Code then removes any citation that doesn't point to a recorded fact. It can't tell whether the fact supports the sentence, so that check is yours.</p>
       </li>
     </ol>

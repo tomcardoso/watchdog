@@ -140,7 +140,7 @@ def fake_cli(monkeypatch):
 
 
 @pytest.mark.parametrize("op", ["add", "chew", "dig", "bark", "requeue", "unreadable-retry", "reindex",
-                                "merge-entities", "undo-merge", "rebuild-notes",
+                                "merge-entities", "undo-merge", "repair-investigation",
                                 "recheck-contradictions"])
 def test_pipeline_operations_refused_while_pending(pending, wdg_home, op):
     err = call_error("jobs.start", vault=None, op=op, label="x")

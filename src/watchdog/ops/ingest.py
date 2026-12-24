@@ -151,7 +151,7 @@ def _format_cost_estimate(est: dict) -> str:
     """Render `ingest_setup.run_cost_estimate`'s result as the pre-flight estimate (#269, D403):
     the queue, then extraction and post-processing priced apart with their total, e.g.
     '18 documents · ~410 pages · est. ~2.1M tokens in for extraction' and 'Extraction about
-    $9.00-12 · post-processing about $2.10-4.40 · total about $11-16 (based on your last 3
+    $9.00-12 · finishing about $2.10-4.40 · total about $11-16 (based on your last 3
     runs)'. When the two lines are priced differently (one from history, one at list price) each
     says its own basis. A plain `cost_estimate` result (no stage lines) renders as one figure."""
     n, pages = est["documents"], est["pages"]
@@ -166,19 +166,19 @@ def _format_cost_estimate(est: dict) -> str:
         ex = f"Extraction {_fmt_dollars(extraction['cost_low'], extraction['cost_high'])}"
         if post and post["cost_low"] is not None:
             post_basis = _estimate_basis(post.get("basis"), post.get("runs_used") or 0)
-            po = f"post-processing {_fmt_dollars(post['cost_low'], post['cost_high'])}"
+            po = f"finishing {_fmt_dollars(post['cost_low'], post['cost_high'])}"
             total = f"total {_fmt_dollars(est['cost_low'], est['cost_high'])}"
             if ex_basis == post_basis:
                 line += f"\n  {ex} · {po} · {total} ({ex_basis})"
             else:
                 line += f"\n  {ex} ({ex_basis}) · {po} ({post_basis}) · {total}"
             if est.get("post_may_be_low"):
-                line += ("\n  Post-processing may cost more than shown: it also reads what this "
+                line += ("\n  Finishing may cost more than shown: it also reads what this "
                          "investigation already holds, and no earlier run here shows how much.")
         else:
             line += f"\n  {ex} ({ex_basis})"
             if post:
-                line += "\n  Post-processing is not priced: it runs on a subscription or a local model."
+                line += "\n  Finishing is not priced: it runs on a subscription or a local model."
     elif est["cost_low"] is not None:
         line += (f" ({_fmt_dollars(est['cost_low'], est['cost_high'])} "
                  f"{_estimate_basis(None, est['runs_used'])})")
@@ -521,7 +521,7 @@ def _quarantine_notice(n: int) -> str:
     document could otherwise go unmentioned."""
     return (f"{n} document{'s' if n != 1 else ''} need attention"
             + (f" — retry {'them' if n != 1 else 'it'} with Activity → Maintenance → "
-                    f"Requeue failed documents."))
+                    f"Retry failed documents."))
 
 
 @contextlib.contextmanager
@@ -666,7 +666,7 @@ def _run_finalize(vault: Path, post_model: str, post_effort: str | None = None,
     if out.get("error") or out.get("briefing_error"):
         reason = out.get("error") or out.get("briefing_error")
         say(f"The batch didn't finish: {reason}.")
-        say("Nothing is lost. Run post-processing again once the cause above is fixed "
+        say("Nothing is lost. Choose Finish on the Overview once the cause above is fixed "
             "(for a rate limit, once it resets).")
         return out
     for doc in out.get("not_saved") or []:
@@ -738,8 +738,8 @@ def _expand_paths(paths: list[str], vault: Path) -> list[Path]:
 
 def requeue_message(n: int) -> str:
     if not n:
-        return "No failed documents to requeue."
-    return f"Requeued {n} document{'s' if n != 1 else ''}. Add documents again to retry them."
+        return "No failed documents to retry."
+    return f"Put {n} document{'s' if n != 1 else ''} back in the queue. Add documents again to retry {'them' if n != 1 else 'it'}."
 
 
 def _clean(result):
@@ -1073,8 +1073,8 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
             bits.append(f"{p['entities']} entit{'ies' if p['entities'] != 1 else 'y'} to synthesize")
         detail = f" ({', '.join(bits)})" if bits else ""
         if not finalize:
-            say(f"A previous batch is waiting to be finished{detail}; post-processing will finish "
-                f"it together with this run.")
+            say(f"A previous batch is waiting to be finished{detail}; it will be finished "
+                f"together with this run.")
             if not new_docs and feed is None and not batch_pending:
                 say("Nothing new to extract.")
                 return None
@@ -1222,8 +1222,7 @@ def _process_queue(vault: Path, opts: RunOptions, *, finalize: bool, in_sample: 
     if opts.force and not opts.reextract:
         say("Re-extracting even where a saved extraction or a committed note already exists.")
     if not finalize:
-        say("Processing only, stopping after extraction. Finish the batch later under Activity → "
-            "Maintenance → Post-processing.")
+        say("Stopping after extraction. Finish the batch later with Finish on the Overview.")
     if extract_backend in BATCH_BACKENDS:
         sync_backend = "claude-api" if extract_backend == "claude-batch" else "openai"
         say(f"{extract_backend}: sectioned documents (if any) extract via {sync_backend} now; the "
@@ -1334,19 +1333,18 @@ def _print_summary(summary: dict) -> None:
             f"extracted is kept; add documents again to try saving {'them' if n != 1 else 'it'} once more.")
     pi_error = summary.get("post_ingest_error") or (summary.get("post_ingest") or {}).get("error")
     if pi_error and (summary.get("post_ingest") or {}).get("spending_limit"):
-        say("Post-processing stopped at the spending limit. Documents already committed are saved; "
+        say("Finishing the batch stopped at the spending limit. Documents already committed are saved; "
             "the rest of the batch waits to be finished.")
     elif pi_error:
-        say(f"Post-processing didn't finish: {pi_error}.")
+        say(f"The batch didn't finish: {pi_error}.")
         if (summary.get("post_ingest") or {}).get("commit_skipped"):
             # Reconciliation failed before the commit pass (#403): nothing was written yet.
-            say("Nothing was written to the investigation yet. Run post-processing again "
-                "(Activity → Maintenance → Post-processing) once the cause above is fixed "
+            say("Nothing was written to the investigation yet. Choose Finish on the Overview "
+                "once the cause above is fixed "
                 "(for a rate limit, once it resets).")
         else:
-            say("Documents are saved with their extracted claims. Run post-processing "
-                "(Activity → Maintenance → Post-processing) to complete the summaries and the "
-                "briefing.")
+            say("Documents are saved with their extracted claims. Choose Finish on the Overview "
+                "to complete the summaries and the briefing.")
     elif (summary.get("post_ingest") or {}).get("briefing_skipped"):
         say("Briefing skipped; entities summarized and the timeline rebuilt.")
     usage = summary.get("usage")
@@ -1360,8 +1358,8 @@ def _print_summary(summary: dict) -> None:
     elif summary.get("cancelled") and not summary.get("spending_limit"):
         say("Add documents again to process the remaining ones.")
     elif summary.get("finalize_skipped"):
-        say(f"Extraction staged ({ext} document{'s' if ext != 1 else ''}); finish it under "
-            f"Activity → Maintenance → Post-processing.")
+        say(f"Extraction staged ({ext} document{'s' if ext != 1 else ''}); finish it with "
+            f"Finish on the Overview.")
 
 
 def finish(vault: Path, opts: RunOptions) -> dict | None:

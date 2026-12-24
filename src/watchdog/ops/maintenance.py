@@ -1,5 +1,5 @@
-"""Maintenance operations (D298): the timeline and the notes rebuilt from stored data, the
-watchlist check, and an investigation's Claude setup refreshed. None calls a model.
+"""Maintenance operations (D298): the timeline rebuilt, an investigation repaired from its own
+records, and the watchlist check. None calls a model.
 
 The search index (`ops.reindex`), the graph export (`ops.export`), the copy for troubleshooting
 (`ops.troubleshoot`) and the entity operations (`ops.merge`, `ops.entities`) live in their own
@@ -26,27 +26,10 @@ def rebuild_timeline(rep, vault: Path) -> dict:
     return {"dates": dates, "events": events}
 
 
-@op("rebuild-notes", engine="index")
-def rebuild_notes(rep, vault: Path) -> dict:
-    """Rewrite every entity and document note from stored data, with no model call (I13, D280).
-    The reporter's own Notes sections are kept."""
-    from watchdog.pipeline import entity_notes
-    require_vault(vault)
-    rep.progress("stage", stage="rebuild-notes", done=None, total=None)
-    out = entity_notes.rebuild(vault)
-    rep.log(f"Rebuilt {out['entities']} entity notes and {out['documents']} document notes from the "
-            "stored facts. No AI model was used.")
-    return {"entities": out["entities"], "documents": out["documents"]}
-
-
-@op("repair-records")
-def repair_records(rep, vault: Path) -> dict:
-    """Put each damaged record file's last good version back from the investigation's history,
-    keeping the damaged file (D452), and rebuild the notes from the records."""
-    from watchdog import projects
-    from watchdog.pipeline import entity_notes, repair, timeline
-    require_vault(vault)
-    projects.check_locks(vault)
+def _put_records_back(rep, vault: Path) -> dict:
+    """Each damaged record file's last good version back from the investigation's history, the
+    damaged file kept (D452)."""
+    from watchdog.pipeline import repair
     out = repair.repair(vault)
     for r in out["restored"]:
         rep.log(f"Put back {r['file']} as it was recorded on {(r['from'] or '')[:10]}.")
@@ -55,6 +38,52 @@ def repair_records(rep, vault: Path) -> dict:
     for name in out["unrepaired"]:
         rep.warn(f"{name} has no good version in this investigation's history, so it was left as it "
                  "is. Restore it from a backup of the investigation's folder.")
+    return out
+
+
+@op("repair-investigation", engine="index")
+def repair_investigation(rep, vault: Path) -> dict:
+    """Write again, from the stored records, everything Watchdog can (D526): damaged record files,
+    every entity and document note (I13, D280), the timeline page, Claude's setup and the search
+    index. No model call. The reporter's own Notes sections are kept."""
+    from watchdog import projects, vault as vault_setup
+    from watchdog.ops.reindex import reindex
+    from watchdog.pipeline import embed, entity_notes, timeline
+    from watchdog.pipeline.json_io import _read_json_or
+    require_vault(vault)
+    projects.check_locks(vault)
+    out = _put_records_back(rep, vault)
+    if out["unrepaired"]:
+        # Notes written from records that can't be read would lose what the good ones hold.
+        rep.warn("The notes, the timeline and the search index were left as they were.")
+        return {**out, "entities": 0, "documents": 0, "indexed": False}
+    rep.progress("stage", stage="rebuild-notes", done=None, total=None)
+    notes = entity_notes.rebuild(vault, index_search=False)
+    timeline.rebuild_timeline(vault, quiet=True)
+    vault_setup.refresh_claude_setup(vault, projects.name_for(vault))
+    rep.log(f"Wrote {_plural(notes['entities'], 'entity note')}, {_plural(notes['documents'], 'document note')} "
+            "and the timeline again from the records.")
+    # The search packages may still be downloading (D272); everything else is worth having without them.
+    indexed = False
+    if _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {}):
+        if embed.embedder_available():
+            rep.progress("stage", stage="reindex", done=None, total=None)
+            reindex(rep, vault)
+            indexed = True
+        else:
+            rep.warn("The search index was left as it is: the search tools are not installed.")
+    return {**out, "entities": notes["entities"], "documents": notes["documents"], "indexed": indexed}
+
+
+@op("repair-records")
+def repair_records(rep, vault: Path) -> dict:
+    """Put damaged record files back, and the notes and timeline with them, for the check over
+    every investigation in Settings."""
+    from watchdog import projects
+    from watchdog.pipeline import entity_notes, timeline
+    require_vault(vault)
+    projects.check_locks(vault)
+    out = _put_records_back(rep, vault)
     if out["restored"] and not out["unrepaired"]:
         entity_notes.rebuild(vault, index_search=False)
         timeline.rebuild_timeline(vault, quiet=True)
@@ -83,15 +112,3 @@ def watchlist_check(rep, vault: Path) -> dict:
     rep.log(f"{_plural(len(hits), 'match', 'matches')} ({_plural(n_terms, 'term')}, "
             f"{_plural(n_docs, 'document')}), listed in Review → All open items → Alerts.")
     return {"documents": len(documents), "hits": len(hits), "file": relpath}
-
-
-@op("refresh-claude-setup", kind="action")
-def refresh_claude_setup(rep, vault: Path) -> dict:
-    """Bring the investigation's Claude setup up to this version of Watchdog: the shortcut
-    commands, `.claude/settings.json` (written whole from the current rules) and Watchdog's
-    section of `.claude/CLAUDE.md`. The reporter's notes below the end marker are kept."""
-    from watchdog import projects, vault as vault_setup
-    require_vault(vault)
-    vault_setup.refresh_claude_setup(vault, projects.name_for(vault))
-    rep.log("Updated the shortcuts, Claude's instructions and Claude's settings for this investigation.")
-    return {"updated": True}

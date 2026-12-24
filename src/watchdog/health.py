@@ -151,13 +151,13 @@ def check(vault: Path) -> dict:
 
 # What the reporter is told about each kind of damage: its title and what fixes it.
 _KINDS = (
-    ("missing_notes", "Notes that are missing", "Rebuild notes, on this screen, writes them again from the records."),
+    ("missing_notes", "Notes that are missing", "Choose Repair, below, to write them again from the records."),
     ("orphaned_notes", "Notes with no record", "These may be pages you added yourself. Watchdog leaves them alone."),
-    ("missing_fields", "Notes missing details Watchdog writes", "Rebuild notes writes them again."),
+    ("missing_fields", "Notes missing details Watchdog writes", "Choose Repair, below, to write them again."),
     ("dead_links", "Links that lead nowhere", "Correct the link on the page that holds it, or remove it."),
     ("index_mismatches", "Lists that disagree with the records",
      "Adding any document writes the lists again. If this stays, export a diagnostics report."),
-    ("missing_files", "Pages that are missing", "Rebuild the timeline, on this screen; the processing history is "
+    ("missing_files", "Pages that are missing", "Repair, below, writes the timeline again; the processing history is "
      "written by the next run."),
     ("old_lock", "A lock left by a run that stopped", "The next run clears it."),
 )
@@ -173,6 +173,9 @@ def _example(item) -> str:
 def for_reporter(vault: Path, examples: int = 5) -> dict:
     """`check`, as the app shows it: only what is damaged, in plain words."""
     report = check(vault)
+    # A link to a missing note is that note's problem, and goes when the note comes back.
+    missing = {n["note"] for n in report["missing_notes"]}
+    report["dead_links"] = [d for d in report["dead_links"] if d["link"].removesuffix(".md") not in missing]
     problems = []
     for kind, title, fix in _KINDS:
         found = report.get(kind)

@@ -23,7 +23,7 @@ sha), and the `reindex` operation rebuilds the indexes from the registry — so 
 leaves them in place rather than half-deleting a note a journalist may have annotated.
 The source file stays wherever pre-processing (`chew`) already put it, in `.watchdog/staging/<sha256>/` — this command never touches it.
 
-To process it again later, the `requeue` operation (Requeue failed documents) moves the queue
+To process it again later, the `requeue` operation (Put back, on the Documents screen) moves the queue
 file back; the next processing run then extracts it.
 """
 

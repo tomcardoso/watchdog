@@ -3106,7 +3106,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
     out: dict = {"synthesized": 0, "timeline_collisions": 0, "briefing": None,
                  "merged": [], "contradictions": []}
     print()
-    _say("Post-processing")
+    _say("Finishing the batch")
 
     # 0. Contradictions — the post-commit half of reconciliation (D118, D128). Merges were applied
     # before the commit; contradictions wait until now because `contradiction.run` validates document
@@ -4007,7 +4007,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         except Exception as e:   # post-ingest is enrichment — never let it crash a saved batch
             summary["post_ingest_error"] = str(e)
             print()
-            _say(f"Post-processing incomplete — {e}")
+            _say(f"The batch is not finished — {e}")
             _say("Everything extracted is kept. Add documents again to finish.")
     _run.board = None
     state = "rate-limited" if summary["rate_limited"] else ("cancelled" if cancelled_flag else "complete")

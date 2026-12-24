@@ -239,9 +239,9 @@ def _resolve_workers(
     # A worker count below 1 reaches ThreadPoolExecutor's own `max_workers must be greater than
     # 0` ValueError (#636) — catch it here with a clear message instead.
     if explicit_pre is not None and explicit_pre < 1:
-        sys.exit(f"Error: The pre-processing worker count must be at least 1 (got {explicit_pre}).")
+        sys.exit(f"Error: The number of files read at once must be at least 1 (got {explicit_pre}).")
     if explicit_chunk is not None and explicit_chunk < 1:
-        sys.exit(f"Error: The chunk worker count must be at least 1 (got {explicit_chunk}).")
+        sys.exit(f"Error: The number of parts read at once must be at least 1 (got {explicit_chunk}).")
 
     cfg = user_config.read()
 
@@ -902,7 +902,7 @@ def _run_ingest_inner(
             _chew_files(vault, incoming, workers, chunk_workers, files, stop,
                         set_aside)
     except machine_lock.WaitCancelled:
-        print("\n  Cancelled before pre-processing started. The files remain in incoming/.\n")
+        print("\n  Cancelled before reading started. The files remain in incoming/.\n")
 
 
 def _finished(futures, stop: threading.Event | None):
@@ -938,7 +938,7 @@ def _waiting_for_preprocessing(holders: list[dict]) -> None:
     other = next((h.get("vault") for h in holders if h.get("vault")), None)
     progress.emit("waiting", stage="chew", reason="pre-processing", vault=other)
     where = f" in {Path(other).name}" if other else " in another investigation"
-    print(f"\n  Waiting for pre-processing{where} to finish: one investigation pre-processes "
+    print(f"\n  Waiting for the files{where} to be read: one investigation reads files "
           f"at a time on this computer.\n", flush=True)
 
 

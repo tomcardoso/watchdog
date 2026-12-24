@@ -803,8 +803,8 @@ function OptionsForm({ options, setOptions }: { options: RunOptions; setOptions:
         <h4>Speed and behaviour</h4>
         <div className="add-grid">
           {num('concurrency', 'Documents at once', 'Extracted in parallel.')}
-          {num('chew_workers', 'Pre-processing: files at once', 'Parallel file workers while pre-processing.')}
-          {num('chunk_workers', 'Pre-processing: parts at once', 'Parallel workers within one file.')}
+          {num('chew_workers', 'Files read at once', 'How many files are converted to text side by side.')}
+          {num('chunk_workers', 'Parts of a large PDF read at once', 'How many pieces of one file are read side by side.')}
         </div>
         <div className="col" style={{ marginTop: 10 }}>
           <label className="row add-switch">

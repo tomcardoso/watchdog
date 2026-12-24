@@ -111,8 +111,8 @@ def test_a_chew_waits_while_another_investigation_pre_processes(tmp_path, monkey
         ppb._run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
     assert events == [("waiting", {"stage": "chew", "reason": "pre-processing", "vault": str(other)})]
     out = capsys.readouterr().out
-    assert "Waiting for pre-processing in Harbour contracts" in out
-    assert "Cancelled before pre-processing started" in out
+    assert "Waiting for the files in Harbour contracts to be read" in out
+    assert "Cancelled before reading started" in out
     assert f.exists() and list(queue.glob("*.json")) == []
 
 

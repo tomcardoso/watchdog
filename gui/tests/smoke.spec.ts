@@ -302,7 +302,7 @@ test('every screen renders against the demo investigation', async () => {
     const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z')
     writeFileSync(lockFile, `pid: 1\nhost: newsroom-laptop\nmachine: 0123456789abcdef\nlabel: cli\nstarted_at: ${now}\n`)
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'activity', tab: 'maintenance' }))
-    await expect(page.getByText('Requeue failed documents').first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('Retry failed documents').first()).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText('Release a stuck lock')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Release lock|Force release|Unlock/ })).toHaveCount(0)
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'documents' }))

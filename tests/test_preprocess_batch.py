@@ -325,7 +325,7 @@ def test_resolve_workers_rejects_non_positive_explicit_pre(tmp_path, monkeypatch
     files = [tmp_path / "a.pdf"]
     files[0].write_bytes(b"")
     monkeypatch.setenv("HOME", str(tmp_path))
-    with pytest.raises(SystemExit, match="pre-processing worker count"):
+    with pytest.raises(SystemExit, match="files read at once"):
         _resolve_workers(files, explicit_pre=bad_value)
 
 
@@ -335,7 +335,7 @@ def test_resolve_workers_rejects_non_positive_explicit_chunk(tmp_path, monkeypat
     files = [tmp_path / "a.pdf"]
     files[0].write_bytes(b"")
     monkeypatch.setenv("HOME", str(tmp_path))
-    with pytest.raises(SystemExit, match="chunk worker count"):
+    with pytest.raises(SystemExit, match="parts read at once"):
         _resolve_workers(files, explicit_pre=None, explicit_chunk=bad_value)
 
 

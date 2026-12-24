@@ -399,7 +399,7 @@ runs the embedding model after extraction.
 
 **Failure.** A document whose extraction or post-flight fails is logged to `processing.log` and moved
 to `queue/_failed/` by `abort.run`, keeping section checkpoints so a retry resumes.
-The `requeue` operation (Requeue failed documents) puts failed documents back. A file pre-processing
+The `requeue` operation ("Put back" on Documents) puts failed documents back. A file pre-processing
 could not read sits in `incoming/failed/`; `unreadable-retry` moves it back into `incoming/` and
 the app's main process moves it to the system trash (`gui/src/main/setAside.ts`), both from the
 Documents screen (D363). The same Remove empties `incoming/skipped/` (D450).
@@ -441,8 +441,8 @@ entity lists the document, else the merge log's chain from a merged-away id to a
 it, ignoring undone merges. The commit pass renders the notes of every entity a flush touched,
 once, before the registries persist (`RegistryBatch.render_notes`). A reporter's mark re-renders
 the fact's entities' notes when the registry lock is free, else queues them in
-`registry/notes-stale.json` for the next flush. `entity_notes.rebuild` (the Maintenance job "Rebuild
-notes") rewrites every entity and document note from the registries and stored extractions with no
+`registry/notes-stale.json` for the next flush. `entity_notes.rebuild` (part of Maintenance's "Repair
+this investigation", D526) rewrites every entity and document note from the registries and stored extractions with no
 model call; rebuilding the demo after deleting every note gives identical files. Timeline events live in the registry and
 `timeline.md`; the note's chronological Facts list replaces its old Timeline section.
 
@@ -597,7 +597,7 @@ Code makes and checks every one; no model ever writes a link a reader sees unche
 - **Pages a session writes** (`queries/`, `wiki/`, research memos, also briefings):
   never rewritten. `check_text`/`check_vault` resolve every link and report found, not found and
   disputed; the app calls `vault.citations` for each page it renders and shows a dangling one as
-  "source not found", a session's `check_citations` tool and Maintenance → Check citations list
+  "source not found", a session's `check_citations` tool and Maintenance → Check for problems list
   them all. A session's `search` tool gives each passage and corpus hit the facts on its page with
   their `cite` link, so a session cites what it found.
 
@@ -1061,8 +1061,8 @@ with folder access, and Write never replaces an existing `briefings/` page, D460
 tool within one scope (a folder, a web site, an entity, one command), never the whole tool. The
 vault's own `.claude/settings.json` carries the same rules without hooks, for Claude Code opened on
 the folder outside the app, which gets the instructions and rules but no tools and no hooks; the
-`refresh-claude-setup` operation rewrites it with the commands and `CLAUDE.md`, and the app runs
-the same refresh (`vault.refresh_claude_setup`, writing only what differs) before a conversation
+app rewrites it with the commands and `CLAUDE.md` (`vault.refresh_claude_setup`, writing only what
+differs) before a conversation
 starts or resumes, where Watchdog has folder access (D354). The limit of all
 this: the Anthropic key still reaches the Claude Code process as `ANTHROPIC_API_KEY` in API-key mode,
 and nothing the session can start runs a command, so nothing else sees it.
@@ -1261,7 +1261,7 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   the key), in the vault's usage files and `telemetry.db`.
 - **Record skills (D21).** Global: the package's `skills/records/` plus `~/.watchdog/skills/records/`
   (user skills override by name). Read directly, never copied into a vault.
-- **Claude Code commands.** `/watchdog-query`, `-surface`, `-request`, `-entity`, `-context`, copied into each vault by `projects-new`, `refresh-claude-setup` and
+- **Claude Code commands.** `/watchdog-query`, `-surface`, `-request`, `-entity`, `-context`, copied into each vault by `projects-new`, `repair-investigation` and
   before every conversation (`vault.install_commands`, which also removes a `watchdog-*` command no
   longer shipped, D354; one of the three retired in D509, typed or in an older chat, runs as a query). `/watchdog-query` can call the
   `search` tool as a semantic lane (D44, D299).

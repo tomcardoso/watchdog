@@ -88,7 +88,7 @@ test('a folder added with the run: its reading is Read, and its documents are ex
 })
 
 test('reading that waits for another investigation says so, until the run ends', () => {
-  const waitingFor = 'Waiting for pre-processing in Harbour contracts to finish'
+  const waitingFor = 'Waiting for the files in Harbour contracts to be read'
   assert.equal(buildTrack({ ...base, phase: 'reading', waitingFor }).headline, waitingFor)
   assert.equal(buildTrack({ ...base, phase: 'running', confirm: 'auto', run: run({}), waitingFor }).headline, waitingFor)
   assert.notEqual(buildTrack({ ...base, phase: 'done', confirm: 'auto', run: run({}), runEnded: 'done', waitingFor }).headline, waitingFor)

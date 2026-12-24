@@ -28,7 +28,7 @@ shapes lives in `gui/src/shared/api.ts`; keep the two in step.
 - **Engine setup (D272).** While the app's engine is still installing its background phase, the
   main process starts the server with `WATCHDOG_ENGINE_PENDING=1`. `jobs.start` and `action.run`
   then refuse every operation whose `engine` is `add` (`add`, `chew`, `dig`, `bark`,
-  `requeue`, `unreadable-retry`) or `index` (`reindex`, `merge-entities`, `merge-entity-pairs`, `merge-entity-group`, `undo-merge`, `rebuild-notes`,
+  `requeue`, `unreadable-retry`) or `index` (`reindex`, `merge-entities`, `merge-entity-pairs`, `merge-entity-group`, `undo-merge`, `repair-investigation`,
   `recheck-contradictions`, `migrate`) with `RpcError(code="engine_not_ready", data={"op"})`, and `search.query` skips the
   meaning-based lane (`semantic_pending: true`). `engine.setReady` lifts it in place.
 - Errors meant for the user raise `RpcError("plain sentence")`. A `SystemExit` raised by library
@@ -357,7 +357,7 @@ unknown operation or key, a missing required one or a value of the wrong type is
 | `merge-entity-pairs` | yes | `{keep: string[], merge: string[]}` | `{merged, failed, skipped}`, each `[{keep, merge, keep_name, merge_name, error?}]`; exit 1 when any failed. One `merge-entities` merge per pair, in order; a failure does not stop the rest (D328) | index |
 | `merge-entity-group` | yes | `{keep, merge: string[]}` | `merge-entity-pairs`' result plus `left_out: [{id, name, not_same_as, not_same_as_name}]`; exit 1 when any failed. Each record merged into `keep` through `merge-entity-pairs`; a record marked Not the same as `keep` or as one merged before it is left out (D402) | index |
 | `undo-merge` | yes | `{id}` | `{split_name, keep_name, documents, facts}` | index |
-| `rebuild-notes` | yes | — | `{entities, documents}` (D280) | index |
+| `repair-investigation` | yes | — | `{restored, set_aside, unrepaired, kept_in, entities, documents, indexed}` — damaged records put back, then notes, timeline, Claude's setup and search index written again (D526) | index |
 | `repair-records` | yes | — | `{restored: [{file, from}], set_aside, unrepaired, kept_in}`: damaged record files put back from history (D452) | — |
 | `recheck-contradictions` | yes | `{ids?, all?}` | `recheck.run`'s result (D287) | index |
 | `migrate` | yes | — | `migrations.run`'s result (D336): `{steps: [{id, title, complete, summary}], applied, pending, stopped, spending_limit, error, rebuilt}`; exit code 2 at the spending limit, 1 on a failed call | index |
@@ -371,7 +371,6 @@ unknown operation or key, a missing required one or a value of the wrong type is
 | `rebuild-timeline` | yes | — | `{dates, events}` | |
 | `watchlist-check` | yes | — | `{documents, hits, file?}` | |
 | `export` | yes | `{format?: "csv"\|"cypher", output?}` | `{format, output}` | |
-| `refresh-claude-setup` | yes | — | `{updated}` | |
 | `research-fetch` | yes | `{file?}` | `{}` | |
 | `fetch-links` | yes | `{targets}` | `{}` | |
 | `download-model` | no | `{model}` | `{model}` (D273) | |
