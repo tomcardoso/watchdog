@@ -314,7 +314,7 @@ def refresh_setup(vault: Path) -> None:
 def first_prompt(vault: Path, mode: str, text: str | None) -> str | None:
     """The session's opening prompt: for Ask, the query skill on the question (the bare question
     when the vault has no `/watchdog-query`, since an unknown slash command would lose it)."""
-    # Line breaks stay: a pasted list or table is unreadable as one line (D502).
+    # Line breaks stay: a pasted list or table is unreadable as one line (D503).
     text = "\n".join(line.rstrip() for line in (text or "").strip().splitlines())
     if mode == "ask":
         if not text:

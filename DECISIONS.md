@@ -4080,7 +4080,7 @@ No migration: the names a merge already replaced can't be recovered. Undoing a m
 
 Tradeoff: a question the reporter walked away from is paid for in full, up to the conversation's limit, unless they press Stop. No migration: saved conversations are read as before.
 
-### D502 — A conversation can be about one page, and knows what was added when
+### D503 — A conversation can be about one page, and knows what was added when
 
 *2026-12-24.* A reporter's first question after a batch was "what's in the ones I just added?", and nothing led to it: Claude had no date added, no summaries in its document list, and had to work back from a briefing. `find_documents` now gives both, and lists a briefing's batch (read from the page's own list of documents, else from the days they were added). A question asked from a briefing, a document or an entity carries that page in its first words, `About “title” (path): `, rather than in a hidden field, so the saved conversation, the resumed one and Claude all read the same thing. The document button no longer sends "What does this show?" by itself: the document's summary answers that for nothing.
 
@@ -4088,7 +4088,7 @@ Three smaller corrections. A pasted list or table keeps its line breaks in the f
 
 Tradeoff: the prefix is visible text a reporter could type by accident; it needs curly quotes and a path to match. The allegation rule is unmeasured. No migration: the list is read from what is stored, and the instructions refresh when a conversation starts (D354).
 
-### D503 — Saved answers are found by later conversations
+### D504 — Saved answers are found by later conversations
 
 *2026-12-24.* A page saved from a conversation was outside both search indexes and the primer, so the next conversation worked the same question out again, or contradicted the page without knowing it existed. The primer now lists saved answers and threads by title, search covers them, and the query command starts from them. A page counts the documents added since it was written that name an entity it links to, because an old answer read as current is worse than none. `save_page` writes the day itself: a model's idea of today's date can't be relied on for that count.
 

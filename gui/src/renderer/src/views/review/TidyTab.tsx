@@ -118,7 +118,7 @@ function PairDoc({ label, doc, fallback }: { label: string; doc?: DocumentRow; f
 
 /** The question Ask Claude opens with for a lead or a gap: who or what the entity is, with the
  * documents that name it when there are any. */
-/** Drafts one records request for these documents, through the request command (D502). */
+/** Drafts one records request for these documents, through the request command (D503). */
 export function requestPrompt(what: string[], source?: string): string {
   const head = `/watchdog-request One request${source ? ` to ${source}` : ''} for:`
   return what.length === 1 && !source ? `/watchdog-request ${what[0]}` : `${head}\n${what.map((w) => `- ${w}`).join('\n')}`

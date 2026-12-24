@@ -47,7 +47,7 @@ interface Props {
   view: 'ask' | 'research' | 'context'
   session?: string
   prompt?: string
-  /** Open an empty box for a question about this page (D502). */
+  /** Open an empty box for a question about this page (D503). */
   about?: About
   /** Start a session of this mode as soon as the screen opens (the Overview's “Read it”). */
   autoStart?: ChatMode
