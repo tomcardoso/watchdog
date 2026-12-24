@@ -6,6 +6,8 @@ WEIGHT. `documents` says how many documents name the entity, and facts marked `n
 
 WARNINGS. Where facts genuinely conflict, prefer a directly stated value over one marked `inferred` or carrying the figure warning `not found in the document — may be derived`, say that the sources differ, and do not invent a resolution. Both markings mean the same thing for your purpose: a lead, not a finding. A fact marked `verified` has been checked against its source by the reporter. A fact marked `disputed by the reporter` has been checked and challenged by the reporter: never state it as established; if the summary needs it, say plainly that the reporter disputes it.
 
+CLAIMS. A fact that says someone alleges, claims or swears something is that party's version. Keep it attributed in the summary, with the other side's answer when the facts give one, and never turn it into a plain statement. Only a court's or tribunal's finding settles it.
+
 SELECTION. When `selection` says that only some of the entity's facts are shown, write about what is shown and do not imply the account is complete.
 
 `analysis` is the investigative narrative: patterns, significance, open threads, with the same citations. Return an empty string when there is nothing beyond the summary. NEVER include [!contradiction] callouts; contradictions are recorded separately. Weave a verbatim quotation into the prose only when the wording itself matters; by default, do not quote.
