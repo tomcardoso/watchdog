@@ -363,7 +363,7 @@ Claude works mostly from the facts Watchdog recorded and the notes built from th
 
 When Claude suggests one of these shortcuts in an answer, it appears as a button: click it to put the shortcut in the box, then add to it or press Enter. A page Claude saves is named in its answer as a link that opens the page in [Reports](#reports).
 
-A selector chooses the Claude model for new conversations: Sonnet, the default, or Haiku, which is cheaper and suits simpler questions. Ask Claude always runs on Claude, whatever the other steps use.
+A selector chooses the Claude model for new conversations: Sonnet, the default, or Haiku, which is cheaper and suits simpler questions. Ask Claude always runs on Claude, whatever the other steps use, so asking a question sends text from the investigation to Anthropic. If only a [local model](models-and-cost.md#local-and-self-hosted-models) has read the documents, Watchdog asks you first, once for each investigation.
 
 The conversation's header shows what it has cost so far and what the last answer cost. Each conversation has a spending limit, US$5 by default; when it is reached, Watchdog stops the conversation, even in the middle of an answer. See [A spending limit for one conversation](models-and-cost.md#a-spending-limit-for-one-conversation).
 

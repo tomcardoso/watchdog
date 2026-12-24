@@ -1285,7 +1285,7 @@ export interface Methods {
   'research.status': [{ vault: string }, ResearchStatus]
   'research.dismiss': [{ vault: string; urls: string[] }, { removed: number }]
 
-  'chat.start': [{ vault: string; mode: ChatMode; model?: string | null; prompt?: string }, { session: string }]
+  'chat.start': [{ vault: string; mode: ChatMode; model?: string | null; prompt?: string; confirmed?: boolean }, { session: string }]
   'chat.send': [{ session: string; text: string }, { ok: boolean }]
   'chat.interrupt': [{ session: string }, { ok: boolean }]
   // The screen no longer shows it: a turn in progress carries on (D501).

@@ -16,7 +16,7 @@ Watchdog is built around Claude and uses it by default. It can reach Claude in t
 **Paid with** has a line for each kind of work:
 
 - **Adding documents**: one line per provider your steps use, naming the steps it pays for. A line for Claude offers your Claude subscription or any of your Anthropic keys; a line for another provider offers that provider's keys, and shows the key as plain text when you have only one. We recommend an **API key** for Claude here. With the default model it costs roughly US$1 per 1,000 pages, and it has no usage limit to run into.
-- **Ask Claude**: questions, which always run on Claude. Choose your Claude subscription or an Anthropic key; it can be a different key from the one adding documents uses. We recommend your **subscription** here, if you have one: a conversation costs nothing extra on it unless your Claude account has extra usage turned on, and its limit is rarely a problem for questions.
+- **Ask Claude**: questions, which always run on Claude. Choose your Claude subscription or an Anthropic key; it can be a different key from the one adding documents uses. We recommend your **subscription** here, if you have one: a conversation costs nothing extra on it unless your Claude account has extra usage turned on, and its limit is rarely a problem for questions. First check whether your account lets Anthropic [train on what you send](#what-each-provider-may-do-with-your-text).
 
 **Add a key…** in any menu takes you to **Keys**, with the form for that provider open. An investigation can bill a different key from its Overview. Until you choose, adding your first Anthropic key sets Claude to use it, and Ask Claude follows the steps' choice until you set it on its own.
 
@@ -72,6 +72,22 @@ Effort levels vary by model. Every current Claude and OpenAI model takes all fiv
 
 **DeepSeek charges by the clock.** Every rate doubles during its [peak hours](https://api-docs.deepseek.com/quick_start/pricing), 01:00 to 04:00 and 06:00 to 10:00 UTC (21:00 to 00:00 and 02:00 to 06:00 Eastern), Monday to Friday. A daytime run in North America is off-peak; an overnight weekday batch may not be. Watchdog prices each call at the rate in force when it is made.
 
+### What each provider may do with your text
+
+Watchdog shows a line about this wherever you add a key or sign in. This is what each provider's own pages said on December 24, 2026; they change, so follow the link before you rely on one.
+
+| Provider | Used to train or improve its models? | Kept for |
+|---|---|---|
+| Claude, on a Pro or Max plan ([source](https://code.claude.com/docs/en/data-usage)) | Yes, if the setting in your Claude account is on; you can [turn it off](https://claude.ai/settings/data-privacy-controls) | Five years with the setting on, 30 days with it off |
+| Claude, on an API key ([source](https://code.claude.com/docs/en/data-usage)) | No, unless you sign up to share it | 30 days, normally |
+| OpenAI ([source](https://developers.openai.com/api/docs/guides/your-data)) | No, unless you choose to share it | Up to 30 days, normally, to check for abuse |
+| Google Gemini, on a project with billing turned on ([source](https://ai.google.dev/gemini-api/terms)) | No | "A limited period" |
+| Google Gemini, without billing ([source](https://ai.google.dev/gemini-api/terms)) | Yes, and people may read it. Google says not to submit sensitive, confidential or personal information | Not stated |
+| DeepSeek ([source](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html)) | Its privacy policy allows it, unless you ask it not to. It does not say clearly how that applies to a key | See the policy; stored in China |
+| OpenRouter ([source](https://openrouter.ai/docs/guides/privacy/provider-logging)) | Depends on the company it passes your text to; you can refuse those that train on it in your OpenRouter account | The same |
+
+A Claude plan is the one route where a setting you may never have looked at decides this, and it is the one we suggest for questions. Check the setting before you start.
+
 ## Local and self-hosted models
 
 A model on your own computer or network costs nothing per page, and the text of your documents is not sent to a provider while they are read.
@@ -80,7 +96,7 @@ A model on your own computer or network costs nothing per page, and the text of 
 
 `local` works with any server that speaks the OpenAI-compatible format: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server, [vLLM](https://github.com/vllm-project/vllm) and others. Set **Local model URL** (for example `http://localhost:11434/v1`, Ollama's default), choose a model such as `local:llama-3.3-70b` for a step, and set **Local context window** to the model's real figure, since Watchdog cannot work it out (left unset, it assumes a conservative 8,000 tokens). Most local servers need no key.
 
-When every step of a run uses `local` and the address is on this computer (`localhost`, `127.0.0.1`), Watchdog skips the public-records pause, since nothing goes to anyone else's server. A server at any other address, even on your own network, is another computer, so the pause still appears. Watchdog cannot see what your server does with the text.
+When every step of a run uses `local` and the address is on this computer (`localhost`, `127.0.0.1`), Watchdog skips the public-records pause, since nothing goes to anyone else's server. The first time you use Ask Claude in an investigation read only by a local model, it asks before sending anything to Anthropic. A server at any other address, even on your own network, is another computer, so the pause still appears. Watchdog cannot see what your server does with the text.
 
 **A caveat:** the pipeline demands strictly structured answers, which is the hardest thing to get reliably from a small local model. When it goes wrong, the run doesn't crash; the extraction just comes back thinner, which is easy to miss. Local models have not been through Watchdog's benchmark. Try the classifier and finishing steps locally first, and be sceptical of a local extractor on dense legal or financial material. Usage shows a local call's cost as $0, with a note that it spent time instead.
 
@@ -239,7 +255,7 @@ All the models are close on clear speech. The difference shows on a bad line, a 
 
 | Field | Default | What it controls |
 |---|---|---|
-| <a id="auto-approve"></a>Auto-approve | off | Skips the public-records pause when every step of the run uses your Claude subscription, showing a one-line notice instead. A run where any step uses a paid API key always asks. Turn it on only if you already check that what you add is public record. |
+| <a id="auto-approve"></a>Auto-approve | off | Skips the public-records pause when every step of the run uses your Claude subscription, showing a one-line notice instead. A run where any step uses a paid API key always asks, because it costs money; a subscription is not the more private route ([what each provider may do](#what-each-provider-may-do-with-your-text)). Turn it on only if you already check that what you add is public record. |
 | Extraction concurrency | `20` (`3` on a Claude subscription) | Documents extracted at once. |
 | Extraction token budget | `auto` | A cap on tokens per minute. `auto` uses the limit your provider reports; a Claude subscription reports none, so there it sets no cap. |
 | Classify pages | `3` | Opening pages shown to the classifier. In testing, 3 found the right type more often than 5. Raise it if your documents often start with several cover pages. |

@@ -1,5 +1,6 @@
 """Chat sessions (`watchdog.gui.chat`) with the Agent SDK client faked: no network, no Claude Code."""
 
+import json
 import time
 from pathlib import Path
 
@@ -956,6 +957,36 @@ def test_ask_claude_opens_a_real_session_in_the_sample(env, monkeypatch):
     with pytest.raises(rpc.RpcError) as e:
         api.start(str(vault), "context")
     assert e.value.code == "sample"
+
+
+def _usage(vault, *backends):
+    d = vault / ".watchdog" / "registry" / "usage"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "usage-2026-01-01-0000.json").write_text(json.dumps(
+        {"calls": [{"task": "extract", "backend": b, "model": "m"} for b in backends], "totals": {}}))
+
+
+def test_the_first_conversation_after_local_only_processing_is_confirmed(env):
+    """Nothing of such an investigation has left the computer, so the reporter is asked once (D514)."""
+    vault, events = env
+    _usage(vault, "local", "local")
+    for mode in ("ask", "context"):
+        with pytest.raises(rpc.RpcError) as e:
+            api.start(str(vault), mode, prompt="who?")
+        assert e.value.code == "first_cloud_use"
+    assert not FakeClient.instances and api.list_chats(str(vault)) == []
+    api.start(str(vault), "ask", prompt="who?", confirmed=True)
+    _wait_state(events)
+    del events[:]
+    api.start(str(vault), "ask", prompt="and now?")
+    _wait_state(events)                 # a turn left running would reach into the next test
+
+
+def test_a_conversation_is_not_confirmed_once_a_provider_has_read_something(env):
+    vault, events = env
+    _usage(vault, "local", "openai-api")
+    api.start(str(vault), "ask", prompt="who?")
+    _wait_state(events)
 
 
 # ── leaving a conversation while Claude works (D501) ─────────────────────────────────────────
