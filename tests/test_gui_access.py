@@ -64,8 +64,11 @@ def test_access_list_reads_but_never_writes(tmp_path, enforced):
 
 
 @pytest.mark.parametrize("tool,inp,allowed", [
-    ("Write", {"file_path": "queries/answer.md"}, True),
-    ("Edit", {"file_path": "{vault}/wiki/thread.md"}, True),
+    ("Write", {"file_path": "briefings/memo.md"}, True),
+    ("Edit", {"file_path": "{vault}/briefings/memo.md"}, True),
+    # Saved pages hold the reporter's notes and are saved with `save_page` (D503).
+    ("Write", {"file_path": "queries/answer.md"}, False),
+    ("Edit", {"file_path": "{vault}/wiki/thread.md"}, False),
     ("Write", {"file_path": "../elsewhere/x.md"}, False),
     ("Write", {"file_path": "/etc/passwd"}, False),
     ("MultiEdit", {"file_path": "{home}/.ssh/authorized_keys"}, False),
@@ -117,7 +120,7 @@ def test_the_pre_tool_hook_denies_with_a_reason(tmp_path, enforced):
     hook = chat._vault_only_edits(vault)
     out = asyncio.run(hook({"tool_name": "Write", "tool_input": {"file_path": "/tmp/x"}}, "id", None))
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert asyncio.run(hook({"tool_name": "Write", "tool_input": {"file_path": "queries/a.md"}},
+    assert asyncio.run(hook({"tool_name": "Write", "tool_input": {"file_path": "briefings/a.md"}},
                             "id", None)) == {}
 
 

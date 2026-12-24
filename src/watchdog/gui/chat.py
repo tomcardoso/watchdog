@@ -264,9 +264,6 @@ def edit_outside_vault(vault: Path, tool: str, tool_input: dict) -> str | None:
     if rel is None:
         return (f"Watchdog only lets a session change files inside this investigation's folder; "
                 f"{raw} is outside it.")
-    from watchdog import private_notes
-    if (reason := private_notes.write_guard(rel)) is not None:
-        return reason
     if not session_may_write(rel):
         return (f"A session may only change its own pages ({', '.join(SESSION_WRITABLE)}); "
                 f"{rel or raw} belongs to Watchdog or to Claude Code's setup. Use Watchdog's tools "
@@ -274,6 +271,9 @@ def edit_outside_vault(vault: Path, tool: str, tool_input: dict) -> str | None:
     root = Path(os.path.realpath(vault))
     if access.enforced() and not access.is_granted(root):
         return "Watchdog hasn't been allowed to work in this investigation's folder."
+    from watchdog import private_notes
+    if (reason := private_notes.write_guard(rel)) is not None:
+        return reason
     # A new memo or report never replaces one: Write swaps a file whole, unread and without a word,
     # so a second report on the same day erased the first (D460). Edit still changes one in place.
     if tool == "Write" and rel.startswith("briefings/") and (root / rel).exists():
