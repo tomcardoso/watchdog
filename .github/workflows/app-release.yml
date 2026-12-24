@@ -151,10 +151,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Both Mac apps are built on an Intel Mac: electron-builder builds either kind on either,
+          # and GitHub often has no Apple silicon Mac free for the jobs that do need one (the
+          # end-to-end tests and the installer check, which run the Apple silicon app).
+          - os: macos-15-intel
             dist: dist:mac
             arch: arm64
-          - os: macos-latest
+          - os: macos-15-intel
             dist: dist:mac
             arch: x64
           - os: windows-latest
