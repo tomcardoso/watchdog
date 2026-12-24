@@ -42,8 +42,8 @@ LOG_LINES = 5000
 KEEP_FINISHED = 50
 LOG_INTERVAL = 0.1          # seconds between job.log batches: at most ten a second
 
-ENGINE_BUSY_OTHER = ("Watchdog is still setting up. This will be available when it finishes, "
-                     "in a few minutes.")
+ENGINE_BUSY_OTHER = ("Watchdog is still setting up. This will be available when its one-time "
+                     "download finishes.")
 
 
 def require_engine(op: str) -> None:

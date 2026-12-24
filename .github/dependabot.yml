@@ -1,0 +1,27 @@
+# Monthly updates, grouped so each area is one pull request to read. Security fixes arrive as
+# their own pull requests when an alert opens, whatever the schedule. The engine's Python
+# libraries are updated on purpose instead, once per release, and are read-tested as a set
+# (gui/engine-versions/README.md); Dependabot only raises alerts for those.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /gui
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    groups:
+      app: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # A new major version is a change to plan, not a routine update.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: npm
+    directory: /site
+    schedule: { interval: monthly }
+    groups:
+      site: { patterns: ["*"] }
+  - package-ecosystem: github-actions
+    # The composite action (.github/actions/run-tests) uses no third-party action.
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }

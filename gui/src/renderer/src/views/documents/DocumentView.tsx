@@ -4,7 +4,7 @@
 import { Archive, ArrowLeft, BookOpen, ExternalLink, FileText, FolderOpen, Link2, MessageSquare, Quote, Users, ListChecks, Info, StickyNote } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
-import { Badge, Button, Callout, ErrorNote, Modal, Skeleton, Tabs } from '@renderer/components/ui'
+import { Badge, Button, Callout, ErrorNote, Modal, Skeleton, TabPanel, Tabs } from '@renderer/components/ui'
 import { HistoryButton } from '@renderer/components/FileHistory'
 import { fmtDate, plural } from '@renderer/lib/format'
 import { fmtDuration } from '@renderer/lib/media'
@@ -225,6 +225,7 @@ export default function DocumentView() {
           <Panel id="facts" defaultSize="44%" minSize="26%">
             <div className="docv-pane-right">
               <Tabs
+                id="docv"
                 style={{ padding: '0 14px' }}
                 value={tab}
                 onChange={setTab}
@@ -237,14 +238,14 @@ export default function DocumentView() {
                   { value: 'notes', label: 'Notes', icon: StickyNote }
                 ]}
               />
-              <div className="docv-right-body" key={tab}>
+              <TabPanel id="docv" value={tab} className="docv-right-body" key={tab}>
                 {tab === 'facts' && <FactsTab facts={d.facts} jump={jump} hasViewer={hasViewer} media={d.media} focusId={routeFact} />}
                 {tab === 'summary' && <SummaryTab d={d} />}
                 {tab === 'entities' && <EntitiesTab entities={d.entities} />}
                 {tab === 'text' && <TextTab key={textQuery.n} initialQuery={textQuery.q} pages={d.pages} jump={jump} hasViewer={hasViewer} media={d.media} />}
                 {tab === 'details' && <DetailsTab d={d} />}
                 {tab === 'notes' && <NotesTab key={d.sha} d={d} />}
-              </div>
+              </TabPanel>
             </div>
           </Panel>
         </Group>
