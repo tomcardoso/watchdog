@@ -8,7 +8,7 @@
 .bf-item { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 7px 8px; border: none; background: none; border-radius: var(--r-md); text-align: left; cursor: pointer; color: var(--text-2); }
 .bf-item svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--text-3); }
 .bf-item:hover { background: var(--hover); }
-.bf-item.active { background: var(--active); color: var(--text); }
+.bf-item.active { background: var(--active); color: var(--text); --text-3: var(--text-2); }
 .bf-item.active svg { color: var(--accent); }
 .bf-item-text { display: flex; flex-direction: column; min-width: 0; }
 /* Up to two lines, then an ellipsis; the button's tooltip and the reader carry the full title. */
@@ -33,6 +33,9 @@
 .bf-prop { background: var(--surface); padding: 7px 12px; min-width: 0; }
 .bf-prop dt { font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); text-transform: capitalize; }
 .bf-prop dd { margin: 1px 0 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+/* Zooming in narrows the window as resizing does: the title takes a line of its own, above the
+   buttons, well before it is squeezed. */
+@media (max-width: 1240px) { .bf { grid-template-columns: 260px minmax(0, 1fr); } .bf-reader-bar { flex-wrap: wrap; } .bf-reader-bar > .grow { flex-basis: 100%; } }
 @media (max-width: 900px) { .bf { grid-template-columns: 240px minmax(0, 1fr); } .bf-reader-bar { flex-wrap: wrap; padding: 10px 16px; } .bf-article { padding: 24px 16px 64px; } }
 /* A saved page's Notes section, edited in the app (D288). */
 .bf-notes {

@@ -8,7 +8,8 @@ its hooks are Python callbacks here, and the session has no shell (D299).
 Every session runs on one asyncio event loop in a daemon thread; RPC handlers (which run on a
 thread pool) submit coroutines with `run_coroutine_threadsafe`. Tool permissions are asked of the
 app: `can_use_tool` emits `chat.permission` and waits on a future the app's `chat.permission`
-answer resolves. Transcripts are saved as JSON under `~/.watchdog/gui/chats/<session>.json` with the
+answer resolves. Leaving the screen never stops a turn: the session finishes it, and closes once it
+has been idle and unwatched for `IDLE_CLOSE_S` (D501). Transcripts are saved as JSON under `~/.watchdog/gui/chats/<session>.json` with the
 SDK's own session id, so a saved chat can be resumed.
 """
 
@@ -18,6 +19,7 @@ import asyncio
 import datetime
 import json
 import os
+import re
 import threading
 import uuid
 from pathlib import Path
@@ -34,6 +36,11 @@ DEFAULT_CHAT_MODEL = "sonnet"
 # one read of a large file or a page image already passes; the session then dies with "JSON message
 # exceeded maximum buffer size".
 MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+# How long a conversation nobody is looking at stays open once it is idle (D501). An idle session
+# sends nothing to the model, but it holds a Claude Code process.
+IDLE_CLOSE_S = 600
+# How long closing a conversation waits for an interrupted turn to report what it cost.
+STOP_WAIT_S = 8
 _AUTH_HINT = ("Claude is not signed in. Sign in under Settings → Models & keys, then try again.")
 _MISSING_HINT = ("Claude, which comes with Watchdog's engine, could not be started. Repair the "
                  "engine under Settings → Setup, then try again.")
@@ -319,6 +326,16 @@ def first_prompt(vault: Path, mode: str, text: str | None) -> str | None:
     return f"/watchdog-research {text}".strip()
 
 
+def _with_earlier(s: "Session", text: str) -> str:
+    """`text`, after what the reporter asked earlier in a conversation Claude never got to answer."""
+    earlier = [q for m in s.messages if m.get("role") == "user"
+               for q in [re.sub(r"^/[\w-]+\s*", "", m.get("text") or "").strip()] if q]
+    if not earlier:
+        return text
+    return ("Earlier in this conversation, before it was cut off, I asked: " + " / ".join(earlier)
+            + " — now: " + text)
+
+
 def _seed_context(vault: Path) -> None:
     """Write `context.md` from the template when missing, for a Background session."""
     from watchdog.projects import load as load_projects
@@ -441,6 +458,7 @@ class Session:
         self.allowed: set[str] = set()
         self.tools: dict[str, dict] = {}           # tool_use id -> its message
         self.stream_id: str | None = None
+        self.stream_text = ""                      # the text streamed so far under `stream_id`
         self.cost = 0.0
         self.key_label: str | None = None    # the labelled Anthropic key the session bills (#690)
         self.auth_mode: str | None = None    # "api-key" or "subscription", from Claude Code's init message
@@ -462,6 +480,16 @@ class Session:
         self.turn_cost: float | None = None
         self.budget_stopped = False
         self.closed = False
+        # A turn queued or running, whether the screen is showing this conversation, the cards it is
+        # waiting on, and the timer that closes it once idle and unwatched (D501).
+        self.turns = 0
+        self.watched = True
+        self.asked: dict[str, dict] = {}
+        self.idle_timer: asyncio.TimerHandle | None = None
+
+    @property
+    def busy(self) -> bool:
+        return self.turns > 0
 
     def record(self) -> dict:
         return {"session": self.id, "vault": str(self.vault), "mode": self.mode, "title": self.title,
@@ -503,7 +531,7 @@ _WATCHDOG_TOOL_SCOPES = {
     "wayback_archive": "saving pages to the Wayback Machine",
 }
 
-_UNTIL = "until you close this chat or quit Watchdog"
+_UNTIL = "until this conversation closes (ten minutes after you leave it, or when you quit Watchdog)"
 _HISTORY = "Every change is recorded in version history, so you can see what was there before."
 
 
@@ -660,7 +688,8 @@ class ChatManager:
     def status(self, s: Session, state: str, detail: str | None = None, cost: float | None = None,
                reason: str | None = None) -> None:
         # `reason` is "cost_limit" when the conversation's spending limit stopped it (#875).
-        rpc.emit("chat.status", {"session": s.id, "state": state, "detail": detail, "cost_usd": cost,
+        rpc.emit("chat.status", {"session": s.id, "vault": str(s.vault), "mode": s.mode, "title": s.title,
+                                 "state": state, "detail": detail, "cost_usd": cost,
                                  "limit_usd": s.limit, "turn_cost_usd": s.turn_cost, "reason": reason})
 
     def add_message(self, s: Session, role: str, text: str = "", tool: dict | None = None,
@@ -694,14 +723,18 @@ class ChatManager:
         fut = asyncio.get_running_loop().create_future()
         s.permissions[request_id] = fut
         description = ask["description"] or getattr(ctx, "title", None) or f"Claude wants to use {tool}."
-        rpc.emit("chat.permission", {"session": s.id, "request_id": request_id, "tool": tool,
-                                     "input": tool_input, "description": description,
-                                     "title": ask["title"], "scope": ask["scope"],
-                                     "once_only": ask["once_only"], "note": ask["note"]})
+        # Kept until answered, so a reporter who comes back to the conversation finds the card (D501).
+        s.asked[request_id] = {"session": s.id, "request_id": request_id, "tool": tool,
+                               "input": tool_input, "description": description,
+                               "title": ask["title"], "scope": ask["scope"],
+                               "once_only": ask["once_only"], "note": ask["note"]}
+        rpc.emit("chat.permission", {**s.asked[request_id], "vault": str(s.vault), "mode": s.mode,
+                                     "chat_title": s.title})
         try:
             allow, for_conversation = await fut
         finally:
             s.permissions.pop(request_id, None)
+            s.asked.pop(request_id, None)
         if allow:
             if for_conversation and not ask["once_only"]:
                 s.allowed.add(key)
@@ -719,6 +752,38 @@ class ChatManager:
         await client.connect()
         s.client = client
 
+    def _start_turn(self, s: Session, prompt: str) -> None:
+        s.turns += 1
+
+        async def go():
+            try:
+                await self._turn(s, prompt)
+            finally:
+                s.turns -= 1
+                self._close_when_idle(s)
+        self.submit(go())
+
+    def _close_when_idle(self, s: Session) -> None:
+        """On the chat loop: start the timer that closes a conversation nobody is looking at."""
+        if s.idle_timer is not None:
+            s.idle_timer.cancel()
+            s.idle_timer = None
+        if s.watched or s.busy or s.closed:
+            return
+        loop = asyncio.get_running_loop()
+
+        def due():
+            s.idle_timer = None
+            if not (s.watched or s.busy or s.closed):
+                loop.run_in_executor(None, self._close_quietly, s.id)
+        s.idle_timer = loop.call_later(IDLE_CLOSE_S, due)
+
+    def _close_quietly(self, sid: str) -> None:
+        try:
+            self.close(sid)
+        except RpcError:            # already closed
+            pass
+
     async def _turn(self, s: Session, prompt: str) -> None:
         if s.lock is None:
             s.lock = asyncio.Lock()
@@ -733,6 +798,9 @@ class ChatManager:
             await asyncio.to_thread(_record_session, s.vault, "found")
             try:
                 await self._connect(s)
+                if s.closed:                # closed while Claude Code was starting
+                    await self._drop_client(s)
+                    return
                 from watchdog import auth
                 if s.subscription:
                     # The same check as processing's (D406, D407, D408): nothing in the environment
@@ -761,6 +829,10 @@ class ChatManager:
             except (Exception, SystemExit) as e:  # noqa: BLE001 — every failure reaches the app as a status
                 self.status(s, "error", s.billing_stop or _friendly(e))
             finally:
+                if s.stream_id and s.stream_text.strip():
+                    # Stopped partway: what Claude had written stays in the conversation.
+                    self.add_message(s, "assistant", s.stream_text, mid=s.stream_id)
+                s.stream_id, s.stream_text = None, ""
                 if s.budget_stopped:
                     # The process has spent its budget and would stop every later turn at once:
                     # the next turn starts a new one, with the limit as it is then.
@@ -805,6 +877,10 @@ class ChatManager:
                 from watchdog.pipeline import session_usage
                 s.auth_mode = session_usage.auth_mode_from_source(message.data.get("apiKeySource")) or s.auth_mode
                 source = message.data.get("apiKeySource")
+                if not s.sdk_session_id and isinstance(message.data.get("session_id"), str):
+                    # Known before the first answer, so a conversation cut off there can carry on.
+                    s.sdk_session_id = message.data["session_id"]
+                    self.save(s)
                 s.key_source = source if isinstance(source, str) else s.key_source
                 from watchdog import model_client
                 if s.subscription and s.key_source in model_client.METERED_KEY_SOURCES:
@@ -826,7 +902,8 @@ class ChatManager:
             delta = event.get("delta") or {}
             if event.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
                 if s.stream_id is None:
-                    s.stream_id = uuid.uuid4().hex
+                    s.stream_id, s.stream_text = uuid.uuid4().hex, ""
+                s.stream_text += delta.get("text", "")
                 rpc.emit("chat.delta", {"session": s.id, "message_id": s.stream_id,
                                         "text": delta.get("text", "")})
         elif isinstance(message, AssistantMessage):
@@ -904,7 +981,7 @@ class ChatManager:
         self.save(s)
         if opening:
             self.add_message(s, "user", opening)
-            self.submit(self._turn(s, opening))
+            self._start_turn(s, opening)
         else:
             self.status(s, "idle")
         return {"session": s.id}
@@ -931,8 +1008,12 @@ class ChatManager:
             limit = ceiling(s)
             if limit is not None and s.cost >= limit - 1e-9:
                 raise RpcError(_LIMIT_REACHED_NOTE.format(limit=limit), code="cost_limit")
+        prompt = text
+        if not s.sdk_session_id and s.client is None and not text.lstrip().startswith("/"):
+            # Reopened with nothing on Claude's side to resume: start again on what was asked.
+            prompt = first_prompt(s.vault, s.mode, _with_earlier(s, text)) or text
         self.add_message(s, "user", text)
-        self.submit(self._turn(s, text))
+        self._start_turn(s, prompt)
 
     def interrupt(self, sid: str) -> None:
         s = self._get(sid)
@@ -953,22 +1034,46 @@ class ChatManager:
             raise RpcError("That permission request is no longer waiting.", code="not_found")
         self.loop().call_soon_threadsafe(lambda: fut.done() or fut.set_result((bool(allow), bool(for_conversation))))
 
+    def leave(self, sid: str) -> dict:
+        """The screen no longer shows this conversation (D501). A turn in progress carries on; once
+        idle, the conversation closes after `IDLE_CLOSE_S` unless the reporter comes back."""
+        s = self._get(sid)
+        s.watched = False
+        self.loop().call_soon_threadsafe(self._close_when_idle, s)
+        from watchdog.pipeline import research
+        return {"working": s.busy, "research_queued": research.pending_count(s.vault)}
+
+    def _watch(self, s: Session) -> None:
+        s.watched = True
+        self.loop().call_soon_threadsafe(self._close_when_idle, s)
+
+    def working(self) -> list[dict]:
+        """Every conversation Claude is working in, for the question asked before quitting."""
+        return [{"session": s.id, "title": s.title, "vault": str(s.vault)}
+                for s in list(self.sessions.values()) if s.busy]
+
+    async def _stop(self, s: Session, wait: float) -> None:
+        """End the session's process. A turn in progress is interrupted first and given `wait`
+        seconds to report, since Watchdog learns what a turn cost only from its result."""
+        for fut in list(s.permissions.values()):
+            if not fut.done():
+                fut.set_result((False, False))
+        if s.client is None:
+            return
+        if s.lock is not None and s.lock.locked():
+            try:
+                await asyncio.wait_for(s.client.interrupt(), wait)
+                await asyncio.wait_for(s.lock.acquire(), wait)
+                s.lock.release()
+            except Exception:  # noqa: BLE001 — the disconnect below ends it either way
+                pass
+        await self._drop_client(s)
+
     def close(self, sid: str) -> dict:
         s = self._get(sid)
         s.closed = True
-
-        async def go():
-            for fut in list(s.permissions.values()):
-                if not fut.done():
-                    fut.set_result((False, False))
-            if s.client is not None:
-                try:
-                    await s.client.disconnect()
-                except Exception:  # noqa: BLE001
-                    pass
-                s.client = None
         try:
-            self.submit(go()).result(timeout=15)
+            self.submit(self._stop(s, STOP_WAIT_S)).result(timeout=2 * STOP_WAIT_S + 5)
         except Exception:  # noqa: BLE001
             pass
         self.save(s)
@@ -989,6 +1094,7 @@ class ChatManager:
 
     def resume(self, sid: str) -> dict:
         if sid in self.sessions:
+            self._watch(self.sessions[sid])
             return {"session": sid}
         data = self.load(sid)
         # The same folder checks as `start`: the saved folder may have moved, stopped being an
@@ -1002,8 +1108,6 @@ class ChatManager:
         s.cost = data.get("cost_usd") or 0.0
         s.key_label = data.get("key_label")
         s.usage_totals = data.get("usage_totals")
-        if not s.sdk_session_id:
-            raise RpcError("That chat never started, so it cannot be resumed.", code="bad_params")
         _check_session_key(s.vault, s.mode)
         refresh_setup(s.vault)
         self.sessions[sid] = s
@@ -1035,9 +1139,19 @@ class ChatManager:
         return sorted(out, key=lambda r: r["updated"] or "", reverse=True)
 
     def get(self, sid: str) -> dict:
+        """A conversation as the screen shows it. One still open is watched from here on, and comes
+        with what is under way: the answer so far, the cards waiting and the cost (D501)."""
         s = self.sessions.get(sid)
         d = s.record() if s else self.load(sid)
-        return {"session": sid, "mode": d["mode"], "title": d["title"], "messages": d["messages"]}
+        out = {"session": sid, "mode": d["mode"], "title": d["title"], "messages": list(d["messages"]),
+               "live": s is not None}
+        if s is not None:
+            self._watch(s)
+            if s.stream_id and s.stream_text:
+                out["messages"].append({"id": s.stream_id, "role": "assistant", "text": s.stream_text, "ts": _now()})
+            out.update(state="thinking" if s.busy else "idle", permissions=list(s.asked.values()),
+                       cost_usd=s.cost, limit_usd=s.limit, turn_cost_usd=s.turn_cost)
+        return out
 
     def delete(self, sid: str) -> None:
         if sid in self.sessions:
@@ -1056,9 +1170,9 @@ class ChatManager:
             try:
                 s = self.sessions[sid]
                 s.closed = True
-                self.save(s)
                 if s.client is not None and self._loop is not None:
-                    self.submit(s.client.disconnect()).result(timeout=5)
+                    self.submit(self._stop(s, 2)).result(timeout=6)
+                self.save(s)
             except Exception:  # noqa: BLE001
                 pass
 

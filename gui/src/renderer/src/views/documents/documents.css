@@ -700,6 +700,9 @@ mark.find-hit.current {
   outline: 1.5px solid var(--find-current-ring);
   outline-offset: 1px;
 }
+.pdf-scroll:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--field-border);
+}
 .pdf-scroll {
   flex: 1;
   min-height: 0;

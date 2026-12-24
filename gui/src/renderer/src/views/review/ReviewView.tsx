@@ -38,6 +38,7 @@ import { StartHereList, WORTH_LABEL } from '@renderer/components/StartHere'
 import { SetAsideTab } from './SetAsideTab'
 import { VerificationTab } from './VerificationTab'
 import { Key, TidyTab, copyLeads, leadPrompt, startLeadSweep, type TidyKind } from './TidyTab'
+import { focusRow, inList, rowKey, useRowFocus } from './rowKeys'
 import '../documents/documents.css'
 import './review.css'
 
@@ -556,16 +557,17 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      const t = e.target as HTMLElement
-      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      const may = rowKey(e)
+      if (!may) return
       const cur = liveItems.find((i) => i.rid === focusId)
       const k = e.key.toLowerCase()
       if (k === 'j' || e.key === 'ArrowDown') {
         e.preventDefault()
+        if (!inList(e) && focusRow(focusId)) return
         move(1)
       } else if (k === 'k' || e.key === 'ArrowUp') {
         e.preventDefault()
+        if (!inList(e) && focusRow(focusId)) return
         move(-1)
       } else if ((k === 'h' || k === 'e') && cur) {
         e.preventDefault()
@@ -593,9 +595,7 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  useEffect(() => {
-    if (focusId) document.querySelector(`[data-rid="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [focusId])
+  useRowFocus(focusId)
 
   const sweep = async () => {
     setSweeping(true)
@@ -771,6 +771,7 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
   return (
     <div
       data-rid={item.rid}
+      tabIndex={focused ? 0 : -1}
       className={cx('rv-card', focused && 'focused', selected && 'selected', leaving && 'leaving')}
       onMouseDown={onFocus}
     >
