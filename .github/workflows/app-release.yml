@@ -17,7 +17,7 @@ name: App release
 # Python `test` job (ruff, then the suite), `app-checks` (the app's typecheck and unit tests) and
 # `e2e` (every platform) all start together. `app`, the installer builds, needs every one of them,
 # so no installer is built, signed or notarized while a check is still running or after one has
-# failed. Then `installed` installs each one on a fresh computer and reads real files with it (D502),
+# failed. Then `installed` installs each one on a fresh computer and reads real files with it (D504),
 # and nothing is published unless that passes. Then `release` (which creates the tag, then the draft release), then `screenshots`,
 # which runs only after a stable release is published.
 
@@ -248,7 +248,7 @@ jobs:
 
   installed:
     # Each installer just built, installed on a fresh computer of its kind and used to read real
-    # files (installer-check.yml, D502). A test build runs it too, so a release candidate can be
+    # files (installer-check.yml, D504). A test build runs it too, so a release candidate can be
     # checked without publishing anything: Installer check passing is the go-ahead.
     needs: [app]
     uses: ./.github/workflows/installer-check.yml
@@ -325,7 +325,7 @@ jobs:
           [ "$(cat generated.md)" = "null" ] && : > generated.md
           ARGS=(--channel "$CHANNEL" --generated generated.md)
           [ "$WINDOWS_SIGNED" = true ] || ARGS+=(--unsigned-windows)
-          # The hand-written account and list first (release-notes/, D503).
+          # The hand-written account and list first (release-notes/, D505).
           python scripts/release_notes.py show "$VERSION" "${ARGS[@]}" > notes.md
           cat notes.md
 

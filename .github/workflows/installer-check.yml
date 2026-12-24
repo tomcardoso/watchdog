@@ -7,7 +7,7 @@ name: Installer check
 # warning and every file was read. It calls no AI service.
 #
 # App release runs it on the installers it has just built, and publishes nothing unless it passes
-# (D502). By hand (Actions → Installer check → Run workflow) it checks a published release, or the
+# (D504). By hand (Actions → Installer check → Run workflow) it checks a published release, or the
 # installers a test build of App release kept: give that run's number.
 
 on:
@@ -126,7 +126,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/check/app-data"
           for root in "${APPDATA:-/nonexistent}/Watchdog" "$HOME/Library/Logs/Watchdog" "$HOME/Library/Application Support/Watchdog" "$HOME/.config/Watchdog"; do
             [ -d "$root" ] || continue
-            (cd "$root" && { ls engine/engine.json engine/requirements.lock engine/core.txt 2>/dev/null; find . -maxdepth 3 -name '*.log' -not -path './engine/*'; }) | while read -r f; do
+            (cd "$root" && { ls engine/engine.json engine/requirements.lock engine/core.txt 2>/dev/null || true; find . -maxdepth 3 -name '*.log' -not -path './engine/*'; }) | while read -r f; do
               mkdir -p "$RUNNER_TEMP/check/app-data/$(dirname "$f")" && cp "$root/$f" "$RUNNER_TEMP/check/app-data/$f"
             done
           done

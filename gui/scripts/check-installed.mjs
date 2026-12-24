@@ -51,6 +51,8 @@ const problems = [
   ...(models.length ? [] : ['no local model was set up']),
   ...models.filter(([, r]) => r !== 'ok').map(([id, r]) => `${id}: ${r} (${s.engine.run.steps.find((x) => x.id === id)?.detail ?? 'no reason given'})`)
 ]
+// The engine's own log is what says why, so it goes in the job's log too.
+if (problems.length) say(`Setup log, last lines:\n${(s.engine.run.log ?? []).slice(-60).join('\n')}`)
 say(problems.length ? `RESULT: setup has problems: ${problems.join('; ')}\n${brief(s)}` : 'RESULT: setup finished and everything is in place')
 await app.close()
 process.exit(problems.length ? 1 : 0)
