@@ -72,11 +72,12 @@ Project = {
 | `projects.status` | `{slug}` | `{project: Project, by_type: {[entityType]: n}, documents_by_type: {[docType]: n}, locks: {chew: RunLock\|null, ingest: RunLock\|null}, stopped_run: string\|null, pending_finalization: {...}\|null, size_bytes}` — `RunLock` is `{where: "here"\|"elsewhere"\|"unknown", host, started_at}`. Reading it clears a lock whose run has died (`locks.clear_abandoned`, I10), so a lock reported here is a run in progress (D293) |
 | `projects.log` | `{slug, lines?: int}` | `{lines: string[]}` — the last `lines` (default 500) of `.watchdog/registry/processing.log` |
 | `projects.doctor` | — | `{issues: [{kind: "missing"\|"corrupt_registry"\|"damaged_records", slug, name, path, problem, suggestion}]}` |
+| `projects.leftovers` | — | `string[]` — folders of investigations deleted earlier that conversations or job output are still kept for (D511); `forget-leftovers {folders}` through `action.run` removes them |
 
 Mutations go through `action.run` as the `projects-new`, `projects-register`, `projects-rename`,
 `projects-describe`, `projects-move`, `projects-archive` and `projects-delete` operations (see
 [operations](#operations)), e.g. `{op: "projects-new", params: {name: "Shell Co", description: "…",
-dir: "/x"}}`; each returns `{slug, name, path}` (delete: `{slug, removed}`). The app re-reads
+dir: "/x"}}`; each returns `{slug, name, path}` (delete: `{slug, removed}`, and with `purge` `documents`, whose page pictures the app then clears, and `left`, files that could not be removed). The app re-reads
 `projects.list` afterwards.
 
 ### The sample investigation and its tour (D303)
@@ -585,7 +586,7 @@ commands load; its settings, tools and hooks come from the app (`chat.start` bel
 
 | Method | Params | Result |
 |---|---|---|
-| `chat.start` | `{vault, mode: "ask"\|"context"\|"research", model?: "sonnet"\|"haiku"\|null, prompt?: string}` | `{session}` — first prompt built by `chat.first_prompt` (the query skill for a question, `/watchdog-context`, `/watchdog-research <q>`). The session gets Watchdog's tools from the in-process MCP server `watchdog` (`mcp__watchdog__*`; the four read-only ones pre-approved, the four that write asked through `chat.permission`), the primer in its system prompt, an allowlist of Claude Code's built-in tools with no shell, the app's own settings with hooks off, and no MCP server but Watchdog's (D299, D304); a `chat.permission` request is never for `Bash`. In API-key mode the session runs on the investigation's chosen Anthropic key, passed as `ANTHROPIC_API_KEY` (D290); `key_missing` when that key is not on this computer (also from `chat.resume`) |
+| `chat.start` | `{vault, mode: "ask"\|"context"\|"research", model?: "sonnet"\|"haiku"\|null, prompt?: string, confirmed?: bool}` | `{session}` — `first_cloud_use` when only local models have read the investigation and no conversation has been held in it, until the reporter confirms (D514); first prompt built by `chat.first_prompt` (the query skill for a question, `/watchdog-context`, `/watchdog-research <q>`). The session gets Watchdog's tools from the in-process MCP server `watchdog` (`mcp__watchdog__*`; the four read-only ones pre-approved, the four that write asked through `chat.permission`), the primer in its system prompt, an allowlist of Claude Code's built-in tools with no shell, the app's own settings with hooks off, and no MCP server but Watchdog's (D299, D304); a `chat.permission` request is never for `Bash`. In API-key mode the session runs on the investigation's chosen Anthropic key, passed as `ANTHROPIC_API_KEY` (D290); `key_missing` when that key is not on this computer (also from `chat.resume`) |
 | `chat.send` | `{session, text}` | `{ok}` |
 | `chat.interrupt` | `{session}` | `{ok}` |
 | `chat.close` | `{session}` | `{ok, research_queued: int}` |

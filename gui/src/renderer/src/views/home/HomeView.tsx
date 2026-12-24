@@ -2,7 +2,7 @@
 // its headline, what is waiting on the journalist, what is in progress, and ways in to explore.
 
 import {
-  Archive, Bell, Copy, Download, ExternalLink, FilePlus2, FileSearch, FolderOpen, Hourglass,
+  Archive, Bell, Copy, ExternalLink, FilePlus2, FileSearch, FolderOpen, Hourglass,
   Lightbulb, MessageSquareText, Pencil, RefreshCw, Scale, Search, TriangleAlert, Upload, ArrowRight, Check, Inbox, Link2, FolderInput, X,
   ShieldAlert, GitMerge, CircleDashed, ChevronDown, ChevronRight, Sparkles, FileQuestion, RefreshCcw, Target
 } from 'lucide-react'
@@ -13,7 +13,7 @@ import { EntityAvatar } from '@renderer/components/EntityChip'
 import { Markdown } from '@renderer/components/Markdown'
 import { typeMeta } from '@renderer/lib/entityTypes'
 import { fmtDate, fmtNum, fmtRelative, plural } from '@renderer/lib/format'
-import { runAction, startJob, useJobRunningIn } from '@renderer/lib/jobs'
+import { runAction, useJobRunningIn } from '@renderer/lib/jobs'
 import { runLockState, type RunLockState } from '@renderer/lib/runlock'
 import { useEngineGate } from '@renderer/lib/engine'
 import { documentFailure } from '@renderer/lib/failure'
@@ -562,16 +562,8 @@ function InProgress({ s, failedDocs }: { s: Summary; failedDocs: { sha: string; 
       row(
         'res',
         <Link2 />,
-        <><b className="tnum">{s.research_urls}</b> research {s.research_urls === 1 ? 'link' : 'links'} not downloaded</>,
-        <Button
-          size="sm"
-          icon={Download}
-          onClick={() =>
-            void startJob('research-fetch', {}, 'Downloading research links').catch((e) => toast({ kind: 'error', title: 'Could not start the download', body: errorMessage(e) }))
-          }
-        >
-          Download
-        </Button>
+        <><b className="tnum">{s.research_urls}</b> {s.research_urls === 1 ? 'source' : 'sources'} from the web to keep or leave</>,
+        <Button size="sm" onClick={() => navigate({ view: 'ask' })}>Look</Button>
       )
     )
   if (s.context_unseeded)

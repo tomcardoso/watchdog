@@ -8,7 +8,7 @@ import type { EngineProgress, EngineStatus, EngineStep } from '@shared/api'
 import { invalidate, useEvent } from './rpc'
 
 /** Shown wherever adding documents is unavailable because setup has not finished. */
-export const ENGINE_WAIT = 'Watchdog is still setting up. You can add documents when its one-time download finishes, which can take from ten minutes to more than an hour, depending on your connection.'
+export const ENGINE_WAIT = 'Watchdog is still setting up. You can add documents once it has downloaded what it needs to read them, which can take from ten minutes to more than an hour, depending on your connection.'
 /** The same, for the other actions that wait (rebuilding the search index, merging entities). */
 export const ENGINE_WAIT_OTHER = 'Watchdog is still setting up. This will be available when its one-time download finishes, which can take from ten minutes to more than an hour, depending on your connection.'
 
@@ -27,11 +27,14 @@ export function useEngineSync(): void {
     void window.watchdog.engine.status().then((status) => set({ status, run: { ...status.run, log: [] } }))
   }, [set])
   useEvent('engine.progress', (run) => {
+    const before = useEngineStore.getState().run?.reading
     set({ run })
+    // The backend now accepts what it refused: let the screens ask again.
+    if (run.reading && !before) invalidate('app.', 'search.', 'ingest.')
     if (run.state !== 'running') {
       void window.watchdog.engine.status().then((status) => {
         set({ status })
-        // The backend now accepts what it refused: let the screens ask again.
+        // Search ranks its results from now on.
         if (status.complete) invalidate('app.', 'search.', 'ingest.')
       })
     }
@@ -51,7 +54,7 @@ export function backgroundFraction(steps: EngineStep[]): number {
 }
 
 export interface EngineGate {
-  /** Documents can be added: setup has finished (or the status is not known yet, so nothing blocks on a slow start). */
+  /** Documents can be added: everything that reads them is in place (or the status is not known yet, so nothing blocks on a slow start). */
   ready: boolean
   /** The background phase is running now. */
   finishing: boolean
@@ -66,12 +69,13 @@ export interface EngineGate {
 export function useEngineGate(): EngineGate {
   const status = useEngineStore((s) => s.status)
   const run = useEngineStore((s) => s.run)
-  const ready = !status || status.complete
-  const finishing = !ready && run?.state === 'running' && run.phase === 2
+  const complete = !status || status.complete
+  const ready = complete || status.reading || !!run?.reading
+  const finishing = !complete && run?.state === 'running' && run.phase === 2
   return {
     ready,
     finishing,
-    stalled: !ready && (run?.state === 'failed' || run?.state === 'cancelled'),
+    stalled: !complete && (run?.state === 'failed' || run?.state === 'cancelled'),
     fraction: run ? backgroundFraction(run.steps) : 0,
     reason: ready ? undefined : ENGINE_WAIT
   }

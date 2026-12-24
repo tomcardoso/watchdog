@@ -35,6 +35,10 @@ test('the question typed in New investigation becomes its brief', async () => {
     // Saved with nothing filled in, it is still not a brief.
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('No brief yet.')).toBeVisible()
+    // The question alone is one.
+    await page.getByLabel('What are you trying to find out?').fill('Who owns the second lot?')
+    await page.getByRole('button', { name: 'Save as the brief' }).click()
+    await expect(page.locator('.ctx-brief')).toContainText('Who owns the second lot?')
     expect(errors).toEqual([])
   })
 })

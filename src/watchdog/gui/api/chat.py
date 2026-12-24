@@ -8,8 +8,8 @@ from watchdog.gui.vaultio import require_vault
 
 
 @method("chat.start")
-def start(vault, mode, model=None, prompt=None) -> dict:
-    return chat.MANAGER.start(require_vault(vault), mode, model, prompt)
+def start(vault, mode, model=None, prompt=None, confirmed=False) -> dict:
+    return chat.MANAGER.start(require_vault(vault), mode, model, prompt, confirmed=confirmed is True)
 
 
 @method("chat.send")

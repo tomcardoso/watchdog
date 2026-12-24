@@ -1,10 +1,10 @@
 // Electron main process: one window, the Python backend, and the bridge between them.
 
-import { BrowserWindow, app, dialog, nativeTheme, screen, shell } from 'electron'
+import { BrowserWindow, app, dialog, nativeTheme, screen, session, shell } from 'electron'
 import { join } from 'node:path'
 import { buildMenu } from './menu'
 import { getPref, setPref } from './prefs'
-import { handleProtocol, registerSchemePrivileges } from './protocol'
+import { blockWindowNetwork, handleProtocol, registerSchemePrivileges } from './protocol'
 import { PythonBackend, bundledSource } from './python'
 import { Engine } from './engine'
 import { ClaudeSignIn } from './claude'
@@ -177,6 +177,7 @@ async function createWindow(): Promise<void> {
 
 app.whenReady().then(async () => {
   handleProtocol()
+  await blockWindowNetwork(session.defaultSession)
   app.setAboutPanelOptions({
     applicationName: 'Watchdog',
     applicationVersion: app.getVersion(),

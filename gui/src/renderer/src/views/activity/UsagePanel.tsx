@@ -205,7 +205,7 @@ export default function UsagePanel() {
   if (!runs.length)
     return (
       <Empty icon={Coins} title="No runs recorded yet">
-        After documents are processed, each run’s model calls, tokens and cost are listed here, and so is each Ask Claude or Web research session. Nothing is recorded for the local steps, which cost nothing.
+        After documents are processed, each run’s model calls, tokens and cost are listed here, and so is each conversation with Claude. Nothing is recorded for the local steps, which cost nothing.
       </Empty>
     )
   const present = [...new Set(runs.flatMap((r) => stageCosts(r.stages).map(([k]) => k)))]

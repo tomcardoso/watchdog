@@ -26,8 +26,11 @@ export function nextChats<M extends string>(
   return { ...rest, [ev.session]: { ...was, state: 'done' } }
 }
 
+/** The screen a conversation opens on: one from the old Web research screen opens in Ask Claude (D509). */
+export const viewOf = (mode: string): 'ask' | 'context' => (mode === 'context' ? 'context' : 'ask')
+
 /** What a sidebar button says about the conversations behind it: the most pressing one wins. */
 export function markFor<M extends string>(chats: Record<string, LiveChat<M>>, vault: string, view: string): LiveState | null {
-  const here = Object.values(chats).filter((c) => c.vault === vault && c.mode === view).map((c) => c.state)
+  const here = Object.values(chats).filter((c) => c.vault === vault && viewOf(c.mode) === view).map((c) => c.state)
   return (['waiting', 'done', 'working'] as const).find((s) => here.includes(s)) ?? null
 }

@@ -104,7 +104,7 @@ export default function EntityView() {
               <Fact v={fmtDate(e.last_updated) || '—'} l="Last updated" small />
             </div>
             <div className="ent-actions">
-              <Button variant="primary" icon={MessageSquare} onClick={() => navigate({ view: 'ask', prompt: `/watchdog-query Tell me about ${e.name}` })}>
+              <Button variant="primary" icon={MessageSquare} disabled={!e.note} onClick={() => e.note && navigate({ view: 'ask', about: { title: e.name, ref: e.note } })}>
                 Ask Claude about this
               </Button>
               <Button icon={Network} onClick={() => navigate({ view: 'graph', focus: e.id })}>

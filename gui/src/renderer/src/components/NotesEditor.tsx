@@ -8,6 +8,7 @@ import { AlertTriangle, Check, NotebookPen, Pencil, RotateCw } from 'lucide-reac
 import { useEffect, useRef, useState } from 'react'
 import { Markdown } from './Markdown'
 import { Button } from './ui'
+import { useRpc } from '@renderer/lib/rpc'
 import { discard, draftKey, edit, flush, mount, settle, useDrafts, type Choice } from '@renderer/lib/notesSaver'
 import './notes.css'
 
@@ -54,6 +55,8 @@ export function NotesEditor({
   const [editing, setEditing] = useState(draft?.status === 'error' || draft?.status === 'conflict' || draft?.status === 'dirty')
   const [text, setText] = useState(draft?.text ?? saved)
   const area = useRef<HTMLTextAreaElement>(null)
+  const settings = useRpc('settings.schema', {}).data
+  const shared = settings?.sections.flatMap((s) => s.keys).find((k) => k.key === 'claude_reads_notes')?.current
 
   useEffect(() => mount(vault, path), [vault, path])
   // New text from disk (a save landed, Obsidian changed the file) replaces what is shown, unless
@@ -160,6 +163,7 @@ export function NotesEditor({
         <span className="notes-owner">
           {editing ? 'Markdown works here: **bold**, lists, and [[links]] to notes. ' : ''}
           Only you write here. {promise}
+          {settings && (shared === true ? ' Claude can read these notes in Ask Claude, as Settings → Conversations allows.' : ' Claude is not shown these notes.')}
         </span>
       </div>
     </section>
