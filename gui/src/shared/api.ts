@@ -685,7 +685,7 @@ export interface Estimate {
   spending_warning?: string | null
   /** How long extracting and writing up may take, in seconds, from this computer's earlier runs
    * with the same model (issue 842); null when none has been timed. Also a line of `text`. */
-  time?: { low_s: number; high_s: number; runs: number; source: string } | null
+  time?: { low_s: number; high_s: number; span: string; runs: number; source: string } | null
 }
 
 /** `contradictions.estimate`: what a contradiction re-check would send and cost (D287). */
@@ -1371,6 +1371,8 @@ export interface EngineStep {
   phase: 1 | 2
   state: 'pending' | 'running' | 'done' | 'warning' | 'failed' | 'skipped'
   detail: string | null
+  /** With 'warning': its library doesn't load on this computer, so downloading again won't help. */
+  broken?: boolean
 }
 /** One snapshot of an install run; `log` carries only the lines added since the last event. */
 export interface EngineProgress {
@@ -1393,7 +1395,7 @@ export interface EngineStatus {
   installedVersion: string | null
   bundledVersion: string | null
   modelsDone: boolean
-  modelResults: Record<string, 'ok' | 'warn'> | null
+  modelResults: Record<string, 'ok' | 'warn' | 'broken'> | null
   canInstall: boolean
   /** The Python the backend runs on when it is not the managed engine. */
   usingExternal: string | null

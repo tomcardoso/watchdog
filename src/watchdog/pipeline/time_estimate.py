@@ -110,7 +110,8 @@ def _minutes(s: float, up: bool) -> int:
     return int((math.ceil if up else math.floor)(m / step) * step) or step
 
 
-def _span(low: float, high: float) -> str:
+def span(low: float, high: float) -> str:
+    """A range of seconds in words: "about 5 to 9 minutes"."""
     lo, hi = _minutes(low, False), _minutes(high, True)
     if hi <= lo:
         hi = lo
@@ -134,5 +135,5 @@ def describe(est: dict | None) -> str:
     runs = f"{est['runs']} earlier run{'s' if est['runs'] != 1 else ''}"
     where = "in this investigation" if est["source"] == "this investigation" else "in your other investigations"
     what = "extracting and writing up" if est["post"] else "extracting"
-    return (f"Time: {_span(est['low_s'], est['high_s'])} for {what}, judging by {runs} with this "
+    return (f"Time: {span(est['low_s'], est['high_s'])} for {what}, judging by {runs} with this "
             f"model {where} on this computer. Writing up takes longer as the investigation grows.")

@@ -100,6 +100,12 @@ test('a stray key changes nothing in Review; from a card it does', async () => {
     await expect(cards.first()).toBeFocused()
     await page.keyboard.press('u')
     await expect(cards).toHaveCount(n)
+    // Undone at once, before the mark is written, the item still comes back and stays.
+    await cards.first().focus()
+    await page.keyboard.press('h')
+    await page.keyboard.press('u')
+    await page.waitForTimeout(1500)
+    await expect(cards).toHaveCount(n)
     // The way past the sidebar.
     await page.locator('body').evaluate(() => (document.activeElement as HTMLElement)?.blur())
     const skip = page.getByRole('button', { name: 'Skip to the page' })
