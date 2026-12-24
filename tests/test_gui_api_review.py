@@ -15,7 +15,8 @@ def V(vault):
     return str(vault)
 
 
-GHOST = "lead:unprofiled:ghost-ltd"
+INFERRED = "lead:inferred:acme-corp"
+GAP = "lead:unprofiled:ghost-ltd"
 
 
 def test_items_match_the_terminal_review(rich_vault):
@@ -24,8 +25,7 @@ def test_items_match_the_terminal_review(rich_vault):
     assert [i.pop("new") for i in r["items"]] == [False] * len(r["items"])
     assert [i.pop("set_aside") for i in r["items"]] == [None] * len(r["items"])      # nothing sorted yet (D492)
     assert r["items"] == open_items(rich_vault)
-    assert r["counts"] == {"contradictions": 1, "leads": 1, "alerts": 1, "duplicates": 1, "merges": 0,
-                           "gaps": 1}
+    assert r["counts"] == {"contradictions": 1, "leads": 1, "alerts": 1, "duplicates": 1, "merges": 0}
     first = r["items"][0]
     assert set(first) == {"kind", "rid", "title", "detail", "note", "entity", "doc_count"}
     assert first["title"] == "Jane Doe — Start date of Jane Doe's directorship"
@@ -42,19 +42,18 @@ def test_items_can_be_filtered_by_kind(rich_vault):
 
 def test_items_on_an_empty_vault(tmp_path):
     r = call("review.items", vault=V(make_vault(tmp_path)))
-    assert r == {"items": [], "counts": {"contradictions": 0, "leads": 0, "alerts": 0, "duplicates": 0, "merges": 0,
-                                          "gaps": 0},
+    assert r == {"items": [], "counts": {"contradictions": 0, "leads": 0, "alerts": 0, "duplicates": 0, "merges": 0},
                  "set_aside": 0, "start_here": [], "worth": {"judged": False, "items": []}}
 
 
 def test_resolve_writes_the_store_and_leaves_the_briefing_alone(rich_vault):
     briefing = rich_vault / "briefings" / "2026-03-01-10-30.md"
     assert "- [ ] Check Ghost Ltd" in briefing.read_text()
-    assert call("review.resolve", vault=V(rich_vault), rids=[GHOST]) == {"resolved": [GHOST]}
-    assert resolutions.load(rich_vault)["resolved"][GHOST]["label"] == "review"
+    assert call("review.resolve", vault=V(rich_vault), rids=[INFERRED]) == {"resolved": [INFERRED]}
+    assert resolutions.load(rich_vault)["resolved"][INFERRED]["label"] == "review"
     assert "- [ ] Check Ghost Ltd" in briefing.read_text()          # the registry records it, not the file
-    assert GHOST not in {i["rid"] for i in call("review.items", vault=V(rich_vault))["items"]}
-    assert call("review.resolve", vault=V(rich_vault), rids=[GHOST]) == {"resolved": []}   # already handled
+    assert INFERRED not in {i["rid"] for i in call("review.items", vault=V(rich_vault))["items"]}
+    assert call("review.resolve", vault=V(rich_vault), rids=[INFERRED]) == {"resolved": []}   # already handled
 
 
 def test_resolve_several_kinds_at_once(rich_vault):
@@ -63,16 +62,16 @@ def test_resolve_several_kinds_at_once(rich_vault):
     assert sorted(call("review.resolve", vault=V(rich_vault), rids=rids)["resolved"]) == sorted(rids)
     assert call("review.items", vault=V(rich_vault))["items"] == []
     assert call("review.items", vault=V(rich_vault))["counts"] == {
-        "contradictions": 0, "leads": 0, "alerts": 0, "duplicates": 0, "merges": 0, "gaps": 0}
+        "contradictions": 0, "leads": 0, "alerts": 0, "duplicates": 0, "merges": 0}
 
 
 def test_unresolve_reopens(rich_vault):
     briefing = rich_vault / "briefings" / "2026-03-01-10-30.md"
-    call("review.resolve", vault=V(rich_vault), rids=[GHOST])
-    assert call("review.unresolve", vault=V(rich_vault), rids=[GHOST, "lead:isolated:nobody"]) == {
-        "unresolved": [GHOST]}
+    call("review.resolve", vault=V(rich_vault), rids=[INFERRED])
+    assert call("review.unresolve", vault=V(rich_vault), rids=[INFERRED, "lead:isolated:nobody"]) == {
+        "unresolved": [INFERRED]}
     assert "- [ ] Check Ghost Ltd" in briefing.read_text()
-    assert GHOST in {i["rid"] for i in call("review.items", vault=V(rich_vault))["items"]}
+    assert INFERRED in {i["rid"] for i in call("review.items", vault=V(rich_vault))["items"]}
 
 
 def test_resolved_lists_what_was_handled_newest_first(rich_vault):
@@ -83,16 +82,16 @@ def test_resolved_lists_what_was_handled_newest_first(rich_vault):
     items = call("review.resolved", vault=V(rich_vault))["items"]
     assert items[0] == {"rid": "alert:abc:def", "label": "checkbox", "resolved_at": "2030-01-01T00:00:00",
                         "kind": "alerts"}
-    assert {i["kind"] for i in items} == {"alerts", "gaps", "requests"}
+    assert {i["kind"] for i in items} == {"alerts", "requests"}      # the fixture's handled gap isn't listed (D521)
 
 
-def test_a_handled_lead_id_is_filed_by_its_signal(rich_vault):
-    """The two extraction-leftover signals are gaps and `inferred` stays a lead (D399); the ids
-    are the `lead:` ids they always had."""
-    resolutions.resolve(rich_vault, ["lead:unprofiled:a", "lead:isolated:b", "lead:inferred:c"])
-    kinds = {i["rid"]: i["kind"] for i in call("review.resolved", vault=V(rich_vault))["items"]
-             if i["rid"] in {"lead:unprofiled:a", "lead:isolated:b", "lead:inferred:c"}}
-    assert kinds == {"lead:unprofiled:a": "gaps", "lead:isolated:b": "gaps", "lead:inferred:c": "leads"}
+def test_a_mark_on_a_gap_is_kept_but_not_listed(rich_vault):
+    """Review stopped listing names without a page (D521). The marks made on them stay on disk."""
+    resolutions.resolve(rich_vault, [GAP, "lead:isolated:b", "lead:inferred:c"])
+    listed = {i["rid"]: i["kind"] for i in call("review.resolved", vault=V(rich_vault))["items"]}
+    assert listed["lead:inferred:c"] == "leads"
+    assert not {GAP, "lead:isolated:b"} & set(listed)
+    assert {GAP, "lead:isolated:b"} <= set(resolutions.load(rich_vault)["resolved"])
 
 
 def test_the_app_has_no_checkbox_import(rich_vault):
@@ -103,7 +102,7 @@ def test_rid_validation(rich_vault):
     for bad in ([], [""], [1], None, {"a": 1}):
         assert call_error("review.resolve", vault=V(rich_vault), rids=bad)["code"] == "bad_params"
     assert call_error("review.unresolve", vault=V(rich_vault), rids=[])["code"] == "bad_params"
-    assert call("review.resolve", vault=V(rich_vault), rids=GHOST) == {"resolved": [GHOST]}   # a lone id is fine
+    assert call("review.resolve", vault=V(rich_vault), rids=INFERRED) == {"resolved": [INFERRED]}   # a lone id is fine
 
 
 def test_leads_is_the_full_sweep(rich_vault):

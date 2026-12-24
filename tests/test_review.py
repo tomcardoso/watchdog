@@ -5,7 +5,7 @@ import json
 import pytest
 
 import watchdog.review as review
-from watchdog.pipeline import orchestrate, resolutions
+from watchdog.pipeline import leads, orchestrate, resolutions
 
 _CALLOUT = "> [!contradiction] Date of incorporation\n> 2019 per the filing vs 2020 per the registry"
 _ALERTS = """
@@ -49,9 +49,10 @@ def test_open_items_covers_every_kind(vault):
     assert c["note"] == "entities/organization/acme"
     assert c["rid"] == resolutions.contradiction_id(_CALLOUT)
 
-    assert by_kind["leads"] == []            # only inferred relationships are leads (D399)
-    (gap,) = by_kind["gaps"]
-    assert gap["title"].startswith("Ghost Co") and gap["rid"] == "lead:unprofiled:ghost"
+    # Only inferred relationships are leads (D399); an entity named but never written up isn't
+    # listed at all (D521).
+    assert by_kind["leads"] == []
+    assert not any("Ghost Co" in i["title"] for i in items)
 
     a1, a2 = by_kind["alerts"]
     assert (a1["title"], a1["note"], a1["detail"]) == (
@@ -68,7 +69,7 @@ def test_resolved_items_drop_out(vault):
     resolutions.resolve(vault, ["alert:aaaaaaa:t1", resolutions.duplicate_id("a" * 64),
                                 resolutions.contradiction_id(_CALLOUT)])
     items = review.open_items(vault)
-    assert [i["rid"] for i in items] == ["alert:bbbbbbb:t1", "lead:unprofiled:ghost"]
+    assert [i["rid"] for i in items] == ["alert:bbbbbbb:t1"]
     assert review.count_open_duplicates(vault) == 0
 
 
@@ -102,27 +103,9 @@ def test_stamp_document_records_the_near_duplicate():
     assert extraction["document"]["near_duplicate_of"] == "[[documents/orig|orig.pdf]]"
 
 
-def test_an_unprofiled_lead_shows_who_names_it_and_where(vault):
-    reg = vault / ".watchdog" / "registry" / "entities.json"
-    reg.write_text(json.dumps({"harbour": {"name": "Harbour Holdings Ltd", "roles": [
-        {"relationship": "director", "target_id": "a", "target_name": "a",
-         "source_sha256": "b" * 64, "page": 3}]}}))
-    (lead,) = review.open_items(vault, ("gaps",))
-    assert lead["title"] == "a — named but never profiled"
-    assert lead["detail"][0] == "Harbour Holdings Ltd — director → a (p. 3)"
-    assert "only as the id “a”" in lead["detail"][1]
-    assert lead["cited"] == [{"sha": "b" * 64, "filename": "memo.pdf", "note": "documents/memo"}]
-
-
-def test_a_named_unprofiled_lead_has_no_id_note(vault):
-    (lead,) = review.open_items(vault, ("gaps",))
-    assert lead["detail"] == ["Acme → Ghost Co"]
-    assert lead["cited"] == []
-
-
-def test_the_two_extraction_leftovers_are_gaps_and_an_inferred_relationship_stays_a_lead(vault):
-    """Named-but-never-profiled and mentioned-often-but-unconnected are the `gaps` kind; their ids
-    keep the `lead:` form, so marks made before D399 still hold. Inferred relationships stay leads."""
+def test_the_two_extraction_leftovers_are_not_review_items_but_an_inferred_relationship_is(vault):
+    """A name with no page of its own, and an entity in many documents with no relationships, are
+    the pipeline's own gaps (D521): Claude's leads tool still finds them, Review doesn't list them."""
     reg = vault / ".watchdog" / "registry" / "entities.json"
     reg.write_text(json.dumps({
         "loner": {"name": "Loner Ltd", "note_path": "entities/organization/loner", "roles": [],
@@ -130,13 +113,6 @@ def test_the_two_extraction_leftovers_are_gaps_and_an_inferred_relationship_stay
         "pat": {"name": "Pat", "note_path": "entities/person/pat", "appears_in": ["s1"],
                 "roles": [{"relationship": "adviser to", "target_id": "loner", "target_name": "Loner Ltd",
                            "basis": "inferred", "source_sha256": "c" * 64}]}}))
-    gaps = review.open_items(vault, ("gaps",))
-    assert [(i["kind"], i["rid"]) for i in gaps] == [("gaps", "lead:isolated:loner")]
-    assert gaps[0]["title"] == "Loner Ltd — mentioned often but unconnected"
-    leads = review.open_items(vault, ("leads",))
-    assert [(i["kind"], i["rid"]) for i in leads] == [("leads", "lead:inferred:pat")]
-
-    # A mark made under the old kind still hides the item under the new one.
-    resolutions.resolve(vault, ["lead:isolated:loner"])
-    assert review.open_items(vault, ("gaps",)) == []
-    assert [i["rid"] for i in review.open_items(vault, ("leads",))] == ["lead:inferred:pat"]
+    kinds = [(i["kind"], i["rid"]) for i in review.open_items(vault) if i["rid"].startswith("lead:")]
+    assert kinds == [("leads", "lead:inferred:pat")]
+    assert [i["id"] for i in leads.scan(vault)["isolated"]] == ["loner"]

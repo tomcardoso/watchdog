@@ -1,5 +1,5 @@
 """`review.*` — what is waiting on the journalist: contradictions, leads, watchlist hits,
-possible duplicates and gaps in the record, plus marking them handled.
+possible duplicates and possible same entities, plus marking them handled.
 
 The items come from `review.open_items` and the lead sweep from `pipeline/leads.scan`, so the
 app and Review always list the same things. Resolving writes the same
@@ -19,11 +19,7 @@ _RID_KINDS = {"lead": "leads", "contradiction": "contradictions", "alert": "aler
 
 
 def _rid_kind(rid: str) -> str:
-    """The queue a handled id belongs to. A `lead:` id is a gap when its signal is one of the two
-    extraction leftovers (D399), and a lead otherwise."""
-    from watchdog.pipeline import resolutions
-    if resolutions.is_gap_id(rid):
-        return "gaps"
+    """The queue a handled id belongs to."""
     return _RID_KINDS.get(rid.split(":", 1)[0], "other")
 
 
@@ -147,12 +143,15 @@ def unresolve(vault: str, rids: list[str]) -> dict:
 
 @method("review.resolved")
 def resolved(vault: str) -> dict:
-    """What the handled list in Review shows, newest first."""
+    """What the handled list in Review shows, newest first. A gap in the record handled before Review
+    stopped listing them (D521) keeps its mark but is left out: it has no list to go back to."""
     from watchdog.pipeline import resolutions
 
     v = require_vault(vault)
     out = []
     for rid, meta in resolutions.load(v).get("resolved", {}).items():
+        if resolutions.is_gap_id(rid):
+            continue
         meta = meta if isinstance(meta, dict) else {}
         out.append({"rid": rid, "label": meta.get("label") or "", "resolved_at": meta.get("at") or None,
                     "kind": _rid_kind(rid)})
@@ -291,6 +290,14 @@ def merge_log(vault: str, limit: int = 200) -> dict:
         })
     return {"merges": out, "total": len(merges), "too_new": _log.too_new(data),
             "undo_available": not _log.too_new(data)}
+
+
+@method("review.matches")
+def matches(vault: str, id: str) -> dict:
+    """The open "possible same" pairs one entity is in, for its own page (D521)."""
+    from watchdog.review import open_items
+    pairs = [i for i in open_items(require_vault(vault), ("merges",)) if i.get("pair")]
+    return {"items": [i for i in pairs if id in (i["pair"]["a"].get("id"), i["pair"]["b"].get("id"))]}
 
 
 @method("review.sameNameGroups")

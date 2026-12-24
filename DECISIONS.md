@@ -751,3 +751,11 @@ Tradeoff: one more call a run (two with its gap check), of about 25,000 tokens i
 The step that asked a model which relationship wordings mean the same (D291) is gone. It added a call to most runs to tidy a list, and a wrong group hides a distinction a reporter may care about. Wordings that differ only in capitals, punctuation, an article or a plural still share a line. How often the step grouped anything in a real investigation was not measured.
 
 Tradeoff: someone who turns out to matter may have no summary until asked for, and a pair described in several ways takes several lines. Groups already recorded are still shown and can still be split. No migration: existing summaries and groups stay.
+
+### D521 — Review is a short list and one list of the rest, and no longer lists the pipeline's own gaps
+
+*2026-12-24.* Review had eight queues in two groups, and the Overview totalled all of them beside the briefing. Most of the items were the pipeline's upkeep, which a reporter cannot finish and need not. Review is now Worth your time, Requests, and All open items: one list with a filter. The Overview shows the short list and no totals.
+
+The gaps kind (D399) is gone: a name the documents mention but nothing was written about, and an entity with no relationships. In a large investigation there were hundreds, and marking one handled told nobody anything. An entity's page marks the names that have no page and searches the documents for them, and Claude's `leads` tool still finds both. A possible same pair now also shows on the pages of its two entities, where a reporter can tell whether they are one.
+
+Tradeoff: nothing lists every unwritten name in one place except by asking Claude. No migration: only reading changes. Marks already made on gaps stay in the store and are not listed under Handled.

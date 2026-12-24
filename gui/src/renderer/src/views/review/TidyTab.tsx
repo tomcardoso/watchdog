@@ -9,7 +9,7 @@
 // "These are copies", "Different documents" and "Mark handled" write the resolutions store, as
 // every other queue does.
 
-import { ArrowUpRight, Check, CheckCircle2, CircleDashed, Copy, FilePen, Files, GitCompare, GitMerge, ListChecks, ListTree, MessageCircle, RefreshCw, Undo2, X } from 'lucide-react'
+import { ArrowUpRight, Check, CheckCircle2, Copy, FilePen, Files, GitCompare, GitMerge, ListChecks, ListTree, Undo2, X } from 'lucide-react'
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { DocumentRow, MergeGroupResult, MergePairsResult, RequestGroup, SameNameGroup, SamePair } from '@shared/api'
 import { Badge, Button, Callout, Empty, ErrorNote, Kbd, Segmented, Skeleton, cx } from '@renderer/components/ui'
@@ -25,7 +25,7 @@ import MergeModal from '../entities/MergeModal'
 import { focusRow, inList, rowKey, useRowFocus } from './rowKeys'
 import type { QItem, Triage } from './ReviewView'
 
-export type TidyKind = 'merges' | 'duplicates' | 'requests' | 'gaps'
+export type TidyKind = 'merges' | 'duplicates' | 'requests'
 type Verdict = 'copies' | 'different'
 
 const stripMd = (p: string) => p.replace(/\.md$/, '')
@@ -114,9 +114,9 @@ function PairDoc({ label, doc, fallback }: { label: string; doc?: DocumentRow; f
   )
 }
 
-// ── gaps in the record (D399) ────────────────────────────────────────────────────────────────
+// ── what an item asks Claude ─────────────────────────────────────────────────────────────────
 
-/** The question Ask Claude opens with for a lead or a gap: who or what the entity is, with the
+/** The question Ask Claude opens with for an inferred link: who or what the entity is, with the
  * documents that name it when there are any. */
 /** Drafts one records request for these documents, through the request command (D507). */
 export function requestPrompt(what: string[], source?: string): string {
@@ -132,30 +132,20 @@ export function leadPrompt(item: QItem): string {
     : `What do the documents say about ${name}, and what should I verify first?`
 }
 
-/** Starts the whole-investigation lead sweep, which refreshes both leads and gaps. */
-export async function startLeadSweep(): Promise<void> {
-  try {
-    await startJob('lead-sweep', {}, 'Full lead sweep')
-    toast({ kind: 'info', title: 'Lead sweep started', body: 'It reads every entity note again. Follow it in Activity.' })
-  } catch (e) {
-    toast({ kind: 'error', title: 'Could not start the sweep', body: errorMessage(e) })
-  }
-}
-
-/** Leads or gaps as a table: HTML for an email or a spreadsheet, tab-separated text for anything
+/** Inferred links as a table: HTML for an email or a spreadsheet, tab-separated text for anything
  * else (the same clipboard pair as Copy requests). */
-export async function copyLeads(items: QItem[], noun = 'inferred link') {
+export async function copyLeads(items: QItem[]) {
   const rows = items.map((it) => {
     const [name, ...what] = it.title.split(' — ')
     return [name.replace(/`/g, ''), what.join(' — '), it.detail.join('; '), (it.cited ?? []).map((c) => c.filename).join('; ')]
   })
-  const head = [noun === 'gap' ? 'Gap' : 'Inferred link', 'Why', 'Detail', 'Documents']
+  const head = ['Inferred link', 'Why', 'Detail', 'Documents']
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const html = `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`
   const text = [head, ...rows].map((r) => r.map((c) => c.replace(/[\t\n]/g, ' ')).join('\t')).join('\n')
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })])
-    toast({ kind: 'success', title: `Copied ${plural(items.length, noun)}`, body: 'Paste into an email or a spreadsheet.' })
+    toast({ kind: 'success', title: `Copied ${plural(items.length, 'inferred link')}`, body: 'Paste into an email or a spreadsheet.' })
   } catch (e) {
     toast({ kind: 'error', title: 'Could not copy', body: errorMessage(e) })
   }
@@ -195,8 +185,7 @@ async function copyRequests(items: QItem[], groups: Map<string, RequestGroup>) {
 const PRIMARY: Record<TidyKind, { label: string; done: (n: number) => string }> = {
   merges: { label: 'Not the same', done: (n) => (n === 1 ? 'Marked not the same' : `${plural(n, 'pair')} marked not the same`) },
   duplicates: { label: 'These are copies', done: (n) => (n === 1 ? 'Marked as copies' : `${plural(n, 'pair')} marked as copies`) },
-  requests: { label: 'Mark handled', done: (n) => (n === 1 ? 'Marked handled' : `${plural(n, 'request')} marked handled`) },
-  gaps: { label: 'Mark handled', done: (n) => (n === 1 ? 'Marked handled' : `${plural(n, 'gap')} marked handled`) }
+  requests: { label: 'Mark handled', done: (n) => (n === 1 ? 'Marked handled' : `${plural(n, 'request')} marked handled`) }
 }
 
 export function TidyTab({ kind, items, triage, loading, error, retry, focusRequest, groups, blurb, empty, onEmpty }: {
@@ -237,15 +226,6 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
   const [merging, setMerging] = useState<Set<string>>(new Set())
   const [mergeReport, setMergeReport] = useState<(MergePairsResult & { noun?: 'pair' | 'record' }) | null>(null)
   const [mergeFor, setMergeFor] = useState<{ keep: string; merge: string } | null>(null)
-  const [sweeping, setSweeping] = useState(false)
-  const sweep = async () => {
-    setSweeping(true)
-    try {
-      await startLeadSweep()
-    } finally {
-      setSweeping(false)
-    }
-  }
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   // A record to check (D496) is answered on its own: “Not the same” would mean the opposite there.
@@ -413,7 +393,6 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
     }
     if (kind === 'merges' && it.pair) return navigate({ view: 'entity', id: survivor(it.pair).keep.id })
     if (it.note) void openLink(stripMd(it.note))
-    else if (kind === 'gaps') toast({ kind: 'info', title: 'No note to open', body: 'This entity has no page yet. Ask Claude about it, or add more documents to profile it.' })
   }
 
   useEffect(() => {
@@ -510,13 +489,6 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
           <th>Likely source</th>
         </>
       )}
-      {kind === 'gaps' && (
-        <>
-          <th>Entity</th>
-          <th className="num" data-tip="How many documents name it">Documents</th>
-          <th>What is missing</th>
-        </>
-      )}
     </tr>
   )
 
@@ -583,19 +555,6 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
           </td>
           <td className="num tnum">{fmtNum(r.cite_count)}</td>
           <td className="rv-tt-ev">{r.likely_source ?? <span className="faint">Not given</span>}</td>
-        </>
-      )
-    }
-    else if (kind === 'gaps') {
-      const [name, ...what] = it.title.split(' — ')
-      cells = (
-        <>
-          <td className="rv-tt-main">
-            <b>{name}</b>
-            {it.new && <span className="rv-new">New</span>}
-          </td>
-          <td className="num tnum">{fmtNum(it.doc_count ?? 0)}</td>
-          <td className="rv-tt-ev">{what.join(' — ')}</td>
         </>
       )
     }
@@ -668,7 +627,7 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
   return (
     <div className="rv-queue">
       <div className="rv-blurb">
-        {kind === 'merges' ? <GitMerge /> : kind === 'duplicates' ? <GitCompare /> : kind === 'gaps' ? <CircleDashed /> : <Files />}
+        {kind === 'merges' ? <GitMerge /> : kind === 'duplicates' ? <GitCompare /> : <Files />}
         <p>{blurb}</p>
       </div>
 
@@ -692,18 +651,6 @@ export function TidyTab({ kind, items, triage, loading, error, retry, focusReque
           <span className="spacer" />
           <Button size="sm" icon={Copy} disabled={!live.length} tip="Copy as a table to paste into an email or a spreadsheet" onClick={() => void copyRequests(tickedLive.length ? tickedLive : live, groupMap)}>
             {tickedLive.length ? `Copy ${tickedLive.length} ticked` : 'Copy requests'}
-          </Button>
-        </div>
-      )}
-      {kind === 'gaps' && (
-        <div className="rv-toolbar">
-          <span className="faint">These lists are read when you open this tab. A full sweep rereads every entity note.</span>
-          <span className="spacer" />
-          <Button size="sm" icon={Copy} disabled={!live.length} tip="Copy as a table to paste into an email or a spreadsheet" onClick={() => void copyLeads(tickedLive.length ? tickedLive : live, 'gap')}>
-            {tickedLive.length ? `Copy ${tickedLive.length} ticked` : 'Copy gaps'}
-          </Button>
-          <Button size="sm" icon={RefreshCw} loading={sweeping} onClick={() => void sweep()}>
-            Run full lead sweep
           </Button>
         </div>
       )}
@@ -872,28 +819,6 @@ function Detail({ item, kind, docs, onMerge, onPrimary, onDifferent, onKeep, onW
         </>
       )}
       {kind === 'duplicates' && <DuplicatePair item={item} docs={docs} />}
-      {kind === 'gaps' && (
-        <>
-          {item.detail.length > 0 && (
-            <ul className="rv-tt-gap">
-              {item.detail.map((l, i) => (
-                <li key={i}>{l}</li>
-              ))}
-            </ul>
-          )}
-          {(item.cited ?? []).length > 0 && (
-            <div className="rv-cited">
-              <span className="faint">Named in</span>
-              {(item.cited ?? []).slice(0, 12).map((c, i) => (
-                <button key={i} className="rv-cite" onClick={() => (c.sha ? navigate({ view: 'document', sha: c.sha }) : c.note && void openLink(stripMd(c.note)))}>
-                  {c.filename ?? c.note}
-                </button>
-              ))}
-              {(item.cited ?? []).length > 12 && <span className="faint">+{(item.cited ?? []).length - 12}</span>}
-            </div>
-          )}
-        </>
-      )}
       {kind === 'requests' && r && (
         <>
           {r.why && <div className="rv-tt-why">{r.why}</div>}
@@ -938,14 +863,9 @@ function Detail({ item, kind, docs, onMerge, onPrimary, onDifferent, onKeep, onW
             Draft a request
           </Button>
         )}
-        {(kind === 'gaps' || (kind === 'merges' && !item.pair)) && item.note && (
+        {kind === 'merges' && !item.pair && item.note && (
           <Button size="sm" iconRight={ArrowUpRight} onClick={() => void openLink(stripMd(item.note!))}>
             Open <Kbd>O</Kbd>
-          </Button>
-        )}
-        {kind === 'gaps' && (
-          <Button size="sm" variant="ghost" icon={MessageCircle} onClick={() => navigate({ view: 'ask', prompt: leadPrompt(item) })}>
-            Ask Claude
           </Button>
         )}
         {kind === 'duplicates' && item.note && (

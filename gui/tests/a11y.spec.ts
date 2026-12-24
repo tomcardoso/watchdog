@@ -17,6 +17,7 @@ const SCREENS: Record<string, unknown>[] = [
   { view: 'timeline' },
   { view: 'search', query: 'contract' },
   { view: 'review' },
+  { view: 'review', kind: 'open' },
   { view: 'review', kind: 'merges' },
   { view: 'review', kind: 'requests' },
   { view: 'review', kind: 'verification' },

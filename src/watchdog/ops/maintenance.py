@@ -1,5 +1,5 @@
-"""Maintenance operations (D298): the timeline and the notes rebuilt from stored data, the lead
-sweep, the watchlist check, and an investigation's Claude setup refreshed. None calls a model.
+"""Maintenance operations (D298): the timeline and the notes rebuilt from stored data, the
+watchlist check, and an investigation's Claude setup refreshed. None calls a model.
 
 The search index (`ops.reindex`), the graph export (`ops.export`), the copy for troubleshooting
 (`ops.troubleshoot`) and the entity operations (`ops.merge`, `ops.entities`) live in their own
@@ -61,29 +61,6 @@ def repair_records(rep, vault: Path) -> dict:
     return out
 
 
-@op("lead-sweep")
-def lead_sweep(rep, vault: Path) -> dict:
-    """The deterministic lead sweep over the whole investigation; Review shows what it finds."""
-    from watchdog.pipeline import leads
-    require_vault(vault)
-    data = leads.scan(vault)
-    counts = {k: len(data.get(k) or []) for k in ("unprofiled", "isolated", "contradictions", "inferred")}
-    if not leads.total(data):
-        rep.log("No leads: every named entity is profiled, nothing is isolated and no "
-                "contradiction is open.")
-    else:
-        rep.log("Lead sweep: " + ", ".join([
-            _plural(counts["unprofiled"], "entity named but never profiled", "entities named but never profiled"),
-            _plural(counts["isolated"], "recurring entity with no relationships",
-                    "recurring entities with no relationships"),
-            _plural(counts["contradictions"], "entity with open contradictions",
-                    "entities with open contradictions"),
-            _plural(counts["inferred"], "entity with inferred relationships to verify",
-                    "entities with inferred relationships to verify"),
-        ]) + ". Step through them in Review → Leads and Review → Gaps.")
-    return counts
-
-
 @op("watchlist-check")
 def watchlist_check(rep, vault: Path) -> dict:
     """Check every document in the investigation against the watchlist, not only the newest."""
@@ -104,7 +81,7 @@ def watchlist_check(rep, vault: Path) -> dict:
         return {"documents": len(documents), "hits": 0}
     relpath, n_terms, n_docs = alert
     rep.log(f"{_plural(len(hits), 'match', 'matches')} ({_plural(n_terms, 'term')}, "
-            f"{_plural(n_docs, 'document')}), listed in Review → Watchlist hits.")
+            f"{_plural(n_docs, 'document')}), listed in Review → All open items → Alerts.")
     return {"documents": len(documents), "hits": len(hits), "file": relpath}
 
 

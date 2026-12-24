@@ -15,8 +15,8 @@ Resolution ids (``rid``) are stable, human-copyable tokens the reports print nex
 (embedded as an unobtrusive ``<!--wid:<rid>-->`` marker so the id travels with the item):
 
   * ``lead:<signal>:<entity_id>`` — ``signal`` ∈ ``unprofiled`` | ``isolated`` | ``inferred``.
-    Review lists the first two as *gaps* and only ``inferred`` as *leads* (D399); the ids are the
-    same either way, so a mark made before that still holds
+    Review lists only ``inferred``, as *leads* (D399, D521); a mark made on one of the others while
+    Review still listed them is kept, and Claude's ``leads`` tool leaves the item out
   * ``contradiction:<hash>``      — ``sha1[:12]`` of the normalized callout text
   * ``alert:<sha7>:<hash>``       — document ``sha256[:7]`` + ``sha1[:8]`` of the watch term
   * ``request:<hash>``            — ``sha1[:12]`` of the normalized ``what`` text (#365), keyed
@@ -61,8 +61,8 @@ def lead_id(signal: str, entity_id: str) -> str:
     return f"lead:{signal}:{entity_id}"
 
 
-# The two lead signals that are extraction leftovers rather than judgement calls: Review lists them
-# as "gaps in the record", under tidy-up (D399). Their ids keep the ``lead:`` prefix.
+# The two lead signals that are extraction leftovers rather than judgement calls: Review no
+# longer lists them (D399, D521), though Claude's ``leads`` tool still finds them. Their ids keep the ``lead:`` prefix.
 GAP_PREFIXES = ("lead:unprofiled:", "lead:isolated:")
 
 

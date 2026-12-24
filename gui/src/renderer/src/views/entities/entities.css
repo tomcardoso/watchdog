@@ -624,9 +624,18 @@
   padding: 0 10px;
   border-radius: var(--r-full);
   border: 1px dashed var(--border-strong);
+  background: none;
   color: var(--text-2);
+  font: inherit;
   font-size: var(--fs-sm);
+  cursor: pointer;
 }
+.ent-plain-chip:hover { border-style: solid; color: var(--text); }
+.ent-rel-note { margin-top: 12px; font-size: var(--fs-xs); line-height: 1.45; }
+.ent-match { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); }
+.ent-match + .ent-match { margin-top: 8px; }
+.ent-match .grow { min-width: 200px; color: var(--text-2); }
+.ent-match .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .ent-docs {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));

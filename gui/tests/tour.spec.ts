@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 
 const python = process.env.WATCHDOG_PYTHON ?? 'python3'
 const repoSrc = resolve(__dirname, '..', '..', 'src')
-const STEPS = 14
+const STEPS = 13
 
 test('the sample builds from the welcome card and every tour step points at something on screen', async () => {
   // The real path, as the app stores it: on macOS the temporary folder is reached through a link,
@@ -72,7 +72,7 @@ test('the sample builds from the welcome card and every tour step points at some
         await expect(page.locator('.find-count')).not.toHaveText(/no match/i, { timeout: 10_000 })
         await main.focus()
       }
-      if (i === 12) {
+      if (i === 11) {
         // D307: the two waiting files are added for real, with prepared answers: the run needs no
         // key and no acknowledgement, says so, and leaves a third briefing.
         const modal = page.locator('.modal')
@@ -87,7 +87,7 @@ test('the sample builds from the welcome card and every tour step points at some
         expect(briefings).toBe(3)
         await main.focus()
       }
-      if (i === 13) {
+      if (i === 12) {
         // D309: in the sample, Ask Claude offers prepared conversations, labelled as such; the free
         // text box is open for the reporter's own question (issue 839), which goes to Claude.
         // Playing them is checked after the tour, with its panel closed.
@@ -100,7 +100,7 @@ test('the sample builds from the welcome card and every tour step points at some
     }
     await expect(panel).toHaveCount(0)
     await expect(page.locator('.tour-ring')).toHaveCount(0)
-    expect(seen).toEqual(['overview', 'scanned', 'entity', 'verify', 'contradiction', 'duplicate', 'lead', 'search', 'timeline', 'network', 'usage', 'add', 'ask', 'next'])
+    expect(seen).toEqual(['overview', 'scanned', 'entity', 'verify', 'contradiction', 'duplicate', 'search', 'timeline', 'network', 'usage', 'add', 'ask', 'next'])
     // The Add documents step closed its window on the way out, and nothing was sent anywhere.
     await expect(page.locator('.modal')).toHaveCount(0)
 

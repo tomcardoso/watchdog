@@ -31,7 +31,7 @@ export function SetAsideTab({ items, loading, error, retry, onBack, onHandle }: 
     <div className="rv-queue">
       <div className="rv-blurb">
         <Archive />
-        <p>What the AI model judged you don’t need to look at, and why. It can be wrong: put anything back and it returns to its queue and stays there.</p>
+        <p>What the AI model judged you don’t need to look at, and why. It can be wrong: put anything back and it returns to the open items and stays there.</p>
       </div>
       {error ? (
         <ErrorNote error={error} retry={retry} />
