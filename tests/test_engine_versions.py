@@ -1,4 +1,4 @@
-"""The version lists the app installs its engine from (gui/engine-versions, D500): each holds
+"""The version lists the app installs its engine from (gui/engine-versions, D501): each holds
 everything pyproject.toml asks for on its platform, at a version it allows, with fingerprints."""
 
 import re

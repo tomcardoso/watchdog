@@ -335,6 +335,7 @@ def test_jobs_show_model_download_and_transcription():
 def test_engine_setup_keeps_transcription_on_demand(monkeypatch):
     from watchdog.gui import engine_setup
     ran = []
+    monkeypatch.setattr(engine_setup, "_load_library", lambda step: None)
     monkeypatch.setattr(engine_setup, "_RUNNERS", {s: (lambda s=s: ran.append(s)) for s, _ in engine_setup.STEPS + engine_setup.ON_DEMAND})
     engine_setup.download_models()
     assert "transcription" not in ran
