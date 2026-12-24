@@ -275,9 +275,12 @@ def _reverse_roles(entities: dict, eid: str) -> list[dict]:
     return out
 
 
-def _retag_timeline(vault: Path, arts: dict[str, dict], keep: str, new: str) -> None:
-    """Timeline events from the patched documents follow their facts' new tags."""
-    from watchdog.pipeline.timeline import _read_ndjson_lines
+def _retag_timeline(vault: Path, arts: dict[str, dict], keep: str, new: str,
+                    recorded: dict[str, bool] | None = None) -> None:
+    """Timeline events from the patched documents follow their facts' new tags. An event the merge
+    recorded as naming the merged record (`timeline.events_naming`) goes back by that instead."""
+    from watchdog.pipeline.timeline import _read_ndjson_lines, line_key
+    recorded = recorded or {}
     td = Path(vault) / ".watchdog" / "timeline"
     if not td.exists():
         return
@@ -299,6 +302,9 @@ def _retag_timeline(vault: Path, arts: dict[str, dict], keep: str, new: str) -> 
                    " ".join((rec.get("event") or "").split()).lower())
             now = tags.get(key)
             ids = rec.get("entity_ids") if isinstance(rec.get("entity_ids"), list) else None
+            both = recorded.get(line_key(rec))
+            if both is not None and ids is not None and keep in ids:
+                now = {new, keep} if both else {new}
             if now is not None and ids is not None and (keep in ids or new in now):
                 out = [e for e in ids if e != keep or keep in now]
                 if new in now and new not in out:
@@ -383,7 +389,7 @@ def _undo_unlocked(vault: Path, merge_id: str, by: str | None) -> dict:
     # merge of two committed records re-pointed wholesale (`merge_entities` remaps every event).
     older = {s: a for s in snap.get("appears_in") or [] if s not in arts
              for a in [_load_artifact(vault, s)] if a}
-    _retag_timeline(vault, {**older, **arts}, keep, new)
+    _retag_timeline(vault, {**older, **arts}, keep, new, undo.get("events"))
 
     # 3. The pair is "Not the same", the log and registry are written, and the notes rendered.
     resolutions.resolve(vault, [pair_id(keep, new)], label="undo merge")
