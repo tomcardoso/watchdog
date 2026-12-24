@@ -966,7 +966,7 @@ A processing run started with an estimate keeps it (D404): as the `estimate` key
 filename, model, tokens, cost. Each file pre-processing finishes adds a `reads` row (D436, `telemetry_db.record_read`, from `preprocess_batch._chew_files`; not the sample's files): outcome, pages, size, wall time, the per-step `timings` as JSON, Docling's device, the OCR engine and platform, the worker counts, and a `chew_id` grouping one reading; never page text. Off with the `telemetry` setting; deleting an investigation with its folder removes its rows
 (D247).
 
-**The reporter's own notes (D507).** `watchdog/private_notes.py` keeps the `## Notes` sections and the
+**The reporter's own notes (D508).** `watchdog/private_notes.py` keeps the `## Notes` sections and the
 notes on marked facts out of a session unless `claude_reads_notes` is on: a hook before each Read
 stops a page at the line before the heading and refuses `verification.md` and `.watchdog/`, Write
 and Edit are refused on `queries/` and `wiki/` pages (`save_page` writes them), and `search` and
@@ -986,7 +986,7 @@ runs a command, starts agents, schedules prompts, runs workflows or changes fold
 permission card, never Claude Code's own judge. What it needs from Watchdog is a tool of the
 in-process MCP server `watchdog` (`watchdog/session_tools.py`): `search` (filters by document, type
 and date; an `exact` lane run only for short or quoted wording; a result trimmed to fit one reply,
-D414), `find_text` (the lines of the vault's pages holding a word, in place of Grep, D507), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
+D414), `find_text` (the lines of the vault's pages holding a word, in place of Grep, D508), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
 in a subprocess, D416; `read_page` points to it with `view` on a page whose text lost something,
 `session_lookup.pages_to_view`, D491) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
 excerpt is checked against the page's stored text and drawn by the app from the original, D415),
@@ -1265,7 +1265,7 @@ the journalist's step (I5).
   Chromium with the same address check on every subresource, then saved as one self-contained file
   with scripts stripped, assets inlined and a `default-src 'none'` CSP. Without it, the plain fetch
   is sanitized with `nh3`, image addresses included. Sites see an ordinary browser, or Watchdog's
-  name with `identify_downloads` (`research.user_agent`, D506).
+  name with `identify_downloads` (`research.user_agent`, D507).
 - **Durability.** The worklist survives a crashed session; processing runs warn when URLs are
   queued but not downloaded, and `research-fetch` finishes the download. Failed rows are
   retained. The worklist is shared by every session, so no session writes the file: `research_queue`,
@@ -1321,7 +1321,7 @@ See D45–D48.
   `skip_warning`; without it the operation declines the gate and sends nothing.
 - **Claude sessions** (`chat.*`) use the Claude Agent SDK with `cwd` set to the vault, the project
   source loaded for the vault's `CLAUDE.md` and `/watchdog-*` commands, and the app's own settings
-  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/` (owner-only; Claude Code keeps its own copy, which goes when the chat is deleted, D505). Each
+  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/` (owner-only; Claude Code keeps its own copy, which goes when the chat is deleted, D506). Each
   session gets the in-process MCP server `watchdog` (`create_sdk_mcp_server`, its read-only tools
   pre-approved through `allowed_tools`, the writers asked), the primer in its system prompt, its
   hooks as Python callbacks, an allowlist of built-in tools and no shell (D299, D304). A tool runs
@@ -1334,7 +1334,7 @@ See D45–D48.
   seek. Thumbnails are cached in the app's user-data folder. A recording opens in a player above
   its transcript; its citations read as time ranges (D273).
   Each comes with a policy under which a saved page loads nothing from the internet, and the
-  window's own session has no route out (`main/protocol.ts`, D506).
+  window's own session has no route out (`main/protocol.ts`, D507).
 - **Engine (D267).** The app installs its own Python: a bundled `uv` creates a Python 3.12
   environment under the app's user-data folder (`engine/`) and installs the bundled wheel of the
   same version, then downloads the local models (`gui/src/main/engine.ts`,
@@ -1455,7 +1455,7 @@ noted as such.
   tool may change only the session's own pages; a tool that changes the records asks the reporter;
   an app session has no shell and runs nothing a vault's own settings declare (hooks, MCP servers);
   its sessions are denied `~/.watchdog`; and the reporter's own notes reach it only when they allow
-  that. *History: D78, D110, D154, D241, D257, D299, D304, D507.*
+  that. *History: D78, D110, D154, D241, D257, D299, D304, D508.*
 - **I7 — The vault mutates only at the finalize commit.** Extraction stages
   `.watchdog/extracted/<sha>.json` and touches no committed state. Every vault write happens in the
   serial, sha-sorted commit pass, after the pre-commit fold and merges — so a reconcile failure
@@ -1598,4 +1598,4 @@ noted as such.
   output, telemetry rows, page pictures, Claude Code's transcripts) is removed by
   `watchdog/traces.py`, `telemetry_db.purge_vault` or the app's `forgetThumbs`; a new store outside
   the folder is added there in the same change. A model call that is never resumed leaves no
-  transcript at all. *History: D261, D505.* Guarded by `tests/test_traces.py`.
+  transcript at all. *History: D261, D506.* Guarded by `tests/test_traces.py`.
