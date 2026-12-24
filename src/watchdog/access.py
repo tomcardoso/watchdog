@@ -128,6 +128,13 @@ def _obsidian_list() -> tuple[Path, ...]:
     return (_resolve(obsidian.config_path()),)
 
 
+def _claude_transcripts() -> Path:
+    """Claude Code's saved conversations. Watchdog removes an investigation's from there when the
+    reporter deletes it (`watchdog/traces.py`, D501)."""
+    from watchdog import traces
+    return _resolve(traces.claude_transcripts_dir())
+
+
 def write_allowed(path) -> bool:
     p = _resolve(path)
     if p == _resolve(access_file()):
@@ -135,6 +142,8 @@ def write_allowed(path) -> bool:
     if any(_within(p, root) for root in _exempt_roots()):
         return True
     if p in _obsidian_list():
+        return True
+    if _within(p, _claude_transcripts()):
         return True
     if any(_within(p, root) for root in granted_folders()):
         return True

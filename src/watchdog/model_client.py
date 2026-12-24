@@ -839,6 +839,15 @@ def _agent_supports_thinking() -> bool:
         return False
 
 
+# What every Claude Code process Watchdog starts is told: send no usage reports, error reports or
+# other traffic a call doesn't need (#491, D501). Processing and Ask Claude sessions alike.
+CLAUDE_QUIET_ENV = {
+    "DISABLE_TELEMETRY": "1",
+    "DISABLE_ERROR_REPORTING": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+}
+
+
 async def _agent_query(prompt: str, model: str, env: dict | None,
                        effort: str | None = None, subscription: bool = False) -> dict:
     """One single-turn Claude Code call. With `subscription`, the call must run on the Claude
@@ -857,9 +866,7 @@ async def _agent_query(prompt: str, model: str, env: dict | None,
     # one-shot subprocess call over documents that are often privileged or confidential (#491).
     call_env = {
         "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
-        "DISABLE_TELEMETRY": "1",
-        "DISABLE_ERROR_REPORTING": "1",
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        **CLAUDE_QUIET_ENV,
         **(env or {}),
     }
     opts = dict(
@@ -869,6 +876,9 @@ async def _agent_query(prompt: str, model: str, env: dict | None,
         setting_sources=[],     # don't load .claude configs; trims the preamble
         max_turns=1,            # single completion, no agent loop
         env=call_env,
+        # Claude Code saves each conversation in plain text to be able to resume it. This call is
+        # never resumed, and its text is a document's (D501).
+        extra_args={"no-session-persistence": None},
     )
     # `tools=[]` is what actually keeps the built-in tool suite out of the request. `allowed_tools`
     # only governs *auto-approval*: with it empty the model never calls a tool, but every Claude

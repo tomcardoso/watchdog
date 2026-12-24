@@ -8,6 +8,16 @@ vault/registry layout or an invariant updates this file in the same change (see
 
 ---
 
+## What Watchdog is for
+
+A journalist has a pile of public records and wants to know what is in it, whether there is a story,
+and what to do next, and to check any of it at the source. The uses, in Tom's order: keeping track of
+evolving matters (people, companies, proceedings, situations) and noticing when something is worth a
+story; finding stories in a document set; fact checking; mining documents for information; deciding
+what to do next. It is meant for medium to large sets that keep growing; plain Claude is better for a
+few files and one question. Weigh a new feature against these uses: the record of facts serves the
+reporter's understanding and is not the product in itself.
+
 ## 1. Design principles
 
 - **Local-first.** Chew (text extraction, OCR, near-duplicate detection) and the search indexes
@@ -1064,7 +1074,8 @@ occurrence, not an entry. It is written only in the finalize commit (`RegistryBa
 idempotently) or by `merge_entities.run`, under the registry lock, and regenerates `merges.md`. Each
 entry's `undo` keeps the merged record's extracted id, documents and fact ids, its registry
 snapshot and the backup path; the staged extraction keeps each moved entity's `extracted_id` and
-each fact's `extracted_entities`. Since D280, `undo.version` 2 adds `changes`: per document, the
+each fact's `extracted_entities`. Since D500, `events` keeps which timeline events
+named the merged record. Since D280, `undo.version` 2 adds `changes`: per document, the
 entity records, facts (with their tags then) and roles that carried the merged id just before the
 fold (`merge_log.carried_items`); a recurring decision accumulates them. A same-document section
 fold (`merge.py`, D282) is logged with rule `same-document-section` and `undo.available: false`.
@@ -1292,7 +1303,7 @@ See D45–D48.
   `skip_warning`; without it the operation declines the gate and sends nothing.
 - **Claude sessions** (`chat.*`) use the Claude Agent SDK with `cwd` set to the vault, the project
   source loaded for the vault's `CLAUDE.md` and `/watchdog-*` commands, and the app's own settings
-  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/`. Each
+  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/` (owner-only; Claude Code keeps its own copy, which goes when the chat is deleted, D501). Each
   session gets the in-process MCP server `watchdog` (`create_sdk_mcp_server`, its read-only tools
   pre-approved through `allowed_tools`, the writers asked), the primer in its system prompt, its
   hooks as Python callbacks, an allowlist of built-in tools and no shell (D299, D304). A tool runs
@@ -1561,3 +1572,9 @@ noted as such.
   once and never replaced. Text the reporter typed anywhere in a generated note below its
   frontmatter survives a rewrite, and the app never saves over a change it has not shown them.
   *History: D241, D451, D452, D453, D454.* Guarded by `tests/test_file_safety.py`.
+- **I24 — Deleting an investigation removes everything Watchdog keeps about it on this computer.**
+  Whatever is stored outside the folder and names an investigation or holds its text (chats, job
+  output, telemetry rows, page pictures, Claude Code's transcripts) is removed by
+  `watchdog/traces.py`, `telemetry_db.purge_vault` or the app's `forgetThumbs`; a new store outside
+  the folder is added there in the same change. A model call that is never resumed leaves no
+  transcript at all. *History: D261, D501.* Guarded by `tests/test_traces.py`.

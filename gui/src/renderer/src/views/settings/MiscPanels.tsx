@@ -10,6 +10,7 @@ import { Markdown } from '@renderer/components/Markdown'
 import { toast, useApp, Theme } from '@renderer/lib/store'
 import { call, errorMessage, useEvent, useRpc } from '@renderer/lib/rpc'
 import { plural } from '@renderer/lib/format'
+import { runAction } from '@renderer/lib/jobs'
 
 export function SkillsPanel() {
   const q = useRpc('skills.list', {})
@@ -113,6 +114,7 @@ export function DoctorPanel() {
         Checks every registered investigation for a folder that has moved or been deleted, or one that is no longer a Watchdog vault. Nothing is changed; each problem comes with the fix.
       </div>
       <div><Button icon={RefreshCw} loading={q.isFetching} onClick={() => { setChecked(checked + 1); void q.refetch() }}>Check again</Button></div>
+      <Leftovers />
       {q.isLoading ? <Skeleton h={120} /> : q.error ? <ErrorNote error={q.error} retry={() => void q.refetch()} /> : q.data!.issues.length === 0 ? (
         <Callout tone="success" title="Every investigation looks healthy" />
       ) : (
@@ -130,6 +132,38 @@ export function DoctorPanel() {
         </div>
       )}
     </div>
+  )
+}
+
+/** Conversations and run output of investigations deleted before Watchdog removed them with the
+ * folder (D501). Shown only when there are any. */
+function Leftovers() {
+  const q = useRpc('projects.leftovers', {})
+  const [busy, setBusy] = useState(false)
+  const folders = q.data ?? []
+  if (!folders.length) return null
+  const remove = async () => {
+    setBusy(true)
+    try {
+      const done = await runAction<{ left: string[] }>('forget-leftovers', { folders }, null)
+      useApp.getState().setJobs(await call('jobs.list', {}))
+      if (done.left.length) toast({ kind: 'error', title: 'Some files could not be removed', body: done.left.join('\n'), sticky: true })
+      else toast({ kind: 'success', title: 'Conversations and run output deleted' })
+    } catch (e) {
+      toast({ kind: 'error', title: 'They could not be deleted', body: errorMessage(e) })
+    } finally {
+      setBusy(false)
+      void q.refetch()
+    }
+  }
+  return (
+    <Callout tone="warning" title="Conversations left from deleted investigations">
+      Watchdog still holds conversations or the output of past runs for {plural(folders.length, 'investigation')} whose folder is gone. If you moved the folder instead, add it back to the list or leave these.
+      <ul className="mono selectable" style={{ margin: '6px 0 8px', paddingLeft: 18, fontSize: 11.5 }}>
+        {folders.map((f) => <li key={f}>{f}</li>)}
+      </ul>
+      <Button size="sm" variant="danger" loading={busy} onClick={() => void remove()}>Delete permanently</Button>
+    </Callout>
   )
 }
 

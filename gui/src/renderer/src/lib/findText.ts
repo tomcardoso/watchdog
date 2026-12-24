@@ -112,6 +112,33 @@ export function matchSegments(segments: string[], query: string): { count: numbe
   return { count: ranges.length, bySegment }
 }
 
+/** The longest run of `passage`'s words that `hay` contains, or null when nothing worth showing is
+ * there (fewer than three words). A saved passage and the page it came from can differ by a word an
+ * OCR engine read another way, a table's rules or a line the extraction moved, so marking the whole
+ * passage means marking the longest stretch of it the page really shows. */
+export function bestPhrase(hay: string, passage: string): string | null {
+  const text = fold(hay).text
+  let best = ''
+  let bestSize = 0
+  // As saved, then without the marks of a table or heading, which a rendered page doesn't show.
+  for (const p of [passage, passage.replace(/[|#*_`…]|\.\.\./g, ' ')]) {
+    const words = p.split(/\s+/).filter((w) => foldQuery(w))
+    const folded = words.map(foldQuery)
+    // Two ends moving forward only: if words s..e are on the page together, so are s+1..e.
+    let end = 0
+    for (let start = 0; start < words.length && end < words.length; start++) {
+      if (end < start) end = start
+      let run = folded.slice(start, end).join('')
+      while (end < words.length && text.includes(run + folded[end])) run += folded[end++]
+      if (end - start >= Math.min(3, words.length) && run.length > bestSize) {
+        bestSize = run.length
+        best = words.slice(start, end).join(' ')
+      }
+    }
+  }
+  return best || null
+}
+
 /** `text` cut into plain and matched pieces, for rendering highlights. */
 export function splitByRanges(text: string, ranges: Range[]): { text: string; hit: number | null }[] {
   const out: { text: string; hit: number | null }[] = []

@@ -830,6 +830,7 @@ export interface OpParams {
   'projects-describe': { slug: string; description?: string }
   'projects-move': { slug: string; path: string }
   'projects-delete': { slug: string; purge?: boolean }
+  'forget-leftovers': { folders: string[] }
   'projects-archive': { slug: string; archived?: boolean }
   'sample-create': { dir?: string; rebuild?: boolean }
 }
@@ -1143,6 +1144,8 @@ export interface Methods {
   'projects.status': [{ slug: string }, ProjectStatus]
   'projects.log': [{ slug: string; lines?: number }, { lines: string[] }]
   'projects.doctor': [Record<string, never>, { issues: DoctorIssue[] }]
+  /** Folders of investigations deleted earlier that conversations or job output are still kept for. */
+  'projects.leftovers': [Record<string, never>, string[]]
   'sample.status': [{ dir?: string }, SampleStatus]
   'sample.tour': [{ vault: string }, TourTargets]
   'sample.questions': [{ vault: string }, SampleQuestion[]]
@@ -1428,6 +1431,8 @@ export interface WatchdogBridge {
   thumbs: {
     get(key: string): Promise<string | null> // data URL or null
     put(key: string, dataUrl: string): Promise<void>
+    /** Delete the pictures of these documents, by id. */
+    forget(shas: string[]): Promise<void>
   }
   prefs: {
     get<T = unknown>(key: string): Promise<T | null>
