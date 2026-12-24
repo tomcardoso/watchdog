@@ -35,9 +35,9 @@ def download_model(model: str) -> dict:
 
 
 @method("setup.complete")
-def complete(projects_dir: str | None = None, auto_approve: bool = False) -> dict:
+def complete(projects_dir: str | None = None) -> dict:
     """Write the first-run configuration: the projects
-    folder, automatic worker counts, the auto-approve answer, and a pip-installable OCR engine
+    folder, automatic worker counts, and a pip-installable OCR engine
     where Tesseract is missing (only when the person has not chosen an engine themselves).
     Existing settings are merged, never replaced."""
     from watchdog import config as config_file
@@ -56,13 +56,8 @@ def complete(projects_dir: str | None = None, auto_approve: bool = False) -> dic
         engine = engine_setup.preferred_ocr_engine()
         if engine:
             config["ocr_engine"] = engine
-    if auto_approve:
-        config["auto_approve"] = True
-    else:
-        config.pop("auto_approve", None)
     config_file.save(config)
-    return {"projects_dir": str(path), "ocr_engine": config.get("ocr_engine"),
-            "auto_approve": bool(config.get("auto_approve"))}
+    return {"projects_dir": str(path), "ocr_engine": config.get("ocr_engine")}
 
 
 @method("auth.routeIngestion")

@@ -399,7 +399,31 @@ def test_set_anthropic_mode_without_a_key_reports_it(wdg_home):
     assert "no key" in r["claude"]["reason"]
 
 
-def test_set_anthropic_mode_warns_on_an_odd_key_but_stores_it(wdg_home):
+def test_a_key_the_provider_refuses_is_not_saved(wdg_home, monkeypatch):
+    from watchdog import key_check
+    call("auth.setAnthropicMode", mode="subscription")
+    call("auth.setKey", provider="openai", key="sk-good-1234567890")
+    before = creds(wdg_home)
+    monkeypatch.setattr(key_check, "check", lambda provider, key: "refused")
+    for method, params in (("auth.setAnthropicMode", {"mode": "api-key"}), ("auth.setKey", {"provider": "openai"}),
+                           ("auth.addKey", {"provider": "openai", "label": "Work"})):
+        err = call_error(method, key="sk-wrong-1234567890", **params)
+        assert err["code"] == "key_refused" and "did not accept this key" in err["message"]
+        assert "wrong" not in err["message"]
+    assert creds(wdg_home) == before
+
+
+def test_a_key_that_cannot_be_checked_is_saved_with_a_note(wdg_home, monkeypatch):
+    from watchdog import key_check
+    monkeypatch.setattr(key_check, "check", lambda provider, key: "unchecked")
+    r = call("auth.setKey", provider="openai", key="sk-good-1234567890")
+    assert "could not confirm with OpenAI" in r["warning"] and "sk-" not in r["warning"]
+    assert call("auth.setKey", provider="local", key="anything")["warning"] is None
+
+
+def test_set_anthropic_mode_warns_on_an_odd_unchecked_key_but_stores_it(wdg_home, monkeypatch):
+    from watchdog import key_check
+    monkeypatch.setattr(key_check, "check", lambda provider, key: "unchecked")
     r = call("auth.setAnthropicMode", mode="api-key", key="not-an-anthropic-key")
     assert "sk-ant-" in r["warning"] and creds(wdg_home)["keys"]["anthropic"]["items"][0]["key"] == "not-an-anthropic-key"
 
@@ -415,7 +439,7 @@ def test_set_key_and_delete_key(wdg_home):
     assert creds(wdg_home)["keys"] == stored(openai="sk-openai-abcdef123456")
     assert mode_bits(wdg_home / "credentials.json") == 0o600
     assert r["warning"] is None
-    assert "sk-" in call("auth.setKey", provider="openai", key="odd")["warning"]
+    assert call("auth.setKey", provider="openai", key="odd")["warning"] is None    # the provider took it
     assert call("auth.setKey", provider="gemini", key="any-format-works")["warning"] is None
     r = call("auth.deleteKey", provider="openai")
     assert [k["provider"] for k in r["keys"]] == ["gemini"] and "openai" not in creds(wdg_home)["keys"]

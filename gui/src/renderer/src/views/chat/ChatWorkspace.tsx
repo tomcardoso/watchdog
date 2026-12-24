@@ -93,7 +93,7 @@ export default function ChatWorkspace(p: Props) {
   const [liveSample, setLiveSample] = useState(false)
   const demo = sampleAsk && !liveSample
   const off = !!project.sample && !sampleAsk
-  const auth = useRpc('auth.status', sampleAsk ? {} : null)
+  const auth = useRpc('auth.status', off ? null : {})
   const [setupNeeded, setSetupNeeded] = useState(false)
   const questions = useRpc('sample.questions', demo ? { vault } : null)
 
@@ -577,10 +577,10 @@ export default function ChatWorkspace(p: Props) {
 
   const rows = (sessions.data ?? []).filter((r) => p.modes.includes(r.mode))
   const cc = info.data?.claude_code
-  // A hint, not a gate: the sign-in check is best-effort (an API key in the environment, or the
-  // Agent SDK's bundled Claude Code, can work where it says no), and a session that really can't
-  // start reports why through chat.status.
-  const signinWarning = !demo && !off && cc && (!cc.installed || !cc.logged_in)
+  // A hint, not a gate: the check is best-effort, and a session that really can't start reports
+  // why through chat.status. Nothing is said until both answers are in.
+  const signinWarning = !demo && !off && !!cc && !!auth.data && (!cc.installed || !askReady(auth.data))
+  const authReason = auth.data?.claude.session_reason ?? auth.data?.claude.reason
   const conversation = msgs.length > 0 || !!active
   const thinking = state === 'thinking'
 
@@ -640,8 +640,8 @@ export default function ChatWorkspace(p: Props) {
         {active && rows.find((r) => r.session === active)?.model !== model && <div className="chat-model-note">The model applies to new conversations. This one keeps the model it started with.</div>}
 
         {signinWarning && (
-          <Callout tone="warning" title={!cc!.installed ? 'Claude is missing from the engine' : 'Claude is not signed in'} style={{ margin: '12px 20px 0' }} action={<Button size="sm" onClick={() => navigate({ view: 'settings', tab: 'auth' })}>Open settings</Button>}>
-            This screen runs Claude in your investigation, so {!cc!.installed ? 'the engine needs repairing (see Settings → Setup)' : 'Claude needs to be signed in (see Settings → Models & keys)'}. If a question fails to start, that is why.
+          <Callout tone="warning" title={!cc!.installed ? 'Claude is missing from the engine' : 'This screen has no way to reach Claude'} style={{ margin: '12px 20px 0' }} action={<Button size="sm" onClick={() => navigate({ view: 'settings', tab: 'auth' })}>Open settings</Button>}>
+            {!cc!.installed ? 'The engine needs repairing: see Settings → Setup.' : (authReason ?? 'Sign in to Claude, or add an Anthropic API key, under Settings → Models & keys.')}
           </Callout>
         )}
         {p.strip?.(api)}

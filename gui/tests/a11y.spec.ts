@@ -109,3 +109,58 @@ test('a stray key changes nothing in Review; from a card it does', async () => {
     expect(errors).toEqual([])
   })
 })
+
+test('dialogs, menus and tabs work from the keyboard', async () => {
+  await withSample(async ({ page, go, errors }) => {
+    const at = (sel: string) => page.evaluate((s) => !!document.activeElement?.closest(s), sel)
+    await go({ view: 'home' })
+    const add = page.getByRole('button', { name: 'Add documents' }).first()
+    await expect(add).toBeEnabled({ timeout: 20_000 })
+
+    // The dialog takes the keyboard, has a name, and keeps the page behind out of reach.
+    await add.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Add documents' })).toBeVisible()
+    expect(await at('.modal')).toBe(true)
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab')
+      expect(await at('.sidebar, .main'), `Tab ${i + 1} stays off the page behind`).toBe(false)
+    }
+    // Closed, it gives the keyboard back to the button that opened it.
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.modal')).toHaveCount(0)
+    await expect(add).toBeFocused()
+
+    // A menu: arrows move along it, Escape returns to its button.
+    const switcher = page.locator('.project-switch')
+    await switcher.focus()
+    await page.keyboard.press('Enter')
+    const items = page.getByRole('menuitem')
+    await expect(items.first()).toBeFocused()
+    await expect(switcher).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('End')
+    await expect(items.last()).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(items.first()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(switcher).toBeFocused()
+    // An item that opens a dialog: closing it comes back to the menu's button.
+    await page.keyboard.press('Enter')
+    await page.getByRole('menuitem', { name: /New investigation/ }).press('Enter')
+    await expect(page.getByRole('dialog', { name: 'New investigation' })).toBeVisible()
+    expect(await at('.modal input')).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(switcher).toBeFocused()
+
+    // Tabs: one stop, then the arrows.
+    await go({ view: 'activity' })
+    const tabs = page.getByRole('tab')
+    await tabs.first().focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
+    await expect(tabs.nth(1)).toBeFocused()
+    await expect(page.getByRole('tabpanel')).toBeVisible()
+
+    expect(errors).toEqual([])
+  })
+})
