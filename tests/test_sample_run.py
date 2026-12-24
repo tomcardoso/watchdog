@@ -165,10 +165,10 @@ def test_the_recheck_in_the_sample_answers_from_the_story(added):
     assert {c["backend"] for c in last["calls"]} == {"sample"}
 
 
-def test_web_research_is_refused_in_the_sample(added):
+def test_setting_the_context_is_refused_in_the_sample(added):
     """Only Ask Claude opens a real session in the sample (#839, D426)."""
     from watchdog.gui import chat
     from watchdog.gui.rpc import RpcError
     with pytest.raises(RpcError) as e:
-        chat.MANAGER.start(added["vault"], "research", None, None)
+        chat.MANAGER.start(added["vault"], "context", None, None)
     assert e.value.code == "sample" and "sample investigation" in str(e.value)

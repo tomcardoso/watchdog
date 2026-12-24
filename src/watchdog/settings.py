@@ -113,7 +113,8 @@ SETTINGS = {
             "  warning and waits for you to acknowledge it. Set this to true and a run where every\n"
             "  step (classify, extract and the finishing steps) uses your Claude subscription goes\n"
             "  ahead with a one-line notice instead. Turning it on means you have already checked\n"
-            "  that what you add is public record. A run where any step uses a paid API key still\n"
+            "  that what you add is public record, and your Claude account does not allow model training\n"
+            "  on what you send. A run where any step uses a paid API key still\n"
             "  asks, whatever it would cost. Default: false."
         ),
         "type": "bool",
@@ -635,10 +636,23 @@ SETTINGS = {
         "default": "BAAI/bge-reranker-base",
     },
     # ── Web archiving ─────────────────────────────────────────────────────────
-    "wayback_save": {
-        "short": "Also save each research source to the Wayback Machine (default: false)",
+    "identify_downloads": {
+        "short": "Tell websites that Watchdog is downloading (default: false)",
         "help": (
-            "When enabled, web research submits every source it downloads to the Internet\n"
+            "A website's log records the program behind each visit. Off, a page Watchdog downloads\n"
+            "  or a register it queries sees an ordinary web browser. On, it sees Watchdog's name and\n"
+            "  a link to its project page, which is more open but tells the site's owner that an\n"
+            "  investigative tool is reading it. Either way the visit comes from your own internet\n"
+            "  connection, so the site sees your network's address.\n"
+            "  Default: false."
+        ),
+        "type": "bool",
+        "default": False,
+    },
+    "wayback_save": {
+        "short": "Also save each web source to the Wayback Machine (default: false)",
+        "help": (
+            "When enabled, Watchdog submits every web source it downloads to the Internet\n"
             "  Archive's Wayback Machine (Save Page Now), and records the resulting snapshot URL in\n"
             "  each source's provenance sidecar — a permanent, citable copy that survives if the\n"
             "  original page later changes or is taken down. Off by default, and a no-op until both\n"
@@ -698,6 +712,18 @@ SETTINGS = {
         "default": False,
     },
     # ── Conversations ─────────────────────────────────────────────────────────
+    "claude_reads_notes": {
+        "short": "Let Claude read your own notes in conversations (default: off)",
+        "help": (
+            "The Your notes section on entities, documents and saved pages, and the notes you add\n"
+            "  when you check a fact, stay on this computer: Claude is not shown them. Turn this on\n"
+            "  to let Claude read them, in every investigation; they are then sent to Anthropic like\n"
+            "  the rest of what Claude reads. Turning it off again stops further reading, but what\n"
+            "  Claude already read stays in that conversation. Default: false."
+        ),
+        "type": "bool",
+        "default": False,
+    },
     "ask_cost_limit_usd": {
         "short": "Most one Ask Claude conversation may cost, in US dollars (default: 5; 0 for no limit)",
         "help": (
@@ -711,17 +737,6 @@ SETTINGS = {
         ),
         "type": "float",
         "default": 5.0,
-        "min": 0.0,
-        "max": 10000.0,
-    },
-    "research_cost_limit_usd": {
-        "short": "Most one Web research conversation may cost, in US dollars (default: 10; 0 for no limit)",
-        "help": (
-            "The same limit as ask_cost_limit_usd, for Web research conversations, which read and\n"
-            "  search the web and usually cost more. Set to 0 for no limit. Default: 10."
-        ),
-        "type": "float",
-        "default": 10.0,
         "min": 0.0,
         "max": 10000.0,
     },
@@ -796,12 +811,12 @@ SECTIONS = [
      ["dup_threshold", "shingle_size"]),
     ("Search", "Local semantic search over the source corpus.",
      ["embed_model", "rerank_model"]),
-    ("Web archiving", "Optionally save research sources to the Wayback Machine.",
-     ["wayback_save", "wayback_access_key", "wayback_secret_key"]),
+    ("Web archiving", "How Watchdog appears to the sites it downloads from, and saving web sources to the Wayback Machine.",
+     ["identify_downloads", "wayback_save", "wayback_access_key", "wayback_secret_key"]),
     ("Verification", "How your checks of individual facts are recorded.",
      ["reporter_name"]),
-    ("Conversations", "How much one Ask Claude or Web research conversation may cost.",
-     ["ask_cost_limit_usd", "research_cost_limit_usd"]),
+    ("Conversations", "What one conversation with Claude may cost, and whether it may read your own notes.",
+     ["ask_cost_limit_usd", "claude_reads_notes"]),
     ("Privacy", "The local record of model calls across your investigations.",
      ["telemetry"]),
     ("Troubleshooting", "Information to help diagnose a problem with processing.",

@@ -8,6 +8,7 @@ import type { AuthStatus, BackendStatus, ModelChoice } from '@shared/api'
 import { Button, Callout, Field, Spinner, cx } from '@renderer/components/ui'
 import { LogoMark } from '@renderer/components/Logo'
 import { ModelPicker, providerName } from '@renderer/components/ModelPicker'
+import { TermsNote } from '@renderer/components/TermsNote'
 import { ClaudeSignIn } from '@renderer/components/ClaudeSignIn'
 import { call, errorMessage, useRpc } from '@renderer/lib/rpc'
 import { EngineActions, EngineProgressView, ENGINE_DISK_TEXT, ENGINE_DOWNLOAD_TEXT, ENGINE_FIRST_TEXT, ENGINE_TIME_TEXT, useEngine } from './EngineInstall'
@@ -302,7 +303,7 @@ function ProviderStep({ next, back, finishing, finishError }: { next: () => void
   }
   const saveSubscription = () => wrap(async () => void (await call('auth.setAnthropicMode', { mode: 'subscription' })))
   const saveKey = () => wrap(() => call('auth.setAnthropicMode', { mode: 'api-key', key: key.trim() }))
-  // The recommended split (D318): documents on the key, Ask Claude and Research on the subscription.
+  // The recommended split (D318): documents on the key, Ask Claude on the subscription.
   const askOnSubscription = async () => {
     setClaudeIn(true)
     await call('auth.setSessionMode', { mode: 'subscription' }).catch((e) => setError(errorMessage(e)))
@@ -339,11 +340,12 @@ function ProviderStep({ next, back, finishing, finishError }: { next: () => void
               <Button variant="ghost" onClick={() => void window.watchdog.shell.openExternal('https://platform.claude.com/')}>Open the Console</Button>
               {connected && <span className="onb-ok"><CheckCircle2 /> {note ? 'Key saved' : 'Key checked and saved'}</span>}
             </div>
+            <TermsNote provider="anthropic" />
             {error && <Callout tone="danger">{error}</Callout>}
             {connected && note && <Callout tone="warning">{note}</Callout>}
             {connected && (
               <Callout tone="info" title="Ask Claude on your subscription">
-                If you have a Claude Pro or Max plan, sign in and Ask Claude and Research will run on it, with no charge per question. Without it, they bill
+                If you have a Claude Pro or Max plan, sign in and Ask Claude will run on it, with no charge per question. Without it, they bill
                 your API key too. You can change this later in Settings.
                 <div style={{ marginTop: 8 }}>
                   {claudeIn ? <div className="onb-ok"><CheckCircle2 /> Ask Claude will use your subscription</div> : <ClaudeSignIn label="Sign in to Claude (optional)" onSignedIn={() => void askOnSubscription()} />}
@@ -396,6 +398,7 @@ function ProviderStep({ next, back, finishing, finishError }: { next: () => void
               <Button variant="primary" loading={busy} disabled={!canSaveOther} onClick={() => void saveOther()}>Save</Button>
               {connected && <span className="onb-ok"><CheckCircle2 /> {providerName(provider)} is set up</span>}
             </div>
+            <TermsNote provider={provider} />
             {error && <Callout tone="danger">{error}</Callout>}
             {connected && note && <Callout tone="warning">{note}</Callout>}
             <Callout tone="info" title="Ask Claude needs a Claude sign-in">

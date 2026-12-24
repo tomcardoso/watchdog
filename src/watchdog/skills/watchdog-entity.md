@@ -21,7 +21,7 @@ Call the `mcp__watchdog__facts` tool with `entity` set to the id or name, and `l
 
 When the result has `next_start`, call again with that `start` until you have read every fact. For an entity with many hundreds of facts, tell the journalist how many there are before reading them all, since each costs tokens, and say in your answer if you stopped early.
 
-Then read the entity's note (`entities/<type>/<id>.md`) for its current Summary, its Contradictions and Relationships, and the journalist's `## Notes`, which show what matters to them.
+Then read the entity's note (`entities/<type>/<id>.md`) for its current Summary, its Contradictions and Relationships.
 
 You do not need to read the documents again. When a fact needs its context, read that page with `mcp__watchdog__read_page`.
 
