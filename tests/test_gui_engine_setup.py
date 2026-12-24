@@ -28,6 +28,13 @@ def _own_home(monkeypatch, tmp_path):
     monkeypatch.setattr(config_file, "HOME", tmp_path / "wdg")
 
 
+@pytest.fixture(autouse=True)
+def _libraries_load(monkeypatch, request):
+    """The test environment has none of the document-reading libraries."""
+    if "real_libraries" not in request.keywords:
+        monkeypatch.setattr(engine_setup, "_load_library", lambda step: None)
+
+
 @pytest.fixture
 def sink(monkeypatch):
     buf = io.StringIO()
@@ -56,6 +63,17 @@ def test_models_reports_each_step_and_failures_are_warnings(monkeypatch, sink):
     assert [(e["step"], e["state"]) for e in evs][:4] == [
         ("docling", "start"), ("docling", "ok"), ("gliner", "start"), ("gliner", "warn")]
     assert evs[3]["detail"] == "network unreachable"
+
+
+@pytest.mark.real_libraries
+def test_a_library_that_does_not_load_is_broken_not_a_failed_download(monkeypatch, sink, tmp_path):
+    (tmp_path / "gliner.py").write_text("import types\ntypes.no_such_function\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(engine_setup, "_RUNNERS", {"gliner": lambda: pytest.fail("ran the download")})
+    monkeypatch.setattr(engine_setup, "_up_to_date", lambda *a: True)     # on disk already: still noticed
+    assert engine_setup.download_models(["gliner"]) == {"gliner": "broken"}
+    last = [e for e in events(sink) if e["kind"] == "engine"][-1]
+    assert last["state"] == "broken" and "gliner did not load" in last["detail"]
 
 
 def test_models_only_filters_and_main_exit_code(monkeypatch, sink):
