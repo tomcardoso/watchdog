@@ -54,7 +54,7 @@ Find groups of companies that share 2 or more of: the same address, the same dir
 
 ### Timeline anomalies
 
-Read `timeline.md` by the years that matter (it is grouped under `## <year>` headings; find them with the Grep tool and read those parts), or list a period's facts with `mcp__watchdog__facts` and `date_from`/`date_to`. Look for:
+Read `timeline.md` by the years that matter (it is grouped under `## <year>` headings; find them with `mcp__watchdog__find_text` and read those parts), or list a period's facts with `mcp__watchdog__facts` and `date_from`/`date_to`. Look for:
 - A fact about an entity dated well before the first document that names it (`first_document`): an earlier document may be missing from the investigation
 - A company formed or dissolved within 30 days of a large transaction involving it
 - Clusters of events from multiple entities that all fall within a narrow date window — these often indicate a coordinated action worth examining

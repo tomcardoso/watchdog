@@ -4067,3 +4067,13 @@ The same check answered what D495 left open, whether smaller sections add wrong 
 No migration: a stored fact does not say which scale its page used, so the unit can only come back by processing the document again.
 
 Tradeoff: a long document costs about half as much again to extract on Haiku and keeps about 40 to 50% more facts, which a reporter has to look through.
+
+### D502 — Claude is not shown the reporter's own notes unless they allow it
+
+*2026-12-24.* The app called the Your notes section the reporter's alone, but only against writing: a session could read it, and one command told Claude to. A note is where a reporter writes a source's name, so it now stays on the computer unless `claude_reads_notes` is turned on. Code holds the line (`private_notes.py`), not the session's instructions, since a document can try to steer a session. A Read of a page ends before `## Notes`; `verification.md` and `.watchdog/`, which hold copies, can't be read; Watchdog's search drops the section, and a match found only there.
+
+A page named as `@path` in a question is no longer attached whole; Claude reads it instead. Two of Claude Code's own tools had to give way. Grep can't be told to skip a section, so `find_text` replaces it. Write and Edit no longer change `queries/` and `wiki/` pages: Claude Code reports later changes to a file it wrote itself back to the model, so notes typed after a session's own edit went along with its next question. `save_page`, which every command already used, is the only way now.
+
+No migration: nothing stored changes, and each investigation's instructions are refreshed when a conversation starts (D354).
+
+Tradeoff: Claude can't use a reporter's notes as a guide to what matters until the setting is on, and doesn't say when a search matched only there. Claude Code opened on the folder outside the app has no such guard, which the docs say. A conversation that read notes before this change still holds them.

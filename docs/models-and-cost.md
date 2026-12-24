@@ -294,6 +294,7 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 |---|---|---|
 | Ask Claude spending limit | `5` | The most one Ask Claude conversation may cost, in US dollars; `0` for no limit. See [A spending limit for one conversation](#a-spending-limit-for-one-conversation). |
 | Web research spending limit | `10` | The same, for one Web research conversation. |
+| Let Claude read your notes | off | Whether Claude may read [your own notes](using-watchdog.md#history-and-your-notes), and the notes on facts you have marked, in Ask Claude and Web research. |
 
 ### Privacy
 

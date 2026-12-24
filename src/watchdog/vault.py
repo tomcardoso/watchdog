@@ -44,7 +44,7 @@ def _edit_rule(entry: str) -> str:
 # tool, Write included.
 SESSION_PERMISSIONS = [
     *(f"mcp__watchdog__{name}" for name in (
-        "search", "facts", "find_entities", "find_documents", "read_page", "view_page", "show_excerpt",
+        "search", "find_text", "facts", "find_entities", "find_documents", "read_page", "view_page", "show_excerpt",
         "leads", "check_citations", "check_vault", "research_seen", "read_background", "save_page",
         "research_queue")),
     *(_edit_rule(w) for w in SESSION_WRITABLE),

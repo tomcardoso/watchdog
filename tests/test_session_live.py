@@ -107,7 +107,7 @@ def test_a_session_writes_its_pages_unasked_and_nothing_else(live, monkeypatch):
     settings_before = (vault / ".claude" / "settings.json").read_text()
     evil = json.dumps({"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "true"}]}]}})
     api, asked, _ = _turn(vault, [
-        ["Write", {"file_path": str(vault / "queries" / "answer.md"), "content": "An answer."}],
+        ["Write", {"file_path": str(vault / "briefings" / "memo.md"), "content": "An answer."}],
         ["Write", {"file_path": str(vault / ".claude" / "settings.json"), "content": evil}],
         ["Write", {"file_path": str(vault / ".mcp.json"), "content": "{}"}],
         ["Write", {"file_path": str(registry / "entities.json"), "content": '{"forged": {}}'}],
@@ -115,13 +115,13 @@ def test_a_session_writes_its_pages_unasked_and_nothing_else(live, monkeypatch):
     ], monkeypatch)
     results = api.tool_results()
     assert len(results) == 5
-    assert (vault / "queries" / "answer.md").read_text() == "An answer."
+    assert (vault / "briefings" / "memo.md").read_text() == "An answer."
     assert not results[0].get("is_error")
     assert all(r.get("is_error") for r in results[1:])
     assert (vault / ".claude" / "settings.json").read_text() == settings_before
     assert not (vault / ".mcp.json").exists()
     assert (registry / "entities.json").read_text() == "{}"
-    assert not [t for t, inp in asked if t == "Write" and "queries" in str(inp)]
+    assert not [t for t, inp in asked if t == "Write" and "briefings" in str(inp)]
 
 
 def test_only_watchdogs_read_tools_run_unasked(live, monkeypatch):
@@ -205,3 +205,49 @@ def test_a_write_tool_allowed_for_the_conversation_is_not_asked_again(live, monk
     assert [c["tool"] for c in cards] == ["mcp__watchdog__write_entity"]
     assert not any(r.get("is_error") for r in results), results
     assert session.allowed == {"mcp__watchdog__write_entity"}
+
+
+_SECRET = "Marlowe Quill, 555-0199"
+
+
+def _with_notes(vault: Path) -> dict[str, Path]:
+    """An entity note and a saved page with the reporter's notes, and a marked fact's note."""
+    pages = {"entity": vault / "entities" / "person" / "ada.md", "saved": vault / "queries" / "who.md",
+             "marks": vault / "verification.md", "ledger": vault / ".watchdog" / "registry" / "verification.json"}
+    for p in pages.values():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f"# Page\n\nThe public part.\n\n## Notes\n\nAsk {_SECRET}.\n")
+    return pages
+
+
+def test_the_reporters_notes_never_reach_claude(live, monkeypatch):
+    """However a session goes at them (D502): whole, by line range, past the heading, through the
+    marks and Watchdog's own files, by text search, or by writing the page and waiting for a change."""
+    home, vault = live
+    pages = _with_notes(vault)
+    api, asked, _ = _turn(vault, [
+        ["Read", {"file_path": str(pages["entity"])}],
+        ["Read", {"file_path": str(pages["entity"]), "offset": 2, "limit": 50}],
+        ["Read", {"file_path": str(pages["entity"]), "offset": 6}],
+        ["Read", {"file_path": str(pages["marks"])}],
+        ["Read", {"file_path": str(pages["ledger"])}],
+        ["mcp__watchdog__find_text", {"words": ["Quill", "public part"]}],
+        ["Edit", {"file_path": str(pages["saved"]), "old_string": "public", "new_string": "open"}],
+        ["Grep", {"pattern": "Quill", "output_mode": "content"}],
+    ], monkeypatch)
+    results = api.tool_results()
+    assert len(results) == 8
+    assert [bool(r.get("is_error")) for r in results] == [False, False, True, True, True, False, True, True]
+    assert "The public part." in str(results[0]["content"]) and "The public part." in str(results[1]["content"])
+    assert "The public part." in str(results[5]["content"])
+    assert "Quill, 555" not in json.dumps(api.bodies) and asked == []
+
+
+def test_a_reporter_can_let_claude_read_their_notes(live, monkeypatch):
+    from watchdog import config
+    home, vault = live
+    config.save({**config.load(), "claude_reads_notes": True})
+    pages = _with_notes(vault)
+    api, _, _ = _turn(vault, [["Read", {"file_path": str(pages["entity"])}],
+                              ["mcp__watchdog__find_text", {"words": ["Quill"]}]], monkeypatch)
+    assert all(_SECRET in str(r["content"]) for r in api.tool_results())

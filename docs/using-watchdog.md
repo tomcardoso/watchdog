@@ -372,7 +372,9 @@ Web research never writes to the investigation. It queues the sources it keeps, 
 
 ## History and your notes
 
-Entity pages, a document's **Notes** tab and the pages Claude saves each have a **Your notes** section that is yours alone. Watchdog never writes to it, and it survives every run. **Edit notes** opens it; notes are plain Markdown and save as you type.
+Entity pages, a document's **Notes** tab and the pages Claude saves each have a **Your notes** section that is yours to write. Watchdog never writes to it, and it survives every run. **Edit notes** opens it; notes are plain Markdown and save as you type.
+
+Your notes stay on your computer. The AI models that process documents never receive them, and neither does Claude in Ask Claude or Web research: it reads a page only up to your notes, and it can't open the notes you add when you mark a fact. If you want Claude to use them, turn on **Settings → Conversations → Let Claude read your notes**; they are then sent to Anthropic like everything else Claude reads. This covers your notes sections and your notes on facts. What you type into a question, into the investigation's brief, or into the files in its `context/` folder does go to Claude. So can your notes if you open the investigation's folder in Claude Code or another AI tool yourself, since Watchdog is not there to hold them back.
 
 You can also write in the same section in Obsidian or another editor. If the notes changed there while you were typing in the app, Watchdog saves neither over the other: it shows the other version and asks whether to **Keep both**, **Keep only mine** or **Keep only the other**. Saving the investigation's brief works the same way.
 
