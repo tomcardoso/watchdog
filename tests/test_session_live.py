@@ -209,7 +209,7 @@ def test_a_write_tool_allowed_for_the_conversation_is_not_asked_again(live, monk
 
 def test_a_processing_call_leaves_no_transcript_and_a_session_leaves_one(live, monkeypatch):
     """Claude Code saves conversations in plain text. A document read on the subscription is never
-    resumed, so nothing of it stays; a chat's copy is found and removed with the chat (D503)."""
+    resumed, so nothing of it stays; a chat's copy is found and removed with the chat (D504)."""
     from watchdog import model_client, traces
     home, vault = live
     monkeypatch.chdir(vault)
