@@ -43,9 +43,10 @@
   --active: rgba(0, 0, 0, 0.08);
   --border: #e2e2e5;
   --border-strong: #cdcdd2;
+  --field-border: #8f8f98; /* a field's edge: at least 3 to 1 against --surface */
   --text: #141416;
   --text-2: #4f4f57;
-  --text-3: #85858e;
+  --text-3: #63636b;
   --text-inverse: #ffffff;
 
   --accent: #18181b;
@@ -54,11 +55,11 @@
   --accent-soft: #fff3b0;
   --accent-text: #594700;
   --marker: #facc15;
-  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px rgba(202, 138, 4, 0.75);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px #a16207;
 
-  --success: #2b7a4b;
+  --success: #256b41;
   --success-soft: #e1f0e6;
-  --warning: #a46110;
+  --warning: #8f530b;
   --warning-soft: #fbefd6;
   --danger: #c0322b;
   --danger-soft: #f9e1df;
@@ -67,9 +68,9 @@
 
   --person: #2f66c4;
   --organization: #7d4cc4;
-  --public-body: #0f7f84;
-  --place: #2e8546;
-  --asset: #b06c10;
+  --public-body: #0b7075;
+  --place: #26743b;
+  --asset: #8f570b;
   --proceeding: #c23838;
 
   --shadow-sm: 0 1px 2px rgba(10, 10, 15, 0.06);
@@ -95,9 +96,10 @@
   --active: rgba(255, 255, 255, 0.09);
   --border: #29292e;
   --border-strong: #3a3a40;
+  --field-border: #6e6e78;
   --text: #ececef;
   --text-2: #acacb4;
-  --text-3: #76767f;
+  --text-3: #92929b;
   --text-inverse: #111113;
 
   --accent: #facc15;
@@ -106,7 +108,7 @@
   --accent-soft: rgba(250, 204, 21, 0.14);
   --accent-text: #fcd34d;
   --marker: #facc15;
-  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px rgba(250, 204, 21, 0.6);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px rgba(250, 204, 21, 0.75);
 
   --success: #5cba84;
   --success-soft: rgba(92, 186, 132, 0.13);
@@ -152,7 +154,7 @@
   --pdf-page: #ffffff;
   --paper-text: #26262b;
   --paper-text-2: #55555d;
-  --paper-text-3: #8f8f97;
+  --paper-text-3: #6b6b73;
   --paper-rule: #e6e6ea;
   --paper-shadow: 0 0 0 1px rgba(10, 10, 15, 0.07), 0 2px 4px rgba(10, 10, 15, 0.08), 0 14px 32px -10px rgba(10, 10, 15, 0.28);
   --thumb-shadow: 0 1px 2px rgba(10, 10, 15, 0.08), 0 6px 16px -8px rgba(10, 10, 15, 0.2);
