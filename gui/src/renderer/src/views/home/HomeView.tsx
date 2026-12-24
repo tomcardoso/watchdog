@@ -2,9 +2,9 @@
 // its headline, what is waiting on the journalist, what is in progress, and ways in to explore.
 
 import {
-  Archive, Bell, Copy, ExternalLink, FilePlus2, FileSearch, FolderOpen, Hourglass,
-  Lightbulb, MessageSquareText, Pencil, RefreshCw, Scale, Search, TriangleAlert, Upload, ArrowRight, Check, Inbox, Link2, FolderInput, X,
-  ShieldAlert, GitMerge, CircleDashed, ChevronDown, ChevronRight, Sparkles, FileQuestion, RefreshCcw, Target
+  ExternalLink, FilePlus2, FileSearch, FolderOpen, Hourglass,
+  MessageSquareText, Pencil, RefreshCw, Search, TriangleAlert, Upload, ArrowRight, Check, Inbox, Link2, FolderInput, X,
+  Sparkles, RefreshCcw, Target
 } from 'lucide-react'
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Button, ErrorNote, Skeleton } from '@renderer/components/ui'
@@ -20,7 +20,7 @@ import { documentFailure } from '@renderer/lib/failure'
 import { EngineWait } from '@renderer/components/EngineWait'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
-import type { ReviewKind, Summary } from '@shared/api'
+import type { Summary } from '@shared/api'
 import { StartHereList, WorthList, describeAdded } from '@renderer/components/StartHere'
 import { StoryCard } from './StoryCard'
 import { BillingCard } from './BillingCard'
@@ -84,31 +84,8 @@ export default function HomeView() {
   }
 
   const empty = !!s && s.totals.documents === 0 && !s.has_work
-  // Two groups (D327): what needs the reporter's judgement, shown, and tidy-up, folded to one line.
-  // Once Review has been sorted (D492), Worth your time holds the first and this lists what else is
-  // open, with document requests among it and what was set aside under Housekeeping.
+  // Once Review has been sorted (D492), Worth your time takes Start here's place.
   const sorted = !!s?.worth?.judged
-  const listed = (k: string) => (sorted ? s!.worth.items.filter((i) => i.kind === k).length : 0)
-  const requests = { kind: 'requests', n: (s?.requests ?? 0) - listed('requests'), one: 'document request', many: 'document requests', hint: 'Records to ask for, grouped by who holds them', icon: FileQuestion }
-  const judgement: WaitRow[] = s
-    ? ([
-        { kind: 'contradictions', n: s.contradictions - listed('contradictions'), one: 'contradiction', many: 'contradictions', hint: 'Facts that disagree across documents', icon: Scale },
-        { kind: 'leads', n: s.leads - listed('leads'), one: 'inferred link', many: 'inferred links', hint: 'Relationships the model inferred, to verify', icon: Lightbulb },
-        ...(sorted ? [requests] : []),
-        { kind: 'alerts', n: s.alerts, one: 'alert', many: 'alerts', hint: 'Matches for names you are watching', icon: Bell },
-        { kind: 'verification', n: s.verification?.disputed ?? 0, one: 'disputed fact', many: 'disputed facts', hint: 'Facts you marked as not supported by the source', icon: ShieldAlert }
-      ] as WaitRow[]).filter((w) => w.n > 0)
-    : []
-  const tidy: WaitRow[] = s
-    ? ([
-        { kind: 'duplicates', n: s.near_duplicates, one: 'possible duplicate document', many: 'possible duplicate documents', hint: 'Near-copies to confirm or dismiss', icon: Copy },
-        { kind: 'merges', n: s.possible_same ?? 0, one: 'entity match to check', many: 'entity matches to check', hint: 'Two records that may be one person or company, or one that may be two', icon: GitMerge },
-        ...(sorted ? [] : [requests]),
-        { kind: 'gaps', n: s.gaps ?? 0, one: 'gap in the record', many: 'gaps in the record', hint: 'Names never profiled, and entities with no connections', icon: CircleDashed },
-        { kind: 'aside', n: s.set_aside ?? 0, one: 'item set aside', many: 'items set aside', hint: 'Each side’s version, likely typos, repeats, and documents you may already have', icon: Archive }
-      ] as WaitRow[]).filter((w) => w.n > 0)
-    : []
-
   return (
     <div className="page">
       <div className="page-inner home">
@@ -196,7 +173,6 @@ export default function HomeView() {
               </div>
 
               <aside className="home-side">
-                <Waiting judgement={judgement} tidy={tidy} s={s} empty={empty} />
                 <InProgress s={s} failedDocs={pipe?.failed ?? []} />
                 <BillingCard vault={vault} />
                 <SpendingLimitCard vault={vault} />
@@ -447,22 +423,6 @@ function StartHere({ s }: { s: Summary }) {
   )
 }
 
-// ── Waiting on you ───────────────────────────────────────────────────────────
-interface WaitRow { kind: string; n: number; one: string; many: string; hint: string; icon: typeof Scale }
-
-function WaitButton({ w }: { w: WaitRow }) {
-  return (
-    <button className="home-wait" onClick={() => navigate({ view: 'review', kind: w.kind as ReviewKind })}>
-      <span className="ico"><w.icon /></span>
-      <span className="grow col" style={{ gap: 0, alignItems: 'flex-start' }}>
-        <span className="n"><b className="tnum">{fmtNum(w.n)}</b> {w.n === 1 ? w.one : w.many}</span>
-        <span className="k truncate">{w.hint}</span>
-      </span>
-      <ArrowRight className="go" />
-    </button>
-  )
-}
-
 /** The first few items on the reporter's list (D492), with the way to the rest. */
 function WorthYourTime({ s, shown = 5 }: { s: Summary; shown?: number }) {
   const { items } = s.worth
@@ -484,42 +444,6 @@ function WorthYourTime({ s, shown = 5 }: { s: Summary; shown?: number }) {
         <WorthList items={items.slice(0, shown)} onPick={(it) => navigate({ view: 'review', kind: 'worth', focus: it.rid })} />
       ) : (
         <p className="faint" style={{ margin: '0 12px 10px', fontSize: 'var(--fs-sm)' }}>Nothing on the list right now. Everything else that is open is in Review.</p>
-      )}
-    </section>
-  )
-}
-
-function Waiting({ judgement, tidy, s, empty }: { judgement: WaitRow[]; tidy: WaitRow[]; s: Summary; empty: boolean }) {
-  const [openTidy, setOpenTidy] = useState(false)
-  if (empty) return null
-  const sorted = !!s.worth?.judged
-  const sum = (rows: WaitRow[]) => rows.reduce((a, w) => a + w.n, 0)
-  const tidyTotal = sorted ? sum(tidy) : s.tidy_up ?? sum(tidy)
-  const count = sorted ? sum(judgement) : s.judgement
-  return (
-    <section className="card home-panel">
-      <h3>
-        {sorted ? 'Everything else' : 'Needs your judgement'}{count ? <span className="home-count tnum">{fmtNum(count)}</span> : null}
-      </h3>
-      {judgement.length === 0 ? (
-        <div className="home-clear">
-          <Check />
-          <span>{sorted ? 'Nothing else is open.' : 'Nothing needs your judgement right now.'}{s.totals.documents > 0 && !tidyTotal ? ' New documents may add items.' : ''}</span>
-        </div>
-      ) : (
-        <div className="home-waiting">
-          {judgement.map((w) => <WaitButton key={w.kind} w={w} />)}
-        </div>
-      )}
-      {tidyTotal > 0 && (
-        <>
-          <button className="home-tidy" aria-expanded={openTidy} onClick={() => setOpenTidy(!openTidy)}>
-            {openTidy ? <ChevronDown /> : <ChevronRight />}
-            <span className="grow">{sorted ? 'Housekeeping' : 'Tidy-up'}</span>
-            <b className="tnum">{fmtNum(tidyTotal)}</b>
-          </button>
-          {openTidy && <div className="home-waiting">{tidy.map((w) => <WaitButton key={w.kind} w={w} />)}</div>}
-        </>
       )}
     </section>
   )

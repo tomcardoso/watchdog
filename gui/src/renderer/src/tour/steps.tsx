@@ -111,18 +111,6 @@ export function tourSteps(open: { add: () => void; closeAdd: () => void }): Tour
       target: (t) => rid(t.duplicate.rid)
     },
     {
-      id: 'lead',
-      title: 'A gap in the record',
-      body: () => (
-        <>
-          <p>Gaps are places the record points that the investigation has not followed yet: a body named but never profiled, or an entity that recurs with no known connections. Relationships the model inferred are listed separately, as inferred links to verify.</p>
-          <p>They are suggestions for reporting, not findings, and they are worked through in bulk with the rest of the housekeeping.</p>
-        </>
-      ),
-      route: () => ({ view: 'review', kind: 'gaps' }),
-      target: (t) => rid(t.lead.rid)
-    },
-    {
       id: 'search',
       title: 'Search',
       body: (t) => (

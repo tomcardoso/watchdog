@@ -781,3 +781,11 @@ Tradeoff: a release takes about half an hour longer, and a failed download or a 
 *2026-12-24.* A list of pull requests doesn't tell a reporter what a release means for them. The account and the list live in `release-notes/<version>.md`, written with the version bump; the tests and App release refuse a stable version without them. They are a file because a release's page can't always be edited after it is published.
 
 Tradeoff: a release can't be cut without somebody writing a paragraph.
+
+### D525 — Review is a short list and one list of the rest, and no longer lists the pipeline's own gaps
+
+*2026-12-24.* Review had eight queues in two groups, and the Overview totalled all of them beside the briefing. Most of the items were the pipeline's upkeep, which a reporter cannot finish and need not. Review is now Worth your time, Requests, and All open items: one list with a filter. The Overview shows the short list and no totals.
+
+The gaps kind (D399) is gone: a name the documents mention but nothing was written about, and an entity with no relationships. In a large investigation there were hundreds, and marking one handled told nobody anything. An entity's page marks the names that have no page and searches the documents for them, and Claude's `leads` tool still finds both. A possible same pair now also shows on the pages of its two entities, where a reporter can tell whether they are one.
+
+Tradeoff: nothing lists every unwritten name in one place except by asking Claude. No migration: only reading changes. Marks already made on gaps stay in the store and are not listed under Handled.

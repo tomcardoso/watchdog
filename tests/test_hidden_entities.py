@@ -115,6 +115,11 @@ def test_a_removed_entity_drops_out_of_every_view_and_count(vault):
     assert any(n["id"] == "pier-9" for n in graph["nodes"])
     assert any("pier-9" in (e["source"], e["target"]) for e in graph["edges"])
     assert before["possible_same"] == 1
+    # The pair is on both entities' own pages too (D525), and on nobody else's.
+    (pair,) = call("review.matches", vault=v, id="tomasz-wieczorek-2")["items"]
+    other = next(s["id"] for s in (pair["pair"]["a"], pair["pair"]["b"]) if s["id"] != "tomasz-wieczorek-2")
+    assert call("review.matches", vault=v, id=other)["items"] == [pair]
+    assert call("review.matches", vault=v, id="pier-9")["items"] == []
     exact = call("search.query", vault=v, query="Leonard Pike", top=20)["exact"]
     assert any(h["kind"] == "entity" and h["path"].endswith("leonard-pike") for h in exact)
 
@@ -133,8 +138,8 @@ def test_a_removed_entity_drops_out_of_every_view_and_count(vault):
     assert s["hidden_entities"] == 4
     assert not gone & {r["id"] for r in s["top_entities"]}
     assert s["possible_same"] == 0
+    assert call("review.matches", vault=v, id=other)["items"] == []
     assert s["contradictions"] < before["contradictions"]
-    assert s["gaps"] == before["gaps"] - 1            # the surety company is no longer a gap
 
     found = leads.scan(vault)
     assert "pier-9" not in {c["id"] for c in found["contradictions"]}
@@ -153,8 +158,8 @@ def test_a_removed_entity_drops_out_of_every_view_and_count(vault):
     # Bringing them back restores every view.
     _unhide(vault, *gone)
     after = call("vault.summary", vault=v)
-    assert {k: after[k] for k in ("contradictions", "leads", "gaps", "possible_same")} == \
-        {k: before[k] for k in ("contradictions", "leads", "gaps", "possible_same")}
+    assert {k: after[k] for k in ("contradictions", "leads", "possible_same")} == \
+        {k: before[k] for k in ("contradictions", "leads", "possible_same")}
     assert after["totals"]["entities"] == before["totals"]["entities"]
 
 

@@ -1,9 +1,6 @@
 import json
 from pathlib import Path
 
-
-from watchdog.ops import CollectingReporter
-from watchdog.ops.maintenance import lead_sweep
 from watchdog.pipeline import leads
 
 
@@ -210,7 +207,7 @@ def test_a_repeated_mention_is_listed_once():
     assert len(u["mentions"]) == 1 and u["doc_count"] == 1
 
 
-# ── scan + the lead-sweep operation ────────────────────────────────────────────────────────────
+# ── scan ────────────────────────────────────────────────────────────
 
 def _vault(tmp_path, registry) -> Path:
     vault = tmp_path / "vault"
@@ -223,20 +220,6 @@ def _vault(tmp_path, registry) -> Path:
 def test_scan_reads_registry(tmp_path):
     vault = _vault(tmp_path, _registry())
     assert leads.total(leads.scan(vault)) == 4
-
-
-def test_lead_sweep_counts_each_kind(tmp_path):
-    vault = _vault(tmp_path, _registry())
-    rep = CollectingReporter()
-    assert lead_sweep(rep, vault) == {"unprofiled": 1, "isolated": 1, "contradictions": 1, "inferred": 1}
-    assert "1 entity named but never profiled" in rep.text and "Review → Leads and Review → Gaps" in rep.text
-
-
-def test_lead_sweep_with_nothing_to_report(tmp_path):
-    vault = _vault(tmp_path, {})
-    rep = CollectingReporter()
-    assert lead_sweep(rep, vault) == {"unprofiled": 0, "isolated": 0, "contradictions": 0, "inferred": 0}
-    assert "No leads" in rep.text
 
 
 # ── resolution filtering (#266) ─────────────────────────────────────────────────
