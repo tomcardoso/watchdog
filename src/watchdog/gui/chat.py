@@ -1117,8 +1117,8 @@ class ChatManager:
         except Exception:  # noqa: BLE001
             pass
         self.save(s)
+        self.sessions.pop(sid, None)            # before the screens hear of it and ask again
         self.status(s, "closed", None, s.cost)
-        self.sessions.pop(sid, None)
         from watchdog.pipeline import research
         return {"ok": True, "research_queued": research.pending_count(s.vault)}
 
