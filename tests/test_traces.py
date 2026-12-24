@@ -1,4 +1,4 @@
-"""What Watchdog keeps about an investigation outside its folder goes when it is deleted (D504, I24)."""
+"""What Watchdog keeps about an investigation outside its folder goes when it is deleted (D505, I24)."""
 
 import json
 import os
