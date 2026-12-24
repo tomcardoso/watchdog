@@ -460,7 +460,7 @@ function HereResults({ submitted, query, terms, full, sel, idx, setSel, recent, 
       )}
       {d.semantic_pending && (
         <div className="faint srch-hint" style={{ marginTop: -14 }}>
-          Searching by meaning becomes available when Watchdog finishes setting up, in a few minutes. Until then only exact matches are shown.
+          Searching by meaning becomes available when Watchdog finishes its one-time download. Until then only exact matches are shown.
         </div>
       )}
       {d.semantic_error && (
