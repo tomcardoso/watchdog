@@ -10,7 +10,7 @@ Five kinds:
                      whose facts may be about two people or bodies (D496, no `pair`)
 
 What the extraction left unfinished (entities named but never profiled, or mentioned often but
-unconnected) is not listed: it is no work for the reporter (D522).
+unconnected) is not listed: it is no work for the reporter (D525).
 
 Marking an item handled records its id in `resolutions.json`, so it stops re-surfacing in every
 report. Marking a `merges` item handled means "not the same": the pair is never merged

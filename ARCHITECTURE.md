@@ -549,7 +549,9 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   fact with its short id, page, warnings and source passage (quote or matched passage, cut to 240
   characters). Disputed facts are included, labelled. The model compares
   new against stored and new against new; a merged survivor's follow-up call treats every fact as
-  new. An oversized entity loses its oldest stored facts, never the new ones. `apply_contradictions`
+  new. An entity with more than 200 stored facts is sent only those closest to the new ones
+  (`related_facts.select`, D522), and is told how many were left out; one still too large for a call
+  loses its oldest, never the new ones. `apply_contradictions`
   files each conflict through `contradiction.run`, which validates both document slugs (D81).
   Applied **after** commit, because it needs the committed documents registry. Basis does not gate
   a contradiction (D214).
@@ -735,9 +737,9 @@ registry, keyed for idempotent replay (D67).
   call for judgement. Of the
   lead signals, Review lists only `inferred` relationships. The two extraction leftovers, `unprofiled`
   and `isolated`, are found by `leads.scan` for Claude's `leads` tool and are no Review kind (D399,
-  D522): an entity's page shows the names it mentions that have no page. Marks made on them stay in
+  D525): an entity's page shows the names it mentions that have no page. Marks made on them stay in
   the store, and `triage.without_gaps` drops them from older sidecars at read time. The app shows
-  Review as three tabs: Worth your time, Requests and one filtered list of the rest (D522); an
+  Review as three tabs: Worth your time, Requests and one filtered list of the rest (D525); an
   entity's possible same pairs are also on its own page (`review.matches`). A watchlist
   term's alerts are one Start here item. The tidy-up queues are tables worked in bulk (D328): ticked
   possible same entities are merged by `merge-entity-pairs`, one `merge-entities` merge per pair; a

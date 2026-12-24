@@ -35,7 +35,7 @@ def _fold(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).casefold()
 
 
-class _Signs:
+class Signs:
     """What an event can share with another: its entities, its figures, the names in its wording."""
 
     def __init__(self, event: dict):
@@ -58,7 +58,7 @@ class _Signs:
                 if raw[0].isupper():
                     self.names.add(word)
 
-    def shares(self, other: "_Signs") -> bool:
+    def shares(self, other: "Signs") -> bool:
         """Whether the two could be one event: a name or a figure in common, or the same wording. A
         capitalized word counts as a name wherever the other event has it, capitalized or not."""
         return bool(self.entities & other.entities or self.figures & other.figures
@@ -94,7 +94,7 @@ def worth_comparing(events: list[dict], n_settled: int) -> list[int]:
     """The indices of the events the model should see: every new one that shares something with an
     event of another document, and those it shares it with. The first `n_settled` were compared
     with each other by an earlier run. Events whose ranges end apart are never the same (D330)."""
-    signs = [_Signs(e) for e in events]
+    signs = [Signs(e) for e in events]
     out: set[int] = set()
     for i in range(n_settled, len(events)):
         for j in range(i):
@@ -232,9 +232,9 @@ def months_to_compare(vault: Path) -> list[dict]:
     for group in timeline.month_precision_groups(vault):
         if done.get(group["month"]) == _month_mark(group):
             continue
-        precise = [_Signs(e) for e in group["precise"]]
+        precise = [Signs(e) for e in group["precise"]]
         ask = [i for i, e in enumerate(group["coarse"])
-               for s in [_Signs(e)] if any(s.shares(p) for p in precise)]
+               for s in [Signs(e)] if any(s.shares(p) for p in precise)]
         out.append({**group, "ask": ask})
     return out
 

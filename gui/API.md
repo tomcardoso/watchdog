@@ -511,14 +511,14 @@ afterwards. Merging it is the existing `merge-entities` job (I10), which closes 
 | `review.opened` | `{vault}` | `{opened_at, previous}` — records that Review was opened now in `.watchdog/review-seen.json` (D327); `previous` is the time to pass as `since` |
 | `review.resolve` | `{vault, rids, label?}` | `{resolved: string[]}` — `resolutions.resolve(label=…)`, "review" by default; a possible duplicate takes "copies" or "different" (D328); report files are not edited (D294) |
 | `review.unresolve` | `{vault, rids}` | `{unresolved: string[]}` |
-| `review.resolved` | `{vault}` | `{items: [{rid, label, resolved_at, kind}]}` — the items marked handled, not counting marks on gaps, which Review stopped listing (D522) |
+| `review.resolved` | `{vault}` | `{items: [{rid, label, resolved_at, kind}]}` — the items marked handled, not counting marks on gaps, which Review stopped listing (D525) |
 | `review.leads` | `{vault}` | the full lead sweep, `leads.scan` made JSON-safe, plus `total` |
 | `review.watchlist` | `{vault}` | `{terms: [{term, regex, hits, shared}]}` — `hits` is the open watchlist-hit items for the term; `shared` marks one watched in every investigation (`~/.watchdog/watchlist.md`, D490) |
 | `review.watchlistAdd` | `{vault, term, shared?}` | `{added}` — refuses a blank, multi-line, `#`-leading, invalid `/regex/` or duplicate term (`bad_params`); appends to `watchlist.md`, recorded as a version of the file's history, or with `shared` to the list for every investigation, which has none |
 | `review.watchlistRemove` | `{vault, term, shared?}` | `{removed}` — drops the matching line only, keeping comments and other terms; `not_found` if absent; recorded in history |
 | `review.mergeLog` | `{vault, limit?}` | `{merges: MergeLogEntry[], total, too_new: bool, undo_available: bool}` — newest first, documents and facts resolved for display; each entry says whether `merge_undo` can split it back now (`undo_available`, `undo_reason`) |
 | `review.mergePreview` | `{vault, keep, merge}` | `{keep: EntityRow, merge: EntityRow, both_have_summary: bool, type_mismatch: bool}` |
-| `review.matches` | `{vault, id}` | `{items: ReviewItem[]}` — the open possible-same pairs one entity is in, for its page (D522) |
+| `review.matches` | `{vault, id}` | `{items: ReviewItem[]}` — the open possible-same pairs one entity is in, for its page (D525) |
 | `review.sameNameGroups` | `{vault}` | `{groups: SameNameGroup[]}` — open possible-same pairs joining three or more records of one name and type: `{key, name, type, size, keep, merge, left_out, rids}`, the kept record first by documents then name length (D402) |
 
 `merge-entities` (after the app's own confirmation), `add-contradiction` and `watchlist-check`
