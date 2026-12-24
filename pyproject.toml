@@ -58,6 +58,10 @@ dependencies = [
     # fastembed above, so this adds ~5MB of packages plus a one-time ~1.1GB model download, not
     # the standalone PyTorch pull it looked like when it shipped as an optional extra.
     "gliner>=0.2",
+    # PyTorch 2.16 removed `torch.jit.script`, which every transformers that GLiNER 0.2.30 accepts
+    # still calls, so `import gliner` fails. GLiNER 0.2.31 (24 December 2026) takes a newer one: drop
+    # the cap once the version lists hold it, and let the Reading check confirm.
+    "torch<2.16",
     # Local transcription of audio and video (D273). faster-whisper runs Whisper on CTranslate2;
     # PyAV decodes with the FFmpeg libraries its wheels carry, so no system ffmpeg is needed.
     # Wheels exist for macOS arm64/x64, Windows x64 and Linux x64; onnxruntime and tokenizers
@@ -90,7 +94,8 @@ packages = ["src/watchdog"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 # `slow` tests need a real downloaded model; run them with `pytest -m slow`.
-markers = ["slow: needs a downloaded local model; deselected by default"]
+markers = ["slow: needs a downloaded local model; deselected by default",
+           "real_libraries: engine_setup's own library check, which other tests replace"]
 addopts = "-m 'not slow'"
 
 [tool.ruff]

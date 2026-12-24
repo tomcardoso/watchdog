@@ -40,21 +40,27 @@ A journalist never opens a terminal. On first run the app installs Watchdog itse
 1. `uv python install 3.12`, `uv venv --seed` into `<userData>/engine/` (`python/`, `cache/`, `venv/`;
    `UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR` and `UV_PYTHON_BIN_DIR` all point inside it, so nothing
    lands in the user's home).
-2. Phase 1 (D272), what setup waits for: `uv pip compile` resolves every library once into
-   `engine/requirements.lock`; the wheel goes in with `--no-deps`; then the light libraries from
-   `python -m watchdog.gui.engine_setup core-requirements`, pinned to the lock. The backend starts
+2. Phase 1 (D272), what setup waits for: the platform's version list
+   (`engine-versions/<platform>/requirements.txt`, D505) is copied to `engine/requirements.lock`; the
+   wheel goes in with `--no-deps`; then the light libraries from
+   `python -m watchdog.gui.engine_setup core-requirements`, at the list's versions. Every install
+   checks the list's hashes and takes ready-made builds only. How the lists are made and updated is
+   in `engine-versions/README.md`; macOS 13 on Apple silicon has none and still resolves its own. The backend starts
    on this with `WATCHDOG_ENGINE_PENDING=1`, which makes `jobs.start` refuse document-adding
    operations.
 3. Phase 2, in the background: `uv pip install -r requirements.lock`, then
    `python -m watchdog.gui.engine_setup models` (Docling, GLiNER, the embedding model, the reranker
-   and an OCR check; failures are warnings, each model is fetched again on first use). When it
+   and an OCR check; failures are warnings, each model is fetched again on first use, and a library
+   that is installed but won't load is reported as `broken`). When it
    finishes the main process calls `engine.setReady` on the running backend. An unfinished phase 2
    resumes at the next launch.
 
 `--torch-backend cpu` (Linux and Windows) takes PyTorch's CPU build: on Linux the PyPI build pulls
 the CUDA stack, a 6.2 GB environment against 1.8 GB. `engine.json` has a `schema` and the `phases`
-finished for its wheel; a different bundled wheel triggers an automatic update, and a record in
-any other schema rebuilds the environment.
+finished for its wheel; a different bundled wheel triggers an automatic update, which also moves the
+libraries when the new version's list differs, and a record in any other schema rebuilds the
+environment. The Reading check workflow does all of this on every platform and reads four real files
+with the result (`scripts/reading_check.py`).
 
 `uv` ships in the app (`scripts/fetch-uv.mjs`: pinned version, sha256 verified, into
 `resources/bin/<os>-<arch>/`) and the wheel is built at packaging time (`scripts/build-wheel.mjs`,
