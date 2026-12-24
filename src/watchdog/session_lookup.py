@@ -303,7 +303,7 @@ def find_documents(vault: Path, name: str | None = None, document_type: str | No
         shas[id(rows[-1])] = sha
     rows.sort(key=lambda r: (str(r["date"] or "9999"), str(r["title"] or r["filename"]).casefold()))
     if len(rows) <= _NOTES_ROWS:
-        # What the model that read each one noted to follow up (D505): leads, not facts.
+        # What the model that read each one noted to follow up (D506): leads, not facts.
         from watchdog.pipeline.worth import reading_notes
         for r in rows:
             if text := reading_notes(vault, shas[id(r)]):
