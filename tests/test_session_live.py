@@ -221,7 +221,7 @@ def _with_notes(vault: Path) -> dict[str, Path]:
 
 
 def test_the_reporters_notes_never_reach_claude(live, monkeypatch):
-    """However a session goes at them (D508): whole, by line range, past the heading, through the
+    """However a session goes at them (D509): whole, by line range, past the heading, through the
     marks and Watchdog's own files, by text search, or by writing the page and waiting for a change."""
     home, vault = live
     pages = _with_notes(vault)
@@ -255,7 +255,7 @@ def test_a_reporter_can_let_claude_read_their_notes(live, monkeypatch):
 
 def test_a_processing_call_leaves_no_transcript_and_a_session_leaves_one(live, monkeypatch):
     """Claude Code saves conversations in plain text. A document read on the subscription is never
-    resumed, so nothing of it stays; a chat's copy is found and removed with the chat (D506)."""
+    resumed, so nothing of it stays; a chat's copy is found and removed with the chat (D507)."""
     from watchdog import model_client, traces
     home, vault = live
     monkeypatch.chdir(vault)
