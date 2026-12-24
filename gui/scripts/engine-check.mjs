@@ -42,6 +42,7 @@ async function check(name, fn) {
 await check('an engine update needs far less free space than a new install', () => {
   assert.equal(freeSpaceNeeded(false).label, '7 GB')
   assert.ok(freeSpaceNeeded(true).bytes <= 1024 ** 3)
+  assert.equal(freeSpaceNeeded(true, true).label, '3 GB')
 })
 
 await check('no record: missing, not complete', () => {
