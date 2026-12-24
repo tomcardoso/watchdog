@@ -797,3 +797,11 @@ Tradeoff: nothing lists every unwritten name in one place except by asking Claud
 `repair-investigation` replaces `rebuild-notes` and `refresh-claude-setup`, and takes in the timeline, the index and damaged record files. It is the one engine operation allowed to start on damaged records (D452), and when one can't be put back it leaves the notes alone, since notes written from missing records would lose facts. `reindex` and `rebuild-timeline` stay for Search, a merge and the Timeline screen.
 
 Tradeoff: putting back one deleted note also rebuilds the search index, which takes minutes in a large investigation. No migration: nothing stored changes.
+
+### D527 — Settings lists what a reporter has a reason to change, and leaves out what nobody does
+
+*2026-12-24.* Settings listed 45 fields in fourteen sections, with the key of each beside it. It now shows fourteen in five sections, with twenty more on one Advanced page. Eleven are left out (`settings.UNLISTED`): chunk sizes, timeouts, section budgets and the like, which nobody has needed to change and which the Add documents options or the code already set where it matters.
+
+Nothing is removed from the code: an unlisted setting is still read, and one with a value of its own on this computer is shown under Advanced until it is reset. Dropping the value silently would change results for whoever set it, and hiding it would leave them unable to tell why. A new setting must be put in one of the lists, and the plain sections are held to fifteen (`tests/test_settings.py`).
+
+Tradeoff: tuning an unlisted setting for the first time now means editing `config.json`. No migration: `config.json` is unchanged.

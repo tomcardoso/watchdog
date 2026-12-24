@@ -67,8 +67,11 @@ def test_projects_dir_is_created(tmp_path):
 
 
 def test_every_key_is_in_one_section():
-    # Each step's model is set on Models & keys instead (D347): every other key is in one section.
-    listed = [k for _t, _b, keys in settings.SECTIONS for k in keys] + list(settings.MODEL_STEP_KEYS)
+    # Each step's model is set on Models & keys instead (D347): every other key is in one section, or
+    # knowingly unlisted (D527).
+    listed = [k for _t, _b, keys in settings.SECTIONS + settings.ADVANCED_SECTIONS for k in keys]
+    assert sum(len(keys) for _t, _b, keys in settings.SECTIONS) <= 15
+    listed += [*settings.MODEL_STEP_KEYS, *settings.UNLISTED]
     assert sorted(listed) == sorted(settings.SETTINGS) and len(listed) == len(set(listed))
 
 
@@ -179,4 +182,4 @@ def test_removed_research_settings_are_dropped_from_a_saved_file(tmp_path, monke
 def test_pdf_repair_timeout_is_a_setting():
     """`preprocess_timeout` was read by pre-processing but could not be set."""
     assert settings.SETTINGS["preprocess_timeout"]["default"] == 120
-    assert any("preprocess_timeout" in keys for _t, _b, keys in settings.SECTIONS)
+    assert settings.coerce({}, "preprocess_timeout", "300") == "300"

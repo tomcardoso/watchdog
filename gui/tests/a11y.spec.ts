@@ -30,7 +30,7 @@ const SCREENS: Record<string, unknown>[] = [
   { view: 'activity', tab: 'maintenance' },
   { view: 'settings' },
   { view: 'settings', tab: 'auth' },
-  { view: 'settings', tab: 'models' },
+  { view: 'settings', tab: 'advanced' },
   { view: 'projects' }
 ]
 

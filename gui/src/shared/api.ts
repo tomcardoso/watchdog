@@ -994,8 +994,8 @@ export interface SettingKey {
   choices: string[] | null
   is_set?: boolean
 }
-/** `hidden`: listed for completeness, shown elsewhere (each step's model is set on Models & keys, D347). */
-export interface SettingsSchema { sections: { title: string; blurb: string; keys: SettingKey[]; hidden?: boolean }[] }
+/** `hidden`: listed for completeness, shown elsewhere (each step's model is set on Models & keys, D347). `advanced`: on the Advanced page (D527). */
+export interface SettingsSchema { sections: { title: string; blurb: string; keys: SettingKey[]; hidden?: boolean; advanced?: boolean }[] }
 export interface ModelChoice {
   value: string
   label: string

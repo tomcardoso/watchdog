@@ -24,7 +24,7 @@ You can also put both on one or the other. A subscription alone suits trying Wat
 
 A run set to use your subscription runs on it or not at all. Before each call, Watchdog checks that Claude Code (the program Watchdog uses to reach Claude on a subscription) is signed in with your Claude account. If it is signed in with an Anthropic Console account, a sign-in token or an API key instead, or a setting on this computer would send calls somewhere else, the call stops before it runs: each of those is billed to another account, per token. Sign in again with your Claude account under **Settings → Models & keys**. If your subscription's limit is reached and Claude Code reports that [extra usage](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans) (paid for at API rates) is now covering calls, the run stops as well. In both cases the documents it has not finished stay queued. **Ask Claude** is held to the same rule: the conversation stops, and you start a new one once the problem is fixed or the limit resets. Claude Code says extra usage is paying only once a paid call has been accepted, so the calls already running at that moment may be charged for: up to three with the subscription's default of three documents at once, plus any Ask Claude turn under way; **Activity → Usage** lists each one, with its step, document and time, so you can match it against your Claude account. To be sure nothing is charged, also turn off extra usage in your Claude account's settings; Watchdog cannot turn it off for you. After a stop like that, Watchdog won't use your subscription in that investigation again until you open **Activity → Usage** and choose **I've checked this**, so a new run can't be charged the same way without you knowing.
 
-If you would rather finish a batch on extra usage than wait for your limit to reset, turn on **Allow extra usage** under **Settings → Claude subscription**. Runs and conversations then carry on past the limit, and extra usage pays for them at API rates. **Activity → Usage** marks those calls as charged, with the cost Claude Code reported, and in a processing run they count towards the investigation's [spending limit](#a-spending-limit-for-one-investigation). Your Claude account's own cap on extra usage still applies. While it is on, **Auto-approve** no longer skips the public-records pause, since the run may be charged.
+If you would rather finish a batch on extra usage than wait for your limit to reset, turn on **Allow extra usage** under **Settings → Cost and approval**. Runs and conversations then carry on past the limit, and extra usage pays for them at API rates. **Activity → Usage** marks those calls as charged, with the cost Claude Code reported, and in a processing run they count towards the investigation's [spending limit](#a-spending-limit-for-one-investigation). Your Claude account's own cap on extra usage still applies. While it is on, **Auto-approve** no longer skips the public-records pause, since the run may be charged.
 
 **Ask Claude** always runs on Claude, so it needs a Claude sign-in or key whatever the other steps use.
 
@@ -46,7 +46,7 @@ The finishing steps have two rows of their own. In testing, Claude Sonnet 5.6 on
 1. Go to [platform.openai.com](https://platform.openai.com), sign in or create an account, and open **API keys**.
 2. Add a payment method under **Settings → Billing**. OpenAI's API has no free tier, so a card must be on file before a key can make paid calls.
 3. Create a secret key and copy it. It is shown only once.
-4. In Watchdog, open **Settings → Models & keys** and add the key under OpenAI. In the **Models** table above it, set **Extract** to GPT-6 Luna; then, under **Settings → Model options**, set Extractor effort to `medium`.
+4. In Watchdog, open **Settings → Models & keys** and add the key under OpenAI. In the **Models** table above it, set **Extract** to GPT-6 Luna; then, under **Settings → Advanced**, set Extractor effort to `medium`.
 
 ## Other providers
 
@@ -128,7 +128,7 @@ The main levers, roughly in order of effect:
 
 - **The extractor's model and effort.** See [Choosing models](#choosing-models). Thinking is billed as output, so effort matters on every model that thinks.
 - **Batch mode,** for large dumps. A batch extractor model (`claude-batch:haiku`, or `openai-batch:gpt-6-luna`) submits every extraction as one bulk job at half price. A batch usually finishes within an hour but can take up to 24, so the run submits it and ends; run **Processing** again later (the Overview shows when documents are waiting) to collect the results. You can change the extraction model in the meantime: the next run still checks the batch, with the key of the provider that holds it, and does not send its documents again. If the batch cannot be checked, for instance because that key was removed, its documents wait, and the run says why. Providers keep a batch's results for about a month; after that, its documents are extracted again. Claude batches need an API key. Documents large enough to be split into sections, and the classifier and finishing steps, run normally.
-- **The second-read check** (Verify extraction) adds roughly 15 per cent per run on a Claude API key, more on OpenAI. It is off by default.
+- **The second-read check** adds roughly 15 per cent per run on a Claude API key, more on OpenAI. It is off by default.
 - **Documents at once** does not change total cost, but lowering it is the fix when a run keeps hitting a rate limit. On a subscription it defaults to 3, since every extraction shares one usage limit. That limit is shared across investigations too: if you add documents to two investigations at once on a subscription, together they extract no more documents at a time than this setting, and the second waits for a free place, saying which investigation it is waiting for. With an API key, each investigation's run uses the full setting.
 
 On a Claude subscription, **Activity → Usage** shows what the work would have cost at published rates. It is marked **Not billed** when Claude Code confirmed that every Claude call used your subscription, and **Extra usage may have been charged** when a call was stopped after extra usage began paying for it. Runs from versions of Watchdog that did not check this are marked **Billing not confirmed** instead: for those, compare the dates with the usage and billing pages of your Anthropic account.
@@ -150,7 +150,7 @@ Each stored key can have its own spending limit, set from its **⋯** menu in **
 
 ### A spending limit for one conversation
 
-Each conversation can cost at most US$5, unless you change the limit under **Settings → Conversations**. The conversation's header shows what it has cost so far against its limit, and what the last answer cost. When a conversation reaches its limit, Watchdog stops it, in the middle of an answer if need be, and refuses further questions in it. To carry on, raise the limit and ask again, or start a new conversation. Set a limit to `0` for none.
+Each conversation can cost at most US$5, unless you change the limit under **Settings → Cost and approval**. The conversation's header shows what it has cost so far against its limit, and what the last answer cost. When a conversation reaches its limit, Watchdog stops it, in the middle of an answer if need be, and refuses further questions in it. To carry on, raise the limit and ask again, or start a new conversation. Set a limit to `0` for none.
 
 The count covers everything the conversation costs, as Claude Code reports it: every answer, any helpers it starts and web search fees. A conversation can pass its limit by a little, since the answer under way finishes the step it is on. On a Claude subscription the limit applies only while **Allow extra usage** is on, since that is the only way a conversation there is charged; it then counts every answer at published rates, whether or not extra usage paid for it. With **Allow extra usage** off, a conversation already stops when extra usage would start paying.
 
@@ -205,95 +205,42 @@ Use these figures to compare models, not as a measure of how much Watchdog will 
 
 ## Settings reference
 
-Open **Settings** from the sidebar (or **Settings…** in the Watchdog menu on a Mac, **File → Settings** on Windows and Linux). Settings apply to every investigation on this computer. Each field shows a one-line description with a **More** link, saves as you change it, and has **Reset to default** when it differs from the default. Its stored name, such as `extractor_model`, is shown beside it in small grey type; everything is stored in `config.json` in Watchdog's settings folder (`.watchdog/` in your home folder).
+Open **Settings** from the sidebar (or **Settings…** in the Watchdog menu on a Mac, **File → Settings** on Windows and Linux). Settings apply to every investigation on this computer. Each field shows a one-line description with a **More** link, saves as you change it, and has **Reset to default** when it differs from the default. Everything is stored in `config.json` in Watchdog's settings folder (`.watchdog/` in your home folder).
 
 For one batch only, the **Options** in the Add documents dialog override the processing and model fields without changing them.
 
 Two settings belong to a single investigation and live on its Overview instead: which key pays ([Billing](#billing)) and the [spending limit](#spending-limit).
 
-### Vaults
+### General
 
 | Field | Default | What it controls |
 |---|---|---|
 | Investigations folder | `~/Investigations` | Where each new investigation gets its own folder. Choosing a folder also allows Watchdog to write there. |
+| Your name | `Journalist` | The name recorded with each fact you mark Verified, Disputed or Can't verify. |
 
-### OCR
+### Languages and recordings
 
-| Field | Default | What it controls |
-|---|---|---|
-| OCR engine | `auto` | `auto` uses [Apple Vision](https://developer.apple.com/documentation/vision) on a Mac and [RapidOCR](https://github.com/RapidAI/RapidOCR) elsewhere, which comes with Watchdog. Choose `tesseract` to use [Tesseract](https://github.com/tesseract-ocr/tesseract) instead, if it is installed on the computer with its language data (with [Homebrew](https://brew.sh) on a Mac: `brew install tesseract`). If it isn't installed, documents stop with a message saying so rather than being read by another engine. On our test documents, read on a Mac, Apple Vision misread the fewest words, though on scans it sometimes confused look-alike characters in identifiers (a postal code's `5` read as `S`). RapidOCR read identifiers most accurately (every one on the scans) and misread slightly more words than Apple Vision and Tesseract. Tesseract came close to Apple Vision on words and fell between the two on identifiers on scans. `easyocr` needs a separate install and, like `tesseract`, stops with a message when it isn't installed; it misread several times as many words as the others and was much slower, so we don't recommend it. Each document's **Details** tab says which engine read it. |
-| OCR languages | English | Languages Apple Vision first reads scanned pages in, as codes such as `en-US,fr-FR`. Watchdog then [detects each document's language](how-it-works.md#the-documents-language) and reads its scanned pages again in it, so this decides the reading only when it can't tell, on pages with too little text. |
-| Garbled-text threshold | `0.6` | One of three signals Watchdog uses to decide a PDF page's text layer is unreadable and needs OCR; at least two must agree, so dense but readable tables are not sent through OCR. |
-
-### Reading
+<a id="transcription"></a>
 
 | Field | Default | What it controls |
 |---|---|---|
-| Files read at once | `auto` | Files read in parallel. `auto` adapts to the batch. |
-| Chunk size | `40` | Pages per chunk when a large PDF is split for parallel reading. Scanned pages read at a higher resolution go in smaller chunks, so each holds about as much as 40 pages at 216 DPI. |
-| Chunk workers | `auto` | Parallel workers for one large PDF's chunks. Workers and chunk workers multiply, so pin both low on a modest computer. |
-| Chunk timeout | `300` | Seconds before a chunk is stopped. |
-| PDF repair timeout | `120` | Seconds each repair step may take when a PDF is encrypted or damaged and Watchdog tries to read a repaired copy. Past it, the file is set aside as unreadable. |
-| Table structure | on | Table detection on PDFs. Turn it off to speed up text-only documents. |
-
-### Transcription
-
-| Field | Default | What it controls |
-|---|---|---|
+| Languages of scanned pages | English | Languages Apple Vision first reads scanned pages in, as codes such as `en-US,fr-FR`. Watchdog then [detects each document's language](how-it-works.md#the-documents-language) and reads its scanned pages again in it, so this decides the reading only when it can't tell, on pages with too little text. |
+| Language of recordings | `auto` | The recordings' language, as a code such as `en` or `fr`; `auto` detects it from the start of each recording. |
 | Transcription model | `medium` | The speech-recognition model: `medium`, `large-v3-turbo`, `small` or `distil-large-v3` (English only). |
-| Transcription language | `auto` | The recordings' language, as a code such as `en` or `fr`; `auto` detects it from the start of each recording. |
 
 All the models are close on clear speech. The difference shows on a bad line, a busy room or an unusual name, which is most of what a reporter records, so the default is the most accurate rather than the fastest. In Watchdog's tests on a four-core computer, `medium` (1.5 GB) took 20 to 35 minutes for an hour of audio and got the most names right; `small` (486 MB) took 11 to 16 minutes but made about twice as many errors on poor audio. A change affects recordings added afterwards. Set a language when detection picks the wrong one, for example on a recording that opens with music.
 
-### Claude subscription
-
-| Field | Default | What it controls |
-|---|---|---|
-| Allow extra usage | off | What happens when your subscription's usage limit is reached and your Claude account has extra usage turned on. Off, Watchdog stops at the first call extra usage pays for. On, it carries on, and extra usage is charged at API rates; see [Claude: subscription or API key](#claude-subscription-or-api-key). |
-
-### Processing
+### Cost and approval
 
 | Field | Default | What it controls |
 |---|---|---|
 | <a id="auto-approve"></a>Auto-approve | off | Skips the public-records pause when every step of the run uses your Claude subscription, showing a one-line notice instead. A run where any step uses a paid API key always asks, because it costs money; a subscription is not the more private route ([what each provider may do](#what-each-provider-may-do-with-your-text)). Turn it on only if you already check that what you add is public record. |
-| Extraction concurrency | `20` (`3` on a Claude subscription) | Documents extracted at once. |
-| Extraction token budget | `auto` | A cap on tokens per minute. `auto` uses the limit your provider reports; a Claude subscription reports none, so there it sets no cap. |
-| Classify pages | `3` | Opening pages shown to the classifier. In testing, 3 found the right type more often than 5. Raise it if your documents often start with several cover pages. |
-| Default skill | *(unset)* | Pins one [record skill](how-it-works.md#record-skills) for every document, skipping classification. |
-| Section token threshold / budget / overlap | `auto` / `auto` / `auto` | How a very large document is split into sections for extraction. `auto` sizes sections from the extractor's context window and keeps each request under any price step; Claude Haiku 5.5 splits a document sooner (above about 35,000 tokens of text, or some 45 pages of a report) and into smaller sections (about 17,500 tokens each), because it found more facts that way in Watchdog's tests. Leave them on `auto`. |
-| Empty-extraction minimum words | `500` | A document with more words than this that comes back with no facts is retried once, then failed, rather than accepted as empty. |
-| <a id="thin-extraction-words-per-fact"></a>Thin-extraction words per fact | `1000` | A document whose extraction keeps fewer than one fact for every this many words of text is added, but marked **Few facts** with a [Retry extraction](using-watchdog.md#few-facts-and-retry-extraction) button. A healthy extraction keeps about one fact per 250 words. Nothing is retried or spent unless you choose to. Raise it to warn less often; `0` turns the warning off. |
-| <a id="unreadable-text-letter-share"></a>Unreadable-text letter share | `0.1` | A page whose text has fewer than this share of words containing a letter, and is mostly codes or symbols rather than figures, is counted as unreadable: the document is added but marked **Unreadable text** (see [Text could not be read](using-watchdog.md#text-could-not-be-read)). Tables are not checked. Lower it to warn less often; `0` turns the warning off. |
-| <a id="the-verification-pass"></a>Verify extraction | off | The second-read check: re-reads each document straight after extraction and adds material facts the first read missed. It can add restatements or minor details, which is why it is off by default. Not available with batch mode. |
+| Allow extra usage | off | What happens when your subscription's usage limit is reached and your Claude account has extra usage turned on. Off, Watchdog stops at the first call extra usage pays for. On, it carries on, and extra usage is charged at API rates; see [Claude: subscription or API key](#claude-subscription-or-api-key). |
+| Ask Claude spending limit | `5` | The most one Ask Claude conversation may cost, in US dollars; `0` for no limit. See [A spending limit for one conversation](#a-spending-limit-for-one-conversation). |
 
-### Model options
+### Web sources
 
-Each step's model is chosen in the **Models** table under **Models & keys**, not here. The finishing step's housekeeping covers entity matching and contradictions, filing facts and relationships under the right entity, grouping request sources, the timeline, settling dates code could not read, and **Re-check contradictions**: short judgement calls, where a cheaper model is often enough. Its writing covers entity summaries and the briefing, where a stronger model shows most.
-
-| Field | Default | What it controls |
-|---|---|---|
-| Classifier effort | `low` | How hard the classifier thinks. |
-| Extractor effort | `high` | How hard the extractor thinks. |
-| Finalizer effort | *(unset)* | Left unset, the model uses its own default. |
-| Verifier effort | `low` | How hard the second-read check thinks. It always runs on the extractor model. |
-| Local model URL / Local context window | *(unset)* / `8000` | The address and context window of a [local model](#local-and-self-hosted-models). |
-| OpenRouter URL | `https://openrouter.ai/api/v1` | Change only to point at an OpenRouter-compatible proxy. |
-
-### Deduplication
-
-| Field | Default | What it controls |
-|---|---|---|
-| Duplicate threshold | `0.85` | Similarity at which two documents are flagged as near-duplicates. |
-| Shingle size | `3` | Word-sequence length used for the comparison. Changing it invalidates existing fingerprints. |
-
-### Search
-
-| Field | Default | What it controls |
-|---|---|---|
-| Embedding model | `BAAI/bge-small-en-v1.5` | The local model that indexes passages for search by meaning. After changing it, choose **Repair** under Activity → Maintenance, which rebuilds the search index. |
-| Reranker model | `BAAI/bge-reranker-base` | The local model that re-orders results. `none` turns it off. |
-
-### Web archiving
+<a id="web-archiving"></a>
 
 | Field | Default | What it controls |
 |---|---|---|
@@ -301,30 +248,62 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 | Save to the Wayback Machine | off | Also submits every web source you keep in Ask Claude or save with **Fetch Links** to the Internet Archive's [Wayback Machine](https://web.archive.org), and records the snapshot's address, giving you a citable copy if the original changes. The copy is public and dated, so anyone can see that the page was saved. Best-effort; it never blocks a download. |
 | Wayback access key / secret key | *(unset)* | A free pair from [archive.org/account/s3.php](https://archive.org/account/s3.php). Stored encrypted, like your API keys, and used only by Watchdog itself: when it downloads sources, and when you ask Claude to save a page to the Wayback Machine, which it does through Watchdog without ever seeing the keys. |
 
-### Verification
-
-| Field | Default | What it controls |
-|---|---|---|
-| Your name | `Journalist` | The name recorded with each fact you mark Verified, Disputed or Can't verify. |
-
-### Conversations
-
-| Field | Default | What it controls |
-|---|---|---|
-| Ask Claude spending limit | `5` | The most one Ask Claude conversation may cost, in US dollars; `0` for no limit. See [A spending limit for one conversation](#a-spending-limit-for-one-conversation). |
-| Let Claude read your notes | off | Whether Claude may read [your own notes](using-watchdog.md#history-and-your-notes), and the notes on facts you have marked, in Ask Claude. |
-
 ### Privacy
 
 | Field | Default | What it controls |
 |---|---|---|
-| Telemetry | on | Keeps a local record of every model call (`telemetry.db` in Watchdog's settings folder): model, tokens, cost, time, and the investigation and file each call was about. It also keeps the cost estimate each processing run started on, and how long each file took to read on this computer: its pages, the time each reading step took, and whether the graphics processor did the work. Watchdog reads this record when a new investigation has no runs of its own to base an estimate on. It never leaves your computer and holds no document text, but it lists your documents' names, so keep it out of shared folders and backups. |
+| Let Claude read your notes | off | Whether Claude may read [your own notes](using-watchdog.md#history-and-your-notes), and the notes on facts you have marked, in Ask Claude. |
+| Record of model calls | on | Keeps a local record of every model call (`telemetry.db` in Watchdog's settings folder): model, tokens, cost, time, and the investigation and file each call was about. It also keeps the cost estimate each processing run started on, and how long each file took to read on this computer: its pages, the time each reading step took, and whether the graphics processor did the work. Watchdog reads this record when a new investigation has no runs of its own to base an estimate on. It never leaves your computer and holds no document text, but it lists your documents' names, so keep it out of shared folders and backups. |
 
-### Troubleshooting
+### Advanced
+
+Most people never need these. Each step's model is chosen in the **Models** table under **Models & keys**, not here. The finishing step's housekeeping covers entity matching and contradictions, filing facts and relationships under the right entity, grouping request sources, the timeline, settling dates code could not read, and **Re-check contradictions**: short judgement calls, where a cheaper model is often enough. Its writing covers entity summaries and the briefing, where a stronger model shows most.
+
+**Reading files**
+
+| Field | Default | What it controls |
+|---|---|---|
+| OCR engine | `auto` | `auto` uses [Apple Vision](https://developer.apple.com/documentation/vision) on a Mac and [RapidOCR](https://github.com/RapidAI/RapidOCR) elsewhere, which comes with Watchdog. Choose `tesseract` to use [Tesseract](https://github.com/tesseract-ocr/tesseract) instead, if it is installed on the computer with its language data (with [Homebrew](https://brew.sh) on a Mac: `brew install tesseract`). If it isn't installed, documents stop with a message saying so rather than being read by another engine. On our test documents, read on a Mac, Apple Vision misread the fewest words, though on scans it sometimes confused look-alike characters in identifiers (a postal code's `5` read as `S`). RapidOCR read identifiers most accurately (every one on the scans) and misread slightly more words than Apple Vision and Tesseract. Tesseract came close to Apple Vision on words and fell between the two on identifiers on scans. `easyocr` needs a separate install and, like `tesseract`, stops with a message when it isn't installed; it misread several times as many words as the others and was much slower, so we don't recommend it. Each document's **Details** tab says which engine read it. |
+| Read tables in PDFs | on | Table detection on PDFs. Turn it off to speed up text-only documents. |
+| Files read at once | `auto` | Files read in parallel. `auto` adapts to the batch. |
+| Parts of a large PDF read at once | `auto` | How many pieces of one large PDF are read side by side. It multiplies with **Files read at once**, so set both low on a modest computer. |
+
+**Extraction**
+
+| Field | Default | What it controls |
+|---|---|---|
+| Record skill for every document | *(unset)* | Pins one [record skill](how-it-works.md#record-skills) for every document, skipping classification. |
+| <a id="the-verification-pass"></a>Second-read check | off | Re-reads each document straight after extraction and adds material facts the first read missed. It can add restatements or minor details, which is why it is off by default. Not available with batch mode. |
+| Documents extracted at once | `20` (`3` on a Claude subscription) | Lower it if you keep reaching a rate limit. |
+| Tokens a minute | `auto` | A cap on tokens per minute. `auto` uses the limit your provider reports; a Claude subscription reports none, so there it sets no cap. |
+| <a id="thin-extraction-words-per-fact"></a>Few facts warning: words per fact | `1000` | A document whose extraction keeps fewer than one fact for every this many words of text is added, but marked **Few facts** with a [Retry extraction](using-watchdog.md#few-facts-and-retry-extraction) button. A healthy extraction keeps about one fact per 250 words. Nothing is retried or spent unless you choose to. Raise it to warn less often; `0` turns the warning off. |
+| <a id="unreadable-text-letter-share"></a>Unreadable text warning: share of words | `0.1` | A page whose text has fewer than this share of words containing a letter, and is mostly codes or symbols rather than figures, is counted as unreadable: the document is added but marked **Unreadable text** (see [Text could not be read](using-watchdog.md#text-could-not-be-read)). Tables are not checked. Lower it to warn less often; `0` turns the warning off. |
+
+**Model effort and local models**
+
+| Field | Default | What it controls |
+|---|---|---|
+| Effort: choosing the record type | `low` | How hard the model thinks when working out what kind of record a document is. |
+| Effort: extraction | `high` | How hard the model thinks when extracting facts. |
+| Effort: finishing | *(unset)* | Left unset, the model uses its own default. |
+| Effort: second-read check | `low` | How hard the second-read check thinks. It always runs on the extractor model. |
+| Local model address / Local context window | *(unset)* / `8000` | The address and context window of a [local model](#local-and-self-hosted-models). |
+
+**Search and duplicates**
+
+| Field | Default | What it controls |
+|---|---|---|
+| Search model | `BAAI/bge-small-en-v1.5` | The local model that indexes passages for search by meaning. After changing it, choose **Repair** under Activity → Maintenance, which rebuilds the search index. |
+| Search ranking model | `BAAI/bge-reranker-base` | The local model that re-orders results. `none` turns it off. |
+| Possible duplicate threshold | `0.85` | Similarity at which two documents are flagged as near-duplicates. |
+
+**Troubleshooting**
 
 | Field | Default | What it controls |
 |---|---|---|
 | <a id="save-model-reasoning"></a>Save model reasoning | off | Saves what the model wrote while thinking, with each model call, in every investigation from then on: in the investigation's folder under `.watchdog/reasoning/`, with the call's task, file name, model, effort, why it stopped and its token counts. Claude and DeepSeek models return their reasoning; OpenAI and Gemini models return none, so only the call's details are saved for them. It costs nothing extra and changes no result. The reasoning can restate what your documents say, so share it only with someone you would show the documents to, and it takes disk space with every run. Turn it on only to reproduce a problem; see [Sharing debugging information](troubleshooting.md#sharing-debugging-information). |
+
+A few settings from earlier versions, such as the size of the pieces a large PDF is split into, are no longer listed, because the default suits every case we know of. If you had changed one, your value still applies, and it is shown at the end of this page until you reset it.
 
 ### App panels
 
@@ -333,6 +312,6 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 - **Version history.** How much history the open investigation keeps, and **Clear history…**; see [History and your notes](using-watchdog.md#history-and-your-notes).
 - **Record skills.** Every skill, to read, and the folder for your own; see [Record skills](how-it-works.md#record-skills).
 - **Appearance.** Light, dark or system theme, and details of the engine the app runs.
-- **Check vaults.** Checks every investigation's folder, and lists [conversations left from investigations deleted earlier](using-watchdog.md#what-deleting-an-investigation-removes).
+- **Check investigations.** Checks every investigation's folder, and lists [conversations left from investigations deleted earlier](using-watchdog.md#what-deleting-an-investigation-removes).
 - **Setup.** The state of the engine, the models, the helper tools, the add-ons and the folders Watchdog uses. **Repair or reinstall the engine** reinstalls it without touching your investigations, settings or models. **Download missing models** fetches any that failed to download, and **Download now** fetches the transcription model, or installs the capture browser, ahead of time.
 - **About.** The app's version and the engine's, the one to give when reporting a problem.
