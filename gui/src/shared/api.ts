@@ -494,7 +494,7 @@ export interface PipelineState {
   incoming: { name: string; path: string; size: number; modified: string; sidecar: boolean }[]
   chew_failed: { name: string; path: string; size: number; reason: string | null }[]
   skipped: { name: string; path: string; size: number; reason: string | null }[]
-  queued: { sha: string; filename: string; page_count: number | null; est_tokens: number | null; staged: boolean }[]
+  queued: { sha: string; filename: string; page_count: number | null; est_tokens: number | null; staged: boolean; reason?: string | null }[]
   failed: { sha: string; filename: string; reason: string | null }[]
   pending_finalization: { docs: number; entities: number } | null
   locks: RunLocks
