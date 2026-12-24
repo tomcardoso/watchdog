@@ -158,7 +158,7 @@ def test_research_and_context_prompts(env):
     api.start(str(vault), "context")
     _wait_state(events, count=2)
     assert FakeClient.instances[1].prompts == ["/watchdog-context"]
-    assert (vault / "context.md").read_text(encoding="utf-8").startswith("# vault")  # template, vault name
+    assert not (vault / "context.md").exists()      # a blank form is not a brief
 
 
 def test_bad_mode_and_not_a_vault(env, tmp_path):
