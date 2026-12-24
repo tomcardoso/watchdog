@@ -103,11 +103,9 @@ def test_complete_writes_what_setup_writes(wdg_home, tmp_path, monkeypatch):
 def test_complete_leaves_explicit_ocr_and_merges(wdg_home, tmp_path, monkeypatch):
     monkeypatch.setattr(engine_setup, "preferred_ocr_engine", lambda: "rapidocr")
     (wdg_home / "config.json").write_text(json.dumps({"ocr_engine": "easyocr", "extractor_model": "sonnet"}))
-    call("setup.complete", projects_dir=str(tmp_path / "P"), auto_approve=True)
+    call("setup.complete", projects_dir=str(tmp_path / "P"))
     c = config(wdg_home)
-    assert c["ocr_engine"] == "easyocr" and c["extractor_model"] == "sonnet" and c["auto_approve"] is True
-    call("setup.complete", projects_dir=str(tmp_path / "P"), auto_approve=False)
-    assert "auto_approve" not in config(wdg_home)
+    assert c["ocr_engine"] == "easyocr" and c["extractor_model"] == "sonnet"
 
 
 def test_complete_defaults_projects_dir_to_investigations(wdg_home, tmp_path, monkeypatch):

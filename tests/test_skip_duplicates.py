@@ -16,6 +16,15 @@ def _vault(tmp_path: Path) -> Path:
     return v
 
 
+def _queue_record(v: Path, f: Path) -> None:
+    """`f` as an earlier reading left it: a descriptor in the queue, its original staged."""
+    sha = sha256_file(f)
+    (v / ".watchdog" / "queue" / f"{sha}.json").write_text("{}")
+    staged = v / ".watchdog" / "staging" / sha
+    staged.mkdir(parents=True, exist_ok=True)
+    (staged / f.name).write_bytes(f.read_bytes())
+
+
 def test_filter_skips_ingested_queued_and_intrabatch(tmp_path):
     v = _vault(tmp_path)
     incoming = v / "incoming"
@@ -34,7 +43,7 @@ def test_filter_skips_ingested_queued_and_intrabatch(tmp_path):
 
     (v / ".watchdog" / "registry" / "documents.json").write_text(
         json.dumps({sha256_file(ingested): {"filename": "ingested.txt"}}))
-    (queue / f"{sha256_file(queued)}.json").write_text("{}")
+    _queue_record(v, queued)
 
     kept = _filter_already_seen([ingested, queued, fresh, dup1, dup2], v, incoming, queue)
 
@@ -99,7 +108,7 @@ def test_the_same_duplicate_added_again_is_reported_and_kept_once(tmp_path):
     for _ in range(2):
         f = incoming / "copy.txt"
         f.write_text("same")
-        (queue / f"{sha256_file(f)}.json").write_text("{}")
+        _queue_record(v, f)
         aside = []
         assert _filter_already_seen([f], v, incoming, queue, aside) == []
         assert aside == [{"name": "copy.txt", "reason": "already queued", "failed": False}]
@@ -114,7 +123,7 @@ def test_a_set_aside_file_keeps_its_sidecar_and_never_replaces_a_different_file(
     f = incoming / "scan.txt"
     f.write_text("duplicate")
     (incoming / "scan.txt.yml").write_text("source: a court\n")
-    (queue / f"{sha256_file(f)}.json").write_text("{}")
+    _queue_record(v, f)
     aside = []
     _filter_already_seen([f], v, incoming, queue, aside)
     assert aside[0]["name"] == "scan-2.txt"
