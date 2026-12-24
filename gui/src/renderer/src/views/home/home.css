@@ -301,13 +301,11 @@
   font-size: var(--fs-md);
   font-weight: 650;
 }
-.home-waiting,
 .home-ents,
 .home-progs {
   display: flex;
   flex-direction: column;
 }
-.home-wait,
 .home-ent {
   display: flex;
   align-items: center;
@@ -321,62 +319,13 @@
   cursor: pointer;
   transition: background var(--dur);
 }
-.home-wait:hover,
 .home-ent:hover {
   background: var(--hover);
 }
-.home-wait .ico {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  flex: none;
-}
-.home-wait .ico svg {
-  width: 16px;
-  height: 16px;
-}
-.home-wait .n {
-  font-size: var(--fs-md);
-  font-weight: 500;
-}
-.home-wait .n b {
-  font-weight: 700;
-}
-.home-wait .k,
 .home-ent .k {
   font-size: var(--fs-xs);
   color: var(--text-3);
   max-width: 100%;
-}
-.home-wait .go {
-  width: 15px;
-  height: 15px;
-  color: var(--text-3);
-  opacity: 0;
-  transform: translateX(-3px);
-  transition: all var(--dur) var(--ease);
-}
-.home-wait:hover .go {
-  opacity: 1;
-  transform: none;
-}
-.home-clear {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 2px 12px 10px;
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-}
-.home-clear svg {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  color: var(--success);
 }
 .home-ent .n {
   font-size: var(--fs-md);
@@ -503,41 +452,6 @@
   height: 14px;
   vertical-align: -2px;
   color: var(--accent-text);
-}
-.home-count {
-  margin-left: 8px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-size: var(--fs-xs);
-  font-weight: 650;
-  vertical-align: 1px;
-}
-.home-tidy {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  margin-top: 4px;
-  padding: 9px 12px;
-  border: none;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-}
-.home-tidy:hover {
-  color: var(--text);
-}
-.home-tidy svg {
-  width: 15px;
-  height: 15px;
-  flex: none;
 }
 
 /* Until the investigation has a brief (D342). */

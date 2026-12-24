@@ -84,18 +84,17 @@ def _entity(v: Path, ents: dict) -> dict | None:
     return best[1] if best else None
 
 
-def _review(v: Path) -> tuple[dict | None, dict | None, dict | None]:
-    """An open contradiction, the possible-duplicate pair and a gap in the record (the tour's "lead"
-    step), from the Review queues."""
+def _review(v: Path) -> tuple[dict | None, dict | None]:
+    """An open contradiction and the possible-duplicate pair, from Review."""
     from watchdog.gui.api import review as review_api
     items = review_api.items(str(v)).get("items") or []
 
-    def first(kind: str, prefer: str = "") -> dict | None:
+    def first(kind: str) -> dict | None:
         found = [i for i in items if i.get("kind") == kind]
-        found.sort(key=lambda i: (prefer not in (i.get("rid") or ""), i.get("rid") or ""))
+        found.sort(key=lambda i: i.get("rid") or "")
         return {"rid": found[0]["rid"], "title": found[0]["title"]} if found else None
 
-    return first("contradictions"), first("duplicates"), first("gaps", "lead:unprofiled:")
+    return first("contradictions"), first("duplicates")
 
 
 def tour_targets(v: Path) -> dict:
@@ -103,7 +102,7 @@ def tour_targets(v: Path) -> dict:
     from watchdog.ops import sample
     from watchdog.vault_paths import incoming_dir
     docs, ents = vaultio.load_documents(v), vaultio.load_entities(v)
-    contradiction, duplicate, lead = _review(v)
+    contradiction, duplicate = _review(v)
     briefings = sorted(p.name for p in (v / "briefings").glob("20*.md"))
     incoming = sorted(p.name for p in incoming_dir(v).iterdir() if p.is_file() and not p.name.startswith(".")) \
         if incoming_dir(v).is_dir() else []
@@ -116,7 +115,6 @@ def tour_targets(v: Path) -> dict:
         "entity": _entity(v, ents),
         "contradiction": contradiction,
         "duplicate": duplicate,
-        "lead": lead,
         "search": "time-critical" if any("time-critical" in (p.read_text(encoding="utf-8", errors="replace"))
                                          for p in (v / "documents").rglob("*.md")) else None,
         # Empty once the reporter has added the waiting files (D307); the tour says so then.

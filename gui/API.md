@@ -85,7 +85,7 @@ dir: "/x"}}`; each returns `{slug, name, path}` (delete: `{slug, removed}`, and 
 | Method | Params | Result |
 |---|---|---|
 | `sample.status` | `{dir?}` | `{slug\|null, path, listed, exists, archived}` — where the sample is (the listed investigation marked `sample`), or where `sample-create` would build it (`dir`, else the investigations folder); `exists` is true when a folder carrying the sample's marker (`.watchdog/sample.json`) is at `path` |
-| `sample.tour` | `{vault}` | `TourTargets`: what each tour step opens, read from the sample's registries — `{sample, briefings, scanned: {sha, filename, title, page, find}, entity: {id, name, fact}, contradiction: {rid, title}, duplicate: {rid, title}, lead: {rid, title}, search, incoming: string[], runs}`; `not_found` naming whatever is missing |
+| `sample.tour` | `{vault}` | `TourTargets`: what each tour step opens, read from the sample's registries — `{sample, briefings, scanned: {sha, filename, title, page, find}, entity: {id, name, fact}, contradiction: {rid, title}, duplicate: {rid, title}, search, incoming: string[], runs}`; `not_found` naming whatever is missing |
 | `sample.questions` | `{vault}` | `SampleQuestion[]` — `{id, question, blurb, writes}`: the questions with a prepared Ask Claude conversation (D309); `not_sample` outside the sample |
 | `sample.conversation` | `{vault, id}` | `{session, events: SamplePlayback[], waiting: string\|null}` — a prepared conversation, built from the sample's registries when asked: each event is `{after_ms, event, data}`, `event` one of `chat.message`, `chat.delta`, `chat.status`, `chat.permission` and `data` that event's payload, so the chat screen plays it as a live session's stream. `waiting` is the permission request it stops at. No model, client or network; `not_found` when the sample lacks a fact the answer cites (rebuild it) |
 | `sample.conversationAnswer` | `{vault, id, request_id, allow}` | `{events}` — the rest of a conversation after its permission card. Allowed, the change is made in the sample through the same session tool a live session calls (`watchlist_add`), with its folder-access check and version history |
@@ -101,7 +101,7 @@ Summary = {               // overview.summary(), made JSON-safe
   story: {title, at, documents, behind, updated: string[]}|null,   // story.md (D519); behind: documents added since; updated: its parts that cite the latest batch
   story_offer: boolean,                         // no story, and more than one briefing: offer to write it
   headline|null,         // the latest briefing's status line, Markdown with fact links, from its sidecar (D285)
-  contradictions, leads, gaps, near_duplicates, possible_same, alerts, requests, // waiting on you, not counting set_aside
+  contradictions, leads, near_duplicates, possible_same, alerts, requests, // waiting on you, not counting set_aside
   set_aside,             // contradictions and requests set aside with a reason (D492)
   incoming, awaiting_dig, awaiting_bark, pending_finalize: bool,
   failed, research_urls, context_unseeded: bool,               // in progress
@@ -111,7 +111,7 @@ Summary = {               // overview.summary(), made JSON-safe
   verification: VerificationSummary,   // verification.summary() over every committed fact (D271)
   recent_documents: DocumentRow[],   // newest 8 by ingested_at
   top_entities: EntityRow[],         // 8 with the most documents, none removed (D326)
-  judgement, tidy_up,    // contradictions + leads + alerts + disputed facts; near_duplicates + possible_same + requests + gaps + set_aside (D327, D328, D399)
+  judgement,             // contradictions + leads + alerts + disputed facts (D327)
   worth: WorthList,      // Worth your time (D492); start_here is shown until judged
   start_here: StartHereItem[],       // triage.rank: up to 7 judgement items, best first, none of a removed entity
   batch: {briefing, at, added: {[kind]: n}}|null,      // what the latest briefing's batch added to Review
@@ -369,7 +369,6 @@ unknown operation or key, a missing required one or a value of the wrong type is
 | `reasoning-export` | yes | `{output, run}` | `{output, bytes}` — one zip in the folder `output` of a run's saved reasoning, its usage record and the processing-log lines from while it ran (D368). Nothing is uploaded | |
 | `reasoning-clear` | yes | — | `{runs, bytes}` — deletes `.watchdog/reasoning/` (D368). An action | |
 | `rebuild-timeline` | yes | — | `{dates, events}` | |
-| `lead-sweep` | yes | — | counts per lead kind | |
 | `watchlist-check` | yes | — | `{documents, hits, file?}` | |
 | `export` | yes | `{format?: "csv"\|"cypher", output?}` | `{format, output}` | |
 | `refresh-claude-setup` | yes | — | `{updated}` | |
@@ -484,7 +483,7 @@ MigrationEstimate = {
 ## review
 
 ```
-ReviewItem = {kind: "contradictions"|"leads"|"alerts"|"duplicates"|"merges"|"gaps", rid, title, detail: string[], note|null,
+ReviewItem = {kind: "contradictions"|"leads"|"alerts"|"duplicates"|"merges", rid, title, detail: string[], note|null,
               pair?: SamePair}                     // pair on "merges" items, except a "mixed:" one: a record that may be two entities (D496)
               // "duplicates" items: copy_of?: {sha, title}, the earliest near copy
 SamePair   = {tier: "high"|"medium"|"low", rule, model_declined: bool,
@@ -512,17 +511,18 @@ afterwards. Merging it is the existing `merge-entities` job (I10), which closes 
 | `review.opened` | `{vault}` | `{opened_at, previous}` — records that Review was opened now in `.watchdog/review-seen.json` (D327); `previous` is the time to pass as `since` |
 | `review.resolve` | `{vault, rids, label?}` | `{resolved: string[]}` — `resolutions.resolve(label=…)`, "review" by default; a possible duplicate takes "copies" or "different" (D328); report files are not edited (D294) |
 | `review.unresolve` | `{vault, rids}` | `{unresolved: string[]}` |
-| `review.resolved` | `{vault}` | `{items: [{rid, label, resolved_at, kind}]}` — the items marked handled |
+| `review.resolved` | `{vault}` | `{items: [{rid, label, resolved_at, kind}]}` — the items marked handled, not counting marks on gaps, which Review stopped listing (D525) |
 | `review.leads` | `{vault}` | the full lead sweep, `leads.scan` made JSON-safe, plus `total` |
 | `review.watchlist` | `{vault}` | `{terms: [{term, regex, hits, shared}]}` — `hits` is the open watchlist-hit items for the term; `shared` marks one watched in every investigation (`~/.watchdog/watchlist.md`, D490) |
 | `review.watchlistAdd` | `{vault, term, shared?}` | `{added}` — refuses a blank, multi-line, `#`-leading, invalid `/regex/` or duplicate term (`bad_params`); appends to `watchlist.md`, recorded as a version of the file's history, or with `shared` to the list for every investigation, which has none |
 | `review.watchlistRemove` | `{vault, term, shared?}` | `{removed}` — drops the matching line only, keeping comments and other terms; `not_found` if absent; recorded in history |
 | `review.mergeLog` | `{vault, limit?}` | `{merges: MergeLogEntry[], total, too_new: bool, undo_available: bool}` — newest first, documents and facts resolved for display; each entry says whether `merge_undo` can split it back now (`undo_available`, `undo_reason`) |
 | `review.mergePreview` | `{vault, keep, merge}` | `{keep: EntityRow, merge: EntityRow, both_have_summary: bool, type_mismatch: bool}` |
+| `review.matches` | `{vault, id}` | `{items: ReviewItem[]}` — the open possible-same pairs one entity is in, for its page (D525) |
 | `review.sameNameGroups` | `{vault}` | `{groups: SameNameGroup[]}` — open possible-same pairs joining three or more records of one name and type: `{key, name, type, size, keep, merge, left_out, rids}`, the kept record first by documents then name length (D402) |
 
-`merge-entities` (after the app's own confirmation), `add-contradiction`, `watchlist-check` and
-`lead-sweep` are operations (see [operations](#operations)).
+`merge-entities` (after the app's own confirmation), `add-contradiction` and `watchlist-check`
+are operations (see [operations](#operations)).
 
 ## settings, auth, skills
 

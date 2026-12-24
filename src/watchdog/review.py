@@ -1,6 +1,6 @@
 """What Review lists: everything waiting on the reporter, read from local files only (D252).
 
-Six kinds:
+Five kinds:
 
   * contradictions — conflicting claims recorded on entity notes
   * leads          — entities with inferred relationships to verify
@@ -8,8 +8,9 @@ Six kinds:
   * duplicates     — documents pre-processing's MinHash matched to an earlier one
   * merges         — two entity records that may be the same, left unmerged (D279), and one record
                      whose facts may be about two people or bodies (D496, no `pair`)
-  * gaps           — entities named but never profiled, or mentioned often but unconnected: what the
-                     extraction left unfinished, tidy-up rather than judgement (D399)
+
+What the extraction left unfinished (entities named but never profiled, or mentioned often but
+unconnected) is not listed: it is no work for the reporter (D525).
 
 Marking an item handled records its id in `resolutions.json`, so it stops re-surfacing in every
 report. Marking a `merges` item handled means "not the same": the pair is never merged
@@ -23,7 +24,7 @@ from watchdog.pipeline import leads as _leads
 from watchdog.pipeline import resolutions
 from watchdog.pipeline.json_io import _read_json_or
 
-KINDS = ("contradictions", "leads", "alerts", "duplicates", "merges", "gaps")
+KINDS = ("contradictions", "leads", "alerts", "duplicates", "merges")
 
 
 _SAME_WORD = {"person": "person", "organization": "organization", "public-body": "public body",
@@ -66,50 +67,6 @@ def contradictions(found: dict) -> list[dict]:
             # How many distinct documents a contradiction cites is a Start here signal (D327).
             item["doc_count"] = len({m.group("slug") for m in _leads.DOC_LINK.finditer(callout.get("text", ""))})
             out.append(item)
-    return out
-
-
-_MENTIONS_SHOWN = 5
-
-
-def _unprofiled_detail(u: dict) -> list[str]:
-    """Who names the target and how, one line per mention, so the reporter can judge the lead
-    without opening anything; then a note when the target never had a name, only an id."""
-    lines = []
-    for m in u["mentions"][:_MENTIONS_SHOWN]:
-        rel = f" — {m['relationship']} →" if m["relationship"] else " →"
-        page = f" (p. {m['page']})" if m.get("page") else ""
-        lines.append(f"{m['by']}{rel} {u['name']}{page}")
-    if len(u["mentions"]) > _MENTIONS_SHOWN:
-        lines.append(f"and {len(u['mentions']) - _MENTIONS_SHOWN} more")
-    if not u["named"]:
-        lines.append(f"Recorded only as the id “{u['id']}”: the AI model gave no name or entity "
-                     "for it. Read the document to see who or what it refers to.")
-    return lines
-
-
-def _cited(shas: list[str], docs: dict) -> list[dict]:
-    """The documents behind a lead, as Review's "Cited in" links."""
-    return [{"sha": sha, "filename": (docs.get(sha) or {}).get("filename") or sha[:12],
-             "note": (docs.get(sha) or {}).get("document_note")} for sha in shas]
-
-
-def _gap_items(found: dict, docs: dict) -> list[dict]:
-    """Named-but-never-profiled and mentioned-often-but-unconnected entities (D399). Their ids are
-    the `lead:` ids they always had."""
-    out = []
-    for u in found["unprofiled"]:
-        item = _item("gaps", u["rid"], f"{u['name']} — named but never profiled",
-                     _unprofiled_detail(u), None)
-        item["cited"] = _cited(u["docs"], docs)
-        item.update(entity=u["id"], related=list(u.get("by_ids") or []), doc_count=u["doc_count"])
-        out.append(item)
-    for i in found["isolated"]:
-        item = _item("gaps", i["rid"], f"{i['name']} — mentioned often but unconnected",
-                     [f"Appears in {i['doc_count']} documents with no relationships"],
-                     i.get("note_path"))
-        item.update(entity=i["id"], doc_count=i["doc_count"])
-        out.append(item)
     return out
 
 
@@ -252,7 +209,7 @@ def open_items(vault: Path, kinds=KINDS, include_background: bool = False) -> li
     documents kept as background is left out unless `include_background` (D488); a watchlist alert
     never is."""
     resolved = resolutions.resolved_ids(vault)
-    found = _leads.scan(vault, include_background) if {"contradictions", "leads", "gaps"} & set(kinds) else None
+    found = _leads.scan(vault, include_background) if {"contradictions", "leads"} & set(kinds) else None
     out: list[dict] = []
     for kind in KINDS:
         if kind not in kinds:
@@ -261,8 +218,6 @@ def open_items(vault: Path, kinds=KINDS, include_background: bool = False) -> li
             out += contradictions(found)
         elif kind == "leads":
             out += _lead_items(found)
-        elif kind == "gaps":
-            out += _gap_items(found, _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {}))
         elif kind == "alerts":
             out += _alerts(vault, resolved)
         elif kind == "merges":

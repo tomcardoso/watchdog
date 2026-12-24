@@ -21,9 +21,8 @@ Everything here is derived from the registry and the app's own files, with no mo
 
 * **Judgement and tidy-up** (`groups`): contradictions, leads (inferred relationships), alerts and
   disputed facts need the reporter's judgement; possible duplicate documents, possible same
-  entities, document requests and gaps in the record (entities named but never profiled, or
-  mentioned often but unconnected) are tidy-up, worked through in bulk (D328, D399). The
-  Overview's headline number counts judgement only.
+  entities and document requests are tidy-up, worked through in bulk (D328). The number beside
+  Review counts judgement only.
 
 * **What a batch added** (`record_batch`, `batch_delta`): after a run writes its briefing, the
   open Review items are recorded in the briefing's sidecar (`.watchdog/briefings/<ts>.json`,
@@ -46,7 +45,7 @@ from watchdog.pipeline import resolutions
 from watchdog.pipeline.json_io import _read_json_or
 
 JUDGEMENT = ("contradictions", "leads", "alerts")
-TIDY_UP = ("duplicates", "merges", "gaps")
+TIDY_UP = ("duplicates", "merges")
 REVIEW_KINDS = JUDGEMENT + TIDY_UP
 
 SLICE = 7           # items in Start here: enough to fill a short card, few enough to read first
@@ -356,13 +355,11 @@ def key_event(text: str, ids: list[str], *, names: dict[str, list[str]], terms: 
 # ── Judgement and tidy-up ──────────────────────────────────────────────────────────────────────
 
 def groups(counts: dict) -> dict:
-    """Pure: the Overview's two totals from its counts (the `overview.summary` keys plus
-    `disputed`). Judgement: contradictions, leads, watchlist alerts, disputed facts. Tidy-up:
-    possible duplicate documents, possible same entities, open document requests (D328), gaps in
-    the record (D399) and what was set aside (D492)."""
+    """Pure: how many items call for judgement, from the `overview.summary` counts plus `disputed`:
+    contradictions, leads, watchlist alerts and disputed facts. The sidebar shows it until a run
+    has sorted Review."""
     n = lambda k: int(counts.get(k) or 0)   # noqa: E731
-    return {"judgement": n("contradictions") + n("leads") + n("alerts") + n("disputed"),
-            "tidy_up": n("near_duplicates") + n("possible_same") + n("requests") + n("gaps") + n("set_aside")}
+    return {"judgement": n("contradictions") + n("leads") + n("alerts") + n("disputed")}
 
 
 # ── What a batch added ─────────────────────────────────────────────────────────────────────────
@@ -398,21 +395,13 @@ def added_between(before: dict | None, after: dict) -> dict[str, list[str]] | No
     return {k: sorted(set(after.get(k) or []) - set(before.get(k) or [])) for k in REVIEW_KINDS}
 
 
-def regroup(by_kind: dict | None) -> dict | None:
-    """Pure: a recorded `{kind: ids}` with the gap ids filed under `gaps`. A sidecar written before
-    D399 lists named-but-never-profiled and mentioned-often-but-unconnected leads under `leads`;
-    their ids never changed, so they are moved at read time and nothing is rewritten. Without it
-    every such item would look newly added by the first batch after the upgrade. Idempotent."""
+def without_gaps(by_kind: dict | None) -> dict | None:
+    """Pure: a recorded `{kind: ids}` without the ids of gaps in the record, which Review no longer
+    lists (D525). An earlier version recorded them under `gaps`, or before D399 under `leads`."""
     if not isinstance(by_kind, dict):
         return by_kind
-    out = {k: list(v) if isinstance(v, list) else v for k, v in by_kind.items()}
-    leads = out.get("leads")
-    if isinstance(leads, list):
-        moved = [r for r in leads if resolutions.is_gap_id(r)]
-        if moved:
-            out["leads"] = [r for r in leads if not resolutions.is_gap_id(r)]
-            out["gaps"] = sorted(set(out.get("gaps") or []) | set(moved))
-    return out
+    return {k: [r for r in v if not resolutions.is_gap_id(r)] if isinstance(v, list) else v
+            for k, v in by_kind.items() if k != "gaps"}
 
 
 def _review_record(vault: Path, briefing: Path) -> dict | None:
@@ -423,9 +412,9 @@ def _review_record(vault: Path, briefing: Path) -> dict | None:
     rec = data.get("review") if isinstance(data, dict) else None
     if not (isinstance(rec, dict) and isinstance(rec.get("open"), dict)):
         return None
-    rec = {**rec, "open": regroup(rec["open"])}
+    rec = {**rec, "open": without_gaps(rec["open"])}
     if isinstance(rec.get("added"), dict):
-        rec["added"] = regroup(rec["added"])
+        rec["added"] = without_gaps(rec["added"])
     return rec
 
 

@@ -1,6 +1,6 @@
 {
   ".fulltext/index.db": "<exempt>",
-  ".watchdog/briefings/<DATE>-<TIME>.json": "bb0cf6da6b585f42",
+  ".watchdog/briefings/<DATE>-<TIME>.json": "b048bf310c76a237",
   ".watchdog/migrations.json": "<exempt>",
   ".watchdog/registry/.worth-lock": "e3b0c44298fc1c14",
   ".watchdog/registry/.write-lock": "<exempt>",

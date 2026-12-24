@@ -19,6 +19,8 @@ import { EntityFacts } from './EntityFacts'
 import MergeModal from './MergeModal'
 import RecheckModal from './RecheckModal'
 import RemoveModal, { bringBack } from './RemoveModal'
+import { TierBadge } from '../review/MergesTab'
+import { strongestEvidence, survivor } from '../review/TidyTab'
 import './entities.css'
 
 // Roles, and names under each, shown for an entity without a summary; the side column has them all.
@@ -136,6 +138,7 @@ export default function EntityView() {
         <div className="ent-cols">
           <div className="ent-main-col">
             <SummarySection e={e} />
+            {!mergedInto && <PossibleMatches id={e.id} />}
 
             <section className="ent-sec">
               <SecTitle icon={ListChecks} title="Facts" count={e.facts.length} />
@@ -345,6 +348,55 @@ function NoSummary({ e }: { e: EntityDetail }) {
   )
 }
 
+// ── possible matches ─────────────────────────────────────────────────────────
+/** Records that may be this same person, company or place (D279), answered here, where the reader can
+ * see what this one is. Review lists every such pair. */
+function PossibleMatches({ id }: { id: string }) {
+  const vault = useVault()
+  const q = useRpc('review.matches', { vault, id })
+  const [busy, setBusy] = useState<string | null>(null)
+  const [merging, setMerging] = useState<{ keep: string; merge: string } | null>(null)
+  const items = q.data?.items ?? []
+  const different = async (rid: string) => {
+    setBusy(rid)
+    try {
+      await call('review.resolve', { vault, rids: [rid] })
+      invalidate('review.', 'vault.')
+      toast({ kind: 'success', title: 'Marked not the same', body: 'They will not be merged automatically. You can bring this back under Handled in Review.' })
+    } catch (err) {
+      toast({ kind: 'error', title: 'Could not update', body: errorMessage(err) })
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <>
+      {items.length > 0 && (
+        <section className="ent-sec">
+          <SecTitle icon={GitMerge} title="May be the same as" count={items.length} />
+          {items.map((it) => {
+            const pair = it.pair!
+            const other = pair.a.id === id ? pair.b : pair.a
+            const s = survivor(pair)
+            return (
+              <div key={it.rid} className="ent-match">
+                <EntityChip id={other.id} name={other.name} type={other.type} />
+                <span className="grow">{strongestEvidence(it)}</span>
+                <span className="acts">
+                  <TierBadge tier={pair.tier} />
+                  <Button size="sm" icon={GitMerge} onClick={() => setMerging({ keep: s.keep.id, merge: s.merge.id })}>Merge…</Button>
+                  <Button size="sm" loading={busy === it.rid} onClick={() => void different(it.rid)}>Not the same</Button>
+                </span>
+              </div>
+            )
+          })}
+        </section>
+      )}
+      <MergeModal open={!!merging} onClose={() => setMerging(null)} initialKeep={merging?.keep} initialMerge={merging?.merge} />
+    </>
+  )
+}
+
 // ── contradictions ───────────────────────────────────────────────────────────
 function parseCallout(text: string): { label: string; sides: { value: string; cite: string }[] } | null {
   const lines = text.split('\n').map((l) => l.replace(/^>\s?/, '').trim()).filter(Boolean)
@@ -516,9 +568,9 @@ function Relationships({ rels }: { rels: Relationship[] }) {
                   const chip = r.target_name && r.target_type ? (
                     <EntityChip id={r.target_id} name={r.target_name} type={r.target_type} />
                   ) : (
-                    <span className="ent-plain-chip" title="Mentioned but not profiled as its own entity">
+                    <button className="ent-plain-chip" title="No page of its own. Search the documents for it" onClick={() => navigate({ view: 'search', query: r.target_name || r.target_id })}>
                       {r.target_name || r.target_id}
-                    </span>
+                    </button>
                   )
                   const shown = r.target_inferred ? <>{chip}<span className="faint"> inferred</span></> : chip
                   return tip ? <span key={r.target_id} data-tip={tip}>{shown}</span> : <span key={r.target_id} style={{ display: 'contents' }}>{shown}</span>
@@ -526,6 +578,9 @@ function Relationships({ rels }: { rels: Relationship[] }) {
               </div>
             </div>
           ))}
+          {rels.some((r) => !(r.target_name && r.target_type)) && (
+            <div className="faint ent-rel-note">A dashed outline marks a name with no page of its own. Choose it to search the documents.</div>
+          )}
         </div>
       )}
     </section>
