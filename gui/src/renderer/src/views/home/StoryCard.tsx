@@ -1,4 +1,4 @@
-// The story so far (D510): the standing account of the whole investigation, at the top of the
+// The story so far (D519): the standing account of the whole investigation, at the top of the
 // Overview. Each run rewrites it; `WriteStory` writes it in between, with the cost shown first.
 
 import { ArrowRight, RefreshCw } from 'lucide-react'

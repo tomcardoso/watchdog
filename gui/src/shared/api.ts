@@ -139,7 +139,7 @@ export interface Summary {
   path: string
   /** `title` is the briefing's headline, null for one written before briefings had one (D485). */
   briefing: { path: string; name: string; date: string | null; title: string | null } | null
-  /** The story so far (`story.md`, D510): `behind` documents were added since it was written, and `updated` names its
+  /** The story so far (`story.md`, D519): `behind` documents were added since it was written, and `updated` names its
    * parts that draw on the latest documents. Null until there is one; `story_offer` says whether to offer writing it. */
   story: { title: string; at: string | null; documents: number; behind: number; updated: string[] } | null
   story_offer: boolean
@@ -249,9 +249,9 @@ export interface DocumentDetail extends DocumentRow {
   frontmatter: Record<string, unknown>
   body: string
   facts: Fact[]
-  /** `summary` with each sentence linked to the document's facts it restates (D507). */
+  /** `summary` with each sentence linked to the document's facts it restates (D516). */
   summary_md: string | null
-  /** Leads and open questions the model noted while reading it (D508), one a line; [] for none. */
+  /** Leads and open questions the model noted while reading it (D517), one a line; [] for none. */
   reading_notes: string[]
   entities: (EntityRef & { role: string | null })[]
   pages: { page: number; text: string }[]
@@ -307,7 +307,7 @@ export interface TimelineEvent {
   note: string | null
   disputed: boolean                    // the reporter disputes the fact behind it (D285)
   document_type?: string | null
-  /** What else to know about the fact behind it: inferred, or a figure not confirmed (D507). */
+  /** What else to know about the fact behind it: inferred, or a figure not confirmed (D516). */
   warnings?: string[]
   /** `vault.timeline` only: why it is one of the Timeline's key events, or null (D489, D497). */
   key?: 'verified' | 'watchlist' | 'cited' | 'main' | null
@@ -413,7 +413,7 @@ export interface CitedFact {
   date: string | null
   basis: string | null
   document_type?: string | null
-  /** Figures or a quotation Watchdog could not confirm on the page, in words (D507). */
+  /** Figures or a quotation Watchdog could not confirm on the page, in words (D516). */
   warnings?: string[]
   mark: VerifyStatus | null
   passage: string | null
