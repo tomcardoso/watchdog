@@ -42,7 +42,7 @@ from pathlib import Path
 SERVER = "watchdog"
 
 READ_TOOLS = ("search", "facts", "find_entities", "find_documents", "read_page", "view_page",
-              "show_excerpt", "leads", "check_citations", "check_vault", "research_seen",
+              "show_excerpt", "leads", "connections", "record_advice", "check_citations", "check_vault", "research_seen",
               "read_background")
 # Characters of leads per reply, and mentions listed for one named-but-never-profiled entity; rows
 # listed for each kind of problem `check_vault` finds.
@@ -396,9 +396,44 @@ class SessionTools:
         if left_out:
             out["set_aside"] = (f"{left_out} contradiction(s) are left out: Review set them aside as two sides "
                                 "of a dispute, a likely slip or a repeat. Don't report them as new.")
+        return self._by_kind(out, data, kind, start, "leads")
+
+    def connections(self, kind: str | None = None, start: int | None = None) -> str:
+        """Shared addresses, people in several organizations and organizations with two or more things
+        in common, counted by code (D510). No model call. Paged as `leads` is."""
+        from watchdog.pipeline import connections as _connections
+        data = _connections.scan(self._require_vault())
+        if kind is not None and kind not in data:
+            raise ToolError(f"`kind` is one of {', '.join(data)}.")
+        if start and kind is None:
+            raise ToolError("Give the `kind` to go on with.")
+        return self._by_kind({"counts": {k: len(v) for k, v in data.items()}}, data, kind, start, "connections")
+
+    def record_advice(self, document: str | None = None, kind: str | None = None) -> str:
+        """What is easy to miss in a kind of record, and its official sources, from the record skills
+       . With neither argument, the kinds there are."""
+        from watchdog import session_lookup, skills_catalog
+        if document:
+            docs = session_lookup.documents(self._require_vault())
+            rec = docs[session_lookup.one_document(docs, document)]
+            kind = str(rec.get("record_skill") or "")
+            if not kind:
+                raise ToolError("That document was read without a record skill. Give a `kind` instead.")
+        if not kind:
+            return _json({"kinds": {n: skills_catalog._skill_descriptor(skills_catalog.read_skill(n))
+                                    for n in skills_catalog.catalog()}})
+        found = skills_catalog.advice(kind)
+        if not found:
+            raise ToolError(f"There is no advice for {kind!r}. Call with no arguments for the kinds there are.")
+        return _json({**found, "note": "General guidance about this kind of record, written in advance. It says "
+                                       "nothing about this investigation, and rules and addresses change: "
+                                       "check one before the reporter relies on it."})
+
+    def _by_kind(self, out: dict, data: dict[str, list], kind: str | None, start: int | None, what: str) -> str:
+        """Every kind's first items, or one `kind` from `start`, within the reply budget (D464)."""
         first = max(0, int(start or 0))
         if first and first >= len(data[kind]):
-            raise ToolError(f"There are {len(data[kind])} leads of that kind; `start` is past the last.")
+            raise ToolError(f"There are {len(data[kind])} {what} of that kind; `start` is past the last.")
         budget = LEADS_CHARS if kind else LEADS_CHARS // len(data)
         more = {}
         for k, items in data.items():
@@ -1044,6 +1079,25 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
         {"type": "object", "properties": {
             "kind": {"type": "string", "enum": ["unprofiled", "isolated", "contradictions", "inferred"]},
             "start": {**_INT, "minimum": 0},
+        }, "additionalProperties": False}),
+    "connections": (
+        "Connections counted from the recorded relationships, with no model call: `shared_addresses` (a "
+        "place two or more people or companies are tied to, with the pairs among them that nothing else links), "
+        "`several_organizations` (a person holding an office in two or more; `public_and_private` when "
+        "one is a public body) and `similar_organizations` (two companies sharing two or more of an address, "
+        "a person or an agent). Strongest first, each link with its document and page. Returns JSON with the "
+        "count of each kind and its first items; for the rest, pass `kind` and that kind's `next_start`.",
+        {"type": "object", "properties": {
+            "kind": {"type": "string", "enum": ["shared_addresses", "several_organizations", "similar_organizations"]},
+            "start": {**_INT, "minimum": 0},
+        }, "additionalProperties": False}),
+    "record_advice": (
+        "What a journalist easily misses in a kind of record, and the official registers and guides for it "
+        "(`look_for`, `sources`), from Watchdog's record skills. Pass a `document` for the kind it was read as, or "
+        "a `kind` by name; with neither, lists the kinds. General guidance, never evidence. Returns JSON.",
+        {"type": "object", "properties": {
+            "document": {**_STR, "description": "A document's file name, title or note path."},
+            "kind": {**_STR, "description": "A kind of record, e.g. court-documents."},
         }, "additionalProperties": False}),
     "check_vault": (
         "Check that the investigation's records, notes and links agree, with no model call: notes missing "

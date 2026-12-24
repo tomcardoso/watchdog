@@ -665,3 +665,9 @@ One yes covers searching and opening addresses the conversation was given. An ad
 The commands to answer a question, write a thread page and research became one (`/watchdog-query`), and the integrity check became **Check the records** in Maintenance, in code and free. The US$10 research limit is gone: US$5 covers any conversation, since the separate figure had no conversation left to apply to. Old research conversations and memos stay readable, so nothing stored changes and no migration is needed.
 
 Tradeoff: how well one command decides when the documents are enough and when to offer the web has not been measured in a paid session.
+
+### D510 — Code counts connections, Claude judges them
+
+Find connections asked Claude to list every address and officer by hand, then report under a heading for every kind of finding, so it repeated what Review had set aside and buried the good ones. `pipeline/connections.py` now counts shared addresses, people with an office in several organizations, and organizations alike in two or more ways, each link with its page. The command starts from those counts and reports about five findings, eight at most. A connection is never shown to the reporter as a finding on the count alone: most have an ordinary explanation, and only reading tells them apart.
+
+Tradeoff: the counts rest on relationships the documents state and the extractor recorded. An address that appears only in a fact's text is not counted.

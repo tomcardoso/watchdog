@@ -1125,6 +1125,22 @@ def brief_form(vault: str) -> dict:
     return {"text": brief.form(info.get("name") or v.name, info.get("description") or "")}
 
 
+@method("vault.startBrief")
+def start_brief(vault: str, question: str) -> dict:
+    """Save what the reporter wants to find out as the brief of an investigation that has none."""
+    from watchdog import brief
+    from watchdog.pipeline import history
+    from watchdog.projects import load as load_projects
+    v = require_vault(vault)
+    if not str(question or "").strip():
+        raise RpcError("Write what you want to find out first.", code="bad_params")
+    info = next((i for i in load_projects().values() if Path(i["path"]).resolve() == v.resolve()), None) or {}
+    with history.recording(v, {"kind": "edit", "file": brief.NAME}, [brief.NAME]):
+        if not brief.start(v, info.get("name") or v.name, question):
+            raise RpcError("This investigation already has a brief.", code="changed")
+    return {"ok": True}
+
+
 @method("vault.writeFile")
 def write_file(vault: str, path: str, text: str, base: str | None = None) -> dict:
     """Write a file the reporter owns. With `base` (the text the editor loaded), a file changed

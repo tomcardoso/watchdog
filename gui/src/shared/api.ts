@@ -1186,6 +1186,7 @@ export interface Methods {
   'vault.readFile': [{ vault: string; path: string }, { text: string; exists: boolean }]
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
   'vault.currentState': [{ vault: string }, { text: string }]
+  'vault.startBrief': [{ vault: string; question: string }, { ok: true }]
   'vault.briefForm': [{ vault: string }, { text: string }]
   'vault.writeFile': [{ vault: string; path: string; text: string; base?: string }, { ok: boolean }]
   'vault.requests': [{ vault: string; include_background?: boolean }, { open: DocumentRequest[]; groups: RequestGroup[]; resolved_count: number }]
@@ -1267,6 +1268,8 @@ export interface Methods {
   'auth.setBaseUrl': [{ provider: 'local' | 'openrouter'; url: string }, AuthStatus]
   'skills.list': [Record<string, never>, { skills: SkillInfo[]; user_dir: string }]
   'skills.read': [{ name: string }, { name: string; text: string }]
+  /** The parts of a skill written for a person: what is easy to miss, and official sources. */
+  'skills.advice': [{ name: string }, { skill: string; about: string; look_for: string; sources: string } | null]
   'setup.check': [Record<string, never>, SetupCheck]
   'setup.models': [Record<string, never>, SetupModels]
   'setup.downloadModel': [{ model: 'transcription' | 'capture' }, Job]
