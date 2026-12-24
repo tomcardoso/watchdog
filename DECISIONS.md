@@ -620,7 +620,7 @@ No migration: a record saved under a longer name keeps it, and an extraction sta
 
 Tradeoff: an entity stored under a name of more than 150 bytes and met again under the cut one is joined by its name, not its id.
 
-### D505 — A failed save is a failed document, and one rule decides what a failure stops
+### D506 — A failed save is a failed document, and one rule decides what a failure stops
 
 *2026-12-24.* A document that was extracted but could not be written was logged as a warning only: the run counted it as extracted, ended "Done" and described it in the briefing. It is now counted as failed, listed with its reason at the end of the run and in Documents, and left out of the briefing. Its extraction stays, so the next run saves it without paying again. A damaged stored extraction no longer stops the others from being saved. A full disk still stops the saving, since every document after it would fail.
 
