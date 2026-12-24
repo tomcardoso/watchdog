@@ -9,10 +9,10 @@
   <div class="wrap hero-grid">
     <div class="hero-head">
       <p class="eyebrow reveal"><span class="eyebrow-dot"></span>Free and open source · Version {{VERSION}}</p>
-      <h1 class="hero-title reveal">Read every page.<br><span class="hl"><span class="hl-ink">Find every connection.</span></span></h1>
+      <h1 class="hero-title reveal">Know your records.<br><span class="hl"><span class="hl-ink">Check the source.</span></span></h1>
     </div>
     <div class="hero-copy">
-      <p class="hero-lead reveal">Watchdog is a desktop app for journalists who work with public records. Drop in court filings, corporate registries, land titles and freedom-of-information releases. It reads every page, pulls out the people, companies, addresses and relationships, and ties every fact to the page it came from.</p>
+      <p class="hero-lead reveal">Watchdog is a desktop app for journalists with more public records than they can read closely and remember. Drop in court filings, corporate registries, land titles and freedom-of-information releases. It summarizes each document, records its facts with their sources, and keeps track as you add more.</p>
       <div class="hero-cta reveal">
         <a class="btn btn-primary download-primary" href="#download" data-mac="{{MAC_ARM}}" data-windows="{{WINDOWS}}" data-linux="{{LINUX}}">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -22,7 +22,7 @@
       </div>
       <p class="hero-meta reveal"><span class="download-note">For Mac, Windows and Linux.</span> Works with an Anthropic API key and your Claude subscription.</p>
       <ul class="proof reveal">
-        <li><b>Every fact cited</b> to the document and page it came from</li>
+        <li><b>Facts you can check</b>, each linked to the document it came from</li>
         <li><b>Reads on your computer</b>: conversion, OCR and transcription never leave it</li>
         <li><b>Plain files you own</b>, readable without the app</li>
         <li><b>Free and open source</b> under the MIT licence</li>
@@ -73,6 +73,24 @@
 
 </section>
 
+<!-- ── What it is for ───────────────────────────────────────────────────────────────────── -->
+<section class="section uses" id="uses">
+  <div class="wrap">
+    <header class="section-head reveal">
+      <p class="kicker">What it's for</p>
+      <h2>Somewhere to start, and a record to build on.</h2>
+      <p>You have a pile of documents. You want to know what's in it, whether there's a story, and what to do next. Later, you'll want to check a fact or pick the thread up again.</p>
+    </header>
+    <ul class="use-list reveal">
+      <li><h3>Follow something as it unfolds</h3><p>A company, a person, a lawsuit, a situation. Add records as they arrive and read what they show.</p></li>
+      <li><h3>Find stories in documents</h3><p>Start with a summary, then look at the contradictions, odd details and leads it points to.</p></li>
+      <li><h3>Check facts</h3><p>Go from a claim to the document behind it, and keep a record of what you've checked.</p></li>
+      <li><h3>Mine records for information</h3><p>Search the names, dates, amounts and relationships from every document you've added.</p></li>
+      <li><h3>Decide what to do next</h3><p>See what the records leave open, and which documents to request.</p></li>
+    </ul>
+  </div>
+</section>
+
 <!-- ── Tour ─────────────────────────────────────────────────────────────────────────────── -->
 <section class="section tour" id="tour">
   <div class="wrap">
@@ -106,13 +124,13 @@
         </div>
       </div>
       <div class="tour-captions">
-        <p class="caption active" data-shot="overview"><b>Overview.</b> Where the investigation stands in one paragraph, the latest briefing, and what is waiting on you. <a href="using-watchdog.html#finding-your-way-around">Finding your way around</a></p>
-        <p class="caption" data-shot="document"><b>Documents.</b> The original beside the facts taken from it. Every fact names its page and shows the passage it rests on, even on a scan. <a href="using-watchdog.html#checking-facts">Checking facts</a></p>
+        <p class="caption active" data-shot="overview"><b>Overview.</b> The latest briefing, and the few open items most worth your time. <a href="using-watchdog.html#finding-your-way-around">Finding your way around</a></p>
+        <p class="caption" data-shot="document"><b>Documents.</b> The original beside the facts taken from it. Each fact shows its page and the closest matching passage, even on a scan. <a href="using-watchdog.html#checking-facts">Checking facts</a></p>
         <p class="caption" data-shot="entity"><b>Entities.</b> Everything the documents say about a person or company, with a summary that cites its sources. <a href="using-watchdog.html#entities">Entities</a></p>
         <p class="caption" data-shot="review"><b>Review.</b> The few items worth your time first: contradictions, with both sources side by side, and records worth requesting. The rest waits behind them. <a href="using-watchdog.html#review">Review</a></p>
-        <p class="caption" data-shot="timeline"><b>Timeline.</b> Every dated event across every document, in order, linked to its page. <a href="using-watchdog.html#timeline-and-network">Timeline and Network</a></p>
+        <p class="caption" data-shot="timeline"><b>Timeline.</b> Dated events from across your documents, in order, linked to their sources. <a href="using-watchdog.html#timeline-and-network">Timeline and Network</a></p>
         <p class="caption" data-shot="network"><b>Network.</b> Who connects to whom, and through which documents. <a href="using-watchdog.html#timeline-and-network">Timeline and Network</a></p>
-        <p class="caption" data-shot="ask"><b>Ask Claude.</b> Questions in plain language, answered from your documents only, with a page citation for each claim. <a href="using-watchdog.html#ask-claude">Ask Claude</a></p>
+        <p class="caption" data-shot="ask"><b>Ask Claude.</b> Questions in plain language, answered from your documents with citations. If a question needs the web, Claude asks you first and keeps what it finds apart. <a href="using-watchdog.html#ask-claude">Ask Claude</a></p>
       </div>
     </div>
   </div>
@@ -124,7 +142,7 @@
     <header class="section-head reveal">
       <p class="kicker">How it works</p>
       <h2>What happens when you add a document.</h2>
-      <p>Every document goes through three stages. The first runs entirely on your computer. The second sends the document's text to the AI model you chose. The third combines both, and code checks every citation the model writes.</p>
+      <p>Every document goes through three stages. The first runs entirely on your computer. The second sends the document's text to the AI model you chose. The third combines both to compare documents and write things up.</p>
     </header>
     <ol class="stages">
       <li class="stage reveal">
@@ -137,13 +155,13 @@
         <span class="stage-num">2</span>
         <span class="where cloud">The AI model you choose</span>
         <h3>Processing</h3>
-        <p>A model works out what kind of record it is, then reads the whole document with a guide for that kind, noting each fact and its page, with the list of names and figures from pre-processing as a checklist.</p>
+        <p>A model works out what kind of record it is, then reads the whole document with a guide for that kind, noting the facts that matter and where they appear, with the list of names and figures from pre-processing as a checklist.</p>
       </li>
       <li class="stage reveal">
         <span class="stage-num">3</span>
         <span class="where both">Both</span>
         <h3>Post-processing</h3>
-        <p>Watchdog gathers every fact about each person, company and place into one note. A model decides which names refer to the same entity, flags contradictions and writes a briefing. Code then checks that every citation points at a real fact.</p>
+        <p>Watchdog gathers every fact about each person, company and place into one note. A model decides which names refer to the same entity, flags contradictions and writes a briefing. Code then removes any citation that doesn't point to a recorded fact. It can't tell whether the fact supports the sentence, so that check is yours.</p>
       </li>
     </ol>
     <p class="section-more reveal"><a class="more" href="how-it-works.html">The full explanation, in plain English <span aria-hidden="true">→</span></a></p>
@@ -156,7 +174,7 @@
     <header class="section-head reveal">
       <p class="kicker">Contradictions</p>
       <h2>Two official records. Two different prices.</h2>
-      <p>Watchdog compares each new document with what the investigation already holds and flags any disagreement, citing both sources. Working out which record is right is still your job.</p>
+      <p>Watchdog compares each new document with what the investigation already holds and flags the disagreements it finds, citing both sources. It won't find them all, and working out which record is right is still your job.</p>
     </header>
 
     <div class="clash reveal">
@@ -184,7 +202,7 @@
     <header class="section-head reveal">
       <p class="kicker">Connections</p>
       <h2>See who connects to whom.</h2>
-      <p>Watchdog draws every relationship the documents state as a single network of people, companies, public bodies, places, assets and legal proceedings. Shared addresses, overlapping directors and names that keep turning up are easy to spot.</p>
+      <p>Watchdog draws the relationships it finds in your documents as a single network of people, companies, public bodies, places, assets and legal proceedings. Shared addresses, overlapping directors and names that keep turning up are easy to spot.</p>
       <ul class="legend">
         <li><span class="dot person"></span>People</li>
         <li><span class="dot organization"></span>Organizations</li>
@@ -208,11 +226,11 @@
   <div class="wrap verify-grid">
     <header class="section-head reveal">
       <p class="kicker">Checking facts</p>
-      <h2>Every fact comes with its source.</h2>
-      <p>AI makes mistakes, so Watchdog shows its work. Each fact carries its page and the passage it rests on. Facts the model inferred rather than read are marked, and code checks every number against the page. Then you record your own check.</p>
+      <h2>Check a fact against its source.</h2>
+      <p>AI makes mistakes, so Watchdog shows its work. A fact links to its page and shows the closest matching passage. Facts the model says it inferred are marked, and code compares the figures in a fact with the page it cites. That catches a mistyped number, but not a wrong date or a figure from the wrong row. Read the page, then record your own check.</p>
       <ul class="ticks">
         <li>Source passages are found by ordinary code, not AI</li>
-        <li>Figures that don't appear on the cited page are flagged</li>
+        <li>Figures that can't be found on or near the cited page are flagged</li>
         <li>Your checks follow the fact wherever it appears</li>
       </ul>
       <p><a class="more" href="using-watchdog.html#checking-facts">How checking facts works <span aria-hidden="true">→</span></a></p>
@@ -262,22 +280,19 @@
   <div class="wrap models-grid">
     <header class="section-head reveal">
       <p class="kicker">Models and cost</p>
-      <h2>Tested on real filings.</h2>
-      <p>Watchdog runs on <a href="https://www.anthropic.com/claude">Claude</a> by default: we recommend an API key for reading documents and your subscription for asking questions. Any reading step can use OpenAI, Google Gemini, DeepSeek, OpenRouter or a model on your own computer instead. The defaults are the settings that found the most when we tested each model on real public filings.</p>
+      <h2>What it costs to run.</h2>
+      <p>Watchdog runs on <a href="https://www.anthropic.com/claude">Claude</a> by default: we recommend an API key for reading documents and your subscription for asking questions. Any reading step can use OpenAI, Google Gemini, DeepSeek, OpenRouter or a model on your own computer instead. We test models on real public filings to choose the defaults.</p>
       <p><a class="more" href="models-and-cost.html">Models, cost and settings <span aria-hidden="true">→</span></a></p>
     </header>
     <figure class="bench reveal">
-      <figcaption><b>How many of the important facts each model found</b><span>We listed the important facts in a set of real documents, then counted how many of them each model pulled out. 74% means it found about three in every four. Higher is better.</span></figcaption>
+      <figcaption><b>Cost to read 1,000 pages</b><span>US dollars, on a metered API key. Lower is cheaper.</span></figcaption>
       <ol class="bars">
-        <li style="--v:74"><span class="bar-label">Claude Haiku 5.5, high <em>default</em></span><span class="bar"><i></i></span><span class="bar-val">74%</span><span class="bar-cost">$0.0009 a page</span></li>
-        <li style="--v:67"><span class="bar-label">Claude Sonnet 5.5, high</span><span class="bar"><i></i></span><span class="bar-val">67%</span><span class="bar-cost">$0.0049 a page</span></li>
-        <li style="--v:55"><span class="bar-label">GPT-6 Luna, high</span><span class="bar"><i></i></span><span class="bar-val">55%</span><span class="bar-cost">$0.0003 a page</span></li>
-        <li style="--v:52"><span class="bar-label">GPT-6 Luna, medium</span><span class="bar"><i></i></span><span class="bar-val">52%</span><span class="bar-cost">$0.0002 a page</span></li>
-        <li style="--v:45"><span class="bar-label">Claude Sonnet 5.5, medium</span><span class="bar"><i></i></span><span class="bar-val">45%</span><span class="bar-cost">$0.0035 a page</span></li>
-        <li style="--v:41"><span class="bar-label">Gemini 3.8 Flash, high</span><span class="bar"><i></i></span><span class="bar-val">41%</span><span class="bar-cost">$0.0028 a page</span></li>
-        <li style="--v:39"><span class="bar-label">Claude Haiku 5.5, medium</span><span class="bar"><i></i></span><span class="bar-val">39%</span><span class="bar-cost">$0.0003 a page</span></li>
+        <li style="--v:10"><span class="bar-label">Claude Haiku 5.5, high <em>default</em></span><span class="bar"><i></i></span><span class="bar-val">$1</span></li>
+        <li style="--v:2"><span class="bar-label">GPT-6 Luna, medium</span><span class="bar"><i></i></span><span class="bar-val">$0.20</span></li>
+        <li style="--v:77"><span class="bar-label">Claude Sonnet 5.6, medium</span><span class="bar"><i></i></span><span class="bar-val">$8</span></li>
+        <li style="--v:98"><span class="bar-label">Claude Sonnet 5.6, high</span><span class="bar"><i></i></span><span class="bar-val">$10</span></li>
       </ol>
-      <p class="bench-note">Tested in October 2026 on six court and financial filings (209 pages), one run per model, so read a small gap as a lead, not a result. “High” and “medium” are how hard the model is asked to think. Costs are on a metered API key; a Claude subscription isn't billed per page.</p>
+      <p class="bench-note">Rounded, from our tests on six court and financial filings (209 pages) in October and December 2026. “High” and “medium” are how hard the model is asked to think. In those tests Haiku at high effort found as many of the most important items as Sonnet, and Luna found fewer. The tests rank models against each other. They don't say how much of your documents Watchdog will catch.</p>
     </figure>
   </div>
 </section>
@@ -301,7 +316,7 @@
           <ul><li>Each document's extracted text</li><li>Your investigation's brief</li><li>Facts, names and short quotations, for the write-up</li><li>Your questions to Claude</li></ul>
         </div>
       </div>
-      <p class="records-never">Never use Watchdog for confidential source communications, leaked or unpublished material, private correspondence, or anything that could identify a source. With a model on your own computer, nothing leaves it at all; see <a href="models-and-cost.html#local-and-self-hosted-models">local models</a>.</p>
+      <p class="records-never">Never use Watchdog for confidential source communications, leaked or unpublished material, private correspondence, or anything that could identify a source. That holds even if you read documents with a model on your own computer, because Ask Claude always sends text to Anthropic.</p>
     </div>
   </div>
 </section>
@@ -355,16 +370,20 @@
     </header>
     <div class="faq-list reveal">
       <details>
+        <summary>Is it right for what I'm doing?</summary>
+        <p>Watchdog is built for medium to large sets of public records, and for investigations that keep growing. For a few files and one question, asking Claude or another AI assistant directly is quicker. To share a very large archive with colleagues, look at <a href="https://journaliststudio.google.com/pinpoint/about">Google Pinpoint</a>. <a href="getting-started.html#is-watchdog-right-for-this">More on choosing</a></p>
+      </details>
+      <details>
         <summary>What does it cost?</summary>
         <p>The app is free and open source. You pay for the AI model. We recommend an Anthropic API key for reading documents: with the default model it costs roughly US$1 per 1,000 pages, with no usage limit to run into. A Claude Pro or Max subscription can cover your questions to Ask Claude at no extra charge. <a href="models-and-cost.html#controlling-cost">Controlling cost</a></p>
       </details>
       <details>
         <summary>Can I use it on leaked or confidential documents?</summary>
-        <p>No. The text of each document is sent to a cloud AI model, so Watchdog is only for records that are public or presumptively public. The one exception is a model running on your own computer, where nothing leaves it. <a href="models-and-cost.html#local-and-self-hosted-models">Local models</a></p>
+        <p>No. The text of each document is sent to a cloud AI model, so Watchdog is only for records that are public or presumptively public. Reading documents with a model on your own computer doesn't change that, because Ask Claude always sends text to Anthropic. For other material, <a href="https://icij.gitbook.io/datashare">Datashare</a>, from the International Consortium of Investigative Journalists, searches documents on your own computer. Decide with your newsroom whether it suits what you have.</p>
       </details>
       <details>
         <summary>Does it replace reading the documents?</summary>
-        <p>No. Think of it as a structured first read: it tells you where to look and keeps track of what you've checked. Every fact links to its page. Follow the link before you publish anything. <a href="using-watchdog.html#checking-facts">Checking facts</a></p>
+        <p>No. Think of it as a structured first read: it tells you where to look and keeps track of what you've checked. Facts link to their sources. Follow the link before you publish anything. <a href="using-watchdog.html#checking-facts">Checking facts</a></p>
       </details>
       <details>
         <summary>What kinds of files can it read?</summary>
