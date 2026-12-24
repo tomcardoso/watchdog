@@ -141,7 +141,7 @@ export function TextReader({ d, target, note, onOpen, onSearchText }: TextReader
         {d.original && <Button size="sm" icon={ExternalLink} onClick={onOpen}>Open original</Button>}
       </div>
       {q && !total && <FindNote action={<SearchTextInstead query={q} onSearchText={onSearchText} />}>No matches in the extracted text.</FindNote>}
-      <div className="text-reader" ref={ref}>
+      <div className="text-reader" ref={ref} tabIndex={0} role="region" aria-label="The document’s text">
         <div className="text-reader-note">
           <Callout tone="info">
             {note ?? `${d.ext.toUpperCase()} files can't be shown page by page here. This is the text Watchdog extracted from the original, which is what the facts were drawn from.`}

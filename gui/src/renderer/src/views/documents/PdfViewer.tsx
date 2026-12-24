@@ -643,7 +643,7 @@ export function PdfViewer({ path, target, onFailed, positions, extracted, onSear
           Page {curPage} has no text layer, so this match can’t be highlighted on the page. Watchdog found it in the text extracted from that page.
         </FindNote>
       )}
-      <div className="pdf-scroll" ref={scroller}>
+      <div className="pdf-scroll" ref={scroller} tabIndex={0} role="region" aria-label="The document’s pages">
         {!pdf ? (
           <div className="pdf-center">
             <Spinner size="lg" />
