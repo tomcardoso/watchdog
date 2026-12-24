@@ -5,6 +5,7 @@ commands it now does through these tools, which call the library functions direc
 backend and appear to Claude as `mcp__watchdog__<name>`:
 
 - `search`            hybrid search over the source passages, the notes and the exact wording
+- `find_text`         the lines of the vault's pages holding a word or phrase
 - `facts`             the recorded facts matching filters (an entity, words, documents, dates)
 - `find_entities`     the entities by name, type or relationship, with their documents' dates
 - `find_documents`    the documents by name, type, date or entity
@@ -16,7 +17,7 @@ backend and appear to Claude as `mcp__watchdog__<name>`:
 - `check_citations`   check the fact citations on saved pages
 - `check_vault`       the investigation's records, notes and links checked against each other
 - `research_seen`     the source addresses the investigation already has or is waiting to download
-- `research_queue`    add sources to the web-research download list (/watchdog-research)
+- `research_queue`    add sources to the list of web sources to keep
 - `read_background`   one background file's text, converted as a document is (/watchdog-context)
 - `timeline`          rebuild `timeline.md` from the stored events
 - `write_entity`      store a refreshed summary of one entity (/watchdog-entity)
@@ -41,8 +42,8 @@ from pathlib import Path
 
 SERVER = "watchdog"
 
-READ_TOOLS = ("search", "facts", "find_entities", "find_documents", "read_page", "view_page",
-              "show_excerpt", "leads", "check_citations", "check_vault", "research_seen",
+READ_TOOLS = ("search", "find_text", "facts", "find_entities", "find_documents", "read_page", "view_page",
+              "show_excerpt", "leads", "connections", "record_advice", "check_citations", "check_vault", "research_seen",
               "read_background")
 # Characters of leads per reply, and mentions listed for one named-but-never-profiled entity; rows
 # listed for each kind of problem `check_vault` finds.
@@ -140,7 +141,7 @@ class SessionTools:
         terms, each with the facts recorded on its page), `notes` and `exact` (every literal
         occurrence of `exact`, D415). The filters limit passages and exact hits to some documents;
         a filtered search leaves out `notes`, which are not one document's."""
-        from watchdog import session_lookup
+        from watchdog import private_notes, session_lookup
         from watchdog.search import build_json as _build_search_json
         from watchdog.pipeline import fulltext
         from watchdog.pipeline.embed import doc_ids, index_stats, search
@@ -154,6 +155,9 @@ class SessionTools:
         if index_stats(vault)["total"] == 0:
             return _json({**_build_search_json(query, [], []),
                           "note": "This investigation has no search index yet; no documents have been processed."})
+        if allowed is None:
+            from watchdog import saved_pages
+            saved_pages.refresh_index(vault)
         min_score = threshold if threshold is not None else -1.0
         only = (set().union(*(doc_ids(sha, r.get("filename")) for sha, r in allowed.items()))
                 if allowed is not None else None)
@@ -165,11 +169,14 @@ class SessionTools:
         exact_hits: list = []
         if wording:
             try:
-                exact_hits = fulltext.search(vault, wording, limit=top,
+                exact_hits = fulltext.search(vault, wording, limit=top * 3,
                                              kinds=["corpus"] if allowed is not None else None,
                                              keys=set(allowed) if allowed is not None else None)
             except Exception as e:  # noqa: BLE001 — reported, never read as "no matches"
                 error = str(e)
+        # The reporter's own notes are cut before anything is shaped from these (D513).
+        notes, exact_hits = private_notes.filter_search(notes, exact_hits, _query_terms(wording or query))
+        exact_hits = exact_hits[:top]
         out = _fit_search(_build_search_json(query, passages, notes, exact_hits, vault=vault),
                           f"{query} {wording}")
         if not wording:
@@ -185,6 +192,12 @@ class SessionTools:
         if error:
             out["exact_error"] = f"Exact-match search failed, so the exact wording was not checked: {error}"
         return _json(out)
+
+    def find_text(self, words: list[str], folder: str | None = None) -> str:
+        """The lines of the vault's pages holding any of `words`, in place of Claude Code's Grep,
+        which would read the reporter's own notes (D513)."""
+        from watchdog import private_notes
+        return _json(private_notes.find_text(self._require_vault(), words, folder))
 
     def facts(self, entity: str | None = None, contains: str | None = None,
               documents: list[str] | None = None, document_type: str | None = None,
@@ -356,18 +369,30 @@ class SessionTools:
 
     def find_documents(self, name: str | None = None, document_type: str | None = None,
                        date_from: str | None = None, date_to: str | None = None, entity: str | None = None,
-                       without_entities: bool = False, start: int | None = None, limit: int | None = None) -> str:
-        """The documents matching every filter, with their notes and own dates (D464)."""
+                       without_entities: bool = False, start: int | None = None, limit: int | None = None,
+                       added_from: str | None = None, added_to: str | None = None,
+                       briefing: str | None = None) -> str:
+        """The documents matching every filter, with their notes, dates and summaries (D464, D507)."""
         from watchdog import session_lookup
         return _json(session_lookup.find_documents(self._require_vault(), name, document_type, date_from,
-                                                   date_to, entity, bool(without_entities), start, limit))
+                                                   date_to, entity, bool(without_entities), start, limit,
+                                                   added_from, added_to, briefing))
 
     def leads(self, kind: str | None = None, start: int | None = None) -> str:
         """Entities named but never profiled, recurring but unconnected, with open contradictions,
         or with inferred relationships to verify. No model call. Every kind's first items, or one
         `kind` from `start` (D464)."""
         from watchdog.pipeline import leads as _leads
-        data = _leads.scan(self._require_vault())
+        from watchdog import triage
+        vault = self._require_vault()
+        data = _leads.scan(vault)
+        # What Review's sorting, or the reporter, set aside stays out here too (D492, D507).
+        aside, left_out = triage.set_aside(vault), 0
+        for c in data.get("contradictions") or []:
+            kept = [x for x in c.get("callouts") or [] if x.get("rid") not in aside]
+            left_out += len(c.get("callouts") or []) - len(kept)
+            c["callouts"], c["count"] = kept, len(kept)
+        data["contradictions"] = [c for c in data.get("contradictions") or [] if c["callouts"]]
         if kind is not None and kind not in data:
             raise ToolError(f"`kind` is one of {', '.join(data)}.")
         if start and kind is None:
@@ -378,9 +403,47 @@ class SessionTools:
             u.pop("docs", None)                       # shas, which name nothing a session can use
             u["mentions"] = [{k: v for k, v in m.items() if k != "sha"} for m in u["mentions"][:LEADS_MENTIONS]]
         out: dict = {"total": _leads.total(data), "counts": {k: len(v) for k, v in data.items()}}
+        if left_out:
+            out["set_aside"] = (f"{left_out} contradiction(s) are left out: Review set them aside as two sides "
+                                "of a dispute, a likely slip or a repeat. Don't report them as new.")
+        return self._by_kind(out, data, kind, start, "leads")
+
+    def connections(self, kind: str | None = None, start: int | None = None) -> str:
+        """Shared addresses, people in several organizations and organizations with two or more things
+        in common, counted by code (D510). No model call. Paged as `leads` is."""
+        from watchdog.pipeline import connections as _connections
+        data = _connections.scan(self._require_vault())
+        if kind is not None and kind not in data:
+            raise ToolError(f"`kind` is one of {', '.join(data)}.")
+        if start and kind is None:
+            raise ToolError("Give the `kind` to go on with.")
+        return self._by_kind({"counts": {k: len(v) for k, v in data.items()}}, data, kind, start, "connections")
+
+    def record_advice(self, document: str | None = None, kind: str | None = None) -> str:
+        """What is easy to miss in a kind of record, and its official sources, from the record skills
+       . With neither argument, the kinds there are."""
+        from watchdog import session_lookup, skills_catalog
+        if document:
+            docs = session_lookup.documents(self._require_vault())
+            rec = docs[session_lookup.one_document(docs, document)]
+            kind = str(rec.get("record_skill") or "")
+            if not kind:
+                raise ToolError("That document was read without a record skill. Give a `kind` instead.")
+        if not kind:
+            return _json({"kinds": {n: skills_catalog._skill_descriptor(skills_catalog.read_skill(n))
+                                    for n in skills_catalog.catalog()}})
+        found = skills_catalog.advice(kind)
+        if not found:
+            raise ToolError(f"There is no advice for {kind!r}. Call with no arguments for the kinds there are.")
+        return _json({**found, "note": "General guidance about this kind of record, written in advance. It says "
+                                       "nothing about this investigation, and rules and addresses change: "
+                                       "check one before the reporter relies on it."})
+
+    def _by_kind(self, out: dict, data: dict[str, list], kind: str | None, start: int | None, what: str) -> str:
+        """Every kind's first items, or one `kind` from `start`, within the reply budget (D464)."""
         first = max(0, int(start or 0))
         if first and first >= len(data[kind]):
-            raise ToolError(f"There are {len(data[kind])} leads of that kind; `start` is past the last.")
+            raise ToolError(f"There are {len(data[kind])} {what} of that kind; `start` is past the last.")
         budget = LEADS_CHARS if kind else LEADS_CHARS // len(data)
         more = {}
         for k, items in data.items():
@@ -552,7 +615,9 @@ class SessionTools:
         recorded, and the page's citations checked (D415). Returns the link to give the reporter."""
         import re
         from watchdog.gui.vaultio import split_frontmatter
+        from watchdog import saved_pages
         from watchdog.pipeline import citations, page_notes
+        from watchdog.pipeline.research import no_images
         vault = self._require_writable()
         from watchdog.vault import session_may_write
         rel = str(page or "").strip().replace("\\", "/").lstrip("/")
@@ -580,11 +645,13 @@ class SessionTools:
         with self._recording("save_page", [rel]), page_notes.lock(vault):
             old = file.read_text(encoding="utf-8") if file.is_file() else None
             kept = page_notes.section(old) if old is not None else None
+            text = no_images(text)      # before the reporter's Notes go back in, which stay as they are
             text, moved, stray = page_notes.rescue(text, kept)
             if kept is not None:
                 text = page_notes.with_section(text, kept)
             elif page_notes.section(text) is None:
                 text = page_notes.with_section(text, "<!-- Journalist annotations — never overwritten. -->")
+            text = saved_pages.stamp(text)
             file.parent.mkdir(parents=True, exist_ok=True)
             page_notes._write_atomic(file, text if text.endswith("\n") else text + "\n")
         check = json.loads(self.check_citations([rel]))
@@ -767,7 +834,7 @@ def _fetch_text(url: str, sleep=None) -> dict:
             raise ToolError(str(e).removeprefix("refused: ").capitalize() + ".")
     if not _is_text(content_type):
         raise ToolError(f"The address returned {content_type or 'a file'}, not text. To keep a file "
-                        "(a PDF, a spreadsheet), the reporter can queue it in Web research or add it "
+                        "(a PDF, a spreadsheet), queue its address with research_queue, or the reporter can add it "
                         "to the documents.")
     text = body.decode("utf-8-sig", errors="replace")
     records = None
@@ -916,6 +983,16 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
                                              "itself when it is four words or fewer."},
             **_DOC_FILTERS,
         }, "required": ["query"], "additionalProperties": False}),
+    "find_text": (
+        "Find the lines of the investigation's Markdown pages (entity and document notes, saved pages, "
+        "briefings, the timeline) that hold a word or phrase exactly as written, ignoring letter case. "
+        "Give several `words` to find lines holding any of them. For what the documents themselves say, "
+        "use `search`. Returns JSON with each `page`, `line` number and `text`.",
+        {"type": "object", "properties": {
+            "words": {"type": "array", "items": _STR, "minItems": 1,
+                      "description": "Words or phrases to look for, e.g. [\"Pier 9\", \"Pier Nine\"]."},
+            "folder": {**_STR, "description": "Only this folder, e.g. entities, documents, queries or briefings."},
+        }, "required": ["words"], "additionalProperties": False}),
     "facts": (
         "Look up recorded facts by filter instead of reading whole notes: every fact about an entity, "
         "facts containing a figure or words, in some documents, of a document type, or in a date range. "
@@ -997,14 +1074,22 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
         }, "additionalProperties": False}),
     "find_documents": (
         "List this investigation's documents, oldest first by their own date, by any mix of filters (none "
-        "lists them all). Returns JSON: each with `title`, `filename`, `type`, `date`, `pages`, `note` "
-        "(its note's path, without .md) and how many entities it names. `next_start` says where to go on "
+        "lists them all). Returns JSON: each with `title`, `filename`, `type`, `date`, the day it was `added` "
+        "to the investigation, `pages`, `note` (its note's path, without .md), how many entities it names "
+        "and its `summary` (shortened in a long list; the note has it whole). A list of ten or fewer adds "
+        "`reading_notes`: leads and open questions the model noted as it read the document, which are "
+        "suggestions to check, never facts to cite. For what a batch brought in, "
+        "use `briefing`; for what is new since a day, `added_from`. `next_start` says where to go on "
         "when more match.",
         {"type": "object", "properties": {
             "name": {**_STR, "description": "Part of a document's title, file name or note."},
             "document_type": {**_STR, "description": "Only documents of this type (part of it works)."},
             "date_from": {**_STR, "description": "Only documents dated from this: YYYY, YYYY-MM or YYYY-MM-DD."},
             "date_to": {**_STR, "description": "Only documents dated up to this."},
+            "added_from": {**_STR, "description": "Only documents added to the investigation on or after this day."},
+            "added_to": {**_STR, "description": "Only documents added on or before this day."},
+            "briefing": {**_STR, "description": "Only the documents of the batch behind this briefing "
+                                               "(briefings/<date and time>)."},
             "entity": {**_STR, "description": "Only documents that name this entity (its id or name)."},
             "without_entities": {"type": "boolean", "description": "Only documents no entity was taken from."},
             "start": {**_INT, "minimum": 0, "description": "The `next_start` of the last call."},
@@ -1018,6 +1103,25 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
         {"type": "object", "properties": {
             "kind": {"type": "string", "enum": ["unprofiled", "isolated", "contradictions", "inferred"]},
             "start": {**_INT, "minimum": 0},
+        }, "additionalProperties": False}),
+    "connections": (
+        "Connections counted from the recorded relationships, with no model call: `shared_addresses` (a "
+        "place two or more people or companies are tied to, with the pairs among them that nothing else links), "
+        "`several_organizations` (a person holding an office in two or more; `public_and_private` when "
+        "one is a public body) and `similar_organizations` (two companies sharing two or more of an address, "
+        "a person or an agent). Strongest first, each link with its document and page. Returns JSON with the "
+        "count of each kind and its first items; for the rest, pass `kind` and that kind's `next_start`.",
+        {"type": "object", "properties": {
+            "kind": {"type": "string", "enum": ["shared_addresses", "several_organizations", "similar_organizations"]},
+            "start": {**_INT, "minimum": 0},
+        }, "additionalProperties": False}),
+    "record_advice": (
+        "What a journalist easily misses in a kind of record, and the official registers and guides for it "
+        "(`look_for`, `sources`), from Watchdog's record skills. Pass a `document` for the kind it was read as, or "
+        "a `kind` by name; with neither, lists the kinds. General guidance, never evidence. Returns JSON.",
+        {"type": "object", "properties": {
+            "document": {**_STR, "description": "A document's file name, title or note path."},
+            "kind": {**_STR, "description": "A kind of record, e.g. court-documents."},
         }, "additionalProperties": False}),
     "check_vault": (
         "Check that the investigation's records, notes and links agree, with no model call: notes missing "
@@ -1039,17 +1143,17 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
         "not downloaded yet. Don't queue these again.",
         {"type": "object", "properties": {}, "additionalProperties": False}),
     "research_queue": (
-        "Add sources to the web-research download list. Sources already on the list stay there, "
+        "Put web sources on the list the reporter can keep. Sources already on the list stay there, "
         "including other conversations'. Returns JSON: which were added, already queued, already "
         "captured by the investigation, or refused, and how many wait in all. Nothing is downloaded; "
-        "the reporter does that from Web research.",
+        "the reporter does that above the conversation.",
         {"type": "object", "properties": {
             "sources": {"type": "array", "items": {"type": "object", "properties": {
                 "url": {**_STR, "description": "The full http:// or https:// address."},
                 "title": _STR,
                 "source_type": {**_STR, "description": "official-registry, court-record, government, news, "
                                                        "trade-press, blog, forum or social."},
-                "relevance": {**_STR, "description": "One sentence: why this source matters to the mission."},
+                "relevance": {**_STR, "description": "One sentence: why this source matters to the question."},
             }, "required": ["url", "title", "source_type", "relevance"], "additionalProperties": False}},
             "remove": {"type": "array", "items": _STR,
                        "description": "Addresses queued earlier in this conversation to take back."},

@@ -81,6 +81,9 @@ export function useOpenWikilink(): (target: string) => Promise<void> {
           navigate({ view: 'entity', id })
         } else if ((r.kind === 'document' || r.kind === 'original' || r.kind === 'fulltext') && r.sha) {
           navigate({ view: 'document', sha: r.sha, page: r.page ?? undefined })
+        } else if (r.path === 'requests.md') {
+          // The list as a file is for reading outside the app; here it can be worked through.
+          navigate({ view: 'review', kind: 'requests' })
         } else if (r.path && (r.kind === 'query' || r.kind === 'wiki' || r.kind === 'briefing')) {
           // A saved answer, thread page or briefing opens in Reports, beside the others.
           navigate({ view: 'briefings', path: r.path })
@@ -138,6 +141,13 @@ function MarkdownImpl({ text, className, onWikilink, compact, command }: { text:
         </a>
       )
     },
+    // What code found when it held a sentence against the facts it cites (D516).
+    em: ({ children }) =>
+      typeof children === 'string' && children.startsWith('(check: ') ? (
+        <span className="md-check" data-tip="Watchdog compared this sentence with the facts it cites. Read the page before relying on it.">{children.slice(1, -1)}</span>
+      ) : (
+        <em>{children}</em>
+      ),
     table: ({ children }) => (
       <div className="md-table-wrap">
         <table>{children}</table>

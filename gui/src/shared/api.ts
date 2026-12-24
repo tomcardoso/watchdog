@@ -139,6 +139,10 @@ export interface Summary {
   path: string
   /** `title` is the briefing's headline, null for one written before briefings had one (D485). */
   briefing: { path: string; name: string; date: string | null; title: string | null } | null
+  /** The story so far (`story.md`, D519): `behind` documents were added since it was written, and `updated` names its
+   * parts that draw on the latest documents. Null until there is one; `story_offer` says whether to offer writing it. */
+  story: { title: string; at: string | null; documents: number; behind: number; updated: string[] } | null
+  story_offer: boolean
   headline: string | null
   contradictions: number
   /** Inferred relationships to verify (D399): the only leads that need judgement. */
@@ -191,7 +195,7 @@ export interface StartHereItem { rid: string; rids: string[]; kind: ReviewKind; 
 
 /** Worth your time (D492): the open items that could change what the reporter believes or does next.
  * `title` and `reason` are the model's, or the item's own title when the reporter added it. */
-export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests'; title: string; reason: string; note: string | null; name: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
+export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests' | 'notes'; title: string; reason: string; note: string | null; name: string | null; sha: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
 export interface WorthList { judged: boolean; items: WorthItem[] }
 /** Why an item was set aside under Housekeeping (D492). */
 export type SetAside = 'sides' | 'slip' | 'repeat' | 'have'
@@ -224,7 +228,7 @@ export interface Fact {
   figure_note: string | null
   quote_note?: string | null
   added_by: string | null
-  passage: string | null                 // the supporting text: the resolved quote or a matched passage (D270)
+  passage: string | null                 // the supporting text: the resolved quote or the closest passage code found (D270)
   passage_page: number | null
   passage_method: PassageMethod | null   // null: the document predates passages
   passage_score: number | null
@@ -245,6 +249,10 @@ export interface DocumentDetail extends DocumentRow {
   frontmatter: Record<string, unknown>
   body: string
   facts: Fact[]
+  /** `summary` with each sentence linked to the document's facts it restates (D516). */
+  summary_md: string | null
+  /** Leads and open questions the model noted while reading it (D517), one a line; [] for none. */
+  reading_notes: string[]
   entities: (EntityRef & { role: string | null })[]
   pages: { page: number; text: string }[]
   file_metadata: Record<string, unknown>
@@ -298,6 +306,9 @@ export interface TimelineEvent {
   page: number | null
   note: string | null
   disputed: boolean                    // the reporter disputes the fact behind it (D285)
+  document_type?: string | null
+  /** What else to know about the fact behind it: inferred, or a figure not confirmed (D516). */
+  warnings?: string[]
   /** `vault.timeline` only: why it is one of the Timeline's key events, or null (D489, D497). */
   key?: 'verified' | 'watchlist' | 'cited' | 'main' | null
 }
@@ -358,6 +369,7 @@ export interface GraphEdge {
 export interface EntityFact extends Fact {
   sha: string
   title: string | null
+  document_type?: string | null
   doc_date: string | null
   note: string | null
   /** The fact reached this entity through a tag an AI model matched (D333). */
@@ -374,7 +386,7 @@ export interface EntitySynthesis {
   facts_total: number | null
   facts_shown: number | null
   stale: 'merge' | 'undo' | string | null
-  stale_notice: string | null          // the out-of-date warning the note shows (D285)
+  stale_notice: string | null          // the out-of-date warning the note shows (D285, D520)
   /** The summary and analysis with their citations rendered as fact links (D283). */
   summary_md?: string
   analysis_md?: string | null
@@ -400,6 +412,9 @@ export interface CitedFact {
   note: string | null
   date: string | null
   basis: string | null
+  document_type?: string | null
+  /** Figures or a quotation Watchdog could not confirm on the page, in words (D516). */
+  warnings?: string[]
   mark: VerifyStatus | null
   passage: string | null
   passage_page: number | null
@@ -412,6 +427,12 @@ export interface CitationStatus {
   fact: CitedFact | null
   disputed?: boolean
   label?: string | null
+}
+
+/** What `vault.checkRecords` found (watchdog/health.py): one entry per kind of damage. */
+export interface RecordsReport {
+  checked: { documents: number; entities: number; saved_pages: number }
+  problems: { kind: string; title: string; count: number; fix: string; examples: string[] }[]
 }
 
 export interface CitationReport {
@@ -604,7 +625,7 @@ export interface DocumentLanguage {
 }
 
 /** An investigation's spending limit and the processing spend recorded since its last reset
- * (D324). Recorded cost only: Claude subscription calls, Ask Claude and Research don't count. */
+ * (D324). Recorded cost only: Claude subscription calls, Ask Claude don't count. */
 export interface SpendingStatus {
   limit_usd: number | null
   reset_at: string | null
@@ -678,12 +699,8 @@ export interface Estimate {
 }
 
 /** `contradictions.estimate`: what a contradiction re-check would send and cost (D287). */
-export interface RecheckEstimate {
-  scope: 'entities' | 'all'
-  entities: { id: string; name: string; facts: number; documents: number; calls: number }[]
-  skipped: { id: string; name: string; reason: 'too_few_facts' | 'too_large' | 'not_found'; facts?: number; calls?: number }[]
-  calls: number
-  facts: number
+/** What a call the reporter asks for would send and cost, shown before it starts. */
+export interface ModelCallEstimate {
   est_tokens: number
   real_tokens: number | null
   cost_low: number | null
@@ -697,6 +714,14 @@ export interface RecheckEstimate {
   billing?: Billing[]
   busy: boolean
   engine_ready: boolean
+}
+
+export interface RecheckEstimate extends ModelCallEstimate {
+  scope: 'entities' | 'all'
+  entities: { id: string; name: string; facts: number; documents: number; calls: number }[]
+  skipped: { id: string; name: string; reason: 'too_few_facts' | 'too_large' | 'not_found'; facts?: number; calls?: number }[]
+  calls: number
+  facts: number
   max_entity_calls: number
 }
 
@@ -814,6 +839,8 @@ export interface OpParams {
   'unhide-entities': { ids: string[] }
   'add-contradiction': { entity: string; label: string; a: string; a_doc: string; a_page?: number; b: string; b_doc: string; b_page?: number }
   'recheck-contradictions': { ids?: string[]; all?: boolean }
+  'write-story': Record<string, never>
+  'write-summary': { id: string }
   migrate: NoParams
   'rebuild-timeline': NoParams
   'rebuild-notes': NoParams
@@ -830,6 +857,7 @@ export interface OpParams {
   'projects-describe': { slug: string; description?: string }
   'projects-move': { slug: string; path: string }
   'projects-delete': { slug: string; purge?: boolean }
+  'forget-leftovers': { folders: string[] }
   'projects-archive': { slug: string; archived?: boolean }
   'sample-create': { dir?: string; rebuild?: boolean }
 }
@@ -992,13 +1020,13 @@ export interface AuthStatus {
     mode: string
     logged_in: boolean
     reason: string | null
-    // How Ask Claude, Research and setting the context are billed (D318); `session_mode_own` when
+    // How Ask Claude and setting the context are billed (D318); `session_mode_own` when
     // they have their own choice rather than following processing.
     session_mode?: string | null
     session_mode_own?: boolean
     signed_in?: boolean
     session_reason?: string | null
-    /** The stored Anthropic key Ask Claude and Research pay with on an API key (D348). */
+    /** The stored Anthropic key Ask Claude pay with on an API key (D348). */
     session_key_id?: string | null
   }
   /** One row per step (D347): `config_key` is the setting its model picker writes, `set` whether
@@ -1091,6 +1119,8 @@ export interface ResearchStatus {
 }
 
 // ── chat ─────────────────────────────────────────────────────────────────────
+/** `research`: a conversation from the Web research screen of an earlier version (D509), which can
+ *  be read and carried on in Ask Claude but not started. */
 export type ChatMode = 'ask' | 'context' | 'research'
 export interface ChatMessage {
   id: string
@@ -1145,6 +1175,8 @@ export interface Methods {
   'projects.status': [{ slug: string }, ProjectStatus]
   'projects.log': [{ slug: string; lines?: number }, { lines: string[] }]
   'projects.doctor': [Record<string, never>, { issues: DoctorIssue[] }]
+  /** Folders of investigations deleted earlier that conversations or job output are still kept for. */
+  'projects.leftovers': [Record<string, never>, string[]]
   'sample.status': [{ dir?: string }, SampleStatus]
   'sample.tour': [{ vault: string }, TourTargets]
   'sample.questions': [{ vault: string }, SampleQuestion[]]
@@ -1167,16 +1199,17 @@ export interface Methods {
   'vault.resolveLink': [{ vault: string; target: string }, ResolvedLink]
   'vault.citations': [{ vault: string; links: string[] }, Record<string, CitationStatus>]
   'vault.checkCitations': [{ vault: string }, CitationReport]
+  'vault.checkRecords': [{ vault: string }, RecordsReport]
   'vault.troubleshootingSize': [{ vault: string }, TroubleshootingSize]
   'vault.diagnosticsReport': [{ vault: string }, { text: string }]
   'vault.reasoningRuns': [{ vault: string }, ReasoningRuns]
   'vault.pipeline': [{ vault: string }, PipelineState]
   'vault.details': [{ vault: string; sha?: string; path?: string }, DocDetails]
   'vault.briefings': [{ vault: string }, BriefingRow[]]
-  'vault.notes': [{ vault: string }, { path: string; kind: 'query' | 'request' | 'wiki'; title: string; modified: string }[]]
+  'vault.notes': [{ vault: string }, { path: string; kind: 'query' | 'request' | 'wiki'; title: string; modified: string; newer: number }[]]
   'vault.readFile': [{ vault: string; path: string }, { text: string; exists: boolean }]
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
-  'vault.currentState': [{ vault: string }, { text: string }]
+  'vault.startBrief': [{ vault: string; question: string }, { ok: true }]
   'vault.briefForm': [{ vault: string }, { text: string }]
   'vault.writeFile': [{ vault: string; path: string; text: string; base?: string }, { ok: boolean }]
   'vault.requests': [{ vault: string; include_background?: boolean }, { open: DocumentRequest[]; groups: RequestGroup[]; resolved_count: number }]
@@ -1210,6 +1243,10 @@ export interface Methods {
   'jobs.undoMerge': [{ vault: string; id: string }, Job]
   'jobs.recheckContradictions': [{ vault: string; ids?: string[]; all?: boolean }, Job]
   'contradictions.estimate': [{ vault: string; ids?: string[]; all?: boolean }, RecheckEstimate]
+  'story.estimate': [{ vault: string }, ModelCallEstimate]
+  'jobs.writeStory': [{ vault: string }, Job]
+  'entity.summaryEstimate': [{ vault: string; id: string }, ModelCallEstimate]
+  'jobs.writeSummary': [{ vault: string; id: string }, Job]
   'jobs.migrate': [{ vault: string }, Job]
   'migrations.status': [{ vault: string }, MigrationStatus]
   'migrations.estimate': [{ vault: string }, MigrationEstimate]
@@ -1258,6 +1295,8 @@ export interface Methods {
   'auth.setBaseUrl': [{ provider: 'local' | 'openrouter'; url: string }, AuthStatus]
   'skills.list': [Record<string, never>, { skills: SkillInfo[]; user_dir: string }]
   'skills.read': [{ name: string }, { name: string; text: string }]
+  /** The parts of a skill written for a person: what is easy to miss, and official sources. */
+  'skills.advice': [{ name: string }, { skill: string; about: string; look_for: string; sources: string } | null]
   'setup.check': [Record<string, never>, SetupCheck]
   'setup.models': [Record<string, never>, SetupModels]
   'setup.downloadModel': [{ model: 'transcription' | 'capture' }, Job]
@@ -1270,7 +1309,7 @@ export interface Methods {
   'research.status': [{ vault: string }, ResearchStatus]
   'research.dismiss': [{ vault: string; urls: string[] }, { removed: number }]
 
-  'chat.start': [{ vault: string; mode: ChatMode; model?: string | null; prompt?: string }, { session: string }]
+  'chat.start': [{ vault: string; mode: ChatMode; model?: string | null; prompt?: string; confirmed?: boolean }, { session: string }]
   'chat.send': [{ session: string; text: string }, { ok: boolean }]
   'chat.interrupt': [{ session: string }, { ok: boolean }]
   // The screen no longer shows it: a turn in progress carries on (D501).
@@ -1369,6 +1408,8 @@ export interface EngineProgress {
   state: EngineState
   /** The phase the run is in (or ended in). */
   phase: 1 | 2 | null
+  /** Documents can be added: everything but the search reranker is in place. */
+  reading: boolean
   steps: EngineStep[]
   log: string[]
   error: string | null
@@ -1378,8 +1419,11 @@ export interface EngineStatus {
   state: 'missing' | 'outdated' | 'ready' | 'installing' | 'failed' | 'cancelled'
   /** Phase 1 (what the app needs to open): 'ready' when installed and matching the app. */
   engine: 'missing' | 'outdated' | 'ready'
-  /** Phase 2 too: every library and the model step. Adding documents waits for this. */
+  /** Phase 2 too: every library and the model step. */
   complete: boolean
+  /** Everything that reads documents is in place; the search reranker may still be downloading.
+   * Adding documents waits for this. */
+  reading: boolean
   dir: string
   installedVersion: string | null
   bundledVersion: string | null
@@ -1394,7 +1438,7 @@ export interface EngineStatus {
   /** ~/.watchdog/config.json exists: the existing signal that setup has been done. */
   setupConfigExists: boolean
   /** The current (or last) run, so a screen opened mid-install can catch up. */
-  run: { id: number; state: EngineState; phase: 1 | 2 | null; steps: EngineStep[]; log: string[]; error: string | null }
+  run: { id: number; state: EngineState; phase: 1 | 2 | null; reading: boolean; steps: EngineStep[]; log: string[]; error: string | null }
 }
 
 // ── the bridge exposed on window.watchdog by the preload script ──────────────
@@ -1446,6 +1490,8 @@ export interface WatchdogBridge {
   thumbs: {
     get(key: string): Promise<string | null> // data URL or null
     put(key: string, dataUrl: string): Promise<void>
+    /** Delete the pictures of these documents, by id. */
+    forget(shas: string[]): Promise<void>
   }
   prefs: {
     get<T = unknown>(key: string): Promise<T | null>

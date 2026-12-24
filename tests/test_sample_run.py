@@ -165,10 +165,42 @@ def test_the_recheck_in_the_sample_answers_from_the_story(added):
     assert {c["backend"] for c in last["calls"]} == {"sample"}
 
 
-def test_web_research_is_refused_in_the_sample(added):
+def test_the_story_so_far_in_the_sample(added):
+    """D519: the run rewrites it with the new documents, and it can be written on request."""
+    from tests.gui_support import call
+    vault = added["vault"]
+    s = call("vault.summary", vault=str(vault))["story"]
+    assert s["documents"] == 16 and s["behind"] == 0
+    assert s["updated"] == ["Payments to a subcontractor"]       # the only part citing the new files
+    est = call("story.estimate", vault=str(vault))
+    assert est["sample"] is True and est["cost_high"] == 0 and est["auth"]["ok"] and est["est_tokens"] > 1000
+    rep = CollectingReporter()
+    out = ops.run("write-story", {}, rep, vault)
+    assert out["headline"].startswith("One developer was behind both") and out["error"] is None, rep.text
+    text = call("vault.readFile", vault=str(vault), path="story.md")["text"]
+    assert "[f:" not in text and "[[documents/" in text and "source not found" not in text
+
+
+def test_an_entity_summary_on_request_in_the_sample(added):
+    """D520: a run leaves out those who matter less, and the reporter can ask for one."""
+    from tests.gui_support import call, call_error
+    vault = added["vault"]
+    assert call("vault.entity", vault=str(vault), id="nadia-ferreira")["synthesis"] is None
+    est = call("entity.summaryEstimate", vault=str(vault), id="nadia-ferreira")
+    assert est["sample"] is True and est["cost_high"] == 0 and est["est_tokens"] > 100
+    rep = CollectingReporter()
+    out = ops.run("write-summary", {"id": "nadia-ferreira"}, rep, vault)
+    assert out["written"] and out["error"] is None, rep.text
+    after = call("vault.entity", vault=str(vault), id="nadia-ferreira")["synthesis"]
+    assert after["stale_notice"] is None and "[f:" not in after["summary_md"]
+    assert call_error("entity.summaryEstimate", vault=str(vault), id="marisol-fernandes")["code"] == "sample"
+    assert call_error("entity.summaryEstimate", vault=str(vault), id="nobody")["code"] == "not_found"
+
+
+def test_setting_the_context_is_refused_in_the_sample(added):
     """Only Ask Claude opens a real session in the sample (#839, D426)."""
     from watchdog.gui import chat
     from watchdog.gui.rpc import RpcError
     with pytest.raises(RpcError) as e:
-        chat.MANAGER.start(added["vault"], "research", None, None)
+        chat.MANAGER.start(added["vault"], "context", None, None)
     assert e.value.code == "sample" and "sample investigation" in str(e.value)

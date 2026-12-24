@@ -111,6 +111,8 @@ def query(vault: str, query: str, top: int = 5, threshold: float | None = None,
     # A removed entity's note can take a slot, so ask for a few more when any is removed.
     ask = n + min(len(removed.notes), _TOP_MAX) if removed.notes else n
 
+    from watchdog import saved_pages
+    saved_pages.refresh_index(v, meaning=engine_setup.engine_ready() and embed.index_stats(v)["total"] > 0)
     exact_raw, exact_error = [], None
     try:
         exact_raw = [h for h in fulltext.search(v, query, limit=ask) if not removed.hit(h)][:n]

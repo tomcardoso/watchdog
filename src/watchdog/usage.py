@@ -1,7 +1,7 @@
 """Token, cost and latency of an investigation's runs, as Activity → Usage shows them.
 
 Reads `.watchdog/registry/usage/usage-<ts>.json` (D50) and groups calls by stage (classifier,
-extractor, finalizer, plus Ask Claude and web research sessions). Cost comes from each record, as
+extractor, finalizer, plus Ask Claude sessions). Cost comes from each record, as
 computed by `model_client` at call time."""
 
 import json
@@ -19,7 +19,8 @@ STAGE = {
     # number whether or not the pass ran.
     "extract": "extractor", "extract-section": "extractor", "verify": "extractor",
     "reconcile": "finalizer", "entity-synthesis": "finalizer", "timeline-dedup": "finalizer",
-    "timeline-precision": "finalizer", "briefing": "finalizer", "request-dedup": "finalizer",
+    "timeline-precision": "finalizer", "briefing": "finalizer",
+    "briefing-group": "finalizer", "gap-check": "finalizer", "story": "finalizer", "request-dedup": "finalizer",
     "relationship-labels": "finalizer", "date-resolve": "finalizer", "role-targets": "finalizer",
     "fact-tags": "finalizer", "request-sources": "finalizer",
     "review-worth": "finalizer", "review-shortlist": "finalizer",
@@ -335,3 +336,24 @@ def run_totals(calls: list[dict]) -> dict:
             t[stage_key] += cost
     return t
 
+
+
+def only_local_models(vault: Path) -> bool:
+    """Whether every model call recorded for the investigation went to a self-hosted model, so none
+    of its text has been sent to an AI provider (D514). False with no calls recorded: there is then
+    nothing to show the reporter chose to keep it that way."""
+    from watchdog.model_client import provider_for_backend
+    from watchdog.pipeline.orchestrate import usage_files
+    found = False
+    for path in usage_files(Path(vault)):
+        try:
+            calls = json.loads(path.read_text(encoding="utf-8")).get("calls") or []
+        except (OSError, ValueError, AttributeError):
+            continue
+        for call in calls:
+            if not isinstance(call, dict):
+                continue
+            if provider_for_backend(call.get("backend")) != "local":
+                return False
+            found = True
+    return found

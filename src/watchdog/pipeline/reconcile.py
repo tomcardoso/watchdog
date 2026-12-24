@@ -466,6 +466,7 @@ class _FactLedger:
             slug = _unique_doc_slug(vault, _doc_slug(filename), sha, filename, documents)
             documents[sha] = {"title": doc.get("title") or filename, "filename": filename,
                               "document_note": f"documents/{slug}",
+                              "document_type": doc.get("document_type"),
                               "date_of_document": doc.get("date_of_document")}
         self.batch = set(shas)
         self.working = working
@@ -1527,6 +1528,6 @@ def apply_contradictions(vault: Path, items: list, remap: dict, warn) -> list[di
         if result["added"]:
             applied.append({"entity_id": eid, "entity_name": result["entity_name"],
                             "label": item.get("label", ""),
-                            "sources": result.get("sources", []),
+                            "sources": result.get("sources", []), "sides": result.get("sides", []),
                             "note_path": result["note_path"]})
     return applied

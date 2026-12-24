@@ -1,5 +1,5 @@
 import {
-  Activity, BookOpenText, ChevronsUpDown, Files, FolderOpen, Globe2, House, LayoutGrid, ListChecks,
+  Activity, BookOpenText, ChevronsUpDown, Files, FolderOpen, House, LayoutGrid, ListChecks,
   MessageSquareText, Network, Plus, ScanSearch, Search, Settings, Shapes, CalendarRange, Target
 } from 'lucide-react'
 import { CSSProperties } from 'react'
@@ -45,7 +45,6 @@ const WORK: NavDef[] = [
   { view: 'review', label: 'Review', icon: ListChecks },
   { view: 'search', label: 'Search', icon: Search },
   { view: 'ask', label: 'Ask Claude', icon: MessageSquareText },
-  { view: 'research', label: 'Web research', icon: Globe2 },
   { view: 'briefings', label: 'Reports', icon: BookOpenText }
 ]
 

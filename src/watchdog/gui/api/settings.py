@@ -659,6 +659,13 @@ def skills_read(name: str) -> dict:
     return {"name": canon, "text": skills_catalog.read_skill(canon)}
 
 
+@method("skills.advice")
+def skills_advice(name: str) -> dict | None:
+    """What a record skill tells a reporter about its kind of record, or None."""
+    from watchdog import skills_catalog
+    return skills_catalog.advice(name)
+
+
 # ── setup check ──────────────────────────────────────────────────────────────────
 
 def _gliner_cached() -> bool:

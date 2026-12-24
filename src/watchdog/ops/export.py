@@ -87,7 +87,7 @@ _NODE_LABEL = "WatchdogEntity"
 def _write_facts_csv(vault: Path, out: Path) -> tuple[Path, int, int]:
     """Every fact with its source passage and the reporter's verification mark (D270, D271), one
     row each. Returns (path, facts, marked)."""
-    from watchdog.pipeline import verification
+    from watchdog.pipeline import citations, verification
 
     docs = _read_json(vault / ".watchdog" / "registry" / "documents.json") \
         if (vault / ".watchdog" / "registry" / "documents.json").exists() else {}
@@ -97,7 +97,8 @@ def _write_facts_csv(vault: Path, out: Path) -> tuple[Path, int, int]:
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["fact_id", "document", "sha256", "page", "fact", "basis", "passage",
-                    "passage_page", "passage_method", "status", "checked_by", "checked_at", "note"])
+                    "passage_page", "passage_method", "status", "checked_by", "checked_at", "note",
+                    "document_type", "warnings"])
         for sha, rec in sorted(docs.items(), key=lambda kv: (kv[1].get("filename") or "", kv[0])):
             facts = verification.document_facts(vault, sha, rec)
             for fid, fact in zip(verification.fact_ids(sha, facts), facts):
@@ -113,7 +114,8 @@ def _write_facts_csv(vault: Path, out: Path) -> tuple[Path, int, int]:
                             fact.get("passage_method") or "",
                             verification.LABELS.get(status, "") if status else "",
                             m.get("by") or "" if status else "", m.get("at") or "" if status else "",
-                            m.get("note") or "" if status else ""])
+                            m.get("note") or "" if status else "",
+                            rec.get("document_type") or "", "; ".join(citations.warnings(fact))])
     return path, n, marked
 
 
