@@ -340,17 +340,13 @@ def _with_earlier(s: "Session", text: str) -> str:
 
 
 def _seed_context(vault: Path) -> None:
-    """Write `context.md` from the template when missing, for a Background session."""
+    """Before the interview, save the investigation's one-line description as its brief when it has
+    none, so the question the reporter typed is there whatever becomes of the conversation. With
+    nothing typed, nothing is written: a blank form is not a brief."""
+    from watchdog import brief
     from watchdog.projects import load as load_projects
-    from watchdog.vault import render_template as _render_template
-    path = vault / "context.md"
-    if path.exists():
-        return
-    info = next((v for v in load_projects().values() if Path(v["path"]).resolve() == vault.resolve()), None)
-    name = info["name"] if info else vault.name
-    description = (info or {}).get("description") or (
-        "<!-- One paragraph, written as open questions: what do you want to understand or explore? -->")
-    path.write_text(_render_template("context.md", name=name, description=description), encoding="utf-8")
+    info = next((v for v in load_projects().values() if Path(v["path"]).resolve() == vault.resolve()), None) or {}
+    brief.start(vault, info.get("name") or vault.name, info.get("description") or "")
 
 
 def _block_text(content) -> str:

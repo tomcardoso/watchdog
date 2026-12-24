@@ -78,8 +78,8 @@ export function NewInvestigationDialog() {
         <Field label="Name">
           <input className="input" autoFocus value={name} placeholder="Harbour Authority contracts" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && void create()} />
         </Field>
-        <Field label="One-line description" hint="Optional. It also starts the investigation’s context page, which is sent to the AI model with every document, so phrase it as a question rather than a conclusion.">
-          <input className="input" value={desc} onChange={(e) => setDesc(e.target.value)} />
+        <Field label="What are you trying to find out?" hint="A sentence or two, as a question rather than a conclusion. It becomes the investigation’s brief: the AI model sees it with every document, so leave out source names and unpublished tips. You can add to it later under Context.">
+          <textarea className="textarea" rows={3} value={desc} placeholder="How was the harbour contract awarded, and who owns the companies involved?" onChange={(e) => setDesc(e.target.value)} />
         </Field>
         <Field label="Where to keep it">
           <div className="row">
