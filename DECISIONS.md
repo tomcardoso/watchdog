@@ -628,6 +628,16 @@ An Intel Mac gets its own, older set: PyTorch's last build for it needs NumPy 1,
 
 Tradeoff: a fix to a library, security ones included, reaches reporters only with a Watchdog release, so the lists have to be updated for each one. An update that changes the lists downloads more than the app itself. No migration: nothing in an investigation changes.
 
+### D506 — A failed save is a failed document, and one rule decides what a failure stops
+
+*2026-12-24.* A document that was extracted but could not be written was logged as a warning only: the run counted it as extracted, ended "Done" and described it in the briefing. It is now counted as failed, listed with its reason at the end of the run and in Documents, and left out of the briefing. Its extraction stays, so the next run saves it without paying again. A damaged stored extraction no longer stops the others from being saved. A full disk still stops the saving, since every document after it would fail.
+
+Conflicts between documents are found before saving and written after it. A stop in between lost them for good, because saved facts are not compared with each other again. They are now kept in `.watchdog/pending-contradictions.json` until written.
+
+Extracting one document at a time and submitting a discounted batch each had their own handling of a failure, and one bad document stopped a whole batch. Both now use `run_stop.Stops`: a document's own failure sets that document aside, and a limit, an outage or a refused key stops the run and submits nothing. The state, stopping and saving parts of `orchestrate.py` are now modules of their own; post-processing stays there for now.
+
+No migration: the new file exists only between a save and the steps after it.
+
 ### D507 — Deleting an investigation deletes what is kept about it outside its folder
 
 *2026-12-24.* The dialog said everything went, but only the folder, the usage rows and Obsidian's entry did. Ask Claude's conversations, the output of finished jobs and the app's pictures of first pages stayed, and so did a second copy of every conversation, and of every document read on a Claude subscription, that Claude Code writes to its own folder. `watchdog/traces.py` now removes them all, and the dialog says what Watchdog cannot remove: backups, exports and what a provider keeps. Processing's calls no longer leave a transcript, since nothing resumes them. A conversation still needs its own to be resumed, so it goes when the conversation or the investigation does. Transcripts are matched by the folder recorded inside each, because Claude Code's folder names are ambiguous. **Check vaults** lists what earlier deletions left behind and removes it when asked; nothing is swept up on its own, since a folder that is missing may only have been moved.

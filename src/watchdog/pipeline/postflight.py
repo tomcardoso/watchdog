@@ -631,7 +631,7 @@ def run(vault: Path, extraction_path: Path, warn=None) -> dict:
     # Stage the validated (and sanitized) extraction durably (#403 phase 1) — a sibling of
     # .watchdog/queue/ and .watchdog/staging/, deliberately not under .watchdog/tmp/ (swept by
     # abort.run) nor .watchdog/staging/<sha>/ (already the chewed-original path, preprocess_batch).
-    # Never cleaned up on success: the commit pass (orchestrate._commit_pending) replays
+    # Never cleaned up on success: the commit pass (saving._commit_pending) replays
     # write_vault.run() over it, and it stays afterward as an audit record of what the model
     # actually produced.
     extracted_dir = vault / ".watchdog" / "extracted"
