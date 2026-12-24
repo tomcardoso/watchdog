@@ -399,7 +399,7 @@ runs the embedding model after extraction.
 
 **Failure.** A document whose extraction or post-flight fails is logged to `processing.log` and moved
 to `queue/_failed/` by `abort.run`, keeping section checkpoints so a retry resumes.
-The `requeue` operation (Requeue failed documents) puts failed documents back. A file pre-processing
+The `requeue` operation ("Put back" on Documents) puts failed documents back. A file pre-processing
 could not read sits in `incoming/failed/`; `unreadable-retry` moves it back into `incoming/` and
 the app's main process moves it to the system trash (`gui/src/main/setAside.ts`), both from the
 Documents screen (D363). The same Remove empties `incoming/skipped/` (D450).
