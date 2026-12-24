@@ -67,7 +67,8 @@ const bridge: WatchdogBridge = {
   },
   thumbs: {
     get: (key) => ipcRenderer.invoke('thumbs:get', key),
-    put: (key, dataUrl) => ipcRenderer.invoke('thumbs:put', key, dataUrl)
+    put: (key, dataUrl) => ipcRenderer.invoke('thumbs:put', key, dataUrl),
+    forget: (shas) => ipcRenderer.invoke('thumbs:forget', shas)
   },
   prefs: {
     get: (key) => ipcRenderer.invoke('prefs:get', key),

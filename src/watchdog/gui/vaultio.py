@@ -646,9 +646,11 @@ def raw_timeline_events(vault: Path, docs: dict) -> list[dict]:
     return events
 
 
-def timeline_event(ev: dict, docs: dict, ents: dict, index=None) -> dict:
+def timeline_event(ev: dict, docs: dict, ents: dict, index=None, fact: dict | None = None) -> dict:
     """The app's `TimelineEvent` for one canonical NDJSON record. With a `FactIndex`, `disputed`
-    says whether the reporter disputes the fact behind it (D285)."""
+    says whether the reporter disputes the fact behind it (D285); `fact`, when the caller has it, is
+    that fact, whose warnings the event shows."""
+    from watchdog.pipeline import citations
     from watchdog.pipeline.timeline import event_disputed
     sha = ev.get("source_sha256") or None
     rec = docs.get(sha) if sha else None
@@ -670,6 +672,9 @@ def timeline_event(ev: dict, docs: dict, ents: dict, index=None) -> dict:
         "page": page if isinstance(page, int) else None,
         "note": doc_note_stem(rec) if rec else None,
         "disputed": event_disputed(ev, index),
+        # The warnings the fact behind the event carries everywhere else (D516).
+        "document_type": (rec or {}).get("document_type"),
+        "warnings": [w for w in citations.warnings(fact or {}) if w != citations.DISPUTED],
     }
 
 
@@ -696,7 +701,7 @@ def timeline_events(vault: Path, docs: dict | None = None, ents: dict | None = N
 
     out = []
     for e, fact, mentioned in zip(raw, facts, is_cited):
-        ev = timeline_event(e, docs, ents, index)
+        ev = timeline_event(e, docs, ents, index, fact)
         ev["key"] = triage.key_event(
             ev["text"], [x["id"] for x in ev["entities"]], names=names, terms=terms,
             main=main, background=ev["sha"] in aside, cited=mentioned,

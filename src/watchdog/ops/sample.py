@@ -49,7 +49,7 @@ REFUSAL = ("This is a sample investigation, so it only processes its own example
 NOTE = ("This is the sample investigation: its example files are processed with prepared answers, so "
         "nothing is sent to a model and nothing is charged.")
 CHAT_REFUSAL = ("Only Ask Claude works in the sample investigation. Create your own investigation "
-                "for Web research and to set its context with Claude.")
+                "to set its context with Claude.")
 
 
 def _marker(vault: Path) -> dict:

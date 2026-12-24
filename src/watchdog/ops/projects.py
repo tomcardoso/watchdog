@@ -13,8 +13,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from watchdog import brief, obsidian, projects
+from watchdog import brief, obsidian, projects, traces
 from watchdog.ops import op
+from watchdog.pipeline.json_io import _read_json_or
 from watchdog.pipeline.write_vault import slugify
 from watchdog.vault import (
     DASHBOARD_BASE, WATCHLIST_TEMPLATE, claude_settings, install_commands,
@@ -252,14 +253,18 @@ def move(rep, *, slug: str, path: str) -> dict:
 
 @op("projects-delete", vault=False, kind="action")
 def delete(rep, *, slug: str, purge: bool = False) -> dict:
-    """Remove an investigation from the list; with `purge`, delete its folder too. The app asks
-    for the confirmation (the name typed out) before it starts this."""
+    """Remove an investigation from the list; with `purge`, delete its folder and everything kept
+    about it elsewhere (`watchdog.traces`, D511). The app asks for the confirmation (the name typed
+    out) before it starts this. With `purge` the result also holds `documents`, the ids the app
+    clears its page pictures by, `forgotten`, the folder as jobs know it, and `left`, the files
+    that could not be removed."""
     slug, info = projects.find(slug)
     vault = Path(info["path"])
     projects.check_locks(vault)
     listed = projects.load()
     del listed[slug]
     projects.save(listed)
+    result = {"slug": slug, "removed": True}
     if purge:
         # Before the folder is gone, so symlinks still resolve. A folder already deleted by hand
         # (or on an unmounted drive) still has its telemetry rows purged (D261).
@@ -272,7 +277,13 @@ def delete(rep, *, slug: str, purge: bool = False) -> dict:
         elif vault.exists():
             if not is_vault(vault):
                 sys.exit(f"Error: {vault} is not a Watchdog investigation; nothing was deleted.")
+            documents = _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {})
+            result["documents"] = list(documents) if isinstance(documents, dict) else []
             shutil.rmtree(vault)
+        if not shared:
+            gone = traces.forget(resolved)
+            result.update(forgotten=sorted({str(vault), str(resolved)}), left=gone["failed"])
+            _report_forgotten(rep, gone)
         try:
             from watchdog import telemetry_db
             if not shared:
@@ -282,7 +293,28 @@ def delete(rep, *, slug: str, purge: bool = False) -> dict:
                      f"records: {e}")
     obsidian.unregister(vault)
     rep.log(f"{'Deleted' if purge else 'Removed'} {info['name']}.")
-    return {"slug": slug, "removed": True}
+    return result
+
+
+def _report_forgotten(rep, gone: dict) -> None:
+    rep.log(f"Removed {gone['chats']} saved conversation(s), {gone['transcripts']} of Claude Code's own "
+            f"copies and the output of {gone['jobs']} finished job(s).")
+    for path in gone["failed"]:
+        rep.warn(f"Warning: this file could not be removed: {path}")
+
+
+@op("forget-leftovers", vault=False, kind="action")
+def forget_leftovers(rep, *, folders: list[str]) -> dict:
+    """Remove what is still kept about investigations deleted before (D511): the conversations and
+    job output `traces.leftovers` found. A folder it does not list now is left alone."""
+    known = traces.leftovers()
+    chosen = [f for f in folders if f in known]
+    left: list[str] = []
+    for folder in chosen:
+        gone = traces.forget(Path(folder))
+        left += gone["failed"]
+        _report_forgotten(rep, gone)
+    return {"forgotten": chosen, "left": left}
 
 
 @op("projects-archive", vault=False, kind="action")

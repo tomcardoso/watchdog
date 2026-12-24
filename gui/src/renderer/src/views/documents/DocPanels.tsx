@@ -11,6 +11,7 @@ import { Button, Callout, Empty } from '@renderer/components/ui'
 import { withoutGenerated } from '@renderer/lib/documentNote'
 import { TYPE_META, typeMeta } from '@renderer/lib/entityTypes'
 import { fmtDate, fmtDateTime, plural } from '@renderer/lib/format'
+import { useRpc } from '@renderer/lib/rpc'
 import { navigate, useVault } from '@renderer/lib/store'
 import { fmtDuration, pageLabel } from '@renderer/lib/media'
 import { pageRanges, readIn } from '@renderer/lib/readIn'
@@ -30,9 +31,26 @@ export function SummaryTab({ d }: { d: DocumentDetail }) {
   const body = useMemo(() => withoutGenerated(rest), [rest])
   return (
     <>
-      {d.summary && <p className="docv-summary">{d.summary}</p>}
+      {d.summary && <Markdown text={d.summary_md ?? d.summary} className="docv-summary" />}
       {body ? <Markdown text={body} /> : !d.summary && <Empty icon={FileText} title="No summary yet">This document has no summary or note body.</Empty>}
+      <RecordAdvice skill={d.record_skill} />
     </>
+  )
+}
+
+/** What a reporter easily misses in this kind of record, and where to look next, from the record
+ *  skill the document was read with. General guidance, so it stays folded. */
+function RecordAdvice({ skill }: { skill: string | null }) {
+  const q = useRpc('skills.advice', skill ? { name: skill } : null)
+  const a = q.data
+  if (!a) return null
+  return (
+    <details className="docv-advice">
+      <summary>What to look for in this kind of record</summary>
+      <p className="muted">General advice for this kind of record, not something Watchdog found in this one.</p>
+      {a.look_for && <><h3>Easy to miss</h3><Markdown text={a.look_for} /></>}
+      {a.sources && <><h3>Where to look next</h3><Markdown text={a.sources} /></>}
+    </details>
   )
 }
 

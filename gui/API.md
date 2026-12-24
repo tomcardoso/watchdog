@@ -68,11 +68,12 @@ Project = {
 | `projects.get` | `{slug}` | `Project` — the exact slug only, never a prefix (a stale slug must not reach another investigation); error `not_found` |
 | `projects.log` | `{slug, lines?: int}` | `{lines: string[]}` — the last `lines` (default 500) of `.watchdog/registry/processing.log` |
 | `projects.doctor` | — | `{issues: [{kind: "missing"\|"corrupt_registry"\|"damaged_records", slug, name, path, problem, suggestion}]}` |
+| `projects.leftovers` | — | `string[]` — folders of investigations deleted earlier that conversations or job output are still kept for (D511); `forget-leftovers {folders}` through `action.run` removes them |
 
 Mutations go through `action.run` as the `projects-new`, `projects-register`, `projects-rename`,
 `projects-describe`, `projects-move`, `projects-archive` and `projects-delete` operations (see
 [operations](#operations)), e.g. `{op: "projects-new", params: {name: "Shell Co", description: "…",
-dir: "/x"}}`; each returns `{slug, name, path}` (delete: `{slug, removed}`). The app re-reads
+dir: "/x"}}`; each returns `{slug, name, path}` (delete: `{slug, removed}`, and with `purge` `documents`, whose page pictures the app then clears, and `left`, files that could not be removed). The app re-reads
 `projects.list` afterwards.
 
 ### The sample investigation and its tour (D303)
@@ -159,7 +160,7 @@ EntityRow = {
 | `vault.note` | `{vault, path}` | `{path, exists, frontmatter: object, body: string, title\|null, kind: "entity"\|"document"\|"briefing"\|"query"\|"wiki"\|"other"}` |
 | `vault.saveNotes` | `{vault, path, text, bases?}` | `{ok: true}` (existing `entities/…`/`documents/…` notes and saved pages in `queries/…`/`wiki/…` only, else `forbidden`; an empty `text` keeps the placeholder comment) — replaces only the body of the file's `## Notes` section (journalist annotations; neither the pipeline nor the skills write there). An entity or document note save takes the registry lock the commit pass holds, waiting up to 3 s, then fails with `busy` (the app retries). With `bases` (the section as loaded, and as last saved by the app), a section another program changed since is refused with code `changed`, its text in `data.current` (D454). Recorded as a version of the file's history (D286, D288) |
 | `vault.resolveLink` | `{vault, target}` | `{path\|null, kind: "document"\|"entity"\|"briefing"\|"query"\|"wiki"\|"note"\|"original"\|"fulltext"\|"missing", sha\|null, page\|null}` — what a wikilink target points at (bare names resolve like Obsidian: entity id/name/alias, document slug/title/filename, top-level note) (`documents/x`, `entities/person/y`, `morgue/…/f.pdf#page=3`) |
-| `vault.citations` | `{vault, links: string[]}` | `{[link]: {target, block, status: "found"\|"not_found", fact: {id, sha, fact, page\|null, title\|null, note\|null, date\|null, basis\|null, mark: "verified"\|"disputed"\|"unverifiable"\|null, passage\|null, passage_page\|null}\|null, disputed?}}` — what each fact citation names (D283). A link is `<note>#^f-<id>` as written in `[[<note>#^f-<id>\|…]]`; others are ignored; at most 500. Read-only. The Markdown renderer calls it for every page it shows; a `not_found` citation is shown as "source not found", never as a link |
+| `vault.citations` | `{vault, links: string[]}` | `{[link]: {target, block, status: "found"\|"not_found", fact: {id, sha, fact, page\|null, title\|null, note\|null, date\|null, basis\|null, mark: "verified"\|"disputed"\|"unverifiable"\|null, passage\|null, passage_page\|null}\|null, disputed?, document_type\|null, warnings: string[]}}` — what each fact citation names (D283). A link is `<note>#^f-<id>` as written in `[[<note>#^f-<id>\|…]]`; others are ignored; at most 500. Read-only. The Markdown renderer calls it for every page it shows; a `not_found` citation is shown as "source not found", never as a link |
 | `vault.checkCitations` | `{vault}` | `{checked, citations, found, not_found, disputed, unresolved_short, pages: [{path, items, citations, found, not_found, disputed, unresolved_short}]}` — every fact citation in `queries/`, `wiki/` and `briefings/` (Maintenance → Check citations; the function a session's `check_citations` tool calls). Changes nothing |
 | `vault.pipeline` | `{vault}` | `PipelineState` (below) |
 | `vault.briefings` | `{vault}` | `[{path, name, kind: "briefing"\|"leads"\|"alerts"\|"research", date, title}]`, newest first |
@@ -179,6 +180,7 @@ EntityRow = {
 ```
 DocumentDetail = DocumentRow & {
   frontmatter: object, body: string,            // the document note
+  summary_md: string|null,                      // the summary with each sentence linked to the facts it restates, checked by code (D516); show this
   facts: [{id, fact, page|null, basis: "stated"|"inferred", date|null, quote|null,
            entities: [{id, name, type}], figure_note|null, quote_note|null, added_by|null,
            passage|null, passage_page|null, passage_method: "quote"|"matched"|"unlocated"|null,
@@ -205,7 +207,7 @@ EntityDetail = EntityRow & {
                    target_inferred: bool, target_texts: string[]}],   // one row per counterpart, direction and meaning (D291); role is the canonical label; target_inferred when the model matched the target to a record in every source (D332), target_texts the ids the documents gave
   contradictions: [{rid, summary, text, resolved: bool}],
   timeline: TimelineEvent[],
-  facts: (Fact & {sha, title|null, doc_date|null, note|null, link_inferred: bool})[],   // every fact tagged to the entity in the stored extractions, in date order (D280); mark as in DocumentDetail; link_inferred when the fact reached the entity through a tag the model matched (D333)
+  facts: (Fact & {sha, title|null, doc_date|null, note|null, document_type|null, link_inferred: bool})[],   // every fact tagged to the entity in the stored extractions, in date order (D280); mark as in DocumentDetail; link_inferred when the fact reached the entity through a tag the model matched (D333)
   synthesis: {summary, analysis|null, by: "model"|"session"|"carried", model|null, made_at|null,
               facts_total|null, facts_shown|null, stale: "merge"|"undo"|null,
               stale_notice|null,                // the out-of-date warning the note shows for a stale summary (D285)
@@ -220,7 +222,8 @@ TimelineEvent = {
   date_text|null,                 // the date as printed, when code or the model rewrote it (D329)
   date_inferred: bool,            // the model settled the date; show it as inferred (D330)
   entities: [{id, name, type}], sha|null, filename|null, page|null, note|null,
-  disputed: bool         // the reporter disputes the fact behind the event; show the label (D285)
+  disputed: bool,        // the reporter disputes the fact behind the event; show the label (D285)
+  document_type|null, warnings: string[]   // what to be careful of in the fact behind it (inferred, figure or quote not on the page, D516)
 }
 
 PipelineState = {
@@ -571,7 +574,7 @@ commands load; its settings, tools and hooks come from the app (`chat.start` bel
 
 | Method | Params | Result |
 |---|---|---|
-| `chat.start` | `{vault, mode: "ask"\|"context"\|"research", model?: "sonnet"\|"haiku"\|null, prompt?: string}` | `{session}` — first prompt built by `chat.first_prompt` (the query skill for a question, `/watchdog-context`, `/watchdog-research <q>`). The session gets Watchdog's tools from the in-process MCP server `watchdog` (`mcp__watchdog__*`; the four read-only ones pre-approved, the four that write asked through `chat.permission`), the primer in its system prompt, an allowlist of Claude Code's built-in tools with no shell, the app's own settings with hooks off, and no MCP server but Watchdog's (D299, D304); a `chat.permission` request is never for `Bash`. In API-key mode the session runs on the investigation's chosen Anthropic key, passed as `ANTHROPIC_API_KEY` (D290); `key_missing` when that key is not on this computer (also from `chat.resume`) |
+| `chat.start` | `{vault, mode: "ask"\|"context"\|"research", model?: "sonnet"\|"haiku"\|null, prompt?: string, confirmed?: bool}` | `{session}` — `first_cloud_use` when only local models have read the investigation and no conversation has been held in it, until the reporter confirms (D514); first prompt built by `chat.first_prompt` (the query skill for a question, `/watchdog-context`, `/watchdog-research <q>`). The session gets Watchdog's tools from the in-process MCP server `watchdog` (`mcp__watchdog__*`; the four read-only ones pre-approved, the four that write asked through `chat.permission`), the primer in its system prompt, an allowlist of Claude Code's built-in tools with no shell, the app's own settings with hooks off, and no MCP server but Watchdog's (D299, D304); a `chat.permission` request is never for `Bash`. In API-key mode the session runs on the investigation's chosen Anthropic key, passed as `ANTHROPIC_API_KEY` (D290); `key_missing` when that key is not on this computer (also from `chat.resume`) |
 | `chat.send` | `{session, text}` | `{ok}` |
 | `chat.interrupt` | `{session}` | `{ok}` |
 | `chat.close` | `{session}` | `{ok, research_queued: int}` |

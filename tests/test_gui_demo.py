@@ -343,3 +343,24 @@ def test_demo_scans_carry_saved_text_positions(demo_vault):
     assert len(reader.pages) == 4 and not (reader.pages[3].extract_text() or "").strip()
     others = [sha for sha in documents if sha not in (letter, foi)]
     assert all(text_positions.available_pages(vault, sha) == [] for sha in others)
+
+
+def test_warnings_and_document_types_travel_with_a_fact(demo_vault, tmp_path):
+    """D516: an inferred fact says so in its citation, on the Timeline and in facts.csv, beside the
+    type of document it came from; a document's summary links to its facts; and no sentence of the
+    sample's own text claims a figure, date or name its cited facts do not hold."""
+    import csv
+    from tests.gui_support import call
+    from watchdog.ops.export import _write_facts_csv
+    vault, _, _ = demo_vault
+    events = [e for e in call("vault.timeline", vault=str(vault))["events"] if "inferred" in e["warnings"]]
+    assert events and all(e["document_type"] for e in events)
+    path, _, _ = _write_facts_csv(vault, tmp_path)
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    assert {r["fact"] for r in rows if "inferred" in r["warnings"]} >= {e["text"] for e in events}
+    assert all(r["document_type"] for r in rows)
+    sha = events[0]["sha"]
+    doc = call("vault.document", vault=str(vault), sha=sha)
+    assert "#^f-" in doc["summary_md"]
+    notes = [*vault.glob("entities/*/*.md"), *vault.glob("briefings/*.md")]
+    assert [n.name for n in notes if "*(check:" in n.read_text(encoding="utf-8")] == []

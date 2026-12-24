@@ -214,7 +214,7 @@ export interface Fact {
   figure_note: string | null
   quote_note?: string | null
   added_by: string | null
-  passage: string | null                 // the supporting text: the resolved quote or a matched passage (D270)
+  passage: string | null                 // the supporting text: the resolved quote or the closest passage code found (D270)
   passage_page: number | null
   passage_method: PassageMethod | null   // null: the document predates passages
   passage_score: number | null
@@ -235,6 +235,8 @@ export interface DocumentDetail extends DocumentRow {
   frontmatter: Record<string, unknown>
   body: string
   facts: Fact[]
+  /** `summary` with each sentence linked to the document's facts it restates (D516). */
+  summary_md: string | null
   entities: (EntityRef & { role: string | null })[]
   pages: { page: number; text: string }[]
   file_metadata: Record<string, unknown>
@@ -288,6 +290,9 @@ export interface TimelineEvent {
   page: number | null
   note: string | null
   disputed: boolean                    // the reporter disputes the fact behind it (D285)
+  document_type?: string | null
+  /** What else to know about the fact behind it: inferred, or a figure not confirmed (D516). */
+  warnings?: string[]
   /** `vault.timeline` only: why it is one of the Timeline's key events, or null (D489, D497). */
   key?: 'verified' | 'watchlist' | 'cited' | 'main' | null
 }
@@ -348,6 +353,7 @@ export interface GraphEdge {
 export interface EntityFact extends Fact {
   sha: string
   title: string | null
+  document_type?: string | null
   doc_date: string | null
   note: string | null
   /** The fact reached this entity through a tag an AI model matched (D333). */
@@ -390,6 +396,9 @@ export interface CitedFact {
   note: string | null
   date: string | null
   basis: string | null
+  document_type?: string | null
+  /** Figures or a quotation Watchdog could not confirm on the page, in words (D516). */
+  warnings?: string[]
   mark: VerifyStatus | null
   passage: string | null
   passage_page: number | null
@@ -402,6 +411,12 @@ export interface CitationStatus {
   fact: CitedFact | null
   disputed?: boolean
   label?: string | null
+}
+
+/** What `vault.checkRecords` found (watchdog/health.py): one entry per kind of damage. */
+export interface RecordsReport {
+  checked: { documents: number; entities: number; saved_pages: number }
+  problems: { kind: string; title: string; count: number; fix: string; examples: string[] }[]
 }
 
 export interface CitationReport {
@@ -594,7 +609,7 @@ export interface DocumentLanguage {
 }
 
 /** An investigation's spending limit and the processing spend recorded since its last reset
- * (D324). Recorded cost only: Claude subscription calls, Ask Claude and Research don't count. */
+ * (D324). Recorded cost only: Claude subscription calls, Ask Claude don't count. */
 export interface SpendingStatus {
   limit_usd: number | null
   reset_at: string | null
@@ -820,6 +835,7 @@ export interface OpParams {
   'projects-describe': { slug: string; description?: string }
   'projects-move': { slug: string; path: string }
   'projects-delete': { slug: string; purge?: boolean }
+  'forget-leftovers': { folders: string[] }
   'projects-archive': { slug: string; archived?: boolean }
   'sample-create': { dir?: string; rebuild?: boolean }
 }
@@ -980,13 +996,13 @@ export interface AuthStatus {
     mode: string
     logged_in: boolean
     reason: string | null
-    // How Ask Claude, Research and setting the context are billed (D318); `session_mode_own` when
+    // How Ask Claude and setting the context are billed (D318); `session_mode_own` when
     // they have their own choice rather than following processing.
     session_mode?: string | null
     session_mode_own?: boolean
     signed_in?: boolean
     session_reason?: string | null
-    /** The stored Anthropic key Ask Claude and Research pay with on an API key (D348). */
+    /** The stored Anthropic key Ask Claude pay with on an API key (D348). */
     session_key_id?: string | null
   }
   /** One row per step (D347): `config_key` is the setting its model picker writes, `set` whether
@@ -1079,6 +1095,8 @@ export interface ResearchStatus {
 }
 
 // ── chat ─────────────────────────────────────────────────────────────────────
+/** `research`: a conversation from the Web research screen of an earlier version (D509), which can
+ *  be read and carried on in Ask Claude but not started. */
 export type ChatMode = 'ask' | 'context' | 'research'
 export interface ChatMessage {
   id: string
@@ -1129,6 +1147,8 @@ export interface Methods {
   'projects.get': [{ slug: string }, Project]
   'projects.log': [{ slug: string; lines?: number }, { lines: string[] }]
   'projects.doctor': [Record<string, never>, { issues: DoctorIssue[] }]
+  /** Folders of investigations deleted earlier that conversations or job output are still kept for. */
+  'projects.leftovers': [Record<string, never>, string[]]
   'sample.status': [{ dir?: string }, SampleStatus]
   'sample.tour': [{ vault: string }, TourTargets]
   'sample.questions': [{ vault: string }, SampleQuestion[]]
@@ -1151,16 +1171,18 @@ export interface Methods {
   'vault.resolveLink': [{ vault: string; target: string }, ResolvedLink]
   'vault.citations': [{ vault: string; links: string[] }, Record<string, CitationStatus>]
   'vault.checkCitations': [{ vault: string }, CitationReport]
+  'vault.checkRecords': [{ vault: string }, RecordsReport]
   'vault.troubleshootingSize': [{ vault: string }, TroubleshootingSize]
   'vault.diagnosticsReport': [{ vault: string }, { text: string }]
   'vault.reasoningRuns': [{ vault: string }, ReasoningRuns]
   'vault.pipeline': [{ vault: string }, PipelineState]
   'vault.details': [{ vault: string; sha?: string; path?: string }, DocDetails]
   'vault.briefings': [{ vault: string }, BriefingRow[]]
-  'vault.notes': [{ vault: string }, { path: string; kind: 'query' | 'request' | 'wiki'; title: string; modified: string }[]]
+  'vault.notes': [{ vault: string }, { path: string; kind: 'query' | 'request' | 'wiki'; title: string; modified: string; newer: number }[]]
   'vault.readFile': [{ vault: string; path: string }, { text: string; exists: boolean }]
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
   'vault.currentState': [{ vault: string }, { text: string }]
+  'vault.startBrief': [{ vault: string; question: string }, { ok: true }]
   'vault.briefForm': [{ vault: string }, { text: string }]
   'vault.writeFile': [{ vault: string; path: string; text: string; base?: string }, { ok: boolean }]
   'vault.requests': [{ vault: string; include_background?: boolean }, { open: DocumentRequest[]; groups: RequestGroup[]; resolved_count: number }]
@@ -1240,6 +1262,8 @@ export interface Methods {
   'auth.setBaseUrl': [{ provider: 'local' | 'openrouter'; url: string }, AuthStatus]
   'skills.list': [Record<string, never>, { skills: SkillInfo[]; user_dir: string }]
   'skills.read': [{ name: string }, { name: string; text: string }]
+  /** The parts of a skill written for a person: what is easy to miss, and official sources. */
+  'skills.advice': [{ name: string }, { skill: string; about: string; look_for: string; sources: string } | null]
   'setup.check': [Record<string, never>, SetupCheck]
   'setup.models': [Record<string, never>, SetupModels]
   'setup.downloadModel': [{ model: 'transcription' | 'capture' }, Job]
@@ -1252,7 +1276,7 @@ export interface Methods {
   'research.status': [{ vault: string }, ResearchStatus]
   'research.dismiss': [{ vault: string; urls: string[] }, { removed: number }]
 
-  'chat.start': [{ vault: string; mode: ChatMode; model?: string | null; prompt?: string }, { session: string }]
+  'chat.start': [{ vault: string; mode: ChatMode; model?: string | null; prompt?: string; confirmed?: boolean }, { session: string }]
   'chat.send': [{ session: string; text: string }, { ok: boolean }]
   'chat.interrupt': [{ session: string }, { ok: boolean }]
   // The screen no longer shows it: a turn in progress carries on (D501).
@@ -1351,6 +1375,8 @@ export interface EngineProgress {
   state: EngineState
   /** The phase the run is in (or ended in). */
   phase: 1 | 2 | null
+  /** Documents can be added: everything but the search reranker is in place. */
+  reading: boolean
   steps: EngineStep[]
   log: string[]
   error: string | null
@@ -1360,8 +1386,11 @@ export interface EngineStatus {
   state: 'missing' | 'outdated' | 'ready' | 'installing' | 'failed' | 'cancelled'
   /** Phase 1 (what the app needs to open): 'ready' when installed and matching the app. */
   engine: 'missing' | 'outdated' | 'ready'
-  /** Phase 2 too: every library and the model step. Adding documents waits for this. */
+  /** Phase 2 too: every library and the model step. */
   complete: boolean
+  /** Everything that reads documents is in place; the search reranker may still be downloading.
+   * Adding documents waits for this. */
+  reading: boolean
   dir: string
   installedVersion: string | null
   bundledVersion: string | null
@@ -1376,7 +1405,7 @@ export interface EngineStatus {
   /** ~/.watchdog/config.json exists: the existing signal that setup has been done. */
   setupConfigExists: boolean
   /** The current (or last) run, so a screen opened mid-install can catch up. */
-  run: { id: number; state: EngineState; phase: 1 | 2 | null; steps: EngineStep[]; log: string[]; error: string | null }
+  run: { id: number; state: EngineState; phase: 1 | 2 | null; reading: boolean; steps: EngineStep[]; log: string[]; error: string | null }
 }
 
 // ── the bridge exposed on window.watchdog by the preload script ──────────────
@@ -1428,6 +1457,8 @@ export interface WatchdogBridge {
   thumbs: {
     get(key: string): Promise<string | null> // data URL or null
     put(key: string, dataUrl: string): Promise<void>
+    /** Delete the pictures of these documents, by id. */
+    forget(shas: string[]): Promise<void>
   }
   prefs: {
     get<T = unknown>(key: string): Promise<T | null>

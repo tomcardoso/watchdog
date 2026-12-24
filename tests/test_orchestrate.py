@@ -445,10 +445,11 @@ def test_write_briefing_links_its_citations_and_stores_the_ref_map(tmp_path):
          "not_shown": ["Who gained."], "next_steps": ["One.", "Two.", "Three.", "Four."]}
     slug_path = orchestrate._write_briefing(vault, b, [], [], [], fact_refs=refs)
     text = (vault / slug_path).read_text(encoding="utf-8")
-    paid = f"[[documents/reg#^{citations.block_id(ids[0])}|p. 4]]"
+    paid = f"[[documents/reg#^{citations.block_id(ids[0])}|p. 4, inferred]]"
     disputed = f"[[documents/reg#^{citations.block_id(ids[1])}|p. 2, disputed]]"
     assert (f"\n# The price outran the appraisal\n\nThe City bought the land ({paid}; {disputed}).\n\n"
-            f"## What it cost\n\nPaid four times the appraisal ({paid}). Unsupported. Invented.\n\n"
+            f"## What it cost\n\nPaid four times the appraisal ({paid}). Unsupported. *(check: source not found)* Invented. "
+            "*(check: source not found)*\n\n"
             "## What the documents don't say\n\n- Who gained.\n\n"
             "## What to do next\n\n1. One.\n2. Two.\n3. Three.\n") in text
     assert "[f:" not in text and "Four." not in text
@@ -456,7 +457,8 @@ def test_write_briefing_links_its_citations_and_stores_the_ref_map(tmp_path):
                        (Path(slug_path).stem + ".json")).read_text(encoding="utf-8"))
     assert side["fact_refs"] == refs and side["briefing"] == slug_path
     assert side["status"] == "The price outran the appraisal"
-    assert side["citations"] == {"cited": 5, "linked": 3, "unknown": 1, "missing": 1, "disputed": 1}
+    assert side["citations"] == {"cited": 5, "linked": 3, "unknown": 1, "missing": 1, "disputed": 1,
+                                 "checked": 4, "flagged": 2}
 
 
 def test_a_briefing_lists_its_documents_with_their_summaries_and_counts_what_is_in_review(tmp_path):

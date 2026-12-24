@@ -3,7 +3,7 @@
 
 import { create } from 'zustand'
 import type { ChatMode, Events } from '@shared/api'
-import { markFor, nextChats, type LiveChat, type LiveState } from './chatState'
+import { markFor, nextChats, type LiveChat, type LiveState, viewOf } from './chatState'
 import { investigationName, isElsewhere, switchTo } from './investigation'
 import { invalidate } from './rpc'
 import { navigate, toast } from './store'
@@ -37,7 +37,7 @@ export const chatMark = (chats: Record<string, Chat>, vault: string, view: strin
 
 async function open(c: Chat): Promise<void> {
   if (isElsewhere(c.vault) && !(await switchTo(c.vault))) return
-  navigate({ view: c.mode, session: c.session })
+  navigate({ view: viewOf(c.mode), session: c.session })
 }
 const where = (c: Chat) => `“${c.title}”${isElsewhere(c.vault) ? ` in ${investigationName(c.vault)}` : ''}`
 

@@ -2,7 +2,7 @@
 // thumbnails), so the renderer never needs blanket file:// access. A request for anything outside
 // an allowed root is refused.
 
-import { net, protocol } from 'electron'
+import { net, protocol, type Session } from 'electron'
 import { createReadStream, realpathSync, statSync } from 'node:fs'
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
@@ -53,6 +53,21 @@ const MEDIA_TYPES: Record<string, string> = {
   mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac',
   ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', mp4: 'video/mp4', m4v: 'video/mp4',
   mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo'
+}
+
+// What a saved page may load in the document screen's frame: nothing from the internet (D512). The
+// window's own policy doesn't reach into a frame, so a saved page used to fetch its images and
+// styles from the original site, telling its owner that someone was looking. Pictures and styles
+// inside the file itself still show.
+export const PAGE_POLICY =
+  "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline' data:; form-action 'none'; base-uri 'none'; sandbox"
+
+/** Cut the window off from the internet, which it never needs: its files come over `wdfile:`, and
+ * everything it asks for goes to the main process. This also stops what a page's policy can't, such
+ * as a hint to open a connection early. Web addresses open in the person's own browser. The updater
+ * uses a session of its own. */
+export async function blockWindowNetwork(session: Session): Promise<void> {
+  await session.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '<local>;localhost;127.0.0.1' })
 }
 
 /** Parse a single `bytes=a-b` range against a file of `size` bytes; null when absent or unusable. */
@@ -109,6 +124,10 @@ export function handleProtocol(): void {
         return new Response('Not found', { status: 404 })
       }
     }
-    return net.fetch(pathToFileURL(abs).toString())
+    const file = await net.fetch(pathToFileURL(abs).toString())
+    const headers = new Headers(file.headers)
+    headers.set('Content-Security-Policy', PAGE_POLICY)
+    headers.set('X-DNS-Prefetch-Control', 'off')
+    return new Response(file.body, { status: file.status, headers })
   })
 }

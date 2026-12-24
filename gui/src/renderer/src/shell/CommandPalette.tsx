@@ -2,7 +2,7 @@
 
 import { Command } from 'cmdk'
 import {
-  Activity, BookOpenText, CircleHelp, CalendarRange, Compass, FilePlus2, Files, FolderOpen, Globe2, House, Link2, ListChecks,
+  Activity, BookOpenText, CircleHelp, CalendarRange, Compass, FilePlus2, Files, FolderOpen, House, Link2, ListChecks,
   MessageSquareText, Moon, Network, Plus, Search, Settings, Shapes, Sun, Target, ScanSearch } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { typeMeta } from '@renderer/lib/entityTypes'
@@ -96,10 +96,6 @@ export function CommandPalette() {
               <Command.Item onSelect={() => cmd('fetch-links')}>
                 <Link2 />
                 Fetch links into the investigation…
-              </Command.Item>
-              <Command.Item onSelect={() => go({ view: 'research' })}>
-                <Globe2 />
-                Start web research
               </Command.Item>
             </Command.Group>
           )}

@@ -92,7 +92,7 @@ def keep_for_retry(vault: Path, sha: str, thin: bool) -> None:
             kept.parent.mkdir(parents=True, exist_ok=True)
             tmp = kept.with_suffix(".json.part")
             tmp.write_bytes(queue_file.read_bytes())
-            tmp.replace(kept)
+            replace(tmp, kept)
         elif not thin:
             kept.unlink(missing_ok=True)
     except OSError:

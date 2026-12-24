@@ -218,6 +218,7 @@ class FactIndex:
             "id": fid, "page": page, "sha": sha, "index": i,
             "doc_date": doc.get("date") or rec.get("date_of_document"),
             "title": rec.get("title") or rec.get("filename") or sha[:12],
+            "document_type": rec.get("document_type"),
             "note": rec.get("document_note"), "morgue": rec.get("morgue_path"),
             "entities": current,
             # Entities the fact reached through a tag the model matched (D333), as current ids.

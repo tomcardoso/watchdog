@@ -41,7 +41,7 @@ function General({ id }: { id: string }) {
           <div key={k.key}>
             {k.key === 'auto_approve' && (
               <Callout tone="warning" title="What auto-approve does" style={{ margin: 16 }}>
-                Before documents are sent to a model, Watchdog shows the public-records warning and waits for you. With auto-approve on, that pause is skipped only when you are signed in with your Claude subscription and every step of the run uses it; a one-line notice is shown instead. Any run that uses a paid API key still asks, however small. Turn it on only if you already check that what you add is public record.
+                Before documents are sent to a model, Watchdog shows the public-records warning and waits for you. With auto-approve on, that pause is skipped only when you are signed in with your Claude subscription and every step of the run uses it; a one-line notice is shown instead. Any run that uses a paid API key still asks, however small. Turn it on only if you already check that what you add is public record. The pause is skipped because these runs cost nothing extra, not because a subscription is more private: check that training is turned off in your <a href="https://claude.ai/settings/data-privacy-controls" onClick={(e) => { e.preventDefault(); void window.watchdog.shell.openExternal('https://claude.ai/settings/data-privacy-controls') }}>Claude account’s privacy settings</a>.
               </Callout>
             )}
             {k.key === 'save_reasoning' && (

@@ -39,6 +39,12 @@ a.fact-cite.is-disputed {
   background: var(--danger-soft);
   color: var(--danger);
 }
+.md a.fact-cite.is-warned,
+a.fact-cite.is-warned {
+  border-color: color-mix(in srgb, var(--warning) 50%, transparent);
+  background: var(--warning-soft);
+  color: var(--text);
+}
 .fact-cite-flag {
   margin-left: 5px;
   font-weight: 650;
@@ -91,6 +97,22 @@ a.fact-cite.is-disputed {
 .fact-cite-src {
   color: var(--text-2);
   font-size: var(--fs-xs);
+}
+.fact-cite-passage {
+  padding-left: 9px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+.fact-cite-passage b {
+  display: block;
+  color: var(--text-3);
+  font-weight: 600;
+}
+.fact-cite-warn {
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
 }
 .fact-cite-mark {
   color: var(--text-3);

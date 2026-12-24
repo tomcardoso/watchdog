@@ -50,7 +50,7 @@ The model is asked to mark any fact it **inferred** (reasoned to, rather than re
 
 ### How a passage is found
 
-The model usually records only a page number for a fact. So that you can see the evidence beside the claim, Watchdog then looks for the sentence on that page that best supports it. This is ordinary code, not AI: it breaks the page into sentences, picks out the fact's figures, dates and distinctive words, gives the rarer ones more weight, and keeps the sentence (or pair of sentences) that shares the most. If the model's quotation was confirmed in the source, that is used instead. When nothing on the page is close enough, the app says "No matching passage found" rather than guess. A matched passage shows where to look; it does not confirm the fact.
+The model usually records only a page number for a fact. So that you can see the evidence beside the claim, Watchdog then looks for the sentence on that page that best supports it. This is ordinary code, not AI: it breaks the page into sentences, picks out the fact's figures, dates and distinctive words, gives the rarer ones more weight, and keeps the sentence (or pair of sentences) that shares the most. If the model's quotation was confirmed in the source, that is used instead. When nothing on the page is close enough, the app says "No matching passage found" rather than guess. The app calls it the closest passage: it shows where to look, and does not confirm the fact.
 
 ## Post-processing: cross-checking and writing up
 
@@ -81,7 +81,7 @@ The parts that need judgement go to an AI model. They are of two kinds. **Housek
 - **Writing the briefing.** At the end of every run, a model writes a short account of what the new documents show, what they leave out and up to three things to do next, citing the facts it rests on. It works from the documents' summaries and facts, runs from about 200 words for one document to 350 for a large one, and is told to say when nothing stands out, to report a claim made in a lawsuit as a claim, and never to suggest getting a document you already have. The list of documents and the counts of what is waiting in Review, at the end, are added by code.
 - <a id="worth-your-time"></a>**Choosing what is worth your time.** After the briefing, a model reads each open contradiction, inferred link and document request it has not seen before, with your brief, and puts it in one place: on the short list called Worth your time, with a title and a reason; set aside, because it is two sides of a dispute, a likely typo or a document you seem to have already; or left in its queue. Most are left. When it proposes more than fits a short list, a second call picks among them. Code finds the documents a request might already be, by the words in their titles, and the model may only choose one of those. A place that doesn't fit the kind of item moves nothing, code alone decides what is a repeat, and nothing is deleted or marked handled. An item you have placed yourself is never asked about again.
 
-**Checking citations** is code, not a model. Each citation names a fact by its id; code turns it into a link, drops it from a summary or briefing if it names no stored fact, and labels it if you have disputed the fact. Sentences without a citation are allowed, because a summary connects and frames facts; the cited facts remain the record.
+**Checking citations** is code, not a model. Each citation names a fact by its id; code turns it into a link, drops it from a summary or briefing if it names no stored fact, and labels it if you have disputed the fact or the model inferred it. Code then compares each cited sentence with the facts it cites, and adds a short note to one that gives a figure, a date or a name those facts do not hold. It cannot tell whether a sentence with the right figure says the right thing. Sentences without a citation are allowed, because a summary connects and frames facts; the cited facts remain the record.
 
 **Starting a conversation with Claude** is bookkeeping too: ordinary software builds a short account of the whole investigation from its records and gives it to Claude first.
 
@@ -165,7 +165,22 @@ You can add your own skills as plain Markdown files, no code required. **Setting
 
 ## What leaves your computer
 
-Pre-processing (transcription included), search and the small local models never leave your computer and never cost anything; the only network use is downloading a model the first time it is needed. What goes to the AI provider you chose is the extracted text of each document during processing, with your investigation's brief, `context.md`, and during post-processing the facts, names and short quoted excerpts it works across, never the original file. That is why Watchdog must only be used on documents that are public or presumptively public.
+Your investigation is a folder on your computer, and Watchdog has no server of its own. Reading files, transcribing recordings, recognizing text in scans and searching all happen on your computer. Text leaves it when an AI model has to read something, or when something is looked up online:
+
+| When | What is sent | To whom |
+|---|---|---|
+| Adding documents: processing | The extracted text of each document, the details and notes you typed about it, and the investigation's brief, `context.md`. Never the file itself. | The provider of the model you chose |
+| Adding documents: post-processing | Facts, names and short quoted excerpts from the investigation's documents, and the brief | The provider of the model you chose |
+| **Ask Claude** | Your questions, the instructions and brief, and whatever Claude reads to answer: pages and passages of documents, facts, entity and document notes, saved pages, files in `context/`, and sometimes a picture of a page | Anthropic, always, whichever model read the documents |
+| Claude searches the web | The words searched for | Anthropic, which runs the search |
+| Claude reads a web page, or queries public data | The address, which can hold search terms | The website. Anthropic is told the name of a site before Claude opens a page on it |
+| You download links, or keep web sources from a conversation | The address, from your own internet connection ([what the site can see](using-watchdog.md#what-the-site-can-see)) | The website |
+| You save a page to the Wayback Machine, or turn that on for sources | The page's address | The Internet Archive |
+| Setup and updates | A request for the file, and nothing about your investigations | GitHub and the services that host Watchdog's libraries and models |
+
+[Your own notes](using-watchdog.md#history-and-your-notes) are not sent, unless you let Claude read them. With a [model on your own computer](models-and-cost.md#local-and-self-hosted-models), the first two rows stay there; the others don't change. The first time you ask Claude about an investigation that only such a model has read, Watchdog asks before anything is sent.
+
+What a provider may do with the text afterwards differs a good deal from one to the next, and on a Claude plan it depends on a setting in your account: see [What each provider may do with your text](models-and-cost.md#what-each-provider-may-do-with-your-text). Once sent, text can't be called back. That is why Watchdog must only be used on documents that are public or presumptively public, whichever model reads them.
 
 ---
 

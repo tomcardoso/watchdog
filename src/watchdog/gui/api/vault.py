@@ -18,7 +18,8 @@ from pathlib import Path
 
 from watchdog.gui import vaultio
 from watchdog.gui.rpc import RpcError, method
-from watchdog.pipeline import text_positions
+from watchdog.pipeline import entity_facts, support, text_positions
+from watchdog.pipeline.write_vault import _defang_links
 from watchdog.gui.vaultio import require_vault, resolve_in_vault
 from watchdog.vault_paths import SET_ASIDE_NAMES, context_dir, incoming_dir, incoming_failed_dir, incoming_skipped_dir
 from watchdog.gui.runlocks import run_locks
@@ -284,6 +285,8 @@ def document(vault: str, sha: str) -> dict:
         "frontmatter": parsed["frontmatter"] if parsed else {},
         "body": parsed["body"] if parsed else "",
         "facts": facts,
+        "summary_md": support.source_summary(_defang_links(row["summary"]), entity_facts.FactIndex(
+            v, entities=ents, documents=docs).document_facts(full)) if row.get("summary") else None,
         "entities": _doc_entities(full, rec, ents),
         "pages": pages,
         "file_metadata": vaultio.plain(file_metadata) if isinstance(file_metadata, dict) else {},
@@ -387,18 +390,18 @@ def _relationships(v: Path, eid: str, ent: dict) -> list[dict]:
 
 
 def _entity_timeline(v: Path, eid: str, ent: dict, docs: dict, ents: dict) -> list[dict]:
-    from watchdog.pipeline import entity_facts
     index = entity_facts.FactIndex(v, ents, docs)
     me = vaultio.entity_ref(ents, eid)
     events = []
     for ev in ent.get("timeline_events") or []:
         if not isinstance(ev, dict) or not (ev.get("event") or "").strip():
             continue
+        fact = index.matching(ev.get("source_sha256"), ev["event"], ev.get("page"))
         events.append(vaultio.timeline_event(
             {"date": ev.get("date"), "event": ev["event"], "page": ev.get("page"),
              "source_sha256": ev.get("source_sha256"), "entity_ids": [eid],
              **{k: ev[k] for k in ("date_end", "date_text", "date_basis") if ev.get(k)}},
-            docs, ents, index))
+            docs, ents, index, fact))
         events[-1]["entities"] = [me]
     events.sort(key=lambda e: vaultio.date_sort_key(e["date"]))
     return events
@@ -407,12 +410,12 @@ def _entity_timeline(v: Path, eid: str, ent: dict, docs: dict, ents: dict) -> li
 def _entity_facts(v: Path, eid: str, ents: dict, docs: dict) -> dict:
     """The entity's facts from the stored extractions, in date order, as the app shows them, plus
     its AI-written synthesis from the registry (D280)."""
-    from watchdog.pipeline import entity_facts
     index = entity_facts.FactIndex(v, ents, docs)
     rows = []
     for f in entity_facts.chronological(index.facts_for(eid)):
         row = fact_row({**f, "entities": f.get("entities") or []}, f["id"], ents, f.get("mark"))
-        row.update({"sha": f["sha"], "title": f.get("title"), "doc_date": f.get("doc_date") or None,
+        row.update({"sha": f["sha"], "title": f.get("title"),
+                    "document_type": f.get("document_type"), "doc_date": f.get("doc_date") or None,
                     "note": f.get("note"),
                     # Reached this entity through a tag the model matched (D333).
                     "link_inferred": eid in (f.get("entities_inferred") or [])})
@@ -780,6 +783,13 @@ def check_citations(vault: str) -> dict:
     return citations.check_vault(require_vault(vault))
 
 
+@method("vault.checkRecords")
+def check_records(vault: str) -> dict:
+    """The investigation's integrity check (`watchdog/health.py`) for the reporter. Changes nothing."""
+    from watchdog import health
+    return health.for_reporter(require_vault(vault))
+
+
 @method("vault.diagnosticsReport")
 def diagnostics_report(vault: str) -> dict:
     """The content-free diagnostics report as Markdown, to show in full before it is saved
@@ -1061,42 +1071,14 @@ def briefings(vault: str) -> list[dict]:
     return out
 
 
-def _saved_page_title(fm: dict, body: str, stem: str) -> str:
-    """A saved page's name in Reports: its `title` or first heading; for a saved answer written
-    before the query skill asked for a title, the question it answers; else the file name in
-    words (`who-owns-lot-14` → "Who owns lot 14")."""
-    title = vaultio.note_title(fm, body)
-    if title:
-        return title
-    question = fm.get("question")
-    if isinstance(question, str) and question.strip():
-        return " ".join(question.split())
-    words = re.sub(r"[-_]+", " ", stem).strip()
-    return words[:1].upper() + words[1:] if words else stem
-
-
 @method("vault.notes")
 def notes(vault: str) -> list[dict]:
-    """Pages Claude sessions write: saved answers and records-request drafts (`request-…`) in
-    `queries/`, thread pages in `wiki/`, most recently modified first."""
-    v = require_vault(vault)
-    out = []
-    for folder, kind in (("queries", "query"), ("wiki", "wiki")):
-        d = v / folder
-        if not d.is_dir():
-            continue
-        for f in d.rglob("*.md"):
-            if any(part.startswith(".") for part in f.relative_to(d).parts):
-                continue
-            fm, body = vaultio.split_frontmatter(vaultio.read_text(f))
-            modified = datetime.datetime.fromtimestamp(f.stat().st_mtime, datetime.timezone.utc)
-            # A records-request draft is filed to queries/ as `request-<slug>.md` (watchdog-request).
-            page_kind = "request" if kind == "query" and f.name.startswith("request-") else kind
-            out.append({"path": f.relative_to(v).as_posix(), "kind": page_kind,
-                        "title": _saved_page_title(fm, body, f.stem),
-                        "modified": modified.isoformat(timespec="seconds")})
-    out.sort(key=lambda n: n["modified"], reverse=True)
-    return out
+    """Pages conversations save: answers and records-request drafts (`request-…`) in `queries/`,
+    thread pages in `wiki/`, most recently modified first. `newer` counts the documents about a
+    page's subjects added since (D508)."""
+    from watchdog import saved_pages
+    return [{**p, "modified": datetime.datetime.fromtimestamp(p["modified"], datetime.timezone.utc)
+             .isoformat(timespec="seconds")} for p in saved_pages.pages(require_vault(vault))]
 
 
 # ── journalist-owned files ───────────────────────────────────────────────────────
@@ -1144,6 +1126,22 @@ def brief_form(vault: str) -> dict:
     v = require_vault(vault)
     info = next((i for i in load_projects().values() if Path(i["path"]).resolve() == v.resolve()), None) or {}
     return {"text": brief.form(info.get("name") or v.name, info.get("description") or "")}
+
+
+@method("vault.startBrief")
+def start_brief(vault: str, question: str) -> dict:
+    """Save what the reporter wants to find out as the brief of an investigation that has none."""
+    from watchdog import brief
+    from watchdog.pipeline import history
+    from watchdog.projects import load as load_projects
+    v = require_vault(vault)
+    if not str(question or "").strip():
+        raise RpcError("Write what you want to find out first.", code="bad_params")
+    info = next((i for i in load_projects().values() if Path(i["path"]).resolve() == v.resolve()), None) or {}
+    with history.recording(v, {"kind": "edit", "file": brief.NAME}, [brief.NAME]):
+        if not brief.start(v, info.get("name") or v.name, question):
+            raise RpcError("This investigation already has a brief.", code="changed")
+    return {"ok": True}
 
 
 @method("vault.writeFile")

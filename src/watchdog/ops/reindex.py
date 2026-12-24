@@ -154,6 +154,9 @@ def reindex(rep, vault: Path) -> dict:
         note_path = md_path.relative_to(vault).with_suffix("").as_posix()
         fulltext.add_note(vault, note_path, kind, title, md_path.read_text(encoding="utf-8"))
 
+    from watchdog import saved_pages
+    saved_pages.refresh_index(vault)
+
     skipped_note = f" ({n_skipped} skipped: no converted text)" if n_skipped else ""
     rep.log(f"Indexed {n_docs} document{'s' if n_docs != 1 else ''}, "
             f"{n_passages} passage{'s' if n_passages != 1 else ''} and "

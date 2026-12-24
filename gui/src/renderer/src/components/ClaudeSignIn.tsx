@@ -4,6 +4,7 @@
 import { CheckCircle2, KeyRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Callout, Spinner } from '@renderer/components/ui'
+import { TermsNote } from '@renderer/components/TermsNote'
 import { useEvent } from '@renderer/lib/rpc'
 import './claudesignin.css'
 
@@ -60,7 +61,12 @@ export function ClaudeSignIn({ onSignedIn, label = 'Sign in with Claude' }: { on
   }
   if (phase === 'done') {
     const detail = [login && planName(login), login?.email].filter(Boolean).join(', ')
-    return <div className="signin-ok"><CheckCircle2 /> Signed in to Claude{detail ? ` (${detail})` : ''}</div>
+    return (
+      <div className="col" style={{ gap: 6 }}>
+        <div className="signin-ok"><CheckCircle2 /> Signed in to Claude{detail ? ` (${detail})` : ''}</div>
+        <TermsNote provider="subscription" />
+      </div>
+    )
   }
   return (
     <div className="col gap-12">
@@ -80,6 +86,7 @@ export function ClaudeSignIn({ onSignedIn, label = 'Sign in with Claude' }: { on
           <Button icon={KeyRound} onClick={() => void go()}>{label}</Button>
         )}
       </div>
+      {phase === 'idle' && <TermsNote provider="subscription" />}
       {phase === 'waiting' && url && (
         <div className="col gap-12">
           <div className="signin-note">

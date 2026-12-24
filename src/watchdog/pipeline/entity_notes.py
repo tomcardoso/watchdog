@@ -24,7 +24,7 @@ import re
 import sys
 from pathlib import Path
 
-from watchdog.pipeline import citations, entity_facts, own_text
+from watchdog.pipeline import citations, entity_facts, own_text, support
 from watchdog.pipeline.json_io import DISK_FULL, _read_json_or
 
 # 3 (D283): document notes carry a block id on each fact line, so a citation can link to it, and
@@ -86,7 +86,7 @@ def _fact_line(f: dict, *, with_source: bool, with_passage: bool, eid: str | Non
         line += f"\n  > {quote}{_quote_verification_note(f)}"
     elif with_passage and f.get("passage_method") == "matched" and (f.get("passage") or "").strip():
         where = f", p. {f['passage_page']}" if f.get("passage_page") else ""
-        line += f"\n  > *Matched passage{where}:* {_defang(f['passage'])}"
+        line += f"\n  > *Closest passage{where}:* {_defang(f['passage'])}"
     return line
 
 
@@ -172,6 +172,8 @@ def _cited(text: str, synthesis: dict, known: set[str] | None, facts: dict[str, 
     out = safe_prose(text, known)
     if resolver is not None:
         out, _ = citations.annotate_prose(out, resolver, stats)
+    out = support.check_claims(out, synthesis.get("fact_refs") or {}, lambda fid: (facts or {}).get(fid),
+                               resolver.index.entities if resolver is not None else None, stats)
     out, _ = citations.render_short(out, synthesis.get("fact_refs") or {},
                                     lambda fid: (facts or {}).get(fid), stats)
     return out

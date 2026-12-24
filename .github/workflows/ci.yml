@@ -35,9 +35,10 @@ jobs:
 
   test:
     # The app ships Python 3.12, mostly to Macs and Windows, so those run it. Linux also runs the
-    # oldest version pyproject.toml allows.
+    # oldest version pyproject.toml allows. The Mac is an Intel one: GitHub is often short of
+    # Apple silicon, and the wait would hold up every pull request.
     name: test (${{ matrix.os }}, ${{ matrix.python-version }})
-    runs-on: ${{ fromJSON('{"linux":"ubuntu-latest","macos":"macos-latest","windows":"windows-latest"}')[matrix.os] }}
+    runs-on: ${{ fromJSON('{"linux":"ubuntu-latest","macos":"macos-15-intel","windows":"windows-latest"}')[matrix.os] }}
     timeout-minutes: 20
     strategy:
       fail-fast: false

@@ -72,7 +72,11 @@ def undo_merge(vault: str, id: str) -> dict:
 
 @method("action.run")
 def run_action(vault=None, op=None, params=None, timeout=None) -> dict:
-    return jobs.run_action(_vault(vault), _op(op), params or {}, float(timeout or DEFAULT_ACTION_TIMEOUT))
+    done = jobs.run_action(_vault(vault), _op(op), params or {}, float(timeout or DEFAULT_ACTION_TIMEOUT))
+    if op in ("projects-delete", "forget-leftovers") and done["result"]:
+        for folder in done["result"].get("forgotten") or []:
+            jobs.MANAGER.forget(folder)
+    return done
 
 
 SHUTDOWN_HOOKS.append(jobs.MANAGER.shutdown)
