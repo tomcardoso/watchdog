@@ -90,7 +90,7 @@ The key was encrypted under another user account or on another computer, or the 
 
 ## A file could not be read
 
-Watchdog could not convert the file to text, so it set it aside and carried on with the rest. The **Documents** screen lists it under **Couldn't be read** in the strip above the list, with the reason it failed. Common causes:
+Watchdog could not convert the file to text, so it set it aside and carried on with the rest. The **Documents** screen lists it under **Couldn't be read**, in **Not yet added** above the list, with the reason it failed. Common causes:
 
 - **Password-protected PDF** — remove the password and try again.
 - **Corrupted file** — try re-downloading or re-exporting it.
@@ -136,7 +136,7 @@ Each file is mentioned once, when you add it. To clear the list, choose **Remove
 
 ## A document failed during a run
 
-A document whose extraction fails is logged and set aside, and the rest of the batch still completes. On the **Documents** screen, the strip above the list shows the failed documents with two buttons. **Retry** puts them back and runs them again. **Requeue** moves them back into the queue without running them. The Overview also shows failed documents with a **Retry** button, and **Activity → Maintenance → Requeue failed documents** does the same as Requeue.
+A document whose extraction fails is logged and set aside, and the rest of the batch still completes. On the **Documents** screen, **Not yet added** above the list shows the failed documents, with why each one failed and two buttons. **Retry** sends them to the model again. **Put back** leaves them waiting for the next time you add documents. The Overview also shows failed documents with a **Retry** button, and **Activity → Maintenance → Requeue failed documents** does the same as **Put back**.
 
 The full output of any run, including the reason a document failed, is under **Activity**: select the run on the **Jobs** tab. Watchdog keeps the output of the last 50 runs, including after you close the app.
 
@@ -246,6 +246,10 @@ If updating keeps failing, download the newest installer from the [releases page
 The record skills — the document-type knowledge — update with the app. Each investigation also has its own copy of Claude's setup (the shortcut commands and instructions Claude uses in that investigation), and Watchdog brings that copy up to date by itself whenever a conversation starts or resumes. It cannot do so in a folder Watchdog hasn't been allowed to work in, and it does not happen if you open the investigation's folder in Claude Code outside the app. In either case, open **Activity → Maintenance** and choose **Refresh Claude setup** for the investigation.
 
 The refresh rewrites the shortcut commands, Watchdog's part of Claude's instructions and Claude's settings. Anything you added to the instructions after Watchdog's part is kept, and so is a shortcut of your own saved under a name that does not start with `watchdog-`. Changes to Watchdog's own shortcuts and to Claude's settings file are replaced.
+
+## A saved document’s original will not open
+
+Version 1.3.0 and earlier could lose track of an original in two cases: you pressed **Stop** while files were being read, or you moved or renamed an investigation while documents were waiting to be processed. The file was never deleted, only left in a hidden folder. The next time you add documents, Watchdog puts it back: with its saved document, or in `incoming/` to be read again. If an original is still missing, add the same file once more, and Watchdog returns it to its saved document without processing it again.
 
 ## An investigation moved or is missing
 

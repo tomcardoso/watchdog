@@ -108,7 +108,7 @@ def test_a_chew_waits_while_another_investigation_pre_processes(tmp_path, monkey
     _stop_waiting(monkeypatch)
     other = tmp_path / "Harbour contracts"
     with machine_lock.hold(machine_lock.PREPROCESSING, about=other):
-        ppb._run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+        ppb._run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
     assert events == [("waiting", {"stage": "chew", "reason": "pre-processing", "vault": str(other)})]
     out = capsys.readouterr().out
     assert "Waiting for pre-processing in Harbour contracts" in out
@@ -120,7 +120,7 @@ def test_a_chew_with_nothing_to_read_never_waits(tmp_path, monkeypatch):
     vault, incoming, queue, staging = _vault(tmp_path)
     _stop_waiting(monkeypatch)
     with machine_lock.hold(machine_lock.PREPROCESSING, about=tmp_path / "other"):
-        ppb._run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[])
+        ppb._run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[])
 
 
 def test_a_chew_takes_the_slot_while_it_converts(tmp_path, monkeypatch):
@@ -133,7 +133,7 @@ def test_a_chew_takes_the_slot_while_it_converts(tmp_path, monkeypatch):
         seen.append(machine_lock.holders(machine_lock.PREPROCESSING))
         return {"sha256": "aabbcc", "pages": [{"markdown": "hello"}], "char_count": 5, "source_path": str(path)}
     monkeypatch.setattr(ppb, "preprocess_one", convert)
-    ppb._run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    ppb._run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
     assert [h["vault"] for h in seen[0]] == [str(vault)]
     assert machine_lock.holders(machine_lock.PREPROCESSING) == []
     assert (queue / "aabbcc.json").exists()
