@@ -2615,8 +2615,8 @@ def test_verifier_precision_picks_an_arm_from_a_multi_arm_run(tmp_path):
     assert Path(extracted) == run / "artifacts" / "bench-ex-gpt-mini-low-verify" / "extracted"
     assert Path(pages) == run / "pages"
     # The full vault directory name works too.
-    assert vp._source_dirs(str(run), "bench-ex-gpt-mini-low-noverify")[0].endswith(
-        "bench-ex-gpt-mini-low-noverify/extracted")
+    assert Path(vp._source_dirs(str(run), "bench-ex-gpt-mini-low-noverify")[0]).parts[-2:] == (
+        "bench-ex-gpt-mini-low-noverify", "extracted")
 
 
 def test_verifier_precision_multi_arm_run_without_arm_lists_the_options(tmp_path):
@@ -2638,7 +2638,7 @@ def test_verifier_precision_rejects_an_unknown_arm(tmp_path):
 def test_verifier_precision_single_arm_run_still_needs_no_arm(tmp_path):
     run = tmp_path / "run"
     (run / "artifacts" / "bench-ex-a" / "extracted").mkdir(parents=True)
-    assert vp._source_dirs(str(run))[0].endswith("bench-ex-a/extracted")
+    assert Path(vp._source_dirs(str(run))[0]) == run / "artifacts" / "bench-ex-a" / "extracted"
 
 
 # ── the shipped benchmark.yaml itself ──────────────────────────────────────────────────────────

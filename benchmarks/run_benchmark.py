@@ -311,7 +311,8 @@ def seed_arm_vault(master: Path, dest: Path) -> int:
     shutil.copytree(master / ".watchdog" / "staging", dest / ".watchdog" / "staging",
                     dirs_exist_ok=True)
 
-    master_str, dest_str = str(master), str(dest)
+    # As JSON holds them: a Windows path's backslashes are doubled there.
+    master_str, dest_str = (str(p).replace("\\", "\\\\") for p in (master, dest))
     n = 0
     for qf in (master / ".watchdog" / "queue").glob("*.json"):
         text = qf.read_text(encoding="utf-8").replace(master_str, dest_str)

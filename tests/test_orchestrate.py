@@ -3228,6 +3228,7 @@ def test_log_md_ingest_entry_includes_usage_line(tmp_path, monkeypatch):
     assert "$0.0" in log   # non-zero cost rendered
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill ends the process outright on Windows")
 def test_orchestrator_cancels_gracefully_on_sigint(tmp_path, monkeypatch):
     """Ctrl+C during extraction → cancelled summary, no traceback, unfinished docs keep
     their queue file, and post-ingest is skipped."""
@@ -3259,6 +3260,7 @@ def test_orchestrator_cancels_gracefully_on_sigint(tmp_path, monkeypatch):
     assert (vault / ".watchdog" / "queue" / "bbb222.json").exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="stands in for Windows, where every run is this case")
 def test_orchestrator_survives_unavailable_signal_handler(tmp_path, monkeypatch):
     """On platforms where asyncio can't install a SIGINT handler at all — e.g. Windows'
     Proactor event loop, whose add_signal_handler always raises NotImplementedError — the

@@ -48,7 +48,7 @@ def _queue_entry(vault: Path, qf: Path) -> dict | None:
     except Exception:
         return None
     return {
-        "path": str(qf.relative_to(vault)),
+        "path": qf.relative_to(vault).as_posix(),
         "sha256": qf.stem,
         "filename": data.get("filename", qf.stem),
         "document_type": data.get("document_type"),

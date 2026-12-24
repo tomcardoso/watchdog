@@ -1384,7 +1384,7 @@ def _resplit_section(vault: Path, sha: str, sec: dict) -> list[dict]:
         out.append({"index": sec["index"],
                     "label": _half_label(half, sec["label"], i, len(halves)),
                     "paginated": sec.get("paginated", False),
-                    "pages_path": str(path.relative_to(vault))})
+                    "pages_path": path.relative_to(vault).as_posix()})
     return out
 
 

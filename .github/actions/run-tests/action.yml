@@ -19,6 +19,9 @@ runs:
       shell: bash
       run: pip install --no-deps -e . && pip install pyyaml pypdf numpy pytest pytest-timeout pytest-xdist jsonschema httpx truststore nh3 python-docx python-pptx openpyxl Pillow defusedxml anthropic av claude-agent-sdk dateparser==1.5.0 rapidocr py3langid pypdfium2
 
+    # UTF-8 mode, as the app starts Python (`engine.ts`, `python.ts`); it matters on Windows.
     - name: Run tests
       shell: bash
+      env:
+        PYTHONUTF8: "1"
       run: pytest --timeout=60 -n auto

@@ -4,6 +4,7 @@ login detection, provider readiness and the status Settings shows."""
 import json
 import os
 import stat
+import sys
 
 import pytest
 
@@ -61,7 +62,8 @@ def test_gemini_is_a_known_provider(home):
 
 def test_credentials_file_is_0600(home):
     _save("api-key", anthropic="sk-ant-test-1234567890")
-    assert stat.S_IMODE(os.stat(auth.credentials_path()).st_mode) == 0o600
+    if sys.platform != "win32":
+        assert stat.S_IMODE(os.stat(auth.credentials_path()).st_mode) == 0o600
 
 
 # ── masking ───────────────────────────────────────────────────────────────────

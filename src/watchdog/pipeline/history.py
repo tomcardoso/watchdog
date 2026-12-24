@@ -631,9 +631,12 @@ def _blob_at(index: dict, rel: str, version: int) -> tuple[str | None, int | Non
 
 
 def _text(vault: Path, blob: str | None) -> str | None:
+    """A version's text with plain line ends, as `read_text` gives the current file's: pages
+    written on Windows end their lines with \\r\\n, and the two are compared (`diff`)."""
     if blob is None:
         return None
-    return read_blob(vault, blob).decode("utf-8", errors="replace")
+    text = read_blob(vault, blob).decode("utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def read_version(vault: Path, rel: str, version: int) -> dict:

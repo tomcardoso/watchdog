@@ -1,6 +1,7 @@
 """Tests for the shared atomic lock primitives (pipeline/locks.py, #257)."""
 
 import multiprocessing
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -387,7 +388,8 @@ def test_a_claim_left_by_a_crashed_taker_expires(tmp_path):
     assert locks.acquire_or_take_stale(lock, "started_at: new\n") is True
 
 
-@pytest.mark.skipif(not __import__("shutil").which("ps"), reason="no ps")
+@pytest.mark.skipif(sys.platform == "win32" or not __import__("shutil").which("ps"),
+                    reason="no ps that knows Windows' own processes")
 def test_ps_start_time_is_stable_and_differs_between_processes():
     """The macOS path (`ps -o lstart=`), exercised on any Unix that has ps."""
     import os

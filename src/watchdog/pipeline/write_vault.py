@@ -46,6 +46,7 @@ import json
 import re
 import shutil
 import sys
+import time
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -455,6 +456,21 @@ def _merge_timeline_events(existing: list[dict], incoming: list[dict], doc_sha25
     return result
 
 
+def _msvcrt_wait(fh, seconds: float = 10.0) -> None:
+    """Take the Windows lock on `fh`, asking often: `LK_LOCK` asks only once a second, so with
+    several writers one can miss its turn until it gives up."""
+    deadline = time.monotonic() + seconds
+    while True:
+        fh.seek(0)
+        try:
+            _msvcrt.locking(fh.fileno(), _msvcrt.LK_NBLCK, 1)
+            return
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+        time.sleep(0.02)
+
+
 @contextmanager
 def _registry_lock(registry_dir: Path, name: str = ".write-lock"):
     """Exclusive per-vault lock so concurrent write-vault calls serialize safely. `name` picks a
@@ -462,20 +478,18 @@ def _registry_lock(registry_dir: Path, name: str = ".write-lock"):
     so those writes don't wait on a long commit pass.
 
     Uses `fcntl.flock` on macOS/Linux (blocks indefinitely until acquired) and
-    `msvcrt.locking` on Windows (locks a 1-byte region; blocks in ~1s retries, raising
-    OSError after ~10s of contention rather than waiting indefinitely — a real
-    behavioural difference from flock, not just a different API). If neither is
+    `msvcrt.locking` on Windows (`_msvcrt_wait`: raises OSError after ~10s of contention
+    rather than waiting indefinitely — a real behavioural difference from flock, not just a
+    different API). The file is opened without truncating it and nothing is written to it:
+    Windows refuses both, at once, while another writer holds the byte. If neither is
     available, this is a no-op and callers rely on in-process serialization only
     (D18) — cross-process writers are not locked out."""
     lock_path = registry_dir / name
-    with open(lock_path, "w") as fh:
+    with open(lock_path, "a") as fh:
         if _HAS_FLOCK:
             _flock(fh, _LOCK_EX)
         elif _msvcrt is not None:
-            fh.write(" ")
-            fh.flush()
-            fh.seek(0)
-            _msvcrt.locking(fh.fileno(), _msvcrt.LK_LOCK, 1)
+            _msvcrt_wait(fh)
         try:
             yield
         finally:
@@ -491,7 +505,7 @@ def _try_registry_lock(registry_dir: Path, name: str = ".write-lock"):
     """`_registry_lock` without waiting: yields True holding the lock, or False at once when
     another writer holds it (or the platform has no lock to take)."""
     lock_path = registry_dir / name
-    with open(lock_path, "w") as fh:
+    with open(lock_path, "a") as fh:
         got = False
         try:
             if _HAS_FLOCK:
@@ -499,8 +513,6 @@ def _try_registry_lock(registry_dir: Path, name: str = ".write-lock"):
                 _flock(fh, _LOCK_EX | LOCK_NB)
                 got = True
             elif _msvcrt is not None:
-                fh.write(" ")
-                fh.flush()
                 fh.seek(0)
                 _msvcrt.locking(fh.fileno(), _msvcrt.LK_NBLCK, 1)
                 got = True
