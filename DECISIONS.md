@@ -244,7 +244,6 @@ Tradeoff: the spending limit is checked as each call starts, so up to five calls
 
 Tradeoff: the cause of the stall was not confirmed (no error from the worker, only the time limit); GPU contention is inferred from it happening only once several files shared the GPU. On a Mac with plenty of memory, two at a time might be faster; the `reads` table will show. On the CPU nothing changes.
 
-
 ### D440 — An engine update is not shown as a failure to start
 
 *2026-12-16.* After switching between two versions of the app on one computer (they share `~/.watchdog`, so each finds the engine the other installed), the gate flashed **Watchdog could not start its engine** before opening normally. The quiet update of D272 stops the backend on purpose: `start()` finds no usable engine, then `suspend` reports "Installing the engine…", both as an `error` status. The gate hid the update screen while that ran but still read the `error` as a failure. Which screen the gate shows is now one pure function (`gui/src/renderer/src/lib/gateScreen.ts`, unit-tested): a quiet update keeps the start-up card, now worded "Setting up the engine for this version…" (it also runs when two versions of the app take turns on one computer, not only after an update), a missing engine waits on that card until the engine's status is read (it always leads to setup, an update or a repair, never the failure card), and the backend's status is `starting` from the outset rather than `stopped`, so a window that asks before the app starts it is not shown a failure either. A quiet update now also needs `canInstall`, so an app that cannot install the update shows the update screen rather than a spinner that never ends.
@@ -604,6 +603,14 @@ Tradeoff: a question the reporter walked away from is paid for in full, up to th
 *2026-12-24.* The follow-up list had 64 entries and took up most of `CLAUDE.md`, which every coding session loads; benchmarks met the trigger for at least 13 and none was closed. The decision log was 161,000 words with a hand-kept index that had stopped at D402. The list is now a dozen questions in `FOLLOW-UPS.md`, limited to what could cause a wrong claim, a surprise bill or lost work, and the rest are closed as accepted. Decisions before D400 are in `DECISIONS-ARCHIVE.md`, split by number so that a citation in the code always says which file to open. The index is gone, since the headings are searchable.
 
 Tradeoff: about 50 unmeasured choices are no longer tracked anywhere but git, so a problem with one will show up as a complaint and not as a reminder.
+
+### D503 — An original is recorded before it is hidden, by a path inside the investigation
+
+*2026-12-24.* Reading a file moved its original to `.watchdog/staging/` and wrote the queue record seconds later, so a Stop, a crash or a full disk in between left the only copy in a hidden folder nothing looked in, while the run said it was still in `incoming/`. The record is now written first. A file found in `incoming/` with a record but no staged original is one of these, not a duplicate, and the reading finishes its move. The record also held the original's whole path on the computer. After the folder was moved, the document was saved with a link to nothing; processing a copy of the folder took the originals out of the first one. The path is now relative, and `originals.locate` never follows one that leads outside the investigation: it looks in the staging folder, then in `incoming/` for the same bytes. Originals already stranded are returned by the next reading. A sidecar in another encoding, or that is not YAML, no longer stops the reading of every file.
+
+No migration: a record from before this holds a whole path, which `locate` reads by its file name.
+
+Tradeoff: a stop between the two steps shows one document both as waiting to be read and as ready until the next reading. A stranded file's sidecar was already gone, so its details are not brought back.
 
 ### D504 — A release carries the exact library versions it was tested with
 
