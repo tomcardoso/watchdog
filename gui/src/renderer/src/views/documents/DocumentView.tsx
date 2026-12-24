@@ -14,9 +14,10 @@ import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
 import type { DocumentDetail } from '@shared/api'
 import { DetailsTab, EntitiesTab, NotesTab, SummaryTab, TextTab } from './DocPanels'
 import { markBackground } from './background'
-import { FactsTab, passageSnippet } from './FactsTab'
+import { FactsTab } from './FactsTab'
 import { MediaViewer } from './MediaViewer'
 import { JumpTarget, PdfViewer } from './PdfViewer'
+import { passageFor } from './passage'
 import { positionsSource } from './positions'
 import { ImageViewer, TextReader } from './Readers'
 import { ThinExtractionNote } from './RetryExtraction'
@@ -35,7 +36,7 @@ function Original({ d, abs, target, onOpen, onSearchText }: { d: DocumentDetail;
   if (d.media) return <MediaViewer d={d} media={d.media} abs={abs} target={target} onSearchText={onSearchText} />
   if (abs && ext === 'pdf' && !pdfFailed)
     return <PdfViewer path={abs} target={target} onFailed={setPdfFailed} positions={positions} extracted={d.pages} onSearchText={onSearchText} />
-  if (abs && BROWSER_IMAGE.has(ext)) return <ImageViewer src={window.watchdog.files.url(abs)} positions={positions} text={d.pages[0]?.text} onSearchText={onSearchText} />
+  if (abs && BROWSER_IMAGE.has(ext)) return <ImageViewer src={window.watchdog.files.url(abs)} positions={positions} text={d.pages[0]?.text} target={target} onSearchText={onSearchText} />
   if (abs && (ext === 'html' || ext === 'htm'))
     return (
       <div className="pdf-viewer">
@@ -107,8 +108,7 @@ export default function DocumentView() {
     if (!f) return
     setTab('facts')
     const page = f.passage_page ?? f.page
-    const words = f.quote || (f.passage_method === 'matched' ? f.passage : null)
-    if (page) setTarget({ page, find: words ? passageSnippet(words) : undefined, nonce: Math.random() })
+    if (page) setTarget({ page, find: passageFor(f, page), nonce: Math.random() })
   }, [routeFact, d])
   const abs = d?.original ? `${vault}/${d.original}` : null
   const title = d ? d.title || d.filename : ''

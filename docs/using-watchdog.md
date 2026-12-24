@@ -98,7 +98,7 @@ Documents that nearly match one another, such as many copies of one summons, are
 
 ![A scanned document open in Watchdog: the page on the left, the facts taken from it on the right, each with its date, page and source passage.](images/app-document.png)
 
-Open a document to read it: the original on the left, with page navigation and zoom, and what Watchdog took from it on the right. It starts with the **Summary**: what the document is and what matters in it, in a few sentences. **Facts** lists every fact as a short line; its page number scrolls the original to that page, and a click opens it on its source passage, the entities it names and the buttons to mark it. If you arrive from a citation or a search result, the document opens at that page, with its facts beside it. Other tabs show the entities it names, its full extracted text, its details (including what read its text, either the file's own text or the OCR engine that read its scanned pages, the language it is in and which scanned pages were read in that language, and metadata embedded in the file, such as author and creation date, which is a lead, not a fact) and [your notes](#history-and-your-notes).
+Open a document to read it: the original on the left, with page navigation and zoom, and what Watchdog took from it on the right. It starts with the **Summary**: what the document is and what matters in it, in a few sentences. **Facts** lists every fact as a short line; its page number scrolls the original to that page and marks the passage it rests on, and a click opens it on its source passage, the entities it names and the buttons to mark it. If you arrive from a citation or a search result, the document opens at that page, with its facts beside it. Other tabs show the entities it names, its full extracted text, its details (including what read its text, either the file's own text or the OCR engine that read its scanned pages, the language it is in and which scanned pages were read in that language, and metadata embedded in the file, such as author and creation date, which is a lead, not a fact) and [your notes](#history-and-your-notes).
 
 <a id="finding-words-in-a-document"></a>**Find in document** sits above the original in every kind of viewer; press ⌘F (Ctrl+F) to jump to it. It ignores capitals, accents, the style of quotation marks, dashes and line-break hyphens, so "Renee" finds "Renée". On a scanned page, find highlights the match on the scan itself, and you can select and copy its text; the highlight's position within a line is an estimate. When find turns up nothing, **Search the extracted text instead** opens the Text tab.
 
@@ -145,7 +145,7 @@ Under each fact is the text from the document that supports it:
 - **A matched passage**, labelled with its page. Watchdog found it by comparing the fact's names, figures and dates with the sentences on the cited page, using ordinary code, no AI (see [How a passage is found](how-it-works.md#how-a-passage-is-found)). It is the sentence most likely to be the source, not proof that it supports the claim.
 - **"No matching passage found"**, when nothing on the cited page shares enough with the fact. It may combine several passages, rest on reasoning, or cite the wrong page. Read the page yourself.
 
-**find on page** beside a passage scrolls the original to it.
+**find on page** beside a passage scrolls the original to it and marks it.
 
 ### Stated and inferred
 

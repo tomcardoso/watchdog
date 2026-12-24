@@ -1,6 +1,6 @@
 # {name}
 
-An investigation built with **[Watchdog](https://github.com/tomcardoso/watchdog)** — document intelligence for investigative journalism. Open it in the Watchdog app to add documents, read the briefings and ask questions. Every note here is ordinary Markdown, so you can also browse the folder in [Obsidian](https://obsidian.md).
+An investigation built with **[Watchdog](https://github.com/tomcardoso/watchdog)**, an app for journalists that reads public records and keeps track of what they say. Open it in the Watchdog app to add documents, read the briefings and ask questions. Every note here is ordinary Markdown, so you can also browse the folder in [Obsidian](https://obsidian.md).
 
 > Created with Watchdog `v{version}` · [GitHub](https://github.com/tomcardoso/watchdog) · [Report an issue](https://github.com/tomcardoso/watchdog/issues)
 

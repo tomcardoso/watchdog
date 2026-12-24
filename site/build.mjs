@@ -245,7 +245,7 @@ function footer(rel) {
   <div class="site-footer-inner">
     <div class="footer-brand">
       ${wordmark('footer')}
-      <p>Document intelligence for journalists. Free and open source, under the MIT licence.</p>
+      <p>Know what your public records say. Free and open source, under the MIT licence.</p>
       <p class="footer-small">Version ${html(rel.version)}. This site sets no cookies and runs no analytics.</p>
     </div>
     <div class="footer-cols">
@@ -364,8 +364,8 @@ writeFileSync(join(DIST, 'search.json'), JSON.stringify(search))
 // The landing page: src/index.html with the release and the shared header and footer filled in.
 const vars = {
   HEAD: head({
-    title: 'Watchdog: document intelligence for journalists',
-    description: 'A free desktop app that reads every page of your public records, pulls out the people, companies and connections, and cites every fact to its page.',
+    title: 'Watchdog: know what your public records say',
+    description: 'A free desktop app for journalists. It reads your public records, keeps track of what they say as you add more, and links each fact to its source.',
     path: 'index.html',
     extraHead: '<link rel="stylesheet" href="assets/home.css">\n'
   }),
