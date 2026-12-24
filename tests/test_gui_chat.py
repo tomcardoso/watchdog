@@ -992,7 +992,7 @@ def _usage(vault, *backends):
 
 
 def test_the_first_conversation_after_local_only_processing_is_confirmed(env):
-    """Nothing of such an investigation has left the computer, so the reporter is asked once (D508)."""
+    """Nothing of such an investigation has left the computer, so the reporter is asked once (D509)."""
     vault, events = env
     _usage(vault, "local", "local")
     for mode in ("ask", "research", "context"):

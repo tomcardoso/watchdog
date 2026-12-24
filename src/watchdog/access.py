@@ -130,7 +130,7 @@ def _obsidian_list() -> tuple[Path, ...]:
 
 def _claude_transcripts() -> Path:
     """Claude Code's saved conversations. Watchdog removes an investigation's from there when the
-    reporter deletes it (`watchdog/traces.py`, D505)."""
+    reporter deletes it (`watchdog/traces.py`, D506)."""
     from watchdog import traces
     return _resolve(traces.claude_transcripts_dir())
 
