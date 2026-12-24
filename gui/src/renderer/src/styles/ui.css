@@ -1023,3 +1023,15 @@ body:has(.tour-br) .toasts {
 .billing-note { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
 .billing-note > svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--text-3); }
 .billing-note b { color: var(--text); font-weight: 600; }
+
+/* From a problem to the guide's section on it (GuideLink). */
+.guide-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
