@@ -8,6 +8,7 @@ import { Empty, Kbd, Segmented } from '@renderer/components/ui'
 import { pageLabel } from '@renderer/lib/media'
 import type { Fact, MediaInfo } from '@shared/api'
 import { FactLine, useFactLines } from './FactLine'
+import { passageFor } from './passage'
 import type { JumpTarget } from './PdfViewer'
 
 type Jump = (t: Omit<JumpTarget, 'nonce'>) => void
@@ -19,12 +20,6 @@ function figureExplain(note: string): string {
   return 'Watchdog could not confirm this figure on the page it cites. Check it against the source.'
 }
 
-/** The opening words of a passage, to find it on the rendered page. */
-export function passageSnippet(q: string): string {
-  const words = q.replace(/[“”"…]|\.\.\./g, ' ').replace(/\s+/g, ' ').trim().split(' ')
-  return words.slice(0, 7).join(' ')
-}
-
 export function Passage({ f, jump, hasViewer, media }: { f: Fact; jump: Jump; hasViewer: boolean; media?: MediaInfo | null }) {
   const page = f.passage_page ?? f.page
   const findLabel = media ? 'play from here' : 'find on page'
@@ -34,7 +29,7 @@ export function Passage({ f, jump, hasViewer, media }: { f: Fact; jump: Jump; ha
       <blockquote className="fact-quote">
         {f.quote}
         {page && hasViewer && (
-          <button className="fact-quote-find" onClick={() => jump({ page, find: passageSnippet(f.quote!) })}>
+          <button className="fact-quote-find" onClick={() => jump({ page, find: f.quote! })}>
             {findLabel}
           </button>
         )}
@@ -50,7 +45,7 @@ export function Passage({ f, jump, hasViewer, media }: { f: Fact; jump: Jump; ha
         </span>
         {f.passage}
         {page && hasViewer && (
-          <button className="fact-quote-find" onClick={() => jump({ page, find: passageSnippet(f.passage!) })}>
+          <button className="fact-quote-find" onClick={() => jump({ page, find: f.passage! })}>
             {findLabel}
           </button>
         )}
@@ -152,7 +147,7 @@ export function FactsTab({ facts, jump, hasViewer, media, focusId }: { facts: Fa
               f.page ? (
                 <button
                   className="fact-page"
-                  onClick={() => jump({ page: f.page!, find: media && (f.quote || f.passage) ? passageSnippet((f.quote || f.passage)!) : undefined })}
+                  onClick={() => jump({ page: f.page!, find: passageFor(f, f.page!) })}
                   data-tip={media ? `Play page ${f.page} of the recording` : hasViewer ? `Show page ${f.page}` : `Page ${f.page}`}
                 >
                   {media ? <Clock /> : <FileText />}{pageLabel(media, f.page)}
