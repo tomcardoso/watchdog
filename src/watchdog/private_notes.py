@@ -1,4 +1,4 @@
-"""The reporter's own notes stay out of an Ask Claude session unless they allow it (D508).
+"""The reporter's own notes stay out of an Ask Claude session unless they allow it (D509).
 
 The `## Notes` section of an entity, document or saved page, and the notes on a fact's check
 (`verification.md`), are where a reporter writes a source's name or a theory. A session reads

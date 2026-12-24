@@ -72,7 +72,7 @@ Project = {
 | `projects.status` | `{slug}` | `{project: Project, by_type: {[entityType]: n}, documents_by_type: {[docType]: n}, locks: {chew: RunLock\|null, ingest: RunLock\|null}, stopped_run: string\|null, pending_finalization: {...}\|null, size_bytes}` — `RunLock` is `{where: "here"\|"elsewhere"\|"unknown", host, started_at}`. Reading it clears a lock whose run has died (`locks.clear_abandoned`, I10), so a lock reported here is a run in progress (D293) |
 | `projects.log` | `{slug, lines?: int}` | `{lines: string[]}` — the last `lines` (default 500) of `.watchdog/registry/processing.log` |
 | `projects.doctor` | — | `{issues: [{kind: "missing"\|"corrupt_registry"\|"damaged_records", slug, name, path, problem, suggestion}]}` |
-| `projects.leftovers` | — | `string[]` — folders of investigations deleted earlier that conversations or job output are still kept for (D506); `forget-leftovers {folders}` through `action.run` removes them |
+| `projects.leftovers` | — | `string[]` — folders of investigations deleted earlier that conversations or job output are still kept for (D507); `forget-leftovers {folders}` through `action.run` removes them |
 
 Mutations go through `action.run` as the `projects-new`, `projects-register`, `projects-rename`,
 `projects-describe`, `projects-move`, `projects-archive` and `projects-delete` operations (see
