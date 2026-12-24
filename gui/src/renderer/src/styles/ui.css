@@ -567,6 +567,10 @@
   animation: pop-in 200ms var(--ease);
   overflow: hidden;
 }
+.modal:focus {
+  outline: none;
+  box-shadow: var(--shadow-lg);
+}
 .modal.wide {
   width: min(760px, 100%);
 }
@@ -978,6 +982,10 @@ body:has(.tour-br) .toasts {
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
   min-width: 0;
+  text-align: left;
+}
+.stat.interactive:focus-visible {
+  box-shadow: var(--focus-ring);
 }
 .stat.interactive {
   cursor: pointer;

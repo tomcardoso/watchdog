@@ -326,11 +326,22 @@ def _check_provider(provider: str) -> dict:
     return PROVIDERS[provider]
 
 
-def _prefix_warning(meta: dict, key: str) -> str | None:
-    prefix = meta.get("prefix")
-    if prefix and not key.startswith(prefix):
-        return f"The key doesn't start with “{prefix}” — stored anyway."
-    return None
+def _check_key(provider: str, key: str) -> str | None:
+    """Ask the provider whether it accepts `key`, before it is stored. Raises when it refuses;
+    returns what to tell the reader when it couldn't be asked, None when the key works."""
+    from watchdog import key_check
+    from watchdog.auth import PROVIDERS
+
+    result = key_check.check(provider, key)
+    name = key_check.NAMES[provider]
+    if result == "refused":
+        raise RpcError(f"{name} did not accept this key, so it was not saved. Copy the whole key again, "
+                       "or create a new one on the provider's site.", code="key_refused")
+    if result == "ok" or provider == "local":
+        return None
+    prefix = PROVIDERS[provider].get("prefix")
+    odd = f" It doesn't start with “{prefix}”, as {name} keys usually do." if prefix and not key.startswith(prefix) else ""
+    return f"Saved without checking: Watchdog could not confirm with {name} that this key works.{odd}"
 
 
 @method("auth.setAnthropicMode")
@@ -342,13 +353,12 @@ def set_anthropic_mode(mode: str, key: str | None = None, key_enc: dict | None =
 
     if mode not in ("subscription", "api-key"):
         raise RpcError("mode must be “subscription” or “api-key”.", code="bad_params")
-    meta = auth_cmd.PROVIDERS["anthropic"]
+    # Checked before the state is read, since the provider can take seconds to answer.
+    warning = _check_key("anthropic", key.strip()) if mode == "api-key" and key and key.strip() else None
     state = auth_cmd.load_state()
-    warning = None
     state["mode"] = mode
     if mode == "api-key" and key is not None and key.strip():
         _key_op(lambda: auth_cmd.store_default_key(state, "anthropic", key.strip(), enc=key_enc))
-        warning = _prefix_warning(meta, key.strip())
     auth_cmd.save_state(state)
     if mode == "subscription":
         if auth_cmd.stage_provider(config_file.read().get("extractor_model")) == "anthropic":
@@ -386,9 +396,10 @@ def set_key(provider: str, key: str, id: str | None = None, key_enc: dict | None
     none gets one named Default); with `id`, that labelled key's secret is."""
     from watchdog import auth as auth_cmd
 
-    meta = _check_provider(provider)
+    _check_provider(provider)
     if not isinstance(key, str) or not key.strip():
         raise RpcError("Paste a key, or use remove to delete the stored one.", code="bad_params")
+    warning = _check_key(provider, key.strip())
     if id:
         _key_op(lambda: auth_cmd.replace_key(provider, id, key, enc=key_enc))
     else:
@@ -396,7 +407,7 @@ def set_key(provider: str, key: str, id: str | None = None, key_enc: dict | None
         _key_op(lambda: auth_cmd.store_default_key(state, provider, key.strip(), enc=key_enc))
         auth_cmd.save_state(state)
     adopted = auth_cmd.adopt_provider(provider)
-    return {**_auth_status(), "warning": _prefix_warning(meta, key.strip()), "adopted": adopted}
+    return {**_auth_status(), "warning": warning, "adopted": adopted}
 
 
 def _key_op(fn):
@@ -437,12 +448,13 @@ def add_key(provider: str, label: str, key: str, make_default: bool = False,
     """Add another labelled key for a provider (#690). Its first key becomes the default."""
     from watchdog import auth as auth_cmd
 
-    meta = _check_provider(provider)
+    _check_provider(provider)
     if not isinstance(key, str) or not key.strip():
         raise RpcError("Paste a key.", code="bad_params")
+    warning = _check_key(provider, key.strip())
     kid = _key_op(lambda: auth_cmd.add_key(provider, label, key, make_default=bool(make_default), enc=key_enc))
     adopted = auth_cmd.adopt_provider(provider)
-    return {**_auth_status(), "id": kid, "warning": _prefix_warning(meta, key.strip()), "adopted": adopted}
+    return {**_auth_status(), "id": kid, "warning": warning, "adopted": adopted}
 
 
 @method("auth.renameKey")
