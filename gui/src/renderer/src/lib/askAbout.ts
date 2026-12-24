@@ -1,5 +1,5 @@
 // A question asked from a page (a briefing, a document, an entity) names that page in its first
-// words, so Claude knows what "these documents" or "it" means (D505). The engine reads the same
+// words, so Claude knows what "these documents" or "it" means (D506). The engine reads the same
 // form for a conversation's title (`_ABOUT_RE` in gui/chat.py), and the query command explains it.
 
 /** `ref` is the page's path in the investigation without `.md`: `briefings/…`, `documents/…`, `entities/…`,

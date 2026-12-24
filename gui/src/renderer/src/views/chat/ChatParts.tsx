@@ -17,7 +17,7 @@ export interface SlashCommand {
 }
 /** Every command Claude knows, for showing a message by its job. Only `offered` ones are listed for
  *  the reporter: asking needs no command, an entity is refreshed from its own page, and the context
- *  has its own screen (D507). The last three are gone, but older conversations hold them; the engine
+ *  has its own screen (D508). The last three are gone, but older conversations hold them; the engine
  *  turns each into the question it stood for. */
 export const SLASH: (SlashCommand & { offered?: boolean })[] = [
   { name: '/watchdog-surface', label: 'Find connections', hint: '', takesInput: false, offered: true, text: 'Look across the whole investigation for what connects and what stands out.' },
@@ -120,7 +120,7 @@ export interface PermissionRequest {
   scope?: string | null
   /** Asked about every time: no "Allow for this conversation" (recording a contradiction, D308). */
   once_only?: boolean
-  /** The answer that fits best is the one for the whole conversation (looking on the web, D507). */
+  /** The answer that fits best is the one for the whole conversation (looking on the web, D508). */
   for_conversation_first?: boolean
   /** What "for this conversation" covers, or why only once, and whether version history keeps the change. */
   note?: string | null
