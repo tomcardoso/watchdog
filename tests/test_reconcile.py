@@ -371,6 +371,29 @@ def test_contradiction_check_labels_disputed_facts_and_compares_all_after_a_merg
     assert followup["stored_facts"] == ""
 
 
+def test_facts_compared_carry_their_dates_and_inferred_marks(tmp_path):
+    """The model weighs two facts by when each was so and whether it was read or reasoned to, so
+    both must reach it, on this batch's facts and on the stored ones."""
+    vault = make_vault(tmp_path)
+
+    def stage(sha, facts):
+        _stage(vault, sha, f"{sha}.pdf", [_touch("acme-corp", "Acme Corp", "Company")], date="2024-06-01")
+        path = vault / ".watchdog" / "extracted" / f"{sha}.json"
+        art = json.loads(path.read_text())
+        art["document"]["key_facts"] = [{"entities": ["acme-corp"], **f} for f in facts]
+        path.write_text(json.dumps(art))
+    stage("sha-a", [{"fact": "Acme was dissolved.", "page": 2, "date": "2021-03-01", "basis": "inferred"}])
+    stage("sha-c", [{"fact": "Acme filed a return.", "page": 5, "date": "2021-06-30", "basis": "stated"},
+                    {"fact": "Acme had no staff.", "basis": "inferred"}])
+    acme = next(e for e in reconcile.build_bundle(vault, ["sha-c"])["entities"]
+                if e["entity_id"] == "acme-corp")
+    assert "Acme was dissolved. (p. 2) (dated 2021-03-01) *(inferred)*" in acme["stored_facts"]
+    lines = acme["new_facts"].splitlines()
+    assert any(x.endswith("Acme filed a return. (p. 5) (dated 2021-06-30)") for x in lines)
+    assert any(x.endswith("Acme had no staff. *(inferred)*") for x in lines)
+    assert "(2024-06-01):*" in acme["new_facts"]        # the document's own date heads its facts
+
+
 def test_build_bundle_empty_when_nothing_staged(tmp_path):
     vault = make_vault(tmp_path)   # a populated registry, but no staged batch → nothing touched
     bundle = reconcile.build_bundle(vault, [])

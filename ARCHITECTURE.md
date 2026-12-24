@@ -587,7 +587,7 @@ Code makes and checks every one; no model ever writes a link a reader sees unche
   them all. A session's `search` tool gives each passage and corpus hit the facts on its page with
   their `cite` link, so a session cites what it found.
 
-**Does the fact support the sentence?** (`pipeline/support.py`, D500, code only.) `check_claims`
+**Does the fact support the sentence?** (`pipeline/support.py`, D501, code only.) `check_claims`
 runs on a summary or briefing as its citations are rendered: a cited sentence with a figure, date
 or name that none of its cited facts hold gets `*(check: …)*` after it, and so does one whose every
 citation was dropped. Where one other fact the model was shown plainly holds the missing figure,
@@ -1084,7 +1084,8 @@ occurrence, not an entry. It is written only in the finalize commit (`RegistryBa
 idempotently) or by `merge_entities.run`, under the registry lock, and regenerates `merges.md`. Each
 entry's `undo` keeps the merged record's extracted id, documents and fact ids, its registry
 snapshot and the backup path; the staged extraction keeps each moved entity's `extracted_id` and
-each fact's `extracted_entities`. Since D280, `undo.version` 2 adds `changes`: per document, the
+each fact's `extracted_entities`. Since D500, `events` keeps which timeline events
+named the merged record. Since D280, `undo.version` 2 adds `changes`: per document, the
 entity records, facts (with their tags then) and roles that carried the merged id just before the
 fold (`merge_log.carried_items`); a recurring decision accumulates them. A same-document section
 fold (`merge.py`, D282) is logged with rule `same-document-section` and `undo.available: false`.
@@ -1499,8 +1500,8 @@ noted as such.
   dropped (generated text) or shown as "source not found" (a page a session wrote, never rewritten).
   A short ref resolves only through the map stored with the text that cited it, and a contradiction
   side only within its named document. A cited sentence whose figure, date or name its facts do not
-  hold is marked, never silently kept or removed (D500). Uncited sentences are allowed and never flagged; a Disputed
-  fact is cited and labelled, never hidden. *History: D271, D280, D283, D500.* Guarded by
+  hold is marked, never silently kept or removed (D501). Uncited sentences are allowed and never flagged; a Disputed
+  fact is cited and labelled, never hidden. *History: D271, D280, D283, D501.* Guarded by
   `tests/test_citations.py`, `tests/test_support.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
 - **I15 — A disputed fact is labelled wherever a fact is shown, and never dropped.** A fact the
   reporter marked Disputed stays in every list, note, timeline, export, search result and session
