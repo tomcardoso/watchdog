@@ -212,6 +212,18 @@
   color: var(--danger);
 }
 
+.add-cost {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  line-height: 1.5;
+}
+.add-cost-figure {
+  font-size: var(--fs-xl);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
 .add-count {
   display: flex;
   align-items: center;

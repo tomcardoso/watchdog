@@ -39,6 +39,7 @@ from watchdog.pipeline.saving import (
 )
 from watchdog.pipeline.json_io import _read_json, _read_json_or
 from watchdog.pipeline.write_vault import _doc_slug
+from watchdog import brief as investigation_brief
 from watchdog import config as user_config
 
 DEFAULT_CONCURRENCY = defaults.EXTRACT_CONCURRENCY
@@ -646,8 +647,7 @@ def _update_graph_colours(vault: Path) -> None:
 
 
 def _read_brief(vault: Path) -> str | None:
-    p = vault / "context.md"
-    return p.read_text(encoding="utf-8") if p.exists() else None
+    return investigation_brief.read(vault)
 
 
 def _pages_text(pages: list[dict]) -> str:
