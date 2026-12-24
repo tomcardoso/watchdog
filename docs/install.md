@@ -8,7 +8,7 @@ The first run includes a one-time download of the libraries and models that run 
 
 | What | Why | Free? |
 |------|-----|-------|
-| A Mac, Windows or Linux computer | Watchdog runs on your computer, not in the cloud | n/a |
+| A Mac, Windows or Linux computer | Watchdog runs on your computer, not in the cloud. On a Mac, use macOS 14 or later (macOS 13 or later on an Intel Mac) | n/a |
 | About 7 GB of free disk space and an internet connection | Setup downloads about 4.7 GB in all, and needs room to unpack it. Transcribing recordings takes 1.5 GB more, downloaded the first time you add one | n/a |
 | Claude access | Powers the AI that reads your documents and answers your questions | An Anthropic API key, billed per use; a Claude Pro or Max plan for questions, if you have one |
 | [Obsidian](https://obsidian.md) (optional) | A second way to browse an investigation's files | Free |
