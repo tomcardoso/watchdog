@@ -4,7 +4,7 @@
     python scripts/release_notes.py show VERSION [--channel beta] [--unsigned-windows] [--generated FILE]
 
 `check` fails, saying why, unless release-notes/VERSION.md opens with a short account of the release
-and then lists its changes (release-notes/README.md, D502). `show` prints the whole page. A beta may
+and then lists its changes (release-notes/README.md, D503). `show` prints the whole page. A beta may
 go without a file.
 """
 
