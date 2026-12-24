@@ -26,13 +26,14 @@ module.exports = {
   directories: { output: 'dist', buildResources: 'resources' },
   files: ['out/**', '!out/**/*.map', 'package.json', 'resources/icon.png'],
   // The managed engine: the app installs Watchdog into a private Python environment on first run
-  // (src/main/engine.ts). It needs two things from the package: the uv binary for the platform
-  // being built (scripts/fetch-uv.mjs, into resources/bin/<os>-<arch>/) and a wheel of this
-  // repository (scripts/build-wheel.mjs, into resources/python-wheel/). Both are produced by the
-  // `predist*` npm scripts. `${os}` and `${arch}` are electron-builder's macros for the target.
+  // (src/main/engine.ts). It needs three things from the package: the uv binary for the platform
+  // being built (scripts/fetch-uv.mjs, into resources/bin/<os>-<arch>/), a wheel of this
+  // repository (scripts/build-wheel.mjs, into resources/python-wheel/), both produced by the
+  // `predist*` npm scripts, and the platform's version list (engine-versions/, D505). `${os}` and `${arch}` are electron-builder's macros for the target.
   extraResources: [
     { from: 'resources/bin/${os}-${arch}', to: 'bin', filter: ['uv', 'uv.exe'] },
-    { from: 'resources/python-wheel', to: 'python-wheel', filter: ['*.whl'] }
+    { from: 'resources/python-wheel', to: 'python-wheel', filter: ['*.whl'] },
+    { from: 'engine-versions/${os}-${arch}', to: 'engine-versions/${os}-${arch}', filter: ['requirements.txt'] }
   ],
   // Electron's own switches, closed in the packaged app (D510): left open, another program could
   // start Watchdog as a plain script runner or with Node's debugger attached, and act with its name, its
