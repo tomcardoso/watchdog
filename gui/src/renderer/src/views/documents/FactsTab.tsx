@@ -42,7 +42,7 @@ export function Passage({ f, jump, hasViewer, media }: { f: Fact; jump: Jump; ha
     return (
       <blockquote className="fact-passage">
         <span className="fact-passage-label" data-tip="Watchdog found this passage by matching the fact's names, figures and dates against the page. The model did not quote it, so read the page before relying on it.">
-          Matched passage{f.passage_page ? `, ${pageLabel(media, f.passage_page)}` : ''}{elsewhere ? ` (the fact cites ${pageLabel(media, f.page!)})` : ''}
+          Closest passage{f.passage_page ? `, ${pageLabel(media, f.passage_page)}` : ''}{elsewhere ? ` (the fact cites ${pageLabel(media, f.page!)})` : ''}
         </span>
         {f.passage}
         {page && hasViewer && (

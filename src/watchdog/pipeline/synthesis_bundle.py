@@ -54,6 +54,10 @@ def _fact_line(f: dict, ref: str, new: bool) -> str:
         bits.append(f"({f['date']})")
     bits.append(_defang(f.get("fact") or ""))
     src = _defang(f.get("title") or "")
+    # What kind of document it is says how far to trust it: a statement of claim is one side's word.
+    kind = _defang(f.get("document_type") or "")
+    if kind and kind.casefold() not in src.casefold():
+        src += f" ({kind})"
     if f.get("doc_date"):
         src += f", {f['doc_date']}"
     if f.get("page"):

@@ -72,7 +72,8 @@ SYNTHESIS = {
         "Dana Whitcombe is the Ward 4 city councillor who chairs the Planning and Procurement Committee. She "
         "moved both Council motions at the centre of this investigation: the February 8, 2022 purchase of 14 "
         "Dockside Road and the April 26, 2022 award of the Pier 9 contract {{voted 8 to 3}}{{voted 7 to 3}}. Meridian's lobbyist reported three "
-        "contacts with her between November 2021 and April 2022 {{Two of the three reported contacts}}, and she is the sister-in-law of Marcus "
+        "contacts with her between November 2021 and April 2022 {{reported a meeting with Councillor Dana Whitcombe about}}"
+        "{{reported a meeting with Whitcombe about procurement}}, and she is the sister-in-law of Marcus "
         "Teague, the former director of the company that sold the City the property {{is her brother-in-law}}.",
         "The minutes of both meetings ([[documents/council-minutes-2022-02-08|February 8]], "
         "[[documents/council-minutes-2022-04-26|April 26]]) record no declaration of interest. Whitcombe's "
@@ -107,7 +108,7 @@ SYNTHESIS = {
         "[[documents/foi-response-lot-14-appraisal|January 2023]]), $3,900,000 (what "
         "[[documents/council-minutes-2022-02-08|Council approved]]) and $4,350,000 (the "
         "[[documents/parcel-register-14-dockside-road|land title]] and the City's own payment on March 4, "
-        "2022). Council was told an appraisal supported its price {{described as the amount supported}}; the "
+        "2022 {{City paid $4,350,000 to 7714882}}). Council was told an appraisal supported its price {{described as the amount supported}}; the "
         "appraisal says otherwise {{not derived from the released appraisal}}."),
     "northgate-civil-works": (
         "Northgate Civil Works Ltd. is the Port Calder contractor that won the $48,600,000 Pier 9 marine "

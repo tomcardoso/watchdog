@@ -2411,7 +2411,7 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
     `b` (`schemas.BRIEFING`). The model writes the headline, the account, what the documents leave
     out and at most three next steps; the lines about Review and the documents' summaries are
     added here."""
-    from watchdog.pipeline import citations, entity_facts
+    from watchdog.pipeline import citations, entity_facts, support
     from watchdog.pipeline.write_vault import _defang, _defang_links, _frontmatter
     # Citations (D283): each `[f:3a9c]` the model wrote becomes a link to the fact's line in its
     # document note, through the map of the short refs the prompt showed. One the map does not
@@ -2419,10 +2419,14 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
     index = entity_facts.FactIndex(vault)
     cite_stats = citations.new_stats()
 
+    # Each fact is looked up once: `FactIndex.fact` searches the whole investigation.
+    facts = {fid: index.fact(fid) for fid in set((fact_refs or {}).values())}
+
     def cited(text) -> str:
-        return citations.render_short(_defang_links(text), fact_refs or {}, index.fact,
-                                      cite_stats)[0].strip() \
-            if isinstance(text, str) else ""
+        if not isinstance(text, str):
+            return ""
+        text = support.check_claims(_defang_links(text), fact_refs or {}, facts.get, index.entities, cite_stats)
+        return citations.render_short(text, fact_refs or {}, facts.get, cite_stats)[0].strip()
 
     def items(key: str) -> list[str]:
         return [x for x in map(cited, b.get(key) or []) if x]
