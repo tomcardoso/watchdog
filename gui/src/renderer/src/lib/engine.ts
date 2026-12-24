@@ -8,9 +8,9 @@ import type { EngineProgress, EngineStatus, EngineStep } from '@shared/api'
 import { invalidate, useEvent } from './rpc'
 
 /** Shown wherever adding documents is unavailable because setup has not finished. */
-export const ENGINE_WAIT = 'Watchdog is still setting up. You can add documents when it finishes, in a few minutes.'
+export const ENGINE_WAIT = 'Watchdog is still setting up. You can add documents when its one-time download finishes, which can take from ten minutes to more than an hour, depending on your connection.'
 /** The same, for the other actions that wait (rebuilding the search index, merging entities). */
-export const ENGINE_WAIT_OTHER = 'Watchdog is still setting up. This will be available when it finishes, in a few minutes.'
+export const ENGINE_WAIT_OTHER = 'Watchdog is still setting up. This will be available when its one-time download finishes, which can take from ten minutes to more than an hour, depending on your connection.'
 
 interface EngineSetup {
   status: EngineStatus | null

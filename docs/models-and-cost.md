@@ -88,6 +88,8 @@ When every step of a run uses `local` and the address is on this computer (`loca
 
 **Settings → Models & keys** holds a key for each provider (Claude, OpenAI, DeepSeek, Google Gemini, OpenRouter and Local model), shown masked, under **Keys**. **Paid with**, below them, chooses which key pays for what.
 
+When you save a key, Watchdog asks the provider whether it works, with a request that costs nothing, and does not save one the provider refuses. If the provider cannot be asked (you are offline, a firewall is in the way, or the model runs on your own server), the key is saved and Watchdog says it was not checked.
+
 Keys are kept in a file in Watchdog's settings folder, `credentials.json`, which only your user account can read, and each key is encrypted with your computer's secure storage: your login Keychain on a Mac, Windows' data protection, or your desktop's keyring on Linux. A key encrypted on one computer cannot be read on another; replace it there. On a Linux computer with no keyring, keys stay unencrypted in the private file, and the screen warns you.
 
 **Use a key made for Watchdog, with a spending limit.** Create a separate key for Watchdog with each provider, and give its account or project a monthly limit, so a mistake or a stolen key cannot run up an open-ended bill. In Anthropic's Claude Console, set a monthly spend limit under Settings → Billing, or put the key in its own workspace with its own limit. In OpenAI's platform, create a project for Watchdog with its own key and a hard spend limit; spend alerts only send an email. (Checked against the providers' documentation in October 2026.)

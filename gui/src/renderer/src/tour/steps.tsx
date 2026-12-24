@@ -5,7 +5,15 @@
 
 import type { ReactNode } from 'react'
 import type { TourTargets } from '@shared/api'
+import { useEngineGate } from '@renderer/lib/engine'
 import type { Route } from '@renderer/lib/store'
+
+/** The first tour often runs while the one-time download does, and Read documents is off until it
+ * ends. */
+function StillDownloading() {
+  if (useEngineGate().ready) return null
+  return <p><strong>Read documents is off for now.</strong> It turns on when Watchdog’s one-time download finishes; the bar at the bottom of the sidebar shows how far along it is. Carry on with the tour, and choose Add documents afterwards to try this step.</p>
+}
 
 export interface TourStep {
   id: string
@@ -169,6 +177,7 @@ export function tourSteps(open: { add: () => void; closeAdd: () => void }): Tour
         t.incoming.length > 0 ? (
           <>
             <p>{t.incoming.length === 1 ? 'One file is' : `${t.incoming.length} files are`} waiting to be added to this investigation. Choose Read documents to add {t.incoming.length === 1 ? 'it' : 'them'} and watch the run: Watchdog converts each file on this computer, extracts its facts, then updates the entities, the timeline and the briefing.</p>
+            <StillDownloading />
             <p>In the sample, prepared answers stand in for the AI model, so nothing is sent anywhere and it costs nothing. When the run finishes, the Overview has a new briefing, with a new contradiction to look at. With your own documents, Watchdog first shows what processing will cost and asks you to confirm they are public records.</p>
           </>
         ) : (
