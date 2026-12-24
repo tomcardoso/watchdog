@@ -28,7 +28,7 @@ from watchdog.gui import rpc, web_access
 from watchdog.gui.rpc import RpcError
 
 # `research` is a conversation from the separate Web research screen, before the web became part of
-# asking (D506). It can be read and carried on, never started.
+# asking (D507). It can be read and carried on, never started.
 MODES = ("ask", "context")
 # The models a conversation can run on (D313). Always named, never left to Claude Code, whose own
 # default can be Opus.
@@ -143,7 +143,7 @@ def build_options(session: "Session", can_use_tool):
                   tools=list(SESSION_TOOLS),
                   # Only the read-only Watchdog tools run without asking; the four that write go
                   # through `can_use_tool`, the app's permission card (D304). The web's
-                  # tools go through it too, which remembers the reporter's yes (D506).
+                  # tools go through it too, which remembers the reporter's yes (D507).
                   allowed_tools=[session_tools.tool_name(t) for t in session_tools.PREAPPROVED],
                   disallowed_tools=list(DISALLOWED_TOOLS))
     kwargs["env"] = session_auth_env(session)
@@ -311,7 +311,7 @@ def refresh_setup(vault: Path) -> None:
 def first_prompt(vault: Path, mode: str, text: str | None) -> str | None:
     """The session's opening prompt: for Ask, the query skill on the question (the bare question
     when the vault has no `/watchdog-query`, since an unknown slash command would lose it)."""
-    # Line breaks stay: a pasted list or table is unreadable as one line (D504).
+    # Line breaks stay: a pasted list or table is unreadable as one line (D505).
     text = "\n".join(line.rstrip() for line in (text or "").strip().splitlines())
     if mode != "context":
         if not text:
@@ -322,7 +322,7 @@ def first_prompt(vault: Path, mode: str, text: str | None) -> str | None:
     return "/watchdog-context"
 
 
-# Commands an earlier version had, and what each now asks for (D506), so one typed from habit or
+# Commands an earlier version had, and what each now asks for (D507), so one typed from habit or
 # suggested in an older answer still works.
 _RETIRED = {
     "watchdog-research": "Look on the web, and in the documents, for this: {}",
@@ -492,7 +492,7 @@ class Session:
         # only, never saved with the chat, so they end when the chat is closed or the app quits,
         # and a resumed chat asks again.
         self.allowed: set[str] = set()
-        # The web (D506): the addresses this conversation has been given, in `web_access.normal`
+        # The web (D507): the addresses this conversation has been given, in `web_access.normal`
         # form, and whether the reporter has said no since their last message.
         self.web_seen: set[str] = set()
         self.web_refused = False
@@ -591,7 +591,7 @@ def _entity_name(vault: Path, entity_id) -> str:
 
 
 def _web_request(tool: str, tool_input: dict, seen: set[str]) -> dict:
-    """The card for the web (D506): one yes for looking around, and one per site for an address
+    """The card for the web (D507): one yes for looking around, and one per site for an address
     that Claude put together itself."""
     given = web_access.address(tool_input)
     if tool == web_access.SEARCH or web_access.normal(given) in seen:

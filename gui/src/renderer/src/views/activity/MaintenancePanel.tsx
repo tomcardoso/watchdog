@@ -659,7 +659,7 @@ function CitationsCard() {
   )
 }
 
-// The integrity check (watchdog/health.py), which used to need a conversation to run (D506).
+// The integrity check (watchdog/health.py), which used to need a conversation to run (D507).
 function RecordsCard() {
   const vault = useApp((s) => s.project?.path) ?? ''
   const [report, setReport] = useState<RecordsReport | null>(null)

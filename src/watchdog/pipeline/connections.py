@@ -1,4 +1,4 @@
-"""Connections counted from the entity registry, for the `connections` session tool (D507).
+"""Connections counted from the entity registry, for the `connections` session tool (D508).
 
 What Find connections used to ask Claude to count by listing entities: addresses that people and
 companies share, people with a role in several organizations, and organizations that share an address
