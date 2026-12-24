@@ -248,7 +248,7 @@ def pending_contradictions(vault: Path, remap: dict) -> list[dict]:
     saved = {str(d.get("document_note") or "").removeprefix("documents/") for d in documents.values()}
     return [{**c, "entity_id": remap.get(c.get("entity_id"), c.get("entity_id"))} for c in items
             if isinstance(c, dict)
-            and all(str(c.get(k) or "").removeprefix("documents/") in saved for k in ("a_doc", "b_doc"))]
+            and all(str(c.get(k) or "").strip().removeprefix("documents/") in saved for k in ("a_doc", "b_doc"))]
 
 
 def clear_pending_contradictions(vault: Path) -> None:

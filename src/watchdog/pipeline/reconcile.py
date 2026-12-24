@@ -431,7 +431,7 @@ def _roles_digest(roles: list[dict]) -> list[dict]:
 def _staged_artifacts(vault: Path, shas: list[str]) -> list[tuple[str, dict]]:
     """Every staged extraction artifact for `shas` that still exists, parsed, paired with its
     sha. Tolerates a missing/corrupt artifact (defensive; `shas` normally comes straight from
-    `orchestrate._pending_commits`, which just listed these files) by skipping it silently —
+    `saving._pending_commits`, which just listed these files) by skipping it silently —
     the commit pass that follows will surface the same problem loudly if it matters."""
     extracted_dir = vault / ".watchdog" / "extracted"
     out = []

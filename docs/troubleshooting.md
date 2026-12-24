@@ -140,6 +140,14 @@ A document whose extraction fails is logged and set aside, and the rest of the b
 
 The full output of any run, including the reason a document failed, is under **Activity**: select the run on the **Jobs** tab. Watchdog keeps the output of the last 50 runs, including after you close the app.
 
+## A document could not be saved
+
+A run can end with "could not be saved" beside a document. The model's work on it is finished, but Watchdog could not write it into the investigation, most often because the disk or a synced folder refused the file. The other documents in the run are saved, and this one is left out of the briefing.
+
+Nothing it held is lost, and you will not pay to extract it twice. The reason is shown at the end of the run and in **Documents**, under **Staged, awaiting finishing**. Fix the cause, then run **Add documents** again.
+
+If the reason says the stored extraction was damaged, the next run extracts that document again, which is paid for like any extraction.
+
 ## The model declined to answer a document
 
 A document can fail with "the model declined to answer this request". The provider's safety checks refused the page, and they refuse it again every time, so Watchdog stops after one try instead of paying for a second. This tends to happen with pages that are not really text, such as a scan whose text came out as rows of meaningless digits or symbols. Retrying the same document with the same model will fail the same way.

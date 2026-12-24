@@ -7,8 +7,8 @@ housekeeping chores, synthesis, timeline, briefing). Everything mechanical is de
 and `write_vault.run` in the commit pass.
 
 Documents are extracted concurrently, bounded by a semaphore, and touch no committed state. Every
-vault write happens in `finalize`'s serial commit pass (`_commit_pending`, I7), after the
-exact-name fold (`_batch_exact_fold`) and the pre-commit reconciliation have settled entity ids.
+vault write happens in `finalize`'s serial commit pass (`saving._commit_pending`, I7), after the
+exact-name fold (`saving._batch_exact_fold`) and the pre-commit reconciliation have settled entity ids.
 """
 
 import asyncio
@@ -1878,8 +1878,8 @@ async def _resume_batch(vault: Path, state: dict, pinned_skill: str | None, brie
     results = []
     try:
         for sha in state["shas"]:
-            skill_text, skill_label = _batch_skill(state, sha, pinned_skill)
             try:
+                skill_text, skill_label = _batch_skill(state, sha, pinned_skill)
                 results.append(await _finish_batch_item(
                     vault, sha, collected.get(sha), skill_text, skill_label, brief, api_key,
                     model=state["model"], effort=state.get("effort"), force=force,

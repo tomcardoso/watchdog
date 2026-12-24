@@ -167,7 +167,7 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
                 Extracted, but not yet added to the investigation. The wrap-up reconciles duplicate entities, writes the notes and produces the briefing
                 {finalizing ? ` (${plural(finalizing.docs, 'document')}, ${plural(finalizing.entities, 'entity', 'entities')})` : ''}. It is safe to run more than once, and nothing staged is ever discarded.
               </p>
-              {staged.length > 0 && <FileList rows={staged.map((q) => ({ key: q.sha, name: q.filename, why: q.page_count ? plural(q.page_count, 'page') : null }))} />}
+              {staged.length > 0 && <FileList rows={staged.map((q) => ({ key: q.sha, name: q.filename, why: q.reason ? `Could not be saved: ${q.reason}` : q.page_count ? plural(q.page_count, 'page') : null, err: !!q.reason }))} />}
               <div className="pipe-actions"><Button size="sm" variant="primary" disabled={!engine.ready} onClick={() => openAdd()}>Finish them</Button></div>
             </div>
           )}
