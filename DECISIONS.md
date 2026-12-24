@@ -612,7 +612,7 @@ No migration: a record from before this holds a whole path, which `locate` reads
 
 Tradeoff: a stop between the two steps shows one document both as waiting to be read and as ready until the next reading. A stranded file's sidecar was already gone, so its details are not brought back.
 
-### D504 — A release carries the exact library versions it was tested with
+### D505 — A release carries the exact library versions it was tested with
 
 *2026-12-24.* The app used to work out library versions on each reporter's computer, so a new install got whatever was newest that day. On 17 December PyTorch 2.16 removed a function GLiNER needs, and every install lost name detection without saying so, until a new GLiNER on 24 December happened to fix it. Each installer now carries a list for its platform with one version of every library and the hashes of its files (`gui/engine-versions/`), and installs nothing else; the Reading check builds that engine on all four platforms and reads a PDF, a scan, a Word file and a recording before the list is merged. The lists skip versions less than a week old, except Anthropic's libraries and PyTorch. Setup also loads each library, not only its files, and says which one is broken.
 
@@ -620,13 +620,13 @@ An Intel Mac gets its own, older set: PyTorch's last build for it needs NumPy 1,
 
 Tradeoff: a fix to a library, security ones included, reaches reporters only with a Watchdog release, so the lists have to be updated for each one. An update that changes the lists downloads more than the app itself. No migration: nothing in an investigation changes.
 
-### D505 — Nothing is published until its installers have been installed and have read real files
+### D506 — Nothing is published until its installers have been installed and have read real files
 
 *2026-12-24.* A release was tested from source, with the document libraries missing, so no check ever saw the program a reporter downloads. App release now installs each installer it built on a fresh Mac (Apple silicon and Intel), Windows and Linux computer, waits for setup, and reads a PDF, a scan, a Word file and a recording with the installed engine. A warning during setup counts as a failure, because a reporter would be missing that piece. A test build runs the same check, which makes it the pass or fail for a release candidate.
 
 Tradeoff: a release takes about half an hour longer, and a failed download or a missing Mac runner can hold it up until the job is run again. The check calls no AI service, so it says nothing about extraction.
 
-### D506 — Every stable release opens with a short written account
+### D507 — Every stable release opens with a short written account
 
 *2026-12-24.* A list of pull requests doesn't tell a reporter what a release means for them. The account and the list live in `release-notes/<version>.md`, written with the version bump; the tests and App release refuse a stable version without them. They are a file because a release's page can't always be edited after it is published.
 
