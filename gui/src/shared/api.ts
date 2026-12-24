@@ -1381,6 +1381,8 @@ export interface EngineProgress {
   state: EngineState
   /** The phase the run is in (or ended in). */
   phase: 1 | 2 | null
+  /** Documents can be added: everything but the search reranker is in place. */
+  reading: boolean
   steps: EngineStep[]
   log: string[]
   error: string | null
@@ -1390,8 +1392,11 @@ export interface EngineStatus {
   state: 'missing' | 'outdated' | 'ready' | 'installing' | 'failed' | 'cancelled'
   /** Phase 1 (what the app needs to open): 'ready' when installed and matching the app. */
   engine: 'missing' | 'outdated' | 'ready'
-  /** Phase 2 too: every library and the model step. Adding documents waits for this. */
+  /** Phase 2 too: every library and the model step. */
   complete: boolean
+  /** Everything that reads documents is in place; the search reranker may still be downloading.
+   * Adding documents waits for this. */
+  reading: boolean
   dir: string
   installedVersion: string | null
   bundledVersion: string | null
@@ -1406,7 +1411,7 @@ export interface EngineStatus {
   /** ~/.watchdog/config.json exists: the existing signal that setup has been done. */
   setupConfigExists: boolean
   /** The current (or last) run, so a screen opened mid-install can catch up. */
-  run: { id: number; state: EngineState; phase: 1 | 2 | null; steps: EngineStep[]; log: string[]; error: string | null }
+  run: { id: number; state: EngineState; phase: 1 | 2 | null; reading: boolean; steps: EngineStep[]; log: string[]; error: string | null }
 }
 
 // ── the bridge exposed on window.watchdog by the preload script ──────────────

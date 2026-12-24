@@ -8,7 +8,8 @@ test('failures are explained, with a link to the guide', async () => {
     await go({ view: 'documents' })
     const head = page.locator('.pipe-head')
     await expect(head).toContainText('Not yet added')
-    if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
+    // A document that failed opens the strip by itself, a moment after it is drawn.
+    await expect(head).toHaveAttribute('aria-expanded', 'true')
     const group = page.locator('.pipe-group', { hasText: 'Could not be processed' })
     await expect(group).toContainText('Its text may be too faint or garbled to read')
     await expect(page.locator('.pipe')).not.toContainText('post-flight')
