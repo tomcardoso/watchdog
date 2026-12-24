@@ -94,7 +94,7 @@ needs a signed macOS build to install updates.
 ## Electron's switches
 
 The packaged app closes the switches that would let another program run it as a plain Node process
-or attach Node's debugger, and checks its own code file (`electronFuses`, D505). They are set before
+or attach Node's debugger, and checks its own code file (`electronFuses`, D507). They are set before
 signing. To read them from a built app: `npx electron-fuses read --app <path to Watchdog.app>`.
 
 ## Updates
