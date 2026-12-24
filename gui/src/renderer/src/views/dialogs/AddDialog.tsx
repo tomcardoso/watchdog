@@ -14,6 +14,8 @@ import {
 } from 'lucide-react'
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Badge, Button, Callout, Empty, Field, Modal, Skeleton, Spinner, Switch } from '@renderer/components/ui'
+import { GuideLink } from '@renderer/components/GuideLink'
+import { documentFailure, runFailure, type RunResult } from '@renderer/lib/failure'
 import { basename, fmtCost, plural } from '@renderer/lib/format'
 import { showAddFlow, startJob, stopJob, waitForJob, waitingText } from '@renderer/lib/jobs'
 import { useEngineGate } from '@renderer/lib/engine'
@@ -1067,7 +1069,7 @@ function RunDetail({ job }: { job: Job }) {
             <DocState state={d.state} />
             <span className="grow truncate" title={d.filename}>{d.filename}</span>
             {/* The state never gives way to a long name: only the name is shortened. */}
-            <span className="faint truncate" style={{ flex: 'none', maxWidth: 220 }}>{d.detail ?? stateLabel(d.state)}</span>
+            <span className="faint truncate" style={{ flex: 'none', maxWidth: 220 }}>{documentFailure(d.detail)?.title ?? d.detail ?? stateLabel(d.state)}</span>
           </li>
         ))}
       </ul>
@@ -1102,7 +1104,9 @@ function RunStep({ vault, job, done, autoNote, onHeld }: { vault: string; job?: 
   const openPath = useApp((s) => s.project?.path)
   const ok = job?.state === 'done'
   const { data: summary } = useRpc('vault.summary', done && ok ? { vault } : null, { staleTime: 0 })
-  const tail = (useApp((s) => (job ? s.jobs[job.id]?.log : undefined)) ?? []).slice(-40)
+  const log = useApp((s) => (job ? s.jobs[job.id]?.log : undefined)) ?? []
+  const tail = log.slice(-40)
+  const why = done && job && !ok ? runFailure(job.result as RunResult | null, lastError(log)) : null
   return (
     <div className="col gap-16">
       {autoNote && <Callout tone="info">{autoNote}</Callout>}
@@ -1138,17 +1142,22 @@ function RunStep({ vault, job, done, autoNote, onHeld }: { vault: string; job?: 
               {spendingStop(job)} Nothing is lost.
             </Callout>
           )}
-          {!ok && job.exit_code === 2 && !spendingStop(job) && (
-            <Callout tone="warning" title="Paused, and safe to resume">
-              The run stopped partway, for example at a rate limit or while a batch is being processed. Nothing is lost. Run Add again to continue.
-            </Callout>
-          )}
-          {!ok && job.state === 'failed' && job.exit_code !== 2 && (
+          {!ok && job.state === 'failed' && !spendingStop(job) && (
             <>
-              <Callout tone="danger" title="The run did not finish">
-                The output below says why. Documents already extracted are kept; fix the cause, then run Add again, ticking the box to retry any documents that failed.
+              <Callout
+                tone={job.exit_code === 2 ? 'warning' : 'danger'}
+                title={why?.title ?? (job.exit_code === 2 ? 'Paused, and safe to resume' : 'The run did not finish')}
+                action={why?.fix === 'keys' ? <Button size="sm" onClick={() => { useApp.getState().closeAdd(); navigate({ view: 'settings', tab: 'auth' }) }}>Open Models & keys</Button> : undefined}
+              >
+                {why?.body ?? (job.exit_code === 2
+                  ? 'The run stopped partway. Nothing is lost. Choose Add again to continue.'
+                  : `${lastError(log) || 'Something stopped the run.'} Documents already read are kept. Once the cause is fixed, choose Add again.`)}
+                {why?.guide && <> <GuideLink href={why.guide}>What to do</GuideLink></>}
               </Callout>
-              <div className="log add-log" ref={(el) => el?.scrollTo({ top: el.scrollHeight })}>{tail.map((l, i) => <div key={i} className={l.stream === 'err' ? 'err' : undefined}>{l.text}</div>)}</div>
+              <details className="add-more">
+                <summary>Show the run’s output</summary>
+                <div className="log add-log">{tail.map((l, i) => <div key={i} className={l.stream === 'err' ? 'err' : undefined}>{l.text}</div>)}</div>
+              </details>
             </>
           )}
         </>

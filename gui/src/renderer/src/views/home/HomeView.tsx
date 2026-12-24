@@ -16,6 +16,7 @@ import { fmtDate, fmtNum, fmtRelative, plural } from '@renderer/lib/format'
 import { runAction, startJob, useJobRunningIn } from '@renderer/lib/jobs'
 import { runLockState, type RunLockState } from '@renderer/lib/runlock'
 import { useEngineGate } from '@renderer/lib/engine'
+import { documentFailure } from '@renderer/lib/failure'
 import { EngineWait } from '@renderer/components/EngineWait'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
@@ -559,7 +560,7 @@ function InProgress({ s, failedDocs }: { s: Summary; failedDocs: { sha: string; 
           {failedDocs.slice(0, 8).map((f) => (
             <li key={f.sha}>
               <span className="truncate">{f.filename}</span>
-              {f.reason && <span className="faint clamp-2">{f.reason}</span>}
+              {f.reason && <span className="faint clamp-2" title={f.reason}>{documentFailure(f.reason)?.body ?? f.reason}</span>}
             </li>
           ))}
           {failedDocs.length > 8 && <li className="faint">and {failedDocs.length - 8} more</li>}

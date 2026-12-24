@@ -6,6 +6,8 @@
 import { AlertTriangle, ChevronRight, Copy, FileWarning, Hourglass, Inbox, Laptop, Loader, RotateCw, Trash2, TriangleAlert, Workflow } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Badge, Button, Modal } from '@renderer/components/ui'
+import { documentFailure } from '@renderer/lib/failure'
+import { GuideLink } from '@renderer/components/GuideLink'
 import { fmtBytes, plural } from '@renderer/lib/format'
 import { runAction } from '@renderer/lib/jobs'
 import { runLockState } from '@renderer/lib/runlock'
@@ -17,20 +19,28 @@ import type { PipelineState, SetAsideFolder } from '@shared/api'
 import { EditDetailsButton, type DetailsTarget } from './EditDetails'
 
 const SHOW = 40
+const UNREADABLE = 'https://tomcardoso.github.io/watchdog/troubleshooting.html#a-file-could-not-be-read'
 
-function FileList({ rows }: { rows: { key: string; name: string; why?: string | null; err?: boolean; edit?: DetailsTarget }[] }) {
+function FileList({ rows }: { rows: { key: string; name: string; why?: string | null; note?: { text: string; guide?: string; raw: string }; edit?: DetailsTarget }[] }) {
   return (
     <div className="pipe-files selectable">
       {rows.slice(0, SHOW).map((r) => (
         <div className="pipe-file" key={r.key}>
           <span className="name truncate" title={r.name}>{r.name}</span>
-          {r.why && <span className={'why truncate' + (r.err ? ' err' : '')} title={r.why}>{r.why}</span>}
+          {r.why && <span className="why truncate" title={r.why}>{r.why}</span>}
           {r.edit && <EditDetailsButton small target={r.edit} label={r.name} />}
+          {r.note && <span className="note" title={r.note.raw}>{r.note.text}{r.note.guide && <> <GuideLink href={r.note.guide}>What to do</GuideLink></>}</span>}
         </div>
       ))}
       {rows.length > SHOW && <div className="pipe-more">and {rows.length - SHOW} more</div>}
     </div>
   )
+}
+
+/** Why a file is here, in plain words where Watchdog knows them; the recorded reason is on hover. */
+function failureNote(reason: string | null | undefined, none: string) {
+  const f = documentFailure(reason)
+  return { text: f?.body ?? reason ?? none, guide: f?.guide, raw: reason ?? none }
 }
 
 export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
@@ -67,10 +77,10 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
     setBusy('requeue')
     try {
       await runAction('requeue', {})
-      toast({ kind: 'success', title: 'Moved back into the queue', body: 'Run Add documents to extract them again.' })
+      toast({ kind: 'success', title: 'Put back with the documents waiting', body: 'Add documents again when you want them retried.' })
       invalidate('vault.', 'projects.', 'ingest.')
     } catch (e) {
-      toast({ kind: 'error', title: 'Could not requeue', body: errorMessage(e) })
+      toast({ kind: 'error', title: 'Could not put them back', body: errorMessage(e) })
     } finally {
       setBusy(null)
     }
@@ -110,10 +120,10 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
       <button className="pipe-head" aria-expanded={expanded} onClick={toggle}>
         <ChevronRight />
         <Workflow style={{ color: 'var(--text-2)' }} />
-        <span className="pipe-title">Pipeline</span>
+        <span className="pipe-title">Not yet added</span>
         <span className="pipe-summary">
           {p.incoming.length > 0 && <Badge icon={Inbox}>{p.incoming.length} waiting</Badge>}
-          {waiting.length > 0 && <Badge icon={Hourglass}>{waiting.length} to extract</Badge>}
+          {waiting.length > 0 && <Badge icon={Hourglass}>{waiting.length} to send</Badge>}
           {(staged.length > 0 || finalizing) && <Badge icon={Hourglass}>{finalizing?.docs ?? staged.length} to finish</Badge>}
           {p.failed.length > 0 && <Badge tone="danger" icon={AlertTriangle}>{p.failed.length} failed</Badge>}
           {p.chew_failed.length > 0 && <Badge tone="warning" icon={FileWarning}>{p.chew_failed.length} unreadable</Badge>}
@@ -153,8 +163,8 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
 
           {waiting.length > 0 && (
             <div className="pipe-group">
-              <div className="pipe-group-head"><Hourglass style={{ color: 'var(--text-2)' }} />Read, awaiting extraction <span className="n">{waiting.length}</span></div>
-              <p>Converted to text on this computer and queued. The model hasn't extracted facts from them yet.</p>
+              <div className="pipe-group-head"><Hourglass style={{ color: 'var(--text-2)' }} />Read, waiting for the model <span className="n">{waiting.length}</span></div>
+              <p>Converted to text on this computer. The model has not read them yet.</p>
               <FileList rows={waiting.map((q) => ({ key: q.sha, name: q.filename, why: q.page_count ? plural(q.page_count, 'page') : null, edit: { sha: q.sha } }))} />
               <div className="pipe-actions"><Button size="sm" variant="primary" disabled={!engine.ready} onClick={() => openAdd()}>Extract them</Button></div>
             </div>
@@ -162,10 +172,10 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
 
           {(staged.length > 0 || finalizing) && (
             <div className="pipe-group">
-              <div className="pipe-group-head"><Hourglass style={{ color: 'var(--text-2)' }} />Staged, awaiting finishing <span className="n">{finalizing?.docs ?? staged.length}</span></div>
+              <div className="pipe-group-head"><Hourglass style={{ color: 'var(--text-2)' }} />Read by the model, waiting to be written up <span className="n">{finalizing?.docs ?? staged.length}</span></div>
               <p>
-                Extracted, but not yet added to the investigation. The wrap-up reconciles duplicate entities, writes the notes and produces the briefing
-                {finalizing ? ` (${plural(finalizing.docs, 'document')}, ${plural(finalizing.entities, 'entity', 'entities')})` : ''}. It is safe to run more than once, and nothing staged is ever discarded.
+                Their facts are kept but not yet in the investigation. Finishing merges duplicate entities, writes the notes and produces the briefing
+                {finalizing ? ` (${plural(finalizing.docs, 'document')}, ${plural(finalizing.entities, 'entity', 'entities')})` : ''}. It is safe to run more than once, and nothing is lost.
               </p>
               {staged.length > 0 && <FileList rows={staged.map((q) => ({ key: q.sha, name: q.filename, why: q.page_count ? plural(q.page_count, 'page') : null }))} />}
               <div className="pipe-actions"><Button size="sm" variant="primary" disabled={!engine.ready} onClick={() => openAdd()}>Finish them</Button></div>
@@ -174,14 +184,14 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
 
           {p.failed.length > 0 && (
             <div className="pipe-group">
-              <div className="pipe-group-head"><AlertTriangle style={{ color: 'var(--danger)' }} />Failed extraction <span className="n">{p.failed.length}</span></div>
+              <div className="pipe-group-head"><AlertTriangle style={{ color: 'var(--danger)' }} />Could not be processed <span className="n">{p.failed.length}</span></div>
               <p>
-                These were set aside so the rest of the batch could finish. Requeue moves them back into the queue without running them. Retry puts them back and runs them again.
+                These were set aside so the rest of the batch could finish. Retry sends them to the model again now. Put back leaves them waiting for the next time you add documents.
               </p>
-              <FileList rows={p.failed.map((f) => ({ key: f.sha, name: f.filename, why: f.reason ?? 'No reason recorded. See Activity for the run output.', err: true }))} />
+              <FileList rows={p.failed.map((f) => ({ key: f.sha, name: f.filename, note: failureNote(f.reason, 'No reason was recorded. Activity has the run’s output.') }))} />
               <div className="pipe-actions">
                 <Button size="sm" variant="primary" icon={RotateCw} disabled={!engine.ready} onClick={() => window.dispatchEvent(new CustomEvent('wd:add', { detail: { retry: true } }))}>Retry</Button>
-                <Button size="sm" loading={busy === 'requeue'} disabled={!engine.ready} onClick={requeue}>Requeue</Button>
+                <Button size="sm" loading={busy === 'requeue'} disabled={!engine.ready} onClick={requeue}>Put back</Button>
               </div>
             </div>
           )}
@@ -190,9 +200,9 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
             <div className="pipe-group">
               <div className="pipe-group-head"><FileWarning style={{ color: 'var(--warning)' }} />Couldn't be read <span className="n">{p.chew_failed.length}</span></div>
               <p>
-                Watchdog could not convert these to text, so they were set aside. Common causes are a password-protected PDF, a corrupted file or an unsupported format; the run's output in Activity gives the reason. If you fixed the file (removed the password, or downloaded or exported it again), remove these and add the fixed copy. Try again reads the same files again, for a cause that has passed, such as a download that failed.
+                Watchdog could not convert these to text, so they were set aside. Common causes are a password-protected PDF, a corrupted file or an unsupported format. If you fixed the file (removed the password, or downloaded or exported it again), remove these and add the fixed copy. Try again reads the same files again, for a cause that has passed, such as a download that failed.
               </p>
-              <FileList rows={p.chew_failed.map((f) => ({ key: f.path, name: f.name, why: f.reason ?? fmtBytes(f.size), err: !!f.reason }))} />
+              <FileList rows={p.chew_failed.map((f) => ({ key: f.path, name: f.name, why: f.reason ? null : fmtBytes(f.size), note: f.reason ? { text: f.reason, guide: UNREADABLE, raw: f.reason } : undefined }))} />
               <div className="pipe-actions">
                 <Button size="sm" variant="primary" icon={RotateCw} loading={busy === 'unreadable-retry'} disabled={!engine.ready} onClick={retryUnreadable}>Try again</Button>
                 <Button size="sm" icon={Trash2} onClick={() => setConfirmRemove('failed')}>Remove</Button>
@@ -204,7 +214,7 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
             <div className="pipe-group">
               <div className="pipe-group-head"><Copy style={{ color: 'var(--text-2)' }} />Set aside <span className="n">{p.skipped.length}</span></div>
               <p>
-                Neither is an error. A file byte-identical to one already added is set aside rather than processed twice. A file with no readable text, even after OCR, is set aside too. Open the original to check a very poor scan. Remove clears this list; the documents already added are not touched.
+                Neither is an error. An exact copy of a document already added is set aside rather than processed twice. A file with no readable text, even after OCR, is set aside too. Open the original to check a very poor scan. Remove clears this list; the documents already added are not touched.
               </p>
               <FileList rows={p.skipped.map((f) => ({ key: f.path, name: f.name, why: f.reason ?? 'no readable text' }))} />
               <div className="pipe-actions">
