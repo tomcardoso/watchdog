@@ -665,7 +665,7 @@ function ChooseStep({ paths, setPaths, pf, loading, retry, setRetry, options, se
         {showOpts && <OptionsForm options={options} setOptions={setOptions} />}
       </section>}
 
-      {/* Files not read yet can't be priced; the confirmation always shows the cost (D500). */}
+      {/* Files not read yet can't be priced; the confirmation always shows the cost. */}
       {!pf?.sample && pf && pf.queued - pf.staged <= 0 && (paths.length > 0 || pf.incoming > 0) && (
         <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>Once the files are read, Watchdog shows what processing them is likely to cost, before you confirm.</div>
       )}

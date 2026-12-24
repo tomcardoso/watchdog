@@ -45,11 +45,11 @@ def run_timing(calls: list[dict]) -> dict | None:
     docs = {c.get("filename") for c in ext if c.get("task") in _DOC_TASKS and c.get("filename")}
     if not docs or any(c.get("batch_id") for c in ext):
         return None
-    extract_s = usage.wallspan(ext)
+    extract_s = usage.wall_span(ext)
     if not extract_s or extract_s <= 0:
         return None
     post = [c for c in calls if usage.STAGE.get(c.get("task")) == "finalizer"]
-    post_s = usage.wallspan(post) if post else None
+    post_s = usage.wall_span(post) if post else None
     first = next(c for c in ext if c.get("task") in _DOC_TASKS)
     return {"docs": len(docs), "extract_s": extract_s, "post_s": post_s if post_s and post_s > 0 else None,
             "model": first.get("model"), "backend": first.get("backend")}
