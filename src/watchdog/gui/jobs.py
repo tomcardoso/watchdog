@@ -403,7 +403,7 @@ class JobManager:
 
     def forget(self, vault: Path) -> int:
         """Drop the finished jobs of an investigation just deleted, whose records are gone from
-        `log_dir()` (`traces.forget`), so the app stops listing them (D501)."""
+        `log_dir()` (`traces.forget`), so the app stops listing them (D503)."""
         with self.lock:
             ids = [j.id for j in self.jobs.values()
                    if j.state != "running" and j.vault is not None and str(j.vault) == str(vault)]
