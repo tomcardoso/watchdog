@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac (Apple silicon), os: macos-latest, artifact: app-macOS-arm64, file: "Watchdog-*-arm64.dmg" }
+          - { name: Mac (Apple silicon), os: macos-26, artifact: app-macOS-arm64, file: "Watchdog-*-arm64.dmg" }
           - { name: Mac (Intel), os: macos-15-intel, artifact: app-macOS-x64, file: "Watchdog-*-x64.dmg" }
           - { name: Windows, os: windows-latest, artifact: app-Windows, file: "Watchdog-Setup-*.exe" }
           - { name: Linux, os: ubuntu-latest, artifact: app-Linux, file: "Watchdog-*.AppImage" }

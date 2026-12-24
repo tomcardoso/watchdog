@@ -12,7 +12,7 @@ on:
       platform:
         description: Platform to test
         type: choice
-        options: [all, linux, windows, macos-arm64, macos-x64, macos-15, macos-26]
+        options: [all, linux, windows, macos-arm64, macos-x64, macos-15]
         default: all
   workflow_call:
     inputs:
@@ -27,9 +27,10 @@ jobs:
       matrix:
         platform: ${{ fromJSON(inputs.platform == 'all' && '["macos-arm64", "macos-x64", "windows", "linux"]' || format('["{0}"]', inputs.platform)) }}
     name: ${{ matrix.platform }}
-    # macos-x64 runs on an Intel runner, so the x64 app is the one tested. The numbered ones are
-    # Apple silicon on one macOS version, to run by hand: `all` leaves them out.
-    runs-on: ${{ fromJSON('{"macos-arm64":"macos-latest","macos-x64":"macos-15-intel","macos-15":"macos-15","macos-26":"macos-26","windows":"windows-latest","linux":"ubuntu-latest"}')[matrix.platform] }}
+    # macos-x64 runs on an Intel runner, so the x64 app is the one tested. macos-15 is
+    # Apple silicon on the older macOS, to run by hand: `all` leaves it out. macos-26 is named because
+    # jobs asking for macos-latest, the same machines, were left waiting while it got one.
+    runs-on: ${{ fromJSON('{"macos-arm64":"macos-26","macos-x64":"macos-15-intel","macos-15":"macos-15","windows":"windows-latest","linux":"ubuntu-latest"}')[matrix.platform] }}
     timeout-minutes: 20
     permissions:
       contents: read
