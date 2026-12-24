@@ -1,7 +1,7 @@
 """Token, cost and latency of an investigation's runs, as Activity → Usage shows them.
 
 Reads `.watchdog/registry/usage/usage-<ts>.json` (D50) and groups calls by stage (classifier,
-extractor, finalizer, plus Ask Claude and web research sessions). Cost comes from each record, as
+extractor, finalizer, plus Ask Claude sessions). Cost comes from each record, as
 computed by `model_client` at call time."""
 
 import json
@@ -339,7 +339,7 @@ def run_totals(calls: list[dict]) -> dict:
 
 def only_local_models(vault: Path) -> bool:
     """Whether every model call recorded for the investigation went to a self-hosted model, so none
-    of its text has been sent to an AI provider (D510). False with no calls recorded: there is then
+    of its text has been sent to an AI provider (D514). False with no calls recorded: there is then
     nothing to show the reporter chose to keep it that way."""
     from watchdog.model_client import provider_for_backend
     from watchdog.pipeline.orchestrate import usage_files

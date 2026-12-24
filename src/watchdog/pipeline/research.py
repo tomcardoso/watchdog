@@ -1,6 +1,6 @@
-"""Web research capture — the deterministic egress gate for /watchdog-research (D45, I5).
+"""Web source capture — the deterministic egress gate for sources kept in a conversation (D45, D509, I5).
 
-The research skill curates URLs; this module turns each into a sanitized file under `incoming/`,
+A conversation proposes URLs and the reporter keeps them; this module turns each into a sanitized file under `incoming/`,
 so web findings go through chew and dig like any other document.
 
 - **URLs are validated before any connection**: http/https only, and no host that resolves to
@@ -60,7 +60,7 @@ _MAX_BYTES_DEFAULT = 20 * 1024 * 1024  # 20 MiB — caps both the network read a
 _MAX_REDIRECTS = 5
 _TIMEOUT = 30
 
-# What a website is told about who is asking (D508). By default an ordinary browser: a site being
+# What a website is told about who is asking (D512). By default an ordinary browser: a site being
 # looked into keeps a log, and a name of Watchdog's own there says an investigation is under way.
 # The reporter can choose to be named instead (`identify_downloads`).
 _NAMED_AGENT = "watchdog-research/1.0 (+https://github.com/tomcardoso/watchdog)"
@@ -227,7 +227,7 @@ def sanitize_html(text: str) -> str:
     produces it, so it never reaches this function.
 
     The address of every image goes too, or opening the saved page would ask the site for it and
-    show its owner that someone is looking again (D508)."""
+    show its owner that someone is looking again (D512)."""
     return nh3.clean(text, attribute_filter=lambda tag, attr, value: None if attr == "src" else value)
 
 
@@ -259,7 +259,7 @@ _IMAGE_TAG = re.compile(r"<(?=/?(?:img|image|picture|source|svg|iframe|embed|obj
 def no_images(text: str) -> str:
     """`text` with Markdown images turned into plain links and HTML that loads something broken up.
     Watchdog's own screens show no outside image, but Obsidian loads one as soon as a note is open:
-    a document could plant an address in a summary that reports back when it is read (D508)."""
+    a document could plant an address in a summary that reports back when it is read (D512)."""
     return _IMAGE_TAG.sub("< ", text.replace("![", "["))
 
 
@@ -503,7 +503,7 @@ def read_queue_text(vault: Path) -> str | None:
 
 def pending_count(vault: Path) -> int:
     """Count queued URLs not yet tried, the ones the Overview offers to download. A URL whose
-    download failed stays queued for a retry but is not counted (D346): Web research lists it."""
+    download failed stays queued for a retry but is not counted (D346): Ask Claude lists it."""
     text = read_queue_text(vault)
     if not text:
         return 0
@@ -592,7 +592,7 @@ def remove_queued(vault: Path, urls) -> int:
 
 
 # Why a queued URL failed to download, kept beside the queue (D346): `{url: {"error", "attempts",
-# "last"}}`. The queue itself stays a plain TSV; this only lets Web research
+# "last"}}`. The queue itself stays a plain TSV; this only lets the app
 # tell a source never tried from one that failed, so a failure isn't shown as "queued" forever.
 FAILURES_REL = Path(".watchdog") / "research" / "failed.json"
 

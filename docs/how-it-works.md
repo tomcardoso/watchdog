@@ -171,10 +171,10 @@ Your investigation is a folder on your computer, and Watchdog has no server of i
 |---|---|---|
 | Adding documents: processing | The extracted text of each document, the details and notes you typed about it, and the investigation's brief, `context.md`. Never the file itself. | The provider of the model you chose |
 | Adding documents: post-processing | Facts, names and short quoted excerpts from the investigation's documents, and the brief | The provider of the model you chose |
-| **Ask Claude** and **Web research** | Your questions, the instructions and brief, and whatever Claude reads to answer: pages and passages of documents, facts, entity and document notes, saved pages, files in `context/`, and sometimes a picture of a page | Anthropic, always, whichever model read the documents |
+| **Ask Claude** | Your questions, the instructions and brief, and whatever Claude reads to answer: pages and passages of documents, facts, entity and document notes, saved pages, files in `context/`, and sometimes a picture of a page | Anthropic, always, whichever model read the documents |
 | Claude searches the web | The words searched for | Anthropic, which runs the search |
 | Claude reads a web page, or queries public data | The address, which can hold search terms | The website. Anthropic is told the name of a site before Claude opens a page on it |
-| You download links or research sources | The address, from your own internet connection ([what the site can see](using-watchdog.md#what-the-site-can-see)) | The website |
+| You download links, or keep web sources from a conversation | The address, from your own internet connection ([what the site can see](using-watchdog.md#what-the-site-can-see)) | The website |
 | You save a page to the Wayback Machine, or turn that on for sources | The page's address | The Internet Archive |
 | Setup and updates | A request for the file, and nothing about your investigations | GitHub and the services that host Watchdog's libraries and models |
 

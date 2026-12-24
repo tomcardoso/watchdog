@@ -1,7 +1,7 @@
 // Disk cache for document thumbnails. The renderer draws a first page once (pdf.js) and hands the
 // PNG here; later visits read it back instead of re-rendering the PDF. They are pictures of the
 // reporter's documents, so they go with the investigation (forgetThumbs) and none is kept longer
-// than KEEP_DAYS, which also clears those of investigations deleted before (D507).
+// than KEEP_DAYS, which also clears those of investigations deleted before (D511).
 
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

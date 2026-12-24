@@ -650,9 +650,9 @@ SETTINGS = {
         "default": False,
     },
     "wayback_save": {
-        "short": "Also save each research source to the Wayback Machine (default: false)",
+        "short": "Also save each web source to the Wayback Machine (default: false)",
         "help": (
-            "When enabled, web research submits every source it downloads to the Internet\n"
+            "When enabled, Watchdog submits every web source it downloads to the Internet\n"
             "  Archive's Wayback Machine (Save Page Now), and records the resulting snapshot URL in\n"
             "  each source's provenance sidecar — a permanent, citable copy that survives if the\n"
             "  original page later changes or is taken down. Off by default, and a no-op until both\n"
@@ -740,17 +740,6 @@ SETTINGS = {
         "min": 0.0,
         "max": 10000.0,
     },
-    "research_cost_limit_usd": {
-        "short": "Most one Web research conversation may cost, in US dollars (default: 10; 0 for no limit)",
-        "help": (
-            "The same limit as ask_cost_limit_usd, for Web research conversations, which read and\n"
-            "  search the web and usually cost more. Set to 0 for no limit. Default: 10."
-        ),
-        "type": "float",
-        "default": 10.0,
-        "min": 0.0,
-        "max": 10000.0,
-    },
     # ── Privacy ───────────────────────────────────────────────────────────────
     "telemetry": {
         "short": "Record every model call in ~/.watchdog/telemetry.db (default: true)",
@@ -822,12 +811,12 @@ SECTIONS = [
      ["dup_threshold", "shingle_size"]),
     ("Search", "Local semantic search over the source corpus.",
      ["embed_model", "rerank_model"]),
-    ("Web archiving", "How Watchdog appears to the sites it downloads from, and saving sources to the Wayback Machine.",
+    ("Web archiving", "How Watchdog appears to the sites it downloads from, and saving web sources to the Wayback Machine.",
      ["identify_downloads", "wayback_save", "wayback_access_key", "wayback_secret_key"]),
     ("Verification", "How your checks of individual facts are recorded.",
      ["reporter_name"]),
     ("Conversations", "What one conversation with Claude may cost, and whether it may read your own notes.",
-     ["ask_cost_limit_usd", "research_cost_limit_usd", "claude_reads_notes"]),
+     ["ask_cost_limit_usd", "claude_reads_notes"]),
     ("Privacy", "The local record of model calls across your investigations.",
      ["telemetry"]),
     ("Troubleshooting", "Information to help diagnose a problem with processing.",
