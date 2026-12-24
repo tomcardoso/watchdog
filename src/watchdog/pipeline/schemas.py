@@ -351,7 +351,7 @@ BRIEFING = _obj(
     ["headline", "account", "not_shown", "next_steps"],
 )
 
-# Semantic dedup of timeline events that share a date, several dates to a call (D507). The model
+# Semantic dedup of timeline events that share a date, several dates to a call (D521). The model
 # returns `groups` — one per event that others restate, each `{keep, duplicates}` naming the number
 # to keep and the pure restatements that fold into it; the rest are left out. Python re-selects from
 # the original objects (which already carry page/basis/source_sha256) and unions each group's entity

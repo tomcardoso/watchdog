@@ -638,7 +638,7 @@ Extracting one document at a time and submitting a discounted batch each had the
 
 No migration: the new file exists only between a save and the steps after it.
 
-### D507 — The timeline asks only about events that could be the same, many dates to a call
+### D521 — The timeline asks only about events that could be the same, many dates to a call
 
 *2026-12-24.* Every date named by two documents was one model call, most of it fixed instructions: 500 made-up documents shared about 3,100 dates. An event is now compared only with events of other documents that share an entity, a name in its wording or a figure (the date itself doesn't count), and about 100 events go in a call, whichever dates they fall on. The model names only the events that have a restatement. A group reaching across two dates is ignored. Months that hold both month-dated and day-dated events were compared again on every run; one whose events are unchanged no longer is. These calls keep to the subscription's limit, and a failed one is reported instead of passing in silence.
 
@@ -646,7 +646,7 @@ No migration: each investigation's months are compared once more, then marked.
 
 Tradeoff: two accounts of one event with no name or figure in common both stay on the timeline. How the model does with many dates in one call has not been measured; the instructions still say to keep both when unsure, so the likely cost is a repeat, not a lost event.
 
-### D508 — Of a long record, new facts are checked against the 200 closest stored ones
+### D522 — Of a long record, new facts are checked against the 200 closest stored ones
 
 *2026-12-24.* Every stored fact of a recurring entity went back to the model whenever a document named it, so checking ten documents against a large investigation could cost more than reading them, and the cost grew with every document added. An entity with more than 200 stored facts now has the closest ones sent: up to 25 for each new fact, by shared words, figures, dates and entities, rare ones counting most, filled up to 200 with the next closest. The model is told how many are missing. **Re-check contradictions** still compares every fact.
 

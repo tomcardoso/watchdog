@@ -1,4 +1,4 @@
-"""Which of an entity's stored facts new ones are checked against (D508).
+"""Which of an entity's stored facts new ones are checked against (D522).
 
 An entity named in hundreds of documents holds thousands of facts, and sending them all for every
 new document made a small addition cost more to check than to read. `select` keeps those most like

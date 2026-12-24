@@ -2854,7 +2854,7 @@ async def _timeline_dedup_pass(vault: Path, out: dict, model: str, backend: str 
                                effort: str | None) -> None:
     """Fold timeline events that restate each other: those several documents date to one day, then
     those dated only to a month that a day of it already holds (#239, D63). Only events sharing a
-    name or a figure are sent, several dates to a call (`timeline_dedup`, D507). Enrichment: a
+    name or a figure are sent, several dates to a call (`timeline_dedup`, D521). Enrichment: a
     failed call leaves its dates and months as they stand for the next run, and is reported."""
     limit = _post_call_limit(backend)
     cols = timeline.collisions(vault)

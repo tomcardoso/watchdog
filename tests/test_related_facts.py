@@ -1,4 +1,4 @@
-"""A long record's stored facts are checked against new ones without sending them all (D508)."""
+"""A long record's stored facts are checked against new ones without sending them all (D522)."""
 
 import json
 

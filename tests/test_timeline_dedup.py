@@ -1,5 +1,5 @@
 """Timeline events are compared with the model only when they could be the same, many dates to a
-call, and a failed call is said (D507)."""
+call, and a failed call is said (D521)."""
 
 import asyncio
 import json
