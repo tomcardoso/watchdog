@@ -186,9 +186,9 @@
 # only Claude model with one.
 #
 # `section_text_tokens` (D495) is the most document text, in real tokens, one extraction call is
-# given on a model measured to miss facts when it is given more. It caps both the size above which a
-# document is split and the size of a section, below whatever the window and the long-prompt line
-# allow. Haiku 5.5's 43,250 is the 35,000 est tokens (chars/4) of the 2026-12-23 runs (#626), over its 1.235
+# given on a model measured to miss facts when it is given more. It caps the size above which a
+# document is split, and half of it caps the size of a section (D499), below whatever the window and
+# the long-prompt line allow. Haiku 5.5's 43,250 is the 35,000 est tokens (chars/4) of the 2026-12-23 runs (#626), over its 1.235
 # ratio. Set it only from a measurement: a model without the field is sized as before.
 #
 # The same caveat applies, as it always did, to a user who pins an absolute

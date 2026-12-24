@@ -912,6 +912,18 @@ Three runs per setting, compared only with each other. Judged items graded by Cl
 
 **What it does not show.** One judge, one pass, no person checking; no homonyms in the post-processing set; one long document, one alternative size, wrong facts not counted.
 
+### Wrong facts are rare on Haiku 5.5, but it dropped "in thousands"; still smaller sections find more in a long report (2026-12-24)
+
+Checked blind against the source pages by Claude Opus 5.6. Full tables in `2026-12-24-wrong-facts-section-size-results.md`.
+
+**Wrong facts.** 666 distinct Haiku 5.5 `high` facts on 38 random pages: 7 wrong (about 1%), 11 overstated or misleading. No sign that smaller sections add errors: on the 398-page report, 1 wrong of 110 at 7 sections, 1 of 170 at 12, 0 of 227 at 26. Three of the seven were one claim repeated in every run, that a schedule on the next section's page was missing.
+
+**Units.** On statements printed in thousands of dollars, Haiku left the unit off about two in three figures, so $41,250 thousand read as $41,250 (Sonnet 5.6: about 3%). One added prompt paragraph took it to 0 of 526 figures over six runs (D499).
+
+**Section size.** The 398-page report in 26 sections: 86 to 88 of 97 key items, against 75 to 81 in 12 and 63 to 66 in 7, for $0.60 to $0.64 against $0.36 to $0.41. On the 47 and 70 page documents the two sizes overlap (52 to 54 against 47 to 54 of 59 facts with a figure). Haiku's sections are now about 17,500 est tokens; documents under 35,000 still go whole (D499).
+
+**What it does not show.** One judge, one pass, no person checking. The sample is too small to rank error rates of about 1%. One long document. About 40 to 50% more facts are kept, and their effect on Review and post-processing was not measured.
+
 ## Corrections logged along the way
 
 - The original `bench-ex-sonnet-high`/`bench-ex-sonnet-med` vaults (run 2026-07-15, before #403's

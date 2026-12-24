@@ -302,9 +302,10 @@ def test_model_defaults_clamped_below_a_long_context_pricing_tier():
 
 
 def test_haiku_reads_less_text_per_call_than_its_price_line_allows():
-    # D495: measured to find more facts at about 35,000 est tokens a call than at 47,000 or more,
-    # so both sizes are capped there, below the 100,000-token line's own clamp.
-    assert section.model_defaults("haiku") == (int(43_250 / 1.235), int(43_250 / 1.235))
+    # D495, D499: measured to find more facts the less text a call holds, so a document is split
+    # above about 35,000 est tokens and into sections of half that, below the 100,000-token line's
+    # own clamp.
+    assert section.model_defaults("haiku") == (int(43_250 / 1.235), int(21_625 / 1.235))
     # No such measurement for Sonnet: sized from its window as before.
     assert section.model_defaults("sonnet") == (97_165, 48_582)
 

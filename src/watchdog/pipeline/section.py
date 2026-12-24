@@ -88,8 +88,8 @@ def model_defaults(model: str | None, backend: str | None = None,
     divided by `tokenizer_ratio` to convert to the chars/4 est-token units the planner packs against.
     `vault`, when given, lets `tokenizer_ratio` use this vault's measured ratio. No output-ceiling term
     and no effort parameter (D202). The budget is half the threshold, so a document just over the
-    threshold splits into two sections rather than one plus a sliver. Both are also capped at the
-    model's measured `section_text_tokens`, where it has one (D495).
+    threshold splits into two sections rather than one plus a sliver. A model with a
+    measured `section_text_tokens` has the threshold capped there and the budget at half of it (D495, D499).
 
     These size the document TEXT only. On a model with a long-prompt line the clamp here is just an
     upper bound: what keeps each call's whole prompt under the line is `plan_calls` (D370)."""
@@ -110,7 +110,7 @@ def model_defaults(model: str | None, backend: str | None = None,
         model_client.resolve_model_id(model or model_client.DEFAULT_TIER))
     if text_cap is not None:
         threshold = min(threshold, text_cap)
-        budget = min(budget, text_cap)
+        budget = min(budget, text_cap // 2)
     ratio = model_client.tokenizer_ratio(model, backend, vault)
     threshold = int(threshold / ratio)
     budget = max(1, int(budget / ratio))
