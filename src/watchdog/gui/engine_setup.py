@@ -11,11 +11,12 @@ inside it:
 `models` downloads each local model and reports one structured line per step through
 `watchdog.progress` (the app sets `WATCHDOG_PROGRESS=1`):
 
-    {"kind": "engine", "step": "gliner", "label": "...", "state": "start|ok|warn", "detail": str|null}
+    {"kind": "engine", "step": "gliner", "label": "...", "state": "start|ok|warn|broken", "detail": str|null}
 
 A model that fails to download is a warning, not a failure: every one of them is fetched again on
-first use, so the app stays usable and the person can retry from Settings. The process exits 0
-unless the arguments are wrong.
+first use, so the app stays usable and the person can retry from Settings. A library that does not
+load on this computer is `broken` instead: downloading again can't help, so the app says what won't
+work. The process exits 0 unless the arguments are wrong.
 
 `check` prints a JSON object saying which pieces are already on disk (no imports of the heavy
 libraries, no network). `claude-path` prints the Claude Code binary bundled in claude-agent-sdk.
@@ -73,7 +74,7 @@ ON_DEMAND: list[tuple[str, str]] = [("transcription", "Transcription model"), ("
 # Distributions left out of phase 1: they pull in torch, transformers, onnxruntime and the rest
 # of the multi-gigabyte stack, and only adding documents and semantic search use them. Every
 # import of them in the package is inside the function that needs it.
-PHASE2_ONLY = ("docling", "fastembed", "gliner", "ocrmac", "faster-whisper", "av")
+PHASE2_ONLY = ("docling", "fastembed", "gliner", "torch", "ocrmac", "faster-whisper", "av")
 # Not declared by the package (it arrives through docling and fastembed) but imported at module
 # level by watchdog.pipeline.embed, which the search screens load to read index statistics.
 PHASE1_EXTRA = ("numpy",)
@@ -425,7 +426,9 @@ def _install_capture() -> str | None:
     if capture.render_available():
         return "already installed"
     env = {**_node_env(), "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
-    _run_quietly([sys.executable, "-m", "pip", "install", "playwright>=1.49"], env)
+    # At the version and fingerprints this release lists (gui/scripts/lock-engine.mjs, D505).
+    _run_quietly([sys.executable, "-m", "pip", "install", "--require-hashes", "--only-binary", ":all:",
+                  "-r", str(Path(__file__).with_name("capture-requirements.txt"))], env)
     importlib.invalidate_caches()   # this process looks for the package it has just been given
     _run_quietly([sys.executable, "-m", "playwright", "install", "chromium"], env)
     if not capture.render_available():
@@ -474,12 +477,33 @@ _RUNNERS: dict[str, Callable[[], str | None]] = {
 }
 
 
+# The library each step stands on, imported before the step: one that doesn't load (a release of
+# another library it no longer works with, a file the computer blocks) is told apart from a model
+# that didn't download, and is noticed even when the model is already on disk (D505).
+_LIBRARIES = {"docling": "docling.document_converter", "gliner": "gliner", "embedding": "fastembed",
+              "reranker": "fastembed", "transcription": "faster_whisper"}
+
+
+class LibraryBroken(RuntimeError):
+    """A step's library does not load on this computer."""
+
+
+def _load_library(step: str) -> None:
+    name = _LIBRARIES.get(step)
+    if not name:
+        return
+    try:
+        importlib.import_module(name)
+    except Exception as e:  # noqa: BLE001 — a library can fail to load in any way
+        raise LibraryBroken(f"{name.split('.')[0]} did not load: {str(e) or type(e).__name__}") from e
+
+
 # Why each step of the last `download_models` call failed, by step, for an operation to report.
 ERRORS: dict[str, str] = {}
 
 
 def download_models(only: list[str] | None = None) -> dict[str, str]:
-    """Run each step, emitting progress. Returns {step: "ok" | "warn"}; ERRORS says why."""
+    """Run each step, emitting progress. Returns {step: "ok" | "warn" | "broken"}; ERRORS says why."""
     ERRORS.clear()
     os.environ.setdefault("FASTEMBED_CACHE_PATH", str(_fastembed_cache()))
     os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
@@ -494,6 +518,7 @@ def download_models(only: list[str] | None = None) -> dict[str, str]:
     for step, label in steps:
         progress.emit("engine", step=step, label=label, state="start", detail=None)
         try:
+            _load_library(step)
             # A model already downloaded for this version is left alone: no network, so an update
             # that changes no model finishes at once and a blocked connection costs nothing (D356).
             if _up_to_date(step, current, on_disk):
@@ -513,9 +538,9 @@ def download_models(only: list[str] | None = None) -> dict[str, str]:
             results[step] = "ok"
             progress.emit("engine", step=step, label=label, state="ok", detail=detail)
         except Exception as e:  # noqa: BLE001 — a failed optional download must not stop the rest
-            results[step] = "warn"
+            results[step] = "broken" if isinstance(e, LibraryBroken) else "warn"
             ERRORS[step] = str(e) or type(e).__name__
-            progress.emit("engine", step=step, label=label, state="warn", detail=ERRORS[step][:400])
+            progress.emit("engine", step=step, label=label, state=results[step], detail=ERRORS[step][:400])
     return results
 
 
