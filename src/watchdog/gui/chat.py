@@ -164,6 +164,7 @@ def build_options(session: "Session", can_use_tool):
         "PreToolUse": [
             HookMatcher(matcher="|".join(_EDIT_TOOLS), hooks=[_vault_only_edits(session.vault)]),
             HookMatcher(matcher=PAGE_NOTES_MATCHER, hooks=[_page_notes("pre")]),
+            HookMatcher(matcher="Read", hooks=[_private_reads(session.vault)]),
         ],
         "PostToolUse": [HookMatcher(matcher=PAGE_NOTES_MATCHER, hooks=[_page_notes("post")])],
         "UserPromptSubmit": [HookMatcher(hooks=[_prompt_status(session.vault)])],
@@ -174,8 +175,9 @@ def build_options(session: "Session", can_use_tool):
 # The built-in Claude Code tools a session has (D304). Reading and searching the vault, editing its
 # session pages (the edit hook below refuses anything else), the web (see `gui/web_access.py` for
 # when it asks), a to-do list, and Skill, which a command uses to hand over to another
-# (`/watchdog-surface` suggests `/watchdog-query`).
-SESSION_TOOLS = ("Read", "Glob", "Grep", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
+# (`/watchdog-surface` suggests `/watchdog-query`). No Grep: it would search the reporter's own
+# notes, so Watchdog's `find_text` takes its place (D513).
+SESSION_TOOLS = ("Read", "Glob", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
                  "TodoWrite", "Skill")
 
 # Belt and braces behind the allowlist: a session has no shell (D299) and nothing that starts other
@@ -273,6 +275,9 @@ def edit_outside_vault(vault: Path, tool: str, tool_input: dict) -> str | None:
     root = Path(os.path.realpath(vault))
     if access.enforced() and not access.is_granted(root):
         return "Watchdog hasn't been allowed to work in this investigation's folder."
+    from watchdog import private_notes
+    if (reason := private_notes.write_guard(rel)) is not None:
+        return reason
     # A new memo or report never replaces one: Write swaps a file whole, unread and without a word,
     # so a second report on the same day erased the first (D460). Edit still changes one in place.
     if tool == "Write" and rel.startswith("briefings/") and (root / rel).exists():
@@ -290,6 +295,29 @@ def _vault_only_edits(vault: Path):
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                        "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
+    return hook
+
+
+def _private_reads(vault: Path):
+    """Keeps the reporter's own notes out of what Read returns (D513). A failure refuses the read."""
+    async def hook(input_data, tool_use_id, context):
+        from watchdog import private_notes
+        tool_input = input_data.get("tool_input") or {}
+        try:
+            rel = _vault_relative(vault, str(tool_input.get("file_path") or ""))
+            if rel is None:        # outside the vault: Claude Code's own rules decide
+                return {}
+            reason, changed = await asyncio.to_thread(private_notes.read_guard, vault, rel, tool_input)
+        except Exception as e:  # noqa: BLE001
+            reason, changed = f"Watchdog could not check this file for the reporter's notes: {e}", None
+        out: dict = {"hookEventName": "PreToolUse"}
+        if reason is not None:
+            out.update(permissionDecision="deny", permissionDecisionReason=reason)
+        elif changed is not None:
+            out.update(permissionDecision="allow", updatedInput=changed)
+        else:
+            return {}
+        return {"hookSpecificOutput": out}
     return hook
 
 
@@ -544,6 +572,7 @@ _WATCHDOG_TOOL_TITLES = {
     "watchlist_add": "Add to the watchlist",
     "contradiction_add": "Record a contradiction",
     "search": "Search the documents",
+    "find_text": "Find words in the notes",
     "facts": "Look up facts",
     "find_entities": "List entities",
     "find_documents": "List documents",
@@ -869,7 +898,7 @@ class ChatManager:
                 if s.closed:                # closed while Claude Code was starting
                     await self._drop_client(s)
                     return
-                from watchdog import auth
+                from watchdog import auth, private_notes
                 if s.subscription:
                     # The same check as processing's (D406, D407, D408): nothing in the environment
                     # that bypasses the login, no unacknowledged extra-usage stop here, and Claude
@@ -886,7 +915,7 @@ class ChatManager:
                     return
                 if not await self._within_limit(s):
                     return
-                await s.client.query(prompt)
+                await s.client.query(private_notes.plain_mentions(prompt))
                 async for message in s.client.receive_response():
                     self._handle(s, message)
                     if s.stop_pending:

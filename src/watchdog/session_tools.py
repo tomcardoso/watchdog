@@ -5,6 +5,7 @@ commands it now does through these tools, which call the library functions direc
 backend and appear to Claude as `mcp__watchdog__<name>`:
 
 - `search`            hybrid search over the source passages, the notes and the exact wording
+- `find_text`         the lines of the vault's pages holding a word or phrase
 - `facts`             the recorded facts matching filters (an entity, words, documents, dates)
 - `find_entities`     the entities by name, type or relationship, with their documents' dates
 - `find_documents`    the documents by name, type, date or entity
@@ -41,7 +42,7 @@ from pathlib import Path
 
 SERVER = "watchdog"
 
-READ_TOOLS = ("search", "facts", "find_entities", "find_documents", "read_page", "view_page",
+READ_TOOLS = ("search", "find_text", "facts", "find_entities", "find_documents", "read_page", "view_page",
               "show_excerpt", "leads", "connections", "record_advice", "check_citations", "check_vault", "research_seen",
               "read_background")
 # Characters of leads per reply, and mentions listed for one named-but-never-profiled entity; rows
@@ -140,7 +141,7 @@ class SessionTools:
         terms, each with the facts recorded on its page), `notes` and `exact` (every literal
         occurrence of `exact`, D415). The filters limit passages and exact hits to some documents;
         a filtered search leaves out `notes`, which are not one document's."""
-        from watchdog import session_lookup
+        from watchdog import private_notes, session_lookup
         from watchdog.search import build_json as _build_search_json
         from watchdog.pipeline import fulltext
         from watchdog.pipeline.embed import doc_ids, index_stats, search
@@ -168,11 +169,14 @@ class SessionTools:
         exact_hits: list = []
         if wording:
             try:
-                exact_hits = fulltext.search(vault, wording, limit=top,
+                exact_hits = fulltext.search(vault, wording, limit=top * 3,
                                              kinds=["corpus"] if allowed is not None else None,
                                              keys=set(allowed) if allowed is not None else None)
             except Exception as e:  # noqa: BLE001 — reported, never read as "no matches"
                 error = str(e)
+        # The reporter's own notes are cut before anything is shaped from these (D513).
+        notes, exact_hits = private_notes.filter_search(notes, exact_hits, _query_terms(wording or query))
+        exact_hits = exact_hits[:top]
         out = _fit_search(_build_search_json(query, passages, notes, exact_hits, vault=vault),
                           f"{query} {wording}")
         if not wording:
@@ -188,6 +192,12 @@ class SessionTools:
         if error:
             out["exact_error"] = f"Exact-match search failed, so the exact wording was not checked: {error}"
         return _json(out)
+
+    def find_text(self, words: list[str], folder: str | None = None) -> str:
+        """The lines of the vault's pages holding any of `words`, in place of Claude Code's Grep,
+        which would read the reporter's own notes (D513)."""
+        from watchdog import private_notes
+        return _json(private_notes.find_text(self._require_vault(), words, folder))
 
     def facts(self, entity: str | None = None, contains: str | None = None,
               documents: list[str] | None = None, document_type: str | None = None,
@@ -973,6 +983,16 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
                                              "itself when it is four words or fewer."},
             **_DOC_FILTERS,
         }, "required": ["query"], "additionalProperties": False}),
+    "find_text": (
+        "Find the lines of the investigation's Markdown pages (entity and document notes, saved pages, "
+        "briefings, the timeline) that hold a word or phrase exactly as written, ignoring letter case. "
+        "Give several `words` to find lines holding any of them. For what the documents themselves say, "
+        "use `search`. Returns JSON with each `page`, `line` number and `text`.",
+        {"type": "object", "properties": {
+            "words": {"type": "array", "items": _STR, "minItems": 1,
+                      "description": "Words or phrases to look for, e.g. [\"Pier 9\", \"Pier Nine\"]."},
+            "folder": {**_STR, "description": "Only this folder, e.g. entities, documents, queries or briefings."},
+        }, "required": ["words"], "additionalProperties": False}),
     "facts": (
         "Look up recorded facts by filter instead of reading whole notes: every fact about an entity, "
         "facts containing a figure or words, in some documents, of a document type, or in a date range. "

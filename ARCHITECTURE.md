@@ -968,6 +968,12 @@ A processing run started with an estimate keeps it (D404): as the `estimate` key
 filename, model, tokens, cost. Each file pre-processing finishes adds a `reads` row (D436, `telemetry_db.record_read`, from `preprocess_batch._chew_files`; not the sample's files): outcome, pages, size, wall time, the per-step `timings` as JSON, Docling's device, the OCR engine and platform, the worker counts, and a `chew_id` grouping one reading; never page text. Off with the `telemetry` setting; deleting an investigation with its folder removes its rows
 (D247).
 
+**The reporter's own notes (D513).** `watchdog/private_notes.py` keeps the `## Notes` sections and the
+notes on marked facts out of a session unless `claude_reads_notes` is on: a hook before each Read
+stops a page at the line before the heading and refuses `verification.md` and `.watchdog/`, Write
+and Edit are refused on `queries/` and `wiki/` pages (`save_page` writes them), and `search` and
+`find_text` cut the section from what they return.
+
 **Session boundaries (D245, D299, D304).** An app session takes its rules from the app, not from
 the vault: `build_options` passes `vault.session_settings()` on the command line (Claude Code ranks
 it above the vault's `.claude/settings.json`), with every command hook off (`disableAllHooks`), no
@@ -975,14 +981,14 @@ project MCP server (`strict_mcp_config`, `enableAllProjectMcpServers: false`), e
 only for the session's own pages (`queries/`, `wiki/`, `briefings/`, `context.md`;
 `vault.SESSION_WRITABLE`), `~/.watchdog` denied and reads confined to the
 vault. `setting_sources=["project"]` stays only so the vault's `CLAUDE.md` and `/watchdog-*`
-commands load. The built-in tools are an allowlist (`chat.SESSION_TOOLS`: Read, Glob, Grep, Write,
+commands load. The built-in tools are an allowlist (`chat.SESSION_TOOLS`: Read, Glob, Write,
 Edit, NotebookEdit, WebFetch, WebSearch, TodoWrite, Skill) behind a denylist of everything that
 runs a command, starts agents, schedules prompts, runs workflows or changes folder
 (`DISALLOWED_TOOLS`); `permission_mode` is `default`, so a call not pre-approved reaches the app's
 permission card, never Claude Code's own judge. What it needs from Watchdog is a tool of the
 in-process MCP server `watchdog` (`watchdog/session_tools.py`): `search` (filters by document, type
 and date; an `exact` lane run only for short or quoted wording; a result trimmed to fit one reply,
-D414), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
+D414), `find_text` (the lines of the vault's pages holding a word, in place of Grep, D513), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
 in a subprocess, D416; `read_page` points to it with `view` on a page whose text lost something,
 `session_lookup.pages_to_view`, D491) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
 excerpt is checked against the page's stored text and drawn by the app from the original, D415),
@@ -1465,7 +1471,8 @@ noted as such.
   vault: each session tool is bound to it and takes no folder, project or file outside it; a file
   tool may change only the session's own pages; a tool that changes the records asks the reporter;
   an app session has no shell and runs nothing a vault's own settings declare (hooks, MCP servers);
-  and its sessions are denied `~/.watchdog`. *History: D78, D110, D154, D241, D257, D299, D304.*
+  its sessions are denied `~/.watchdog`; and the reporter's own notes reach it only when they allow
+  that. *History: D78, D110, D154, D241, D257, D299, D304, D513.*
 - **I7 — The vault mutates only at the finalize commit.** Extraction stages
   `.watchdog/extracted/<sha>.json` and touches no committed state. Every vault write happens in the
   serial, sha-sorted commit pass, after the pre-commit fold and merges — so a reconcile failure

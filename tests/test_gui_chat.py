@@ -585,7 +585,7 @@ def test_a_sessions_options_carry_watchdogs_tools_the_primer_and_no_shell(env):
     assert opts.system_prompt["append"] == primer.session_text(vault)
     assert "PATH" not in opts.env                     # no `watchdog` command to find
     assert {m.matcher for m in opts.hooks["PreToolUse"]} == {"Write|Edit|MultiEdit|NotebookEdit",
-                                                               "Write|Edit|MultiEdit"}
+                                                               "Write|Edit|MultiEdit", "Read"}
     assert [m.matcher for m in opts.hooks["PostToolUse"]] == ["Write|Edit|MultiEdit"]
     assert len(opts.hooks["UserPromptSubmit"]) == 1
 

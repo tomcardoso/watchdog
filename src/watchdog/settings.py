@@ -711,6 +711,18 @@ SETTINGS = {
         "default": False,
     },
     # ── Conversations ─────────────────────────────────────────────────────────
+    "claude_reads_notes": {
+        "short": "Let Claude read your own notes in conversations (default: off)",
+        "help": (
+            "The Your notes section on entities, documents and saved pages, and the notes you add\n"
+            "  when you check a fact, stay on this computer: Claude is not shown them. Turn this on\n"
+            "  to let Claude read them, in every investigation; they are then sent to Anthropic like\n"
+            "  the rest of what Claude reads. Turning it off again stops further reading, but what\n"
+            "  Claude already read stays in that conversation. Default: false."
+        ),
+        "type": "bool",
+        "default": False,
+    },
     "ask_cost_limit_usd": {
         "short": "Most one Ask Claude conversation may cost, in US dollars (default: 5; 0 for no limit)",
         "help": (
@@ -802,8 +814,8 @@ SECTIONS = [
      ["identify_downloads", "wayback_save", "wayback_access_key", "wayback_secret_key"]),
     ("Verification", "How your checks of individual facts are recorded.",
      ["reporter_name"]),
-    ("Conversations", "How much one conversation with Claude may cost.",
-     ["ask_cost_limit_usd"]),
+    ("Conversations", "What one conversation with Claude may cost, and whether it may read your own notes.",
+     ["ask_cost_limit_usd", "claude_reads_notes"]),
     ("Privacy", "The local record of model calls across your investigations.",
      ["telemetry"]),
     ("Troubleshooting", "Information to help diagnose a problem with processing.",
