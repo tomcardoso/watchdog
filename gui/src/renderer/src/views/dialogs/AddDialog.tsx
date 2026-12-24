@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Badge, Button, Callout, Empty, Field, Modal, Skeleton, Spinner, Switch } from '@renderer/components/ui'
+import { costLine, timeLine } from '@renderer/lib/costLine'
 import { basename, fmtCost, plural } from '@renderer/lib/format'
 import { showAddFlow, startJob, stopJob, waitForJob, waitingText } from '@renderer/lib/jobs'
 import { useEngineGate } from '@renderer/lib/engine'
@@ -406,7 +407,7 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
     body = (
       <>
         <ElsewhereNote vault={flowPath} what="This pause" />
-        <GateStep gate={gate} retry={retry} folders={folders} issues={readIssues} error={error} rereading={rereading} onReread={(shas) => void reread(shas)} />
+        <GateStep vault={flowPath} options={cleanOptions(options)} gate={gate} retry={retry} folders={folders} issues={readIssues} error={error} rereading={rereading} onReread={(shas) => void reread(shas)} />
       </>
     )
     const n = countFor(gate.pf, retry, folders.length)
@@ -414,6 +415,8 @@ function AddFlow({ vault, open }: { vault: string; open: boolean }) {
     const nothing = n === 0 && !finishing
     footer = (
       <>
+        <Button variant="ghost" onClick={() => { setPhase('choose'); setPaths(folders); setGate(null); setError('') }}>Back</Button>
+        <span className="grow" />
         <Button variant="default" onClick={close}>Cancel</Button>
         {nothing ? (
           <Button variant="primary" onClick={close}>Close</Button>
@@ -662,10 +665,14 @@ function ChooseStep({ paths, setPaths, pf, loading, retry, setRetry, options, se
         {showOpts && <OptionsForm options={options} setOptions={setOptions} />}
       </section>}
 
-      <section>
+      {/* Files not read yet can't be priced; the confirmation always shows the cost (D500). */}
+      {!pf?.sample && pf && pf.queued - pf.staged <= 0 && (paths.length > 0 || pf.incoming > 0) && (
+        <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>Once the files are read, Watchdog shows what processing them is likely to cost, before you confirm.</div>
+      )}
+      {!!pf && !pf.sample && pf.queued - pf.staged > 0 && <section>
         <div className="row">
           <Button icon={Calculator} loading={est?.loading && !est.all} onClick={() => void estimate(false)}>Estimate cost</Button>
-          {!pf?.sample && <Button variant="ghost" loading={est?.loading && !!est.all} onClick={() => void estimate(true)}>Compare all models</Button>}
+          <Button variant="ghost" loading={est?.loading && !!est.all} onClick={() => void estimate(true)}>Compare all models</Button>
         </div>
         {est?.error && <Callout tone="danger" style={{ marginTop: 10 }}>{est.error}</Callout>}
         {est?.data && (
@@ -686,10 +693,10 @@ function ChooseStep({ paths, setPaths, pf, loading, retry, setRetry, options, se
                 </tbody>
               </table>
             )}
-            {(paths.length > 0 || (pf?.incoming ?? 0) > 0) && <div className="faint" style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>The estimate covers documents already read. New files are counted after the read step.</div>}
+            {(paths.length > 0 || (pf?.incoming ?? 0) > 0) && <div className="faint" style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>The estimate covers documents already read. New files are priced once they are read, before you confirm.</div>}
           </div>
         )}
-      </section>
+      </section>}
 
       {error && <Callout tone="danger" title="That did not work">{error}</Callout>}
     </div>
@@ -814,7 +821,32 @@ function OptionsForm({ options, setOptions }: { options: RunOptions; setOptions:
 }
 
 // ── Step 3 ───────────────────────────────────────────────────────────────────
-function GateStep({ gate, retry, folders, issues, error, rereading, onReread }: { gate: { pf: Preflight; blocked: Blocked[] }; retry: boolean; folders: string[]; issues: string[]; error: string; rereading: boolean; onReread: (shas: string[]) => void }) {
+/** What the run is likely to cost and how long it may take: always shown before anything is sent. */
+function CostNote({ vault, options, stage, local, retried }: { vault: string; options: RunOptions; stage: 'dig' | 'bark'; local: boolean; retried: number }) {
+  const est = useRpc('ingest.estimate', { vault, stage, options }, { staleTime: 0 })
+  const line = est.data && costLine(est.data, local)
+  const time = est.data && timeLine(est.data)
+  return (
+    <div className="add-cost">
+      <div className="add-label">Likely cost</div>
+      {est.isError ? (
+        <div className="faint">Watchdog could not work out a cost: {errorMessage(est.error)}</div>
+      ) : !line ? (
+        <Skeleton h={20} w="45%" />
+      ) : (
+        <>
+          <div className="add-cost-figure">{line.headline}</div>
+          {line.notes.map((n) => <div className="muted" key={n}>{n}</div>)}
+          {retried > 0 && <div className="muted">Documents being retried are not counted.</div>}
+          {time && <div className="muted">{time}</div>}
+          {est.data?.spending_warning && <Callout tone="warning" title="Spending limit" style={{ marginTop: 8 }}>{est.data.spending_warning}</Callout>}
+        </>
+      )}
+    </div>
+  )
+}
+
+function GateStep({ vault, options, gate, retry, folders, issues, error, rereading, onReread }: { vault: string; options: RunOptions; gate: { pf: Preflight; blocked: Blocked[] }; retry: boolean; folders: string[]; issues: string[]; error: string; rereading: boolean; onReread: (shas: string[]) => void }) {
   const { pf, blocked } = gate
   // A set-aside file with a reason is a duplicate; one without had no readable text.
   const failed = blocked.filter((b) => b.failed)
@@ -868,6 +900,8 @@ function GateStep({ gate, retry, folders, issues, error, rereading, onReread }: 
               {retry && pf.failed > 0 && n > 0 && <div className="faint">Includes {plural(pf.failed, 'document')} being retried.</div>}
             </div>
           </div>
+
+          <CostNote vault={vault} options={options} stage={pf.documents_to_send > 0 || !finishing ? 'dig' : 'bark'} local={!pf.ack_required && !pf.sample} retried={retry ? pf.failed : 0} />
 
           {auto.enabled && !auto.approve && auto.blocker && <Callout tone="info" title="Auto-approve is on, but not for this run">{auto.blocker}</Callout>}
 

@@ -45,11 +45,11 @@ def run_timing(calls: list[dict]) -> dict | None:
     docs = {c.get("filename") for c in ext if c.get("task") in _DOC_TASKS and c.get("filename")}
     if not docs or any(c.get("batch_id") for c in ext):
         return None
-    extract_s = usage.wall_span(ext)
+    extract_s = usage.wallspan(ext)
     if not extract_s or extract_s <= 0:
         return None
     post = [c for c in calls if usage.STAGE.get(c.get("task")) == "finalizer"]
-    post_s = usage.wall_span(post) if post else None
+    post_s = usage.wallspan(post) if post else None
     first = next(c for c in ext if c.get("task") in _DOC_TASKS)
     return {"docs": len(docs), "extract_s": extract_s, "post_s": post_s if post_s and post_s > 0 else None,
             "model": first.get("model"), "backend": first.get("backend")}
@@ -110,7 +110,8 @@ def _minutes(s: float, up: bool) -> int:
     return int((math.ceil if up else math.floor)(m / step) * step) or step
 
 
-def _span(low: float, high: float) -> str:
+def span(low: float, high: float) -> str:
+    """A range of seconds in words: "about 5 to 9 minutes"."""
     lo, hi = _minutes(low, False), _minutes(high, True)
     if hi <= lo:
         hi = lo
@@ -134,5 +135,5 @@ def describe(est: dict | None) -> str:
     runs = f"{est['runs']} earlier run{'s' if est['runs'] != 1 else ''}"
     where = "in this investigation" if est["source"] == "this investigation" else "in your other investigations"
     what = "extracting and writing up" if est["post"] else "extracting"
-    return (f"Time: {_span(est['low_s'], est['high_s'])} for {what}, judging by {runs} with this "
+    return (f"Time: {span(est['low_s'], est['high_s'])} for {what}, judging by {runs} with this "
             f"model {where} on this computer. Writing up takes longer as the investigation grows.")
