@@ -448,6 +448,8 @@ RecheckEstimate = {
 | `contradictions.estimate` | `{vault, ids?: string[], all?: bool}` | `RecheckEstimate` — a read: `recheck.plan` priced by `ingest_setup.recheck_cost_estimate` (D287), plus `billing: Billing[]` (D290) and `sample: bool` (D307: prepared answers, $0). The app shows it and asks before `jobs.recheckContradictions` |
 | `story.estimate` | `{vault}` | `ModelCallEstimate` — a read: what writing the story so far now would send (`story.est_tokens`) and cost on the finishing step's writing model, with sign-in, billing and whether a run holds the vault (D519) |
 | `jobs.writeStory` | `{vault}` | `Job` — writes `story.md` (`write-story`); errors `busy`, `auth_required`, `key_missing`, `engine_not_ready` |
+| `entity.summaryEstimate` | `{vault, id}` | `ModelCallEstimate` — the same read for writing one entity's summary now (`synthesis_bundle.est_tokens`, D520); `not_found` |
+| `jobs.writeSummary` | `{vault, id}` | `Job` — writes that summary (`write-summary`) and marks it asked for, so later runs keep it up to date; errors as `jobs.writeStory`, and `not_found` |
 
 ## migrations
 

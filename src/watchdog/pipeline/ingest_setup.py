@@ -495,7 +495,7 @@ _POST_OUTPUT_RATIO = (0.05, 0.20)
 # into a 14-document registry measured 22.
 _POST_PER_OUTPUT_TOKEN = (3.0, 5.0)
 
-# chars/4 of the prompts the small passes send whatever the batch (relationship labels, timeline,
+# chars/4 of the prompts the small passes send whatever the batch (timeline,
 # dates, role targets, fact tags, request sources): about 3,000 on each of the sample's runs.
 _SMALL_PASSES_EST = 3_000
 # The passages shown to the gap check (D518): up to six statements, five pages of 700 characters each.

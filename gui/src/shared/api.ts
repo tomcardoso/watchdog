@@ -386,7 +386,7 @@ export interface EntitySynthesis {
   facts_total: number | null
   facts_shown: number | null
   stale: 'merge' | 'undo' | string | null
-  stale_notice: string | null          // the out-of-date warning the note shows (D285)
+  stale_notice: string | null          // the out-of-date warning the note shows (D285, D520)
   /** The summary and analysis with their citations rendered as fact links (D283). */
   summary_md?: string
   analysis_md?: string | null
@@ -840,6 +840,7 @@ export interface OpParams {
   'add-contradiction': { entity: string; label: string; a: string; a_doc: string; a_page?: number; b: string; b_doc: string; b_page?: number }
   'recheck-contradictions': { ids?: string[]; all?: boolean }
   'write-story': Record<string, never>
+  'write-summary': { id: string }
   migrate: NoParams
   'rebuild-timeline': NoParams
   'rebuild-notes': NoParams
@@ -1244,6 +1245,8 @@ export interface Methods {
   'contradictions.estimate': [{ vault: string; ids?: string[]; all?: boolean }, RecheckEstimate]
   'story.estimate': [{ vault: string }, ModelCallEstimate]
   'jobs.writeStory': [{ vault: string }, Job]
+  'entity.summaryEstimate': [{ vault: string; id: string }, ModelCallEstimate]
+  'jobs.writeSummary': [{ vault: string; id: string }, Job]
   'jobs.migrate': [{ vault: string }, Job]
   'migrations.status': [{ vault: string }, MigrationStatus]
   'migrations.estimate': [{ vault: string }, MigrationEstimate]

@@ -268,7 +268,7 @@ All the models are close on clear speech. The difference shows on a bad line, a 
 
 ### Model options
 
-Each step's model is chosen in the **Models** table under **Models & keys**, not here. The finishing step's housekeeping covers entity matching and contradictions, filing facts and relationships under the right entity, grouping relationship wordings and request sources, the timeline, settling dates code could not read, and **Re-check contradictions**: short judgement calls, where a cheaper model is often enough. Its writing covers entity summaries and the briefing, where a stronger model shows most.
+Each step's model is chosen in the **Models** table under **Models & keys**, not here. The finishing step's housekeeping covers entity matching and contradictions, filing facts and relationships under the right entity, grouping request sources, the timeline, settling dates code could not read, and **Re-check contradictions**: short judgement calls, where a cheaper model is often enough. Its writing covers entity summaries and the briefing, where a stronger model shows most.
 
 | Field | Default | What it controls |
 |---|---|---|

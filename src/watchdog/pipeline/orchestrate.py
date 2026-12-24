@@ -55,7 +55,8 @@ _ADMISSION_MAX_WAIT_S = 300.0
 # `ingest_setup.finalize_cost_estimate` uses this to find finalize-only usage files.
 FINALIZE_TASKS = {"reconcile", "entity-synthesis", "timeline-dedup", "timeline-precision", "briefing",
                   "briefing-group", "gap-check", "story",
-                  "relationship-labels", "date-resolve", "role-targets",
+                  "relationship-labels",      # no longer run (D520); past runs hold it
+                  "date-resolve", "role-targets",
                   "fact-tags", "request-sources", "review-worth", "review-shortlist"}
 
 
@@ -2425,7 +2426,7 @@ def _briefing_review_lines(neardup_alerts: list, n_new_requests: int) -> list[st
                      + names([a.get("filename") for a in neardup_alerts]))
     if n_new_requests:
         lines.append(f"{n_new_requests} document{'s' if n_new_requests != 1 else ''} mentioned that "
-                     "you could ask for: see [[requests|requests.md]]")
+                     "you could ask for: see [[requests|the list of requests]]")
     return lines
 
 
@@ -2611,59 +2612,6 @@ def _apply_request_dedup(vault: Path, open_: list[dict], groups) -> int:
         if dup_rids:
             folded += requests.merge_duplicates(vault, open_[ki]["rid"], dup_rids)
     return folded
-
-
-async def _relationship_labels(vault: Path, batch_shas: list[str], model: str,
-                               backend: str | None, effort: str | None) -> int:
-    """Group the wordings of each pair this batch touched (D291). Returns the number of new
-    groups. A failed call leaves its pairs unevaluated, so the next run that touches them asks
-    again; the notes and graph show every wording apart meanwhile."""
-    from watchdog.pipeline import entity_notes, relationships
-    if not batch_shas:
-        return 0
-    view = relationships.View(vault)
-    items = view.pending(batch_shas)
-    if not items:
-        return 0
-    _say(f"→  comparing relationship wordings for {len(items)} "
-         f"pair{'s' if len(items) != 1 else ''}…")
-    answers: dict[int, dict] = {}
-    model_id = None
-    for window in relationships.chunks(items):
-        try:
-            r = await _call_model(
-                task="relationship-labels", model=model, backend=backend,
-                schema=schemas.RELATIONSHIP_LABELS, effort=effort, vault=vault,
-                prompt=prompts.build_relationship_labels_prompt([items[i] for i in window],
-                                                                view.entities))
-        except model_client.CALL_FAILURES as e:
-            _log(vault, f"WARN relationship labels: {len(window)} pair(s) not compared — {e}")
-            if isinstance(e, (model_client.RateLimitError, model_client.ProviderAuthError)):
-                break
-            continue
-        model_id = r.model
-        for i in window:
-            answers[i] = {}
-        for p in r.parsed.get("pairs") or []:
-            n = p.get("pair") if isinstance(p, dict) else None
-            if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= len(window):
-                answers[window[n - 1]] = p
-    if not answers:
-        return 0
-    try:
-        res = relationships.apply(vault, items, answers, model=model_id, run=_run.run_id)
-    except OSError as e:
-        _log(vault, f"WARN relationship labels not saved: {e}")
-        return 0
-    if res["dropped"]:
-        _log(vault, f"WARN relationship labels: {res['dropped']} proposed group(s) failed the checks "
-                    "and were kept apart")
-    if res["entities"]:
-        entity_notes.refresh(vault, res["entities"])
-    if res["grouped"]:
-        n = len(res["grouped"])
-        _say(f"   grouped the wordings of {n} relationship{'s' if n != 1 else ''}")
-    return len(res["grouped"])
 
 
 async def _date_pass(vault: Path, shas: list[str], finalizer_overrides: dict | None,
@@ -3150,16 +3098,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
 
     batch_shas = [r["sha256"] for r in results if r.get("status") == "ok"]
 
-    # 0b. Relationship labels (D291): for each pair of entities this batch stated a relationship
-    # on that now holds two or more wordings not yet compared, the model proposes which name the
-    # same relationship; code checks and records each group, and the notes show the canonical
-    # label. Most runs make one call, many make none.
-    progress.emit("stage", stage="relationships", done=None, total=None)
-    out["relationship_groups"] = 0 if _stage_stop(vault, out) else await _relationship_labels(
-        vault, batch_shas, fo.get("relationship_model", post_model),
-        fo.get("relationship_backend", post_backend), post_effort)
-
-    # 1. Entity synthesis for multi-mention entities (Python builds + applies; model reconciles).
+    # 1. A summary for each entity the batch names that matters to the investigation (D520).
     bundle = synthesis_bundle.build_bundle(vault, batch_shas)
     progress.emit("stage", stage="synthesis", done=0, total=len(bundle.get("entities") or []))
     if bundle.get("entities") and not _stage_stop(vault, out):
@@ -3172,8 +3111,8 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
         budget = chunking.prompt_budget_chars(synthesis_model, synthesis_backend, vault)
         chunks = chunking.pack(bundle["entities"], budget, max_items=_SYNTHESIS_MAX_ENTITIES)
         part = f" across {len(chunks)} calls" if len(chunks) > 1 else ""
-        _say(f"→  synthesizing {n_ents} multi-mention "
-             f"entit{'ies' if n_ents != 1 else 'y'}{part}…")
+        _say(f"→  writing {n_ents} entity "
+             f"summar{'ies' if n_ents != 1 else 'y'}{part}…")
         failed = 0
         answered = False
         finished = 0
@@ -3231,6 +3170,11 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
                 _say(f"synthesis not saved — {e}")
         if failed:
             _log(vault, f"WARN synthesis: {failed} of {n_ents} entities not synthesized this run")
+    # Every other summary the batch bears on says that documents came in after it.
+    try:
+        synthesis_bundle.mark_behind(vault, batch_shas)
+    except OSError as e:
+        _log(vault, f"WARN summaries not marked as behind: {e}")
 
     # 2. Timeline: promote pending, model-dedup any real collisions, rebuild timeline.md.
     progress.emit("stage", stage="timeline", done=None, total=None)
@@ -3677,7 +3621,7 @@ def _history_cause(vault: Path, shas: list[str]) -> dict:
 # steps: a stage that has nothing to do emits nothing and is simply passed. Keep it in step with
 # the code below; tests/test_progress.py checks every emitted stage against it.
 POST_STAGES = ("fact-tags", "fold", "reconcile", "role-targets", "dates", "commit",
-               "contradictions", "relationships", "synthesis", "timeline",
+               "contradictions", "synthesis", "timeline",
                "briefing", "request-sources", "requests", "review-worth", "story")
 
 

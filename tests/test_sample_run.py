@@ -181,6 +181,22 @@ def test_the_story_so_far_in_the_sample(added):
     assert "[f:" not in text and "[[documents/" in text and "source not found" not in text
 
 
+def test_an_entity_summary_on_request_in_the_sample(added):
+    """D520: a run leaves out those who matter less, and the reporter can ask for one."""
+    from tests.gui_support import call, call_error
+    vault = added["vault"]
+    assert call("vault.entity", vault=str(vault), id="nadia-ferreira")["synthesis"] is None
+    est = call("entity.summaryEstimate", vault=str(vault), id="nadia-ferreira")
+    assert est["sample"] is True and est["cost_high"] == 0 and est["est_tokens"] > 100
+    rep = CollectingReporter()
+    out = ops.run("write-summary", {"id": "nadia-ferreira"}, rep, vault)
+    assert out["written"] and out["error"] is None, rep.text
+    after = call("vault.entity", vault=str(vault), id="nadia-ferreira")["synthesis"]
+    assert after["stale_notice"] is None and "[f:" not in after["summary_md"]
+    assert call_error("entity.summaryEstimate", vault=str(vault), id="marisol-fernandes")["code"] == "sample"
+    assert call_error("entity.summaryEstimate", vault=str(vault), id="nobody")["code"] == "not_found"
+
+
 def test_setting_the_context_is_refused_in_the_sample(added):
     """Only Ask Claude opens a real session in the sample (#839, D426)."""
     from watchdog.gui import chat

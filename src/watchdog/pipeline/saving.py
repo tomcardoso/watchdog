@@ -356,28 +356,18 @@ def _load_results(vault: Path) -> list:
 def pending_finalization(vault: Path) -> dict:
     """Best-effort counts for an extracted-but-not-finalized batch sitting in tmp.
 
-    Entity count uses the same gate as `synthesis_bundle.build_bundle` — registry
-    `appears_in >= 2` (D26) — over the entities mentioned in this batch's staged
-    extractions (``.watchdog/extracted/<sha>.json``, one per ``result_<sha>.json``)."""
+    The entities are those `synthesis_bundle.chosen` would have summarized among the ones this
+    batch's staged extractions name (``.watchdog/extracted/<sha>.json``, one per
+    ``result_<sha>.json``)."""
     tmp = vault / ".watchdog" / "tmp"
     results = list(tmp.glob("result_*.json"))
     entities = 0
     try:
-        reg_path = vault / ".watchdog" / "registry" / "entities.json"
-        registry = _read_json(reg_path) if reg_path.exists() else {}
-        extracted_dir = vault / ".watchdog" / "extracted"
-        touched: set = set()
-        for p in results:
-            sha = p.stem[len("result_"):]
-            art = extracted_dir / f"{sha}.json"
-            if not art.exists():
-                continue
-            artifact = _read_json(art)
-            for e in artifact.get("entities") or []:
-                if e.get("id"):
-                    touched.add(e["id"])
-        entities = sum(1 for eid in touched
-                       if len(registry.get(eid, {}).get("appears_in", [])) >= 2)
+        from watchdog.pipeline import entity_facts, orchestrate, synthesis_bundle
+        index = entity_facts.FactIndex(vault)
+        shas = [p.stem[len("result_"):] for p in results]
+        entities = len(synthesis_bundle.chosen(vault, synthesis_bundle._touched(vault, shas, index), index,
+                                               orchestrate._read_brief(vault)))
     except (OSError, json.JSONDecodeError):
         pass
     return {"docs": len(results), "entities": entities}

@@ -484,26 +484,6 @@ class CannedModel:
                 "matters": [{"heading": h, "text": cite(t, lines)} for h, t in matters],
                 **{k: [cite(x, lines) for x in canned[k]] for k in ("disputed", "missing", "story_ideas")}}
 
-    def relationship_labels(self, text: str) -> dict:
-        from watchdog.gui import demo_story
-        body = text.split("\nPairs:\n", 1)[1]
-        out = []
-        for block in re.split(r"\n(?=P\d+: )", body.strip()):
-            head = re.match(r"P(\d+): ", block)
-            if not head:
-                continue
-            labels = {m.group(2).lower(): int(m.group(1))
-                      for m in re.finditer(r'^  (\d+)\. "(.*)" \(', block, re.M)}
-            groups = []
-            for words in demo_story.RELATIONSHIP_GROUPS:
-                nums = [labels[w] for w in words if w in labels]
-                if len(nums) > 1:
-                    groups.append({"labels": nums, "canonical": nums[0],
-                                   "reason": "Both describe the same lawyer acting for the same client."})
-            if groups:
-                out.append({"pair": int(head.group(1)), "groups": groups})
-        return {"pairs": out}
-
     def request_sources(self, text: str) -> dict:
         from watchdog.gui import demo_story
         answers = []
@@ -541,7 +521,7 @@ class CannedModel:
                     "reconcile": self.reconcile,
                     "entity-synthesis": self.synthesis, "timeline-dedup": self.timeline_dedup,
                     "timeline-precision": self.timeline_precision, "request-dedup": self.request_dedup,
-                    "briefing": self.briefing, "story": self.story, "relationship-labels": self.relationship_labels,
+                    "briefing": self.briefing, "story": self.story,
                     # What the sample's briefings call missing is missing from all of its documents.
                     "gap-check": lambda text: {"answers": []},
                     "date-resolve": lambda text: {"answers": []},

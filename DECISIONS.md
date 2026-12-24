@@ -743,3 +743,11 @@ Tradeoff: one more call per run, and one per group for a large batch. A person k
 It is the last stage of a run and optional to it: a failure is logged and leaves the old version, since the batch is already saved and briefed. The first batch gets none, its briefing being the whole account.
 
 Tradeoff: one more call a run (two with its gap check), of about 25,000 tokens in a large investigation, and a selection of facts, so a matter it leaves out may still be in the documents. No migration: the next run writes it, and the Overview offers to write it sooner.
+
+### D520 — A run summarizes only the entities that matter, and no longer groups relationship wordings
+
+*2026-12-24.* Every entity named in two documents was summarized again whenever a batch named it. In a large investigation that is hundreds of summaries a run, most of them never opened. Code now picks up to 25 (`synthesis_bundle.chosen`), and the reporter can ask for any other, one at a time with the cost shown. One they asked for is kept up to date, since asking says it matters. A summary a merge or an undo made wrong is still always rewritten. The others say which documents they leave out, so that an old summary is never taken for a current one.
+
+The step that asked a model which relationship wordings mean the same (D291) is gone. It added a call to most runs to tidy a list, and a wrong group hides a distinction a reporter may care about. Wordings that differ only in capitals, punctuation, an article or a plural still share a line. How often the step grouped anything in a real investigation was not measured.
+
+Tradeoff: someone who turns out to matter may have no summary until asked for, and a pair described in several ways takes several lines. Groups already recorded are still shown and can still be split. No migration: existing summaries and groups stay.
