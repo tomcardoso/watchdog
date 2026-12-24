@@ -262,7 +262,7 @@ def start_here(vault: Path, items: list[dict] | None = None, limit: int = SLICE)
 
 def worth_your_time(vault: Path, items: list[dict] | None = None, requests: list[dict] | None = None) -> dict:
     """The open items on the reporter's list, and whether anything has been judged yet:
-    ``{"judged": bool, "items": [{rid, rids, kind, title, note, reason, name, detail, by, new}]}``.
+    ``{"judged": bool, "items": [{rid, rids, kind, title, note, reason, name, sha, detail, by, new}]}``.
 
     `title` and `reason` are the model's; an item the reporter added has its own title. `detail` is
     what the item says in its queue. Ordered by the Start here signals (a watchlist term, then the
@@ -291,7 +291,14 @@ def worth_your_time(vault: Path, items: list[dict] | None = None, requests: list
     reg = vault / ".watchdog" / "registry"
     removed = _hidden.hidden_ids(vault)
     entities = _read_json_or(reg / "entities.json", {})
-    names, degree, subjects = graph_inputs(entities, _read_json_or(reg / "documents.json", {}), removed)
+    documents = _read_json_or(reg / "documents.json", {})
+    notes = {rid for rid in chosen if rid.startswith("note:")}
+    if notes:
+        from watchdog.pipeline.write_vault import _defang_links
+        rows += [{"kind": "notes", "rid": n["rid"], "title": n["name"], "note": n["note"], "name": n["name"],
+                  "sha": n["sha"], "detail": [_defang_links(ln) for ln in n["notes"]]}
+                 for n in worth.note_items(vault, documents, notes)]
+    names, degree, subjects = graph_inputs(entities, documents, removed)
     central, subjects_set = central_entities(degree, subjects, removed)
     terms = watchlist.load_terms(vault)
     opened = _parse(last_opened(vault))
@@ -306,7 +313,8 @@ def worth_your_time(vault: Path, items: list[dict] | None = None, requests: list
         out.append((tuple(-int(v) for v in key[:4]), -(at.timestamp() if at else 0),
                     {"rid": i["rid"], "rids": [i["rid"]], "kind": i["kind"],
                      "title": mark.get("title") or i.get("title") or "", "reason": mark.get("why") or "",
-                     "note": i.get("note"), "name": _display(i["entity"], names) if i.get("entity") else None,
+                     "note": i.get("note"), "name": _display(i["entity"], names) if i.get("entity") else i.get("name"),
+                     "sha": i.get("sha"),
                      "detail": list(i.get("detail") or []), "by": mark.get("by"),
                      "new": bool(opened and at and at > opened and mark.get("by") != "reporter")}))
     out.sort(key=lambda t: (t[0], t[1], t[2]["title"].casefold(), t[2]["rid"]))

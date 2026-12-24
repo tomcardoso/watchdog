@@ -112,6 +112,9 @@ def run_providers_for(op: str, params: dict) -> list[str] | None:
         if op == "recheck-contradictions":
             from watchdog.pipeline import recheck
             return run_providers([recheck.finalizer_stage()[0]])
+        if op in ("write-story", "write-summary"):
+            from watchdog.pipeline import on_request
+            return run_providers([on_request.writing_stage()[0]])
         if op == "migrate":
             from watchdog.pipeline import migrations
             stages, _effort = migrations.stages()

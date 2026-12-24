@@ -15,7 +15,7 @@ from watchdog.gui.vaultio import require_vault
 
 _RID_KINDS = {"lead": "leads", "contradiction": "contradictions", "alert": "alerts",
               "duplicate": "duplicates", "request": "requests", "same": "merges", "merge": "merges",
-              "mixed": "merges"}
+              "mixed": "merges", "note": "notes"}
 
 
 def _rid_kind(rid: str) -> str:
@@ -98,7 +98,7 @@ def place(vault: str, rids: list[str], where: str) -> dict:
     if where not in (worth.WORTH, worth.OTHER):
         raise RpcError(f"Unknown place: {where}. Choose from worth, other.", code="bad_params")
     if not all(_rid_kind(r) in worth.KINDS for r in ids):
-        raise RpcError("Only contradictions, inferred links and document requests can be moved.", code="bad_params")
+        raise RpcError("Only contradictions, inferred links, document requests and reading notes can be moved.", code="bad_params")
     try:
         with history.recording(v, {"kind": "review", "count": len(ids), "placed": where},
                                [f".watchdog/registry/{worth.STATE_FILE}"]):

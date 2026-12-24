@@ -145,8 +145,13 @@ def _run_unlocked(vault: Path, entity_id: str, label: str,
     all_callouts = resolutions.dedup_callouts(existing + [callout])
     entry["contradictions"] = all_callouts
 
+    # Each side as the briefing repeats it: what it says, where, and the stored fact it rests on.
+    sides = [{"says": value, "title": title, "note": f"documents/{slug}", "page": page, "block": block}
+             for value, title, slug, page, block in ((a_value, a_title, a_slug, a_page, a_block),
+                                                     (b_value, b_title, b_slug, b_page, b_block))]
     if already_present:
         return {"added": False, "rid": rid, "entity_name": entry["name"], "sources": [a_title, b_title],
+                "sides": sides,
                 "note_path": entry["note_path"] + ".md"}
 
     entry["date_last_updated"] = _today()
@@ -161,6 +166,7 @@ def _run_unlocked(vault: Path, entity_id: str, label: str,
     _update_manifest(vault, entities_reg)
 
     return {"added": True, "rid": rid, "entity_name": entry["name"], "sources": [a_title, b_title],
+            "sides": sides,
             "note_path": entry["note_path"] + ".md"}
 
 

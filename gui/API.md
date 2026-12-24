@@ -98,6 +98,8 @@ The sample is built by the `sample-create` job (see [operations](#operations)). 
 Summary = {               // overview.summary(), made JSON-safe
   name, path,
   briefing: {path, name, date, title|null}|null,   // title: its headline, null before D485
+  story: {title, at, documents, behind, updated: string[]}|null,   // story.md (D519); behind: documents added since; updated: its parts that cite the latest batch
+  story_offer: boolean,                         // no story, and more than one briefing: offer to write it
   headline|null,         // the latest briefing's status line, Markdown with fact links, from its sidecar (D285)
   contradictions, leads, gaps, near_duplicates, possible_same, alerts, requests, // waiting on you, not counting set_aside
   set_aside,             // contradictions and requests set aside with a reason (D492)
@@ -164,14 +166,13 @@ EntityRow = {
 | `vault.note` | `{vault, path}` | `{path, exists, frontmatter: object, body: string, title\|null, kind: "entity"\|"document"\|"briefing"\|"query"\|"wiki"\|"other"}` |
 | `vault.saveNotes` | `{vault, path, text, bases?}` | `{ok: true}` (existing `entities/…`/`documents/…` notes and saved pages in `queries/…`/`wiki/…` only, else `forbidden`; an empty `text` keeps the placeholder comment) — replaces only the body of the file's `## Notes` section (journalist annotations; neither the pipeline nor the skills write there). An entity or document note save takes the registry lock the commit pass holds, waiting up to 3 s, then fails with `busy` (the app retries). With `bases` (the section as loaded, and as last saved by the app), a section another program changed since is refused with code `changed`, its text in `data.current` (D454). Recorded as a version of the file's history (D286, D288) |
 | `vault.resolveLink` | `{vault, target}` | `{path\|null, kind: "document"\|"entity"\|"briefing"\|"query"\|"wiki"\|"note"\|"original"\|"fulltext"\|"missing", sha\|null, page\|null}` — what a wikilink target points at (bare names resolve like Obsidian: entity id/name/alias, document slug/title/filename, top-level note) (`documents/x`, `entities/person/y`, `morgue/…/f.pdf#page=3`) |
-| `vault.citations` | `{vault, links: string[]}` | `{[link]: {target, block, status: "found"\|"not_found", fact: {id, sha, fact, page\|null, title\|null, note\|null, date\|null, basis\|null, mark: "verified"\|"disputed"\|"unverifiable"\|null, passage\|null, passage_page\|null}\|null, disputed?}}` — what each fact citation names (D283). A link is `<note>#^f-<id>` as written in `[[<note>#^f-<id>\|…]]`; others are ignored; at most 500. Read-only. The Markdown renderer calls it for every page it shows; a `not_found` citation is shown as "source not found", never as a link |
+| `vault.citations` | `{vault, links: string[]}` | `{[link]: {target, block, status: "found"\|"not_found", fact: {id, sha, fact, page\|null, title\|null, note\|null, date\|null, basis\|null, mark: "verified"\|"disputed"\|"unverifiable"\|null, passage\|null, passage_page\|null}\|null, disputed?, document_type\|null, warnings: string[]}}` — what each fact citation names (D283). A link is `<note>#^f-<id>` as written in `[[<note>#^f-<id>\|…]]`; others are ignored; at most 500. Read-only. The Markdown renderer calls it for every page it shows; a `not_found` citation is shown as "source not found", never as a link |
 | `vault.checkCitations` | `{vault}` | `{checked, citations, found, not_found, disputed, unresolved_short, pages: [{path, items, citations, found, not_found, disputed, unresolved_short}]}` — every fact citation in `queries/`, `wiki/` and `briefings/` (Maintenance → Check citations; the function a session's `check_citations` tool calls). Changes nothing |
 | `vault.pipeline` | `{vault}` | `PipelineState` (below) |
 | `vault.briefings` | `{vault}` | `[{path, name, kind: "briefing"\|"leads"\|"alerts"\|"research", date, title}]`, newest first |
 | `vault.notes` | `{vault}` | `[{path, kind: "query"\|"wiki", title, modified}]` — pages Claude sessions saved in `queries/` and `wiki/`, most recently modified first |
 | `vault.readFile` | `{vault, path}` | `{text, exists}` — only for the journalist-owned files: `context.md`, `watchlist.md`, `requests.md`, `log.md`, `timeline.md`, `index.md`, and anything under `briefings/`, `queries/`, `wiki/` (not `hot.md`, retired in D285) |
-| `vault.sessionPrimer` | `{vault}` | `{text, chars, budget}` — the primer every Ask Claude session starts with, built now from the vault's records exactly as the app appends it to a session's system prompt (`primer.build`, D285, D299). Briefings → Current state shows it under **What Claude is given**. Read-only, no model |
-| `vault.currentState` | `{vault}` | `{text}` — the same records as the primer (`primer.gather`), rendered for the reporter: no citation instructions or command lines, the app's names for where things live (Review → Leads, Review → Gaps), no length budget (`gui/current_state.py`). Briefings → Current state shows it. Read-only, no model |
+| `vault.sessionPrimer` | `{vault}` | `{text, chars, budget}` — the primer every Ask Claude session starts with, built now from the vault's records exactly as the app appends it to a session's system prompt (`primer.build`, D285, D299). The story's page in Reports shows it under **What Claude is given**. Read-only, no model |
 | `vault.writeFile` | `{vault, path, text, base?}` | `{ok}` — only `context.md` and `watchlist.md`. With `base` (the text the editor loaded), a file changed since is refused with code `changed`, its text in `data.current` (D454). Recorded as a version of the file's history (D286) |
 | `vault.requests` | `{vault, include_background?}` | `{open: [{rid, type\|null, what, why\|null, likely_source\|null, cited_in: [{sha, filename, note}], added\|null, cite_count, source_key, set_aside: "have"\|null, held: [{sha, title}]}], groups: [{key, label, count, documents, grouped_by: "model"\|null, wordings: string[]}], resolved_count}` — most-cited first; `groups` by the holder `likely_source` names (`requests.worklist`, D328), `key` "" for none, last; a group the model joined across wordings (`request_sources.mapping`, D334) has a `src:` key, the model's label, `grouped_by: "model"` and the wordings it joined |
 | `vault.requestSourceSplit` | `{vault, group}` | `{group, status: "split", by, at}` — shows a grouping of request sources apart again (`request_sources.split`, D334): recorded in `registry/request_sources.json` and the vault's history; later runs never regroup those sources. Errors `not_found` (no such active grouping), `bad_params`, `log_too_new` |
@@ -184,6 +185,8 @@ EntityRow = {
 ```
 DocumentDetail = DocumentRow & {
   frontmatter: object, body: string,            // the document note
+  summary_md: string|null,                      // the summary with each sentence linked to the facts it restates, checked by code (D516); show this
+  reading_notes: string[],                      // leads and open questions the model noted while reading it (D517); not facts
   facts: [{id, fact, page|null, basis: "stated"|"inferred", date|null, quote|null,
            entities: [{id, name, type}], figure_note|null, quote_note|null, added_by|null,
            passage|null, passage_page|null, passage_method: "quote"|"matched"|"unlocated"|null,
@@ -210,7 +213,7 @@ EntityDetail = EntityRow & {
                    target_inferred: bool, target_texts: string[]}],   // one row per counterpart, direction and meaning (D291); role is the canonical label; target_inferred when the model matched the target to a record in every source (D332), target_texts the ids the documents gave
   contradictions: [{rid, summary, text, resolved: bool}],
   timeline: TimelineEvent[],
-  facts: (Fact & {sha, title|null, doc_date|null, note|null, link_inferred: bool})[],   // every fact tagged to the entity in the stored extractions, in date order (D280); mark as in DocumentDetail; link_inferred when the fact reached the entity through a tag the model matched (D333)
+  facts: (Fact & {sha, title|null, doc_date|null, note|null, document_type|null, link_inferred: bool})[],   // every fact tagged to the entity in the stored extractions, in date order (D280); mark as in DocumentDetail; link_inferred when the fact reached the entity through a tag the model matched (D333)
   synthesis: {summary, analysis|null, by: "model"|"session"|"carried", model|null, made_at|null,
               facts_total|null, facts_shown|null, stale: "merge"|"undo"|null,
               stale_notice|null,                // the out-of-date warning the note shows for a stale summary (D285)
@@ -225,7 +228,8 @@ TimelineEvent = {
   date_text|null,                 // the date as printed, when code or the model rewrote it (D329)
   date_inferred: bool,            // the model settled the date; show it as inferred (D330)
   entities: [{id, name, type}], sha|null, filename|null, page|null, note|null,
-  disputed: bool         // the reporter disputes the fact behind the event; show the label (D285)
+  disputed: bool,        // the reporter disputes the fact behind the event; show the label (D285)
+  document_type|null, warnings: string[]   // what to be careful of in the fact behind it (inferred, figure or quote not on the page, D516)
 }
 
 PipelineState = {
@@ -442,6 +446,10 @@ RecheckEstimate = {
 | Method | Params | Result |
 |---|---|---|
 | `contradictions.estimate` | `{vault, ids?: string[], all?: bool}` | `RecheckEstimate` — a read: `recheck.plan` priced by `ingest_setup.recheck_cost_estimate` (D287), plus `billing: Billing[]` (D290) and `sample: bool` (D307: prepared answers, $0). The app shows it and asks before `jobs.recheckContradictions` |
+| `story.estimate` | `{vault}` | `ModelCallEstimate` — a read: what writing the story so far now would send (`story.est_tokens`) and cost on the finishing step's writing model, with sign-in, billing and whether a run holds the vault (D519) |
+| `jobs.writeStory` | `{vault}` | `Job` — writes `story.md` (`write-story`); errors `busy`, `auth_required`, `key_missing`, `engine_not_ready` |
+| `entity.summaryEstimate` | `{vault, id}` | `ModelCallEstimate` — the same read for writing one entity's summary now (`synthesis_bundle.est_tokens`, D520); `not_found` |
+| `jobs.writeSummary` | `{vault, id}` | `Job` — writes that summary (`write-summary`) and marks it asked for, so later runs keep it up to date; errors as `jobs.writeStory`, and `not_found` |
 
 ## migrations
 
@@ -500,7 +508,7 @@ afterwards. Merging it is the existing `merge-entities` job (I10), which closes 
 | Method | Params | Result |
 |---|---|---|
 | `review.items` | `{vault, kinds?: string[], since?, include_background?}` | `{items: ReviewItem[], counts: {[kind]: n}, set_aside: n, start_here: StartHereItem[], worth: WorthList}` (`set_aside`: items and requests resting only on background documents, D488) — `review.open_items`, plus the ranked Start here slice (`triage.rank`, D327); with `since`, an item a batch added after that time carries `new: true`; an item's own `set_aside` is `"sides"`, `"slip"`, `"repeat"` or null, and an item set aside is not in `counts` (D492) |
-| `review.place` | `{vault, rids, where: "worth"\|"other"}` | `{placed: string[]}` — puts contradictions, inferred links or requests on Worth your time, or takes them off it or back from set aside (D492); recorded in history; no later run changes it |
+| `review.place` | `{vault, rids, where: "worth"\|"other"}` | `{placed: string[]}` — puts contradictions, inferred links, requests or a document's reading notes on Worth your time, or takes them off it or back from set aside (D492); recorded in history; no later run changes it |
 | `review.opened` | `{vault}` | `{opened_at, previous}` — records that Review was opened now in `.watchdog/review-seen.json` (D327); `previous` is the time to pass as `since` |
 | `review.resolve` | `{vault, rids, label?}` | `{resolved: string[]}` — `resolutions.resolve(label=…)`, "review" by default; a possible duplicate takes "copies" or "different" (D328); report files are not edited (D294) |
 | `review.unresolve` | `{vault, rids}` | `{unresolved: string[]}` |

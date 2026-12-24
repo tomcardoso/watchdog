@@ -431,7 +431,7 @@ except the journalist's Notes is the only copy of anything.
 | Section | Source | Written by |
 |---|---|---|
 | `## Summary` | registry entry's `synthesis` (summary, analysis, model, date, facts shown/total, citation map, citation counts) | synthesis (§8) or a `/watchdog-entity` session; citations rendered as checked links (§8.6); no byline (D284), never a fact |
-| `## Facts` | every `key_facts` entry in the committed documents' stored extractions whose tags resolve to the entity | deterministic render: date order (fact date, else document date), document and page link, flags, quote or matched passage, reporter's mark, `^f-<hash>` block id; past 40 facts grouped by document (5 each plus every marked fact; the 40 most recent documents in full, earlier ones one line each) |
+| `## Facts` | every `key_facts` entry in the committed documents' stored extractions whose tags resolve to the entity | deterministic render: date order (fact date, else document date), document and page link, flags, quote or closest passage, reporter's mark, `^f-<hash>` block id; past 40 facts grouped by document (5 each plus every marked fact; the 40 most recent documents in full, earlier ones one line each) |
 | `## Contradictions` | registry ledger, minus handled callouts | reconciliation (§8.5) |
 | `## Relationships` | registry roles + stored extractions' roles, grouped by `relationships.View` | deterministic render: one line per counterpart, direction and meaning (canonical label, every source document and page, the documents' wordings when they differ, D291) |
 | `## Notes` | the note on disk | the journalist; never touched |
@@ -458,9 +458,15 @@ the same way.
 
 **Code:** `pipeline/synthesis_bundle.py`, `pipeline/finalize_entity.py`.
 
-An entity earns a synthesized summary once its `appears_in` reaches 2 documents, counted across the
-whole vault (D26). Only entities named in this batch are candidates; the batch is the run's
-`result_*.json` set, so a resumed run still re-synthesizes it (D129). An entity whose `synthesis`
+A run writes a summary for the entities that matter to the investigation (`chosen`, D520), not for
+every one that recurs: at most 25 of those named in this batch, first any the reporter asked for
+(`synthesis.requested`, or written in a session), then those the brief names or the watchlist
+matches, those a document is mainly about, and people and bodies named in a tenth of the documents
+(four at least). Apart from the first kind, an entity must be in two documents. The batch is the run's
+`result_*.json` set, so a resumed run still re-synthesizes it (D129). Any other is written on request
+(`write_one`, the `write-summary` operation, `entity.summaryEstimate`). An existing summary the batch
+bears on but the run did not rewrite is marked with the documents it leaves out (`mark_behind`,
+`synthesis.behind`), and its note and app page say so. An entity whose `synthesis`
 is marked `stale` (written before a merge into it, or an undo of one) is a candidate at every run
 until rewritten, even with one document left, and its note and app page carry an "Out of date"
 warning until then (`entity_notes.STALE_NOTICES`, D285). `build_bundle` gives the model
@@ -543,7 +549,9 @@ subscription's 3 on one, D438); a later same-name round waits for the one before
   fact with its short id, page, warnings and source passage (quote or matched passage, cut to 240
   characters). Disputed facts are included, labelled. The model compares
   new against stored and new against new; a merged survivor's follow-up call treats every fact as
-  new. An oversized entity loses its oldest stored facts, never the new ones. `apply_contradictions`
+  new. An entity with more than 200 stored facts is sent only those closest to the new ones
+  (`related_facts.select`, D522), and is told how many were left out; one still too large for a call
+  loses its oldest, never the new ones. `apply_contradictions`
   files each conflict through `contradiction.run`, which validates both document slugs (D81).
   Applied **after** commit, because it needs the committed documents registry. Basis does not gate
   a contradiction (D214).
@@ -592,6 +600,16 @@ Code makes and checks every one; no model ever writes a link a reader sees unche
   "source not found", a session's `check_citations` tool and Maintenance → Check citations list
   them all. A session's `search` tool gives each passage and corpus hit the facts on its page with
   their `cite` link, so a session cites what it found.
+
+**Does the fact support the sentence?** (`pipeline/support.py`, D516, code only.) `check_claims`
+runs on a summary or briefing as its citations are rendered: a cited sentence with a figure, date
+or name that none of its cited facts hold gets `*(check: …)*` after it, and so does one whose every
+citation was dropped. Where one other fact the model was shown plainly holds the missing figure,
+its citation is added instead. Rounding and a sum or difference of two cited figures pass.
+`source_summary` links a document's own summary, written without citations, to that document's
+facts; it is computed when the page is read, never stored. `citations.warnings` is the one list of
+what to be careful of in a fact (inferred, figure or quote not on the page), used by the citation
+card, the Timeline, the fact look-up tool and `facts.csv`; a citation link also says `, inferred`.
 
 Uncited sentences are never flagged: AI-written text may frame and connect what the cited facts
 say (the owner's call).
@@ -662,31 +680,50 @@ registry, keyed for idempotent replay (D67).
 
 **Post-ingest:**
 
-- **Contradictions** (§8.5), then **relationship wordings** (§12, D291), then **entity synthesis** (§8).
+- **Contradictions** (§8.5), then **entity synthesis** (§8).
 - **Timeline.** Each document stages raw `{date}_{sha7}.ndjson` files; `timeline.collisions`
   promotes uncontested dates and returns dates with events from several documents (including
-  several from one batch, D240). Each colliding date gets one dedup call (five dates at a time, at
-  most 200 events per call, D248); `_select_kept` keeps the originals and unions entity ids onto
-  each survivor (D59). A failed call leaves the date untouched for the next run (D65). Months
-  mixing month- and day-precision events get a precision pass that can only fold a coarse event
-  into a day (D63). A range (`date_end`, D330) is filed under its start; two events fold only when
+  several from one batch, D240). `timeline_dedup.plan` picks the events worth asking about, those
+  of different documents sharing an entity, a name or a figure, and puts many dates in a call (D521;
+  a crowded date gets its own calls, at most 200 events each, D248). A date with none is merged
+  without a call. `select_kept` keeps the originals and unions entity ids onto each survivor (D59).
+  A failed call is reported and leaves its dates untouched for the next run (D65). Months mixing
+  month- and day-precision events get a precision pass that can only fold a coarse event into a day
+  (D63), again only when their events have changed since it last looked (`timeline-months.json`). A range (`date_end`, D330) is filed under its start; two events fold only when
   both ends match, and a range never enters the precision pass. `timeline.rebuild_timeline` is the
   single renderer of `timeline.md`, which shows a range as "Apr–Jun 2024" and a model-settled date
   with its printed wording. The app's Timeline reads the NDJSON itself; its Key events view is code's
   (`triage.key_event`, computed on read by `vaultio.timeline_events`, D489): the facts a briefing or a
   summary cites (`citations.cited_blocks`, D497), and it is the view the Timeline opens on.
-- **Briefing.** One call over per-document rows (`_briefing_rows`: title, type, date, stored summary,
-  entity names, key facts), the titles already in the vault (`_earlier_documents`), near-dup alerts,
-  contradiction flags and the scratchpads, condensed in steps when the batch is large
-  (D238). The key facts are read from the stored extractions as citable lines
+- **Briefing** (`_briefing_stage`; its inputs in `pipeline/briefing_input.py`, D518). One call over
+  per-document rows (`_briefing_rows`: title, type, date, stored summary,
+  entity names, key facts), what earlier documents recorded about the entities the batch shares with
+  them (`known_before`: facts, never earlier prose, ranked by closeness to the new facts, citation and
+  mark), the last two briefings' headlines and open gaps, the titles already in the vault
+  (`_earlier_documents`), near-dup alerts, contradiction flags with both claims and the scratchpads.
+  A batch that does not fit is read first in groups of related documents, one `briefing-group` call
+  each (`_read_in_groups`), and the briefing is written from their notes; what still does not fit is
+  condensed in steps, a document's facts thinned evenly (D238). Before the page is written, a
+  `gap-check` call reads the pages full-text and semantic search find for each thing the briefing
+  calls missing (`_check_gaps`); an answered one is taken out and its answer given, with the page. The key facts are read from the stored extractions as citable lines
   (`_briefing_cited_facts`: a short ref unique across the batch, date, page, warnings and the
   reporter's mark, Disputed labelled, D283). `_write_briefing` renders the model's `[f:…]`
   citations as links (§8.6) and writes `briefings/<ts>.md` (a counter suffix on collision): the
-  model's headline, account, what the documents don't say and up to three next steps, then, from
-  code, what the run put on Worth your time (D492), a line per other kind of Review item and each document folded on its summary (D485). It also writes
+  model's headline, account, what the documents change, story ideas, what was not found and up to
+  three next steps, then, from code, any answers the gap check found, a line at the top when the view
+  was partial or pages were hard to read, what the run put on Worth your time (D492), a line per other kind of Review item and each document folded on its summary (D485). It also writes
   a `log.md` entry and
-  `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
+  `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count, what it leaves open (`open`) and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
+- **The story so far** (`pipeline/story.py`, D519): `story.md`, one standing account of the whole
+  investigation. The last stage of a run that wrote a briefing and whose investigation held earlier
+  documents; also on request (`write-story`, `story.estimate`). One call over facts code chooses
+  (`choose_facts`: cited, verified, about well-connected entities, sharing words with the brief,
+  matching the watchlist, new; each further fact from one document counts for less; 80,000 characters
+  at most), the open items on Worth your time, the titles of other documents, and the last version's
+  headings and open questions, never its prose. Citations are linked and checked as a briefing's are
+  (`support.renderer`) and what it calls missing goes through the gap check. A failure leaves the last
+  version, which counts the documents it is behind, and never holds the batch back.
 - **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
   `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
   Model-free sweeps find them; watchlist hits are also written to a dated briefing file, leads are not (D496);
@@ -736,7 +773,9 @@ registry, keyed for idempotent replay (D67).
   asked again only when its fingerprint changes (an entity's inferred claims, a request's similar
   documents). One on the list leaves it only when handled, moved by the reporter
   (`review.place`, whose placing no run changes), or found to be a document since added; `remap`
-  carries a place through request folds and entity merges. State: `registry/review_worth.json`,
+  carries a place through request folds and entity merges. What the model noted while reading a
+  document (`document.reading_notes`, D517) is judged with them, one item a document, `worth` or
+  `other`; it is in no queue or count. State: `registry/review_worth.json`,
   rebuildable, under its own lock. Nothing is resolved or deleted by it. `triage.worth_your_time`
   orders the list by the Start here signals, and `triage.set_aside` keeps those items out of the
   counts and queues. Until something has been judged, the app shows **Start here** instead.
@@ -832,6 +871,7 @@ documents/<slug>.md          document notes (slug gains -<sha6> when another doc
 morgue/<entity>/<type>/…     originals + a <name>.md full-text sibling (D26), <name>-text.md when that name is taken (D451; `text_path` in documents.json, read through `vault_paths.full_text_path`); same -<sha6> rule
 morgue/_no-subject/<type>/…  originals whose extraction named no primary subject (D393); never an entity id
 timeline.md                  rendered global timeline
+story.md                     the story so far (D519); rewritten whole, never edited
 briefings/                   briefings, alerts, research memos
 requests.md                  open document requests
 verification.md              generated list of the facts a reporter has marked (D271); never hand-edited
@@ -848,11 +888,13 @@ queries/ wiki/               session-written findings and threads
   reasoning/<run>/NNNN-<task>.json  each model call's saved reasoning, stop reason and tokens, when `save_reasoning` is on or a benchmark runs (D368); named by the usage record's `reasoning_file`
   staging/<sha>/             chewed originals
   pending-contradictions.json  conflicts found before a commit, until they are applied after it (D506)
-  extracted/<sha>.json       staged, validated extractions; kept, and the source every entity note is rendered from (D280)
+  extracted/<sha>.json       staged, validated extractions, with the reading notes (D517); kept, and the source every entity note is rendered from (D280)
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
+  timeline-months.json       a mark per month already compared, so an unchanged one is not again (D521)
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
   briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), its headline as `status` (D285, D485), word count and the open Review ids with those its batch added (D327)
+  story.json                 the story's record: headings, open questions, parts drawing on the latest batch, the documents it covers (first 12 characters of each hash) and its short-ref → D271 id map (D519)
   research/                  research worklist (§14)
   backups/<ts>-<op>/         pre-mutation snapshots (merge-entities, undo-merge, a fresh run's wipe of leftovers)
   damaged/<ts>/              record files that could not be read, kept when repair-records replaced them (D452)
@@ -870,7 +912,7 @@ queries/ wiki/               session-written findings and threads
     resolutions.json requests.json batch-pending.json
     verification.json        the reporter's marks on facts (D271); source of truth for verification.md
     merges.json              the merge log and "possible same" candidates (D279); source of merges.md
-    relationships.json       relationship-wording groups, split marks and compared wordings (D291)
+    relationships.json       relationship-wording groups from earlier versions, and split marks (D291, D520)
     request_sources.json     groups of request sources named in several ways, split marks and keys already compared (D334); Review's grouping reads it
     review_worth.json        where each open Review item belongs: Worth your time, set aside and why, or its queue (D492)
     hidden.json              entities the reporter removed from the investigation, with who, when, name and type (D326); a view overlay
@@ -1043,11 +1085,10 @@ in `context.md`, counts and verification progress, the most-mentioned entities w
 open contradictions, leads, gaps in the record, document requests, possible same entities and disputed facts (with
 citation links), the last three briefings with their status lines, and how to cite. It is read from
 the registry, the ledger, the merge log and the requests ledger with no model call, built fresh for
-every session, and budgeted (`BUDGET_CHARS`, 6,000 characters; lists shrink from five items to
-none until it fits). It never fails a session's start, and is not rebuilt after a compaction. The app's Briefings → Current state renders the same
-`primer.gather` data for the reporter, without the citing instructions or budget
-(`gui/current_state.py`, `vault.currentState`); the primer itself, verbatim, is its secondary
-"What Claude is given" view (`vault.sessionPrimer`).
+every session, and budgeted (`BUDGET_CHARS`, 6,400 characters; lists shrink from five items to
+none until it fits). It never fails a session's start, and is not rebuilt after a compaction. It points to `story.md` when
+there is one. The app shows it, verbatim, as "What Claude is given" on the story's page in Reports
+(`vault.sessionPrimer`).
 
 **Saved-page notes (D296).** The reporter's `## Notes` on a page in `queries/` or `wiki/` is guarded
 by `pipeline/page_notes.py` under `.notes-lock`: the app's `vault.saveNotes` writes it with a
@@ -1115,14 +1156,9 @@ active groups of `registry/relationships.json` (`schema_version` 1: `groups` wit
 `status` active/superseded/split; `evaluated`, per ordered pair, the keys already put to the model).
 Ids follow the merge log. The graph (`vault.graph`: one edge per unordered pair listing every
 row), entity notes, the entity page and the `export` operation (canonical type plus `wording`) read it.
-Post-processing step 0b (`orchestrate._relationship_labels`, task `relationship-labels`, finalizer
-model) asks about ordered pairs a batch document touched with two or more keys not all `evaluated`,
-batched at 120 wordings per call; `apply` checks each proposed group (two or more of that pair's
-wordings, canonical a member, nothing the reporter split), supersedes the model's earlier groups on
-that pair, records it under the registry lock and refreshes the two notes. A failed call leaves its
-pairs unevaluated for the next run that touches them. `split` (the app's **Show wordings
-separately**, `vault.relationshipSplit`) marks a group `split`, recorded as a history version; a
-later group joining two of its keys is refused.
+Groups come from earlier versions, whose finalizer proposed them after each run; no step adds one now (D520), so wordings that differ by a
+word are listed apart, and `evaluated` is no longer read. `split` (the app's **Show wordings
+separately**, `vault.relationshipSplit`) marks a group `split`, recorded as a history version.
 
 **Undo merge (D281).** `pipeline/merge_undo.py` (the app's job `jobs.undoMerge`) re-tags the
 recorded items to the split record (the merged id when free), marks the entry `undone`, rebuilds
@@ -1238,17 +1274,20 @@ same content to the user's own model server; every other backend sends it to tha
 | verify | once per document or section, when enabled | the extraction prompt plus its facts | vault data |
 | digest | once per sectioned document | filename, title, type, page count, merged facts, skill, brief, sidecar | raw text |
 | reconcile | once per run (chunked when large), plus up to two rounds for large same-name groups | candidate pairs; same-name groups of at most 30 members; each recurring entity's attributed claims and roles | raw text |
-| entity-synthesis | per 25 recurring entities touched this run | each entity's facts with short citation refs, warnings and marks (not its earlier prose, D280) | timeline, relationships, contradictions |
+| entity-synthesis | per 25 of the entities chosen for a summary, and on request for one | each entity's facts with short citation refs, warnings and marks (not its earlier prose, D280) | timeline, relationships, contradictions |
 | fact-tags | when a staged fact carries a tag its document does not define, after post-flight's near-miss step (≤40 per call) | the tag, up to three facts carrying it, the document's entities (the ≤60 nearest each of its tags, listed once per document, D359): ids, names, types, aliases | other documents; raw text; everything else |
 | role-targets | when a staged relationship names a target id no entity has and code found no exact match (≤40 per call) | the id, the naming entities and wordings, the document's entities (the ≤60 nearest each of its targets, listed once per document, D359) and up to 8 similarly named registry entities: ids, names, types, aliases | facts; raw text; everything else |
 | date-resolve | when staged facts carry a date code could not settle (≤80 per call) | the printed date, the fact's text, the document's date, the two readings of an ambiguous one | everything else |
-| timeline-dedup | per colliding date (≤200 events per call) | event text and page | other dates; entity histories |
+| timeline-dedup | per ~100 events that share a date and a name or figure, many dates to a call (D521) | dates, event text and page | events with nothing in common; entity histories |
 | timeline-precision | per month mixing precisions | that month's events | other months |
 | request-dedup | when a run adds a request (≤200 per call) | open request type, wording, likely source | everything else |
 | request-sources | when an open request's likely source was never compared (≤150 per call) | each source's name as Review groups it, up to three wordings, its number of requests | the requests' text; everything else |
 | review-worth | when Review holds an item never judged, or changed since (≤60 per call) | brief, titles on the list, each item's own words, the documents it comes from by title, type and date, and up to four similar held documents' titles | raw text; everything else |
 | review-shortlist | when proposals and the list together pass 12 (≤80 per call) | brief, titles on the list, each proposal's title and reason | everything else |
-| briefing | once per run | brief, per-document rows (summary, citable fact lines), earlier documents' titles, alerts, contradiction flags, scratchpads | raw text; full notes |
+| briefing | once per run | brief, per-document rows (summary, citable fact lines), up to 80 earlier facts about the same entities, the last two briefings' headlines and gaps, earlier documents' titles, alerts, contradictions with both claims, scratchpads or group notes | raw text; full notes; earlier prose |
+| briefing-group | per group of related documents, when a batch is too large for one briefing call | brief, those documents' rows with every fact and reading notes | the other groups |
+| story | once per run after the first, and on request | brief, up to 80,000 characters of chosen facts by document, other documents' titles, up to 15 open items, the last version's headings and open questions | the last version's text; briefings; summaries |
+| gap-check | once per briefing or story that calls something missing or proposes a step | each such statement and up to five pages' passages of 700 characters found by search | everything else |
 
 ---
 
@@ -1452,9 +1491,8 @@ noted as such.
   (identity, provenance, slugs, role targets, timeline fan-out) is stamped in code, and the model
   is not asked to restate as prose what it emitted structurally. Exception: `document.summary`, a
   bounded digest grounded in `key_facts` — a prompt instruction, not a checked postcondition.
-  A document's own wording is never rewritten: a relationship's canonical label is a model
-  proposal that code checks and records beside it (D291), and so is a date the model settles,
-  which keeps its printed wording and is marked inferred (D330).
+  A document's own wording is never rewritten: a date the model settles
+  keeps its printed wording and is marked inferred (D330).
   *History: D2, D18, D24–D26, D29–D31, D33, D34, D75, D77, D78, D170, D270, D291, D330.*
 - **I2 — Local-first preprocessing.** Source documents never leave the machine during chew, and
   chew costs no API tokens. This bounds source-document egress; web research is allowed (§14).
@@ -1530,9 +1568,10 @@ noted as such.
   the app renders — code has resolved it to a fact that exists now; one that does not resolve is
   dropped (generated text) or shown as "source not found" (a page a session wrote, never rewritten).
   A short ref resolves only through the map stored with the text that cited it, and a contradiction
-  side only within its named document. Uncited sentences are allowed and never flagged; a Disputed
-  fact is cited and labelled, never hidden. *History: D271, D280, D283.* Guarded by
-  `tests/test_citations.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
+  side only within its named document. A cited sentence whose figure, date or name its facts do not
+  hold is marked, never silently kept or removed (D516). Uncited sentences are allowed and never flagged; a Disputed
+  fact is cited and labelled, never hidden. *History: D271, D280, D283, D516.* Guarded by
+  `tests/test_citations.py`, `tests/test_support.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
 - **I15 — A disputed fact is labelled wherever a fact is shown, and never dropped.** A fact the
   reporter marked Disputed stays in every list, note, timeline, export, search result and session
   primer that would hold it, carrying the label "disputed"; no step filters it out. The synthesis,

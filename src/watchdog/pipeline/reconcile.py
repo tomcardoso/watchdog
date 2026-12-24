@@ -20,7 +20,7 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
-from watchdog.pipeline import contradiction, identity, merge_entities, merge_log
+from watchdog.pipeline import contradiction, identity, merge_entities, merge_log, related_facts
 from watchdog.pipeline.chunking import json_size, pack
 from watchdog.pipeline.entity_norm import normalize_entity_name, unhyphenated
 from watchdog.pipeline.entity_type import canonical_type
@@ -466,6 +466,7 @@ class _FactLedger:
             slug = _unique_doc_slug(vault, _doc_slug(filename), sha, filename, documents)
             documents[sha] = {"title": doc.get("title") or filename, "filename": filename,
                               "document_note": f"documents/{slug}",
+                              "document_type": doc.get("document_type"),
                               "date_of_document": doc.get("date_of_document")}
         self.batch = set(shas)
         self.working = working
@@ -501,15 +502,21 @@ class _FactLedger:
         return "\n".join(out)
 
     def blocks(self, eid: str, all_new: bool = False) -> tuple[str, str]:
-        """(new facts, stored facts) for `eid`: this batch's documents' facts, and every earlier
-        document's, each in date order. `all_new` puts every fact in the first (a merged survivor,
+        """(new facts, stored facts) for `eid`: this batch's documents' facts, and the earlier
+        documents', each in date order. Of a long record, the stored facts closest to the new ones
+        (`related_facts`, D522). `all_new` puts every fact in the first (a merged survivor,
         whose two records' facts were never compared)."""
         from watchdog.pipeline import entity_facts
         facts = list(self.index.facts_for(eid))
         refs = entity_facts.short_refs(facts)
         new = [f for f in facts if all_new or f["sha"] in self.batch]
-        stored = [f for f in facts if not (all_new or f["sha"] in self.batch)]
-        stored_text = self._render(entity_facts.chronological(stored), refs)
+        stored = entity_facts.chronological(
+            [f for f in facts if not (all_new or f["sha"] in self.batch)])
+        shown = related_facts.select(new, stored, eid)
+        stored_text = self._render(shown, refs)
+        if len(shown) < len(stored):
+            stored_text = (f"[{len(stored) - len(shown)} stored facts less like the new ones are not "
+                           f"shown]\n{stored_text}")
         return self._render(entity_facts.chronological(new), refs), stored_text
 
 
@@ -1527,6 +1534,6 @@ def apply_contradictions(vault: Path, items: list, remap: dict, warn) -> list[di
         if result["added"]:
             applied.append({"entity_id": eid, "entity_name": result["entity_name"],
                             "label": item.get("label", ""),
-                            "sources": result.get("sources", []),
+                            "sources": result.get("sources", []), "sides": result.get("sides", []),
                             "note_path": result["note_path"]})
     return applied

@@ -1,25 +1,44 @@
 name: Installer check
 
-# Run by hand (Actions → Installer check → Run workflow): downloads a published Windows installer,
-# installs it silently on a fresh runner, starts the installed app and lets first-run setup build
-# its engine, the way a reporter's first launch does. It passes when the backend gets to ready,
-# past the start-up gate (gui/scripts/check-installed.mjs). The app's logs and the engine's run log
-# are kept either way.
+# Installs Watchdog from its real installers on a fresh Mac (Apple silicon and Intel), Windows and
+# Linux computer, as a reporter would: starts the installed app, lets first-run setup build its
+# engine (gui/scripts/check-installed.mjs), then reads a PDF, a scan, a Word file and a recording with
+# that engine (scripts/reading_check.py). It passes only when every piece of setup finished without a
+# warning and every file was read. It calls no AI service.
+#
+# App release runs it on the installers it has just built, and publishes nothing unless it passes
+# (D523). By hand (Actions → Installer check → Run workflow) it checks a published release, or the
+# installers a test build of App release kept: give that run's number.
 
 on:
+  workflow_call:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release to check (empty for the latest release)
+        description: Published release to check (empty for the latest release)
+        type: string
+        default: ""
+      run_id:
+        description: Or an App release run whose installers to check (the number in its address)
         type: string
         default: ""
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac (Apple silicon), os: macos-latest, artifact: app-macOS-arm64, file: "Watchdog-*-arm64.dmg" }
+          - { name: Mac (Intel), os: macos-15-intel, artifact: app-macOS-x64, file: "Watchdog-*-x64.dmg" }
+          - { name: Windows, os: windows-latest, artifact: app-Windows, file: "Watchdog-Setup-*.exe" }
+          - { name: Linux, os: ubuntu-latest, artifact: app-Linux, file: "Watchdog-*.AppImage" }
+    name: Install and read on ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
       contents: read
+      actions: read
     defaults:
       run:
         shell: bash
@@ -39,41 +58,83 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
 
-      - name: Download the installer
+      - name: Get the installer
         env:
           GH_TOKEN: ${{ github.token }}
+          # Called by App release, this run's own installers; by hand, what was asked for.
+          RUN_ID: ${{ github.workflow == 'Installer check' && inputs.run_id || (github.workflow != 'Installer check' && github.run_id || '') }}
           TAG: ${{ inputs.tag }}
         run: |
           mkdir -p "$RUNNER_TEMP/installer"
-          gh release download ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" --pattern 'Watchdog-Setup-*.exe' --dir "$RUNNER_TEMP/installer"
+          if [ -z "$RUN_ID" ]; then
+            gh release download ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" --pattern '${{ matrix.file }}' --dir "$RUNNER_TEMP/installer"
+          else
+            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name '${{ matrix.artifact }}' --dir "$RUNNER_TEMP/installer"
+          fi
           ls -l "$RUNNER_TEMP/installer"
 
-      - name: Install it
+      - name: Install it (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          dmg=$(ls "$RUNNER_TEMP"/installer/${{ matrix.file }} | head -1)
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$dmg"
+          cp -R "$RUNNER_TEMP/dmg/Watchdog.app" /Applications/
+          hdiutil detach "$RUNNER_TEMP/dmg" || true
+          # What Gatekeeper would say to a reporter opening it. Shown, not required: a build without
+          # the signing secrets is unsigned.
+          spctl --assess --type execute --verbose /Applications/Watchdog.app || true
+          echo "WATCHDOG_EXE=/Applications/Watchdog.app/Contents/MacOS/Watchdog" >> "$GITHUB_ENV"
+
+      - name: Install it (Windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $setup = Get-ChildItem "$env:RUNNER_TEMP\installer\Watchdog-Setup-*.exe" | Select-Object -First 1
+          Get-AuthenticodeSignature $setup.FullName | Format-List Status, StatusMessage
           Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\Watchdog\Watchdog.exe"
           if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Watchdog.exe | Select-Object -First 5; throw "Watchdog.exe not found at $exe" }
           "WATCHDOG_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Start the app and build the engine
+      - name: Unpack it (Linux)
+        # The runner has no FUSE to mount an AppImage with, and no setuid sandbox helper.
+        if: runner.os == 'Linux'
+        run: |
+          image=$(ls "$RUNNER_TEMP"/installer/Watchdog-*.AppImage | head -1)
+          chmod +x "$image" && cd "$RUNNER_TEMP" && "$image" --appimage-extract >/dev/null
+          exe=$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' squashfs-root/*.desktop | head -1)
+          [ -x "squashfs-root/$exe" ] || exe=$(cd squashfs-root && find . -maxdepth 1 -type f -perm -u+x ! -name AppRun ! -name 'chrome*' ! -name '*.so*' -size +50M | head -1)
+          echo "WATCHDOG_EXE=$RUNNER_TEMP/squashfs-root/$exe" >> "$GITHUB_ENV"
+          echo "WATCHDOG_ARGS=--no-sandbox" >> "$GITHUB_ENV"
+
+      - name: Start the app and let setup finish
         working-directory: gui
-        run: node scripts/check-installed.mjs "$WATCHDOG_EXE" "$RUNNER_TEMP/check" 45
+        run: |
+          run=(node scripts/check-installed.mjs "$WATCHDOG_EXE" "$RUNNER_TEMP/check" 45)
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+
+      - name: Read four files with the engine it installed
+        run: |
+          engine="$(cat "$RUNNER_TEMP/check/engine-dir.txt")"
+          python="$engine/venv/bin/python"
+          [ "$RUNNER_OS" = Windows ] && python="$engine/venv/Scripts/python.exe"
+          "$python" scripts/reading_check.py --out "$RUNNER_TEMP/check"
 
       - name: Collect the logs
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/check/app-data"
-          cd "$APPDATA/Watchdog" 2>/dev/null && find . -name '*.log' -o -name '*.json' -path '*engine*' | while read -r f; do
-            mkdir -p "$RUNNER_TEMP/check/app-data/$(dirname "$f")" && cp "$f" "$RUNNER_TEMP/check/app-data/$f"
+          for root in "${APPDATA:-/nonexistent}/Watchdog" "$HOME/Library/Logs/Watchdog" "$HOME/Library/Application Support/Watchdog" "$HOME/.config/Watchdog"; do
+            [ -d "$root" ] || continue
+            (cd "$root" && { ls engine/engine.json engine/requirements.lock engine/core.txt 2>/dev/null || true; find . -maxdepth 3 -name '*.log' -not -path './engine/*'; }) | while read -r f; do
+              mkdir -p "$RUNNER_TEMP/check/app-data/$(dirname "$f")" && cp "$root/$f" "$RUNNER_TEMP/check/app-data/$f"
+            done
           done
-          ls -R "$RUNNER_TEMP/check" | head -50
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
-          name: installer-check-windows
+          name: installer-check-${{ matrix.os }}
           path: ${{ runner.temp }}/check
           retention-days: 5
           if-no-files-found: warn

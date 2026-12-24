@@ -267,18 +267,16 @@ test('every screen renders against the demo investigation', async () => {
     const listed = page.locator('.bf-article details.md-callout')
     await expect(listed).toHaveCount(10)
     await expect(listed.first().locator('p').last()).toBeHidden()
-    // Briefings → Current state is written for the reporter: no instructions for Claude, no
-    // command lines. What Claude is given (the session primer) is one click away.
-    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'briefings', path: 'session-primer' }))
-    await expect(page.locator('.bf-article h2', { hasText: 'Waiting on you' })).toBeVisible({ timeout: 10_000 })
-    await expect(page.locator('.bf-article')).not.toContainText('watchdog search')
-    await expect(page.locator('.bf-article')).not.toContainText('Citing')
+    // The story so far (D519) heads Reports; what Claude is given (the session primer) is one
+    // click away from it.
+    await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'briefings', path: 'story.md' }))
+    await expect(page.locator('.bf-article h2', { hasText: 'What is disputed' })).toBeVisible({ timeout: 10_000 })
     await page.getByRole('button', { name: 'What Claude is given' }).click()
     // A wikilink written inside code is shown as written, not turned into a link (the primer
     // quotes the citation form in code).
     await expect(page.locator('code', { hasText: '[[documents/<slug>#^f-<id>|p. N]]' }).first()).toBeVisible({ timeout: 10_000 })
-    await page.getByRole('button', { name: 'Back to current state' }).click()
-    await expect(page.locator('.bf-article h2', { hasText: 'Your questions' })).toBeVisible({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Back to the story' }).click()
+    await expect(page.locator('.bf-article h2', { hasText: 'What is disputed' })).toBeVisible({ timeout: 10_000 })
 
     // A search typed on the Search screen keeps the route in step, so searching the earlier query
     // again (from the palette) runs it rather than doing nothing.

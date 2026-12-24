@@ -121,8 +121,9 @@ const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: 
 
 const SHORT: Partial<Record<QueueKind, string>> = { duplicates: 'Duplicates', merges: 'Merges', gaps: 'Gaps', requests: 'Requests' }
 
-export interface QItem extends ReviewItem {
-  kind: ReviewKind
+export interface QItem extends Omit<ReviewItem, 'kind'> {
+  /** `notes`: a document's reading notes, which are only ever on Worth your time (D517). */
+  kind: ReviewKind | 'notes'
   request?: DocumentRequest
   /** On Worth your time: the item's own title, and why it is on the list (D492). */
   why?: string
@@ -278,8 +279,8 @@ export default function ReviewView() {
     const byRid = new Map(all.map((x) => [x.item.rid, x.item]))
     const onList = new Set((items.data?.worth?.items ?? []).map((w) => w.rid))
     items.data?.worth?.items.forEach((w) => {
-      const own = byRid.get(w.rid)
-      if (own) q.worth.push({ ...own, title: w.title, why: w.reason, new: w.new, detail: [...(w.title !== own.title ? [own.title] : []), ...own.detail] })
+      const own: QItem | undefined = byRid.get(w.rid) ?? (w.kind === 'notes' ? { kind: 'notes', rid: w.rid, title: w.title, detail: [], note: w.note } : undefined)
+      if (own) q.worth.push({ ...own, title: w.title, why: w.reason, new: w.new, detail: w.kind === 'notes' ? w.detail : [...(w.title !== own.title ? [own.title] : []), ...own.detail] })
     })
     all.forEach(({ queue, item }) => {
       if (onList.has(item.rid)) return
@@ -544,7 +545,7 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
     const off = kind === 'worth'
     setFocus(nextAfter([it.rid]))
     if (await triage.place([it.rid], off ? 'other' : 'worth'))
-      say(off ? `Taken off the list. It is still under Everything else, in ${it.request ? 'Requests' : KIND_META[it.kind].label}.` : 'Put on Worth your time')
+      say(it.kind === 'notes' ? 'Taken off the list. The notes stay on the document’s page.' : off ? `Taken off the list. It is still under Everything else, in ${it.request ? 'Requests' : KIND_META[it.kind].label}.` : 'Put on Worth your time')
   }
 
   const undo = async () => {
@@ -803,7 +804,7 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
             {item.detail.length > 1 || /^\s*[-*]/.test(item.detail[0]) ? <Markdown compact text={item.detail.map((l) => (/^\s*([-*]|\d+\.)\s/.test(l) ? l : `- ${l}`)).join('\n')} /> : <Markdown compact text={item.detail[0]} />}
           </div>
         )}
-        {listed && !focused && <div className="faint rv-from">{item.request ? WORTH_LABEL.requests : WORTH_LABEL[item.kind as 'contradictions' | 'leads']}</div>}
+        {listed && !focused && <div className="faint rv-from">{item.request ? WORTH_LABEL.requests : WORTH_LABEL[item.kind as 'contradictions' | 'leads' | 'notes']}</div>}
         {cited.length > 0 && (!listed || focused) && (
           <div className="rv-cited">
             <span className="faint">{item.request ? 'Cited in' : 'Named in'}</span>
@@ -839,7 +840,7 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
               Keep open
             </Button>
             {onPlace && (
-              <Button size="sm" icon={listed ? X : ListChecks} onClick={onPlace} tip={listed ? 'Takes it off this list and leaves it open under Everything else' : 'Adds it to Worth your time, where it stays until you handle it'}>
+              <Button size="sm" icon={listed ? X : ListChecks} onClick={onPlace} tip={listed ? (item.kind === 'notes' ? 'Takes it off this list; the notes stay on the document’s page' : 'Takes it off this list and leaves it open under Everything else') : 'Adds it to Worth your time, where it stays until you handle it'}>
                 {listed ? 'Not worth my time' : 'Worth my time'}
               </Button>
             )}
@@ -864,6 +865,8 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
                     prompt:
                       item.request
                         ? `This investigation does not hold this document: ${item.request.what}. What do the documents say about it, and who is likely to hold it?`
+                        : item.kind === 'notes'
+                        ? `Follow up this lead from the investigation's documents: ${item.title}. What do the documents say about it, and what would settle it?`
                         : item.kind === 'contradictions'
                         ? `Look into the contradiction recorded for ${nameFromTitle(listed ? item.detail[0] ?? item.title : item.title)}: ${(listed ? item.detail.slice(1) : item.detail).join('; ') || item.title}. Which documents say what, and which is more reliable?`
                         : leadPrompt(listed ? { ...item, title: item.detail[0] ?? item.title, detail: item.detail.slice(1) } : item)
@@ -923,7 +926,7 @@ function HandledTab({ vault }: { vault: string }) {
       ) : (
         groups.map(([kind, list]) => (
           <section key={kind} className="rv-hgroup">
-            <div className="eyebrow">{KIND_META[kind as QueueKind]?.label ?? 'Other'} · {list.length}</div>
+            <div className="eyebrow">{KIND_META[kind as QueueKind]?.label ?? (kind === 'notes' ? 'Leads from documents' : 'Other')} · {list.length}</div>
             <div className="rv-hlist">
               {list.map((i) => (
                 <div key={i.rid} className="rv-hrow">

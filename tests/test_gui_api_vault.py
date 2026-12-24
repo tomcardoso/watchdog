@@ -765,12 +765,6 @@ def test_real_pipeline_vault(tmp_path, monkeypatch):
     assert os.path.isdir(vault)
 
 
-def test_current_state_rpc_is_the_reader_version(rich_vault):
-    out = call("vault.currentState", vault=V(rich_vault))
-    assert "## The record" in out["text"] and "## Citing" not in out["text"]
-    assert "## Citing" in call("vault.sessionPrimer", vault=V(rich_vault))["text"]
-
-
 # ── D293: locks clear themselves; the app reports holders, never offers to unlock ────────────
 
 def _dead_pid() -> int:

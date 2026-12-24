@@ -1441,6 +1441,19 @@ mark.find-hit.current {
   font-size: var(--fs-sm);
 }
 
+/* What the model noted while reading, under the summary (D517): set apart, since it is not fact. */
+.docv-leads {
+  margin: 0 0 18px;
+}
+.docv-leads h4 {
+  margin: 0 0 2px;
+  font-size: var(--fs-md);
+}
+.docv-leads p.faint {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+}
+
 /* Extracted text drawn as it reads: headings, lists and tables */
 .sheet-md p {
   margin: 0 0 10px;

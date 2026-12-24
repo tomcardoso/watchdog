@@ -7,7 +7,7 @@ import json
 import pytest
 
 from watchdog import model_client
-from watchdog.pipeline import dates, housekeeping, orchestrate, postflight, timeline
+from watchdog.pipeline import dates, housekeeping, orchestrate, postflight, timeline, timeline_dedup
 
 
 def _r(text):
@@ -347,7 +347,7 @@ def test_timeline_dedup_folds_only_when_both_ends_match():
     events = [{"date": "2024-04", "event": "Hearings.", "date_end": "2024-06", "entity_ids": ["a"]},
               {"date": "2024-04", "event": "Hearings held.", "entity_ids": ["b"]},
               {"date": "2024-04", "event": "Hearings ran.", "date_end": "2024-06", "entity_ids": ["c"]}]
-    kept = orchestrate._select_kept(events, [{"keep": 0, "duplicates": [1, 2]}])
+    kept = timeline_dedup.select_kept(events, [{"keep": 0, "duplicates": [1, 2]}])
     assert [e["event"] for e in kept] == ["Hearings.", "Hearings held."]
     assert kept[0]["entity_ids"] == ["a", "c"]
 

@@ -43,11 +43,11 @@ export function tourSteps(open: { add: () => void; closeAdd: () => void }): Tour
       body: () => (
         <>
           <p>Port Calder Waterfront is a made-up investigation into a city’s land purchase and a contract awarded without a tender. Every person and company in it is invented, and building it cost nothing.</p>
-          <p>Each investigation opens here. The highlighted briefing is the short report Watchdog writes after every batch of documents: what was added, where records disagree and what to check next.</p>
+          <p>Each investigation opens here. The highlighted page is the story so far: where the whole investigation stands, what is disputed and what is missing. Watchdog rewrites it each time you add documents, and each batch also gets a briefing of its own, just below.</p>
         </>
       ),
       route: () => ({ view: 'home' }),
-      target: () => '.home-briefing'
+      target: () => '.home-story'
     },
     {
       id: 'scanned',

@@ -1076,7 +1076,9 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
         "List this investigation's documents, oldest first by their own date, by any mix of filters (none "
         "lists them all). Returns JSON: each with `title`, `filename`, `type`, `date`, the day it was `added` "
         "to the investigation, `pages`, `note` (its note's path, without .md), how many entities it names "
-        "and its `summary` (shortened in a long list; the note has it whole). For what a batch brought in, "
+        "and its `summary` (shortened in a long list; the note has it whole). A list of ten or fewer adds "
+        "`reading_notes`: leads and open questions the model noted as it read the document, which are "
+        "suggestions to check, never facts to cite. For what a batch brought in, "
         "use `briefing`; for what is new since a day, `added_from`. `next_start` says where to go on "
         "when more match.",
         {"type": "object", "properties": {

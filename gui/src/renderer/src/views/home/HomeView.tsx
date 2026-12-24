@@ -2,12 +2,12 @@
 // its headline, what is waiting on the journalist, what is in progress, and ways in to explore.
 
 import {
-  Archive, Bell, CalendarRange, Copy, ExternalLink, FilePlus2, FileSearch, Files, FolderOpen, Hourglass,
-  Lightbulb, MessageSquareText, Pencil, RefreshCw, Scale, Search, Shapes, TriangleAlert, Upload, ArrowRight, Check, Inbox, Link2, FolderInput, X,
-  ShieldAlert, ShieldCheck, GitMerge, CircleDashed, ChevronDown, ChevronRight, Sparkles, FileQuestion, RefreshCcw, Target
+  Archive, Bell, Copy, ExternalLink, FilePlus2, FileSearch, FolderOpen, Hourglass,
+  Lightbulb, MessageSquareText, Pencil, RefreshCw, Scale, Search, TriangleAlert, Upload, ArrowRight, Check, Inbox, Link2, FolderInput, X,
+  ShieldAlert, GitMerge, CircleDashed, ChevronDown, ChevronRight, Sparkles, FileQuestion, RefreshCcw, Target
 } from 'lucide-react'
 import { ReactNode, useEffect, useRef, useState } from 'react'
-import { Button, ErrorNote, Skeleton, Stat } from '@renderer/components/ui'
+import { Button, ErrorNote, Skeleton } from '@renderer/components/ui'
 import { DocThumb } from '@renderer/components/DocThumb'
 import { EntityAvatar } from '@renderer/components/EntityChip'
 import { Markdown } from '@renderer/components/Markdown'
@@ -22,6 +22,7 @@ import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
 import type { ReviewKind, Summary } from '@shared/api'
 import { StartHereList, WorthList, describeAdded } from '@renderer/components/StartHere'
+import { StoryCard } from './StoryCard'
 import { BillingCard } from './BillingCard'
 import { SpendingLimitCard } from './SpendingLimitCard'
 import MigrateModal from '../activity/MigrateModal'
@@ -120,22 +121,18 @@ export default function HomeView() {
             {s.context_missing && !project?.sample && <ContextBanner />}
             {s.has_work && <WorkBanner s={s} run={runLockState(pipe?.locks)} stopped={pipe?.stopped_run ?? null} />}
             {!empty && <MigrationBanner />}
+            {!empty && <AskBox />}
             {empty ? (
               <DropCard />
             ) : (
-              <div className="home-stats">
-                <Stat icon={Files} label="Documents" value={fmtNum(s.totals.documents)} sub={`${fmtNum(s.totals.pages)} pages`} onClick={() => navigate({ view: 'documents' })} />
-                <Stat icon={Shapes} label="Entities" value={fmtNum(s.totals.entities)} onClick={() => navigate({ view: 'entities' })} />
-                <Stat icon={ShieldCheck} label="Facts" value={fmtNum(s.verification?.facts ?? 0)} sub={s.verification?.disputed ? `${fmtNum(s.verification.disputed)} disputed` : undefined} onClick={() => navigate({ view: 'review', kind: 'verification' })} />
-                <Stat icon={CalendarRange} label="Timeline events" value={fmtNum(s.totals.events)} onClick={() => navigate({ view: 'timeline' })} />
-              </div>
+              <Totals s={s} />
             )}
 
             <div className="home-cols">
               <div className="home-main">
                 {!empty && (
                   <>
-                    {sorted ? <WorthYourTime s={s} /> : <StartHere s={s} />}
+                    <StoryCard s={s} />
                     {/* An older briefing's status line; a newer one's headline is its title below (D485). */}
                     {s.headline && !s.briefing?.title && (
                       <blockquote className="home-pull">
@@ -165,7 +162,7 @@ export default function HomeView() {
                           </div>
                         ) : (
                           <div className="home-briefing-body">
-                            <Markdown text={excerpt(note?.body ?? '')} compact />
+                            <Markdown text={excerpt(note?.body ?? '', s.story ? 600 : 1500)} compact />
                           </div>
                         )
                       ) : (
@@ -174,6 +171,8 @@ export default function HomeView() {
                         </p>
                       )}
                     </section>
+
+                    {sorted ? <WorthYourTime s={s} /> : <StartHere s={s} />}
 
                     {s.recent_documents.length > 0 && (
                       <section>
@@ -224,6 +223,36 @@ export default function HomeView() {
         )}
       </div>
     </div>
+  )
+}
+
+// ── Totals and question ───────────────────────────────────────────────────────
+/** How much there is, on one line (D519): each total opens its screen. */
+function Totals({ s }: { s: Summary }) {
+  const disputed = s.verification?.disputed ?? 0
+  const totals: [string, () => void][] = [
+    [`${plural(s.totals.documents, 'document')} (${plural(s.totals.pages, 'page')})`, () => navigate({ view: 'documents' })],
+    [plural(s.totals.entities, 'entity', 'entities'), () => navigate({ view: 'entities' })],
+    [plural(s.verification?.facts ?? 0, 'fact') + (disputed ? `, ${fmtNum(disputed)} disputed` : ''), () => navigate({ view: 'review', kind: 'verification' })],
+    [plural(s.totals.events, 'timeline event'), () => navigate({ view: 'timeline' })]
+  ]
+  return (
+    <nav className="home-totals" aria-label="What this investigation holds">
+      {totals.map(([text, go]) => <button key={text} className="linklike" onClick={go}>{text}</button>)}
+    </nav>
+  )
+}
+
+/** A question from the Overview starts a conversation in Ask Claude. */
+function AskBox() {
+  const [text, setText] = useState('')
+  const ask = () => navigate(text.trim() ? { view: 'ask', prompt: text.trim() } : { view: 'ask' })
+  return (
+    <form className="home-ask" onSubmit={(e) => { e.preventDefault(); ask() }}>
+      <MessageSquareText aria-hidden="true" />
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Claude about this investigation" aria-label="Ask Claude about this investigation" />
+      <Button type="submit" size="sm" variant={text.trim() ? 'primary' : undefined}>Ask</Button>
+    </form>
   )
 }
 
@@ -293,7 +322,6 @@ function Header() {
         )}
       </div>
       <div className="row home-quick">
-        <Button icon={MessageSquareText} onClick={() => navigate({ view: 'ask' })}>Ask Claude</Button>
         <Button icon={Search} onClick={() => navigate({ view: 'search' })}>Search</Button>
         <Button icon={ExternalLink} variant="ghost" tip="Open in Obsidian" onClick={() => void window.watchdog.shell.openInObsidian(project.path)} />
         <Button icon={FolderOpen} variant="ghost" tip="Show folder" onClick={() => void window.watchdog.shell.openPath(project.path)} />
@@ -565,11 +593,7 @@ function InProgress({ s, failedDocs }: { s: Summary; failedDocs: { sha: string; 
 function HomeSkeleton() {
   return (
     <>
-      <div className="home-stats">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} h={82} style={{ borderRadius: 13 }} />
-        ))}
-      </div>
+      <Skeleton h={18} w={380} style={{ marginBottom: 22 }} />
       <div className="home-cols">
         <div className="home-main">
           <Skeleton h={300} style={{ borderRadius: 13 }} />

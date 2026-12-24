@@ -709,3 +709,75 @@ Tradeoff: the terms are a dated copy that will go stale. The date is shown so a 
 *2026-12-24.* Electron ships with switches that let another program start the app as a plain script runner or attach Node's debugger, under the app's name and with its folder permissions and access to stored keys. The packaged app now closes them (`electronFuses` in `electron-builder.config.cjs`), and checks its own code file against the signed copy. The window could also ask the computer to open any path; the main process now opens only folders and the kinds of document Watchdog reads, inside an allowed folder, and shows anything else in its folder instead (`openable.ts`).
 
 Tradeoff: nothing may start the packaged app through `ELECTRON_RUN_AS_NODE` or pass it `NODE_OPTIONS`; development and the end-to-end tests run an unpackaged Electron, which keeps both. Integrity checking works on macOS and Windows only. No migration: nothing stored changes.
+
+### D516 — Code checks that a cited fact holds what the sentence says
+
+*2026-12-24.* A citation proved only that a fact exists (D283). A summary could cite a real fact beside a figure, a date or a name found nowhere in it, and look as well sourced as any other, while the facts below it carried every warning. Code now compares each cited sentence of a summary or briefing with its cited facts and writes a short note after one that says more than they do. A note, not a removal: the sentence may rest on a fact it failed to cite, and only a reader can tell. A second model as the checker was rejected: it costs a call per summary and can be wrong in the same way, while a figure is either in the fact or not. Document summaries, which carry no citations, are linked to the document's facts by matching their words and figures when the page is opened. Warnings on a fact (inferred, figure or quotation not matched) come from one function and show wherever the fact does, and "matched passage" is now "closest passage", since matching never meant confirming.
+
+No migration: summaries are checked each time a note is written or read, and briefings already written are the reporter's record of that run and stay as they are.
+
+Tradeoff: the check sees figures, dates and names only. A sentence can pass and still misstate what a figure means, and the docs say so. Some notes will be false alarms, on a name written two ways or a total of three figures.
+
+### D517 — What the model noted while reading a document is kept with it
+
+*2026-12-24.* Extraction has always asked for leads and open questions as well as facts, and the record skills lean on it ("log a lead to…"). Those notes went to a temporary file, passed through the briefing once and were deleted. The briefing has room for three next steps, so in a large batch nearly all of them vanished, though the model that read the whole document with its record skill is the one best placed to leave them. They are now stored as `document.reading_notes`, shown under the document's summary, returned to Ask Claude with a short list of documents, and offered to the pass behind Worth your time as one item a document. They are in no queue and no count: a list of every lead from every document is what reporters had stopped reading (D492). They are labelled as suggestions, never cited, and never an input to a summary.
+
+No migration: notes from documents already processed were deleted, and only reading a document again would bring them back.
+
+Tradeoff: the sorting pass reads up to 1,500 characters more for each new document, and it can pick one lead from a document's notes, not two.
+
+### D518 — The briefing compares new documents with what was known, and looks before saying something is missing
+
+*2026-12-24.* The briefing saw its own batch and the titles of the rest, so it could describe new documents but not say what they changed. It is now also given earlier facts about the entities the batch shares with earlier documents, chosen by code. Facts and not earlier briefings or summaries, for the reason synthesis reads none (I13): a mistake in prose would be repeated until it looked established. Only the last two headlines and open gaps are passed, as direction.
+
+It also claimed absences from extracted facts, which leave part of a document out. Each one is now searched for in the full text, and a second call reads what is found. A failed check leaves the briefing as written.
+
+A batch too large for one call used to lose facts, the first few per document being kept, which for a long document meant its first pages. Related documents are now read together in groups with every fact, and the briefing is written from the notes.
+
+Tradeoff: one more call per run, and one per group for a large batch. A person known only under another name is not recognized as already known until the records are merged. No migration: past briefings stay as written.
+
+### D519 — One standing account of the investigation, rewritten from facts
+
+*2026-12-24.* Nothing said where a whole investigation stood: a briefing covers its batch, and Current state was a list of counts. `story.md` is now that account, at the top of the Overview, and Current state is gone. Each version is written from facts code chooses, never from the last version or the briefings, for the reason in I13; only headings and open questions carry over, so a matter keeps its name. It is one file rewritten whole, with earlier versions in the history, because a reporter coming back wants one page and not a series.
+
+It is the last stage of a run and optional to it: a failure is logged and leaves the old version, since the batch is already saved and briefed. The first batch gets none, its briefing being the whole account.
+
+Tradeoff: one more call a run (two with its gap check), of about 25,000 tokens in a large investigation, and a selection of facts, so a matter it leaves out may still be in the documents. No migration: the next run writes it, and the Overview offers to write it sooner.
+
+### D520 — A run summarizes only the entities that matter, and no longer groups relationship wordings
+
+*2026-12-24.* Every entity named in two documents was summarized again whenever a batch named it. In a large investigation that is hundreds of summaries a run, most of them never opened. Code now picks up to 25 (`synthesis_bundle.chosen`), and the reporter can ask for any other, one at a time with the cost shown. One they asked for is kept up to date, since asking says it matters. A summary a merge or an undo made wrong is still always rewritten. The others say which documents they leave out, so that an old summary is never taken for a current one.
+
+The step that asked a model which relationship wordings mean the same (D291) is gone. It added a call to most runs to tidy a list, and a wrong group hides a distinction a reporter may care about. Wordings that differ only in capitals, punctuation, an article or a plural still share a line. How often the step grouped anything in a real investigation was not measured.
+
+Tradeoff: someone who turns out to matter may have no summary until asked for, and a pair described in several ways takes several lines. Groups already recorded are still shown and can still be split. No migration: existing summaries and groups stay.
+
+### D521 — The timeline asks only about events that could be the same, many dates to a call
+
+*2026-12-24.* Every date named by two documents was one model call, most of it fixed instructions: 500 made-up documents shared about 3,100 dates. An event is now compared only with events of other documents that share an entity, a name in its wording or a figure (the date itself doesn't count), and about 100 events go in a call, whichever dates they fall on. The model names only the events that have a restatement. A group reaching across two dates is ignored. Months that hold both month-dated and day-dated events were compared again on every run; one whose events are unchanged no longer is. These calls keep to the subscription's limit, and a failed one is reported instead of passing in silence.
+
+No migration: each investigation's months are compared once more, then marked.
+
+Tradeoff: two accounts of one event with no name or figure in common both stay on the timeline. How the model does with many dates in one call has not been measured; the instructions still say to keep both when unsure, so the likely cost is a repeat, not a lost event.
+
+### D522 — Of a long record, new facts are checked against the 200 closest stored ones
+
+*2026-12-24.* Every stored fact of a recurring entity went back to the model whenever a document named it, so checking ten documents against a large investigation could cost more than reading them, and the cost grew with every document added. An entity with more than 200 stored facts now has the closest ones sent: up to 25 for each new fact, by shared words, figures, dates and entities, rare ones counting most, filled up to 200 with the next closest. The model is told how many are missing. **Re-check contradictions** still compares every fact.
+
+Sending only facts that share a date, figure or name, as first proposed, would lose real conflicts: two facts that contradict each other often share none. Of six planted in the sample investigation and mixed with 484 facts, five had their other half among the 25 closest. The sixth, a disclosure one document claims and another says was never made, was only in the closest 84. That is why the limit is 200 and not lower.
+
+No migration: nothing stored changes.
+
+Tradeoff: a conflict beyond the 200 closest is found only by a re-check. What this saves on a real investigation is not known; it needs an entity with more than 200 facts to save anything.
+
+### D523 — Nothing is published until its installers have been installed and have read real files
+
+*2026-12-24.* A release was tested from source, with the document libraries missing, so no check ever saw the program a reporter downloads. App release now installs each installer it built on a fresh Mac (Apple silicon and Intel), Windows and Linux computer, waits for setup, and reads a PDF, a scan, a Word file and a recording with the installed engine. A warning during setup counts as a failure, because a reporter would be missing that piece. A test build runs the same check, which makes it the pass or fail for a release candidate.
+
+Tradeoff: a release takes about half an hour longer, and a failed download or a missing Mac runner can hold it up until the job is run again. The check calls no AI service, so it says nothing about extraction.
+
+### D524 — Every stable release opens with a short written account
+
+*2026-12-24.* A list of pull requests doesn't tell a reporter what a release means for them. The account and the list live in `release-notes/<version>.md`, written with the version bump; the tests and App release refuse a stable version without them. They are a file because a release's page can't always be edited after it is published.
+
+Tradeoff: a release can't be cut without somebody writing a paragraph.
