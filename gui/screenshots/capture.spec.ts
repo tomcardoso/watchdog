@@ -59,7 +59,17 @@ test('capture the sample investigation', async () => {
     // Each shot: navigate, settle, then capture in both themes.
     const shots: { name: string; run: () => Promise<void>; keepScroll?: boolean }[] = [
       { name: 'overview', run: () => go({ view: 'home' }) },
-      { name: 'document', run: () => go({ view: 'document', sha: t.scanned.sha, page: t.scanned.page }, 5000) },
+      {
+        // The page a fact came from, with its passage marked, and the facts beside it.
+        name: 'document',
+        keepScroll: true,
+        run: async () => {
+          await go({ view: 'document', sha: t.scanned.sha, page: 2 }, 5000)
+          await page.locator('[data-fact-id] .fact-page').filter({ hasText: 'p. 2' }).first().click()
+          await expect(page.locator('mark.find-hit.current').first()).toBeVisible({ timeout: 15_000 })
+          await page.waitForTimeout(3000)
+        }
+      },
       { name: 'entity', run: () => go({ view: 'entity', id: t.entity.id }) },
       { name: 'review', run: () => go({ view: 'review', kind: 'worth' }) },
       { name: 'timeline', run: () => go({ view: 'timeline' }) },
