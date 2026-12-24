@@ -144,7 +144,11 @@ process (§14.5); there is no command line (D300). A failed document is set asid
 - **Output.** `.watchdog/queue/<sha>.json` (filename, page count, per-page markdown, near-dup
   result, signature, sidecar, metadata, candidate harvest, and `timings`: seconds per step, from
   the file's own process, Docling's stage profiler and the harvest, read by nothing but the run's
-  closing **Time by step** line); the original moves to `.watchdog/staging/<sha>/`.
+  closing **Time by step** line); the original then moves to `.watchdog/staging/<sha>/`. The
+  descriptor is written first and names that place relative to the investigation, so a Stop
+  between the two leaves the file in `incoming/`, and the next reading only finishes the move.
+  `pipeline/originals.py` finds an original at commit, wherever the folder has been moved or
+  copied since, and each reading first returns any staged original no record leads to (D503).
 - **OCR text positions (D289, `pipeline/text_positions.py`).** For pages read by a full-page OCR
   pass and for images, the Docling conversion keeps its parsed pages (`generate_parsed_pages`)
   and each OCR'd line's box (`textline_cells` with `from_ocr`, top-left origin, page units) is
@@ -1588,7 +1592,8 @@ noted as such.
   whole or not at all. A record file that can't be read is never written over. An original is moved
   once and never replaced. Text the reporter typed anywhere in a generated note below its
   frontmatter survives a rewrite, and the app never saves over a change it has not shown them.
-  *History: D241, D451, D452, D453, D454.* Guarded by `tests/test_file_safety.py`.
+  An original waiting to be saved always has a record that leads to it, and no path outside the
+  investigation is followed to one. *History: D241, D451, D452, D453, D454, D503.* Guarded by `tests/test_file_safety.py` and `tests/test_originals.py`.
 - **I24 — Deleting an investigation removes everything Watchdog keeps about it on this computer.**
   Whatever is stored outside the folder and names an investigation or holds its text (chats, job
   output, telemetry rows, page pictures, Claude Code's transcripts) is removed by

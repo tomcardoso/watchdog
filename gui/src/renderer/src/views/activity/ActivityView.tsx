@@ -3,7 +3,7 @@
 
 import { Activity, FileClock, History, Wrench, Coins, Terminal } from 'lucide-react'
 import { lazy, Suspense } from 'react'
-import { Skeleton, Tabs } from '@renderer/components/ui'
+import { Skeleton, TabPanel, Tabs } from '@renderer/components/ui'
 import { useApp } from '@renderer/lib/store'
 import JobsPanel from './JobsPanel'
 import './activity.css'
@@ -45,7 +45,8 @@ export default function ActivityView() {
             </div>
           </div>
         </div>
-        {tabs.length > 1 && <Tabs value={tab} onChange={go} tabs={tabs} style={{ marginBottom: 20 }} />}
+        {tabs.length > 1 && <Tabs id="activity" value={tab} onChange={go} tabs={tabs} style={{ marginBottom: 20 }} />}
+        <TabPanel id="activity" value={tab}>
         <Suspense fallback={<Skeleton h={240} />}>
           {tab === 'jobs' && <JobsPanel selected={r.job} onSelect={(id) => navigate({ view: 'activity', tab: 'jobs', job: id }, { replace: true })} />}
           {tab === 'maintenance' && project && <MaintenancePanel />}
@@ -53,6 +54,7 @@ export default function ActivityView() {
           {tab === 'versions' && project && <VersionsPanel />}
           {tab === 'usage' && project && <UsagePanel />}
         </Suspense>
+        </TabPanel>
       </div>
     </div>
   )
