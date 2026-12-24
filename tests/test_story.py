@@ -1,4 +1,4 @@
-"""The story so far (`pipeline/story.py`, D508)."""
+"""The story so far (`pipeline/story.py`, D509)."""
 import asyncio
 import json
 

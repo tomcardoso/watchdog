@@ -592,7 +592,7 @@ Code makes and checks every one; no model ever writes a link a reader sees unche
   them all. A session's `search` tool gives each passage and corpus hit the facts on its page with
   their `cite` link, so a session cites what it found.
 
-**Does the fact support the sentence?** (`pipeline/support.py`, D505, code only.) `check_claims`
+**Does the fact support the sentence?** (`pipeline/support.py`, D506, code only.) `check_claims`
 runs on a summary or briefing as its citations are rendered: a cited sentence with a figure, date
 or name that none of its cited facts hold gets `*(check: …)*` after it, and so does one whose every
 citation was dropped. Where one other fact the model was shown plainly holds the missing figure,
@@ -684,7 +684,7 @@ registry, keyed for idempotent replay (D67).
   with its printed wording. The app's Timeline reads the NDJSON itself; its Key events view is code's
   (`triage.key_event`, computed on read by `vaultio.timeline_events`, D489): the facts a briefing or a
   summary cites (`citations.cited_blocks`, D497), and it is the view the Timeline opens on.
-- **Briefing** (`_briefing_stage`; its inputs in `pipeline/briefing_input.py`, D507). One call over
+- **Briefing** (`_briefing_stage`; its inputs in `pipeline/briefing_input.py`, D508). One call over
   per-document rows (`_briefing_rows`: title, type, date, stored summary,
   entity names, key facts), what earlier documents recorded about the entities the batch shares with
   them (`known_before`: facts, never earlier prose, ranked by closeness to the new facts, citation and
@@ -704,7 +704,7 @@ registry, keyed for idempotent replay (D67).
   a `log.md` entry and
   `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count, what it leaves open (`open`) and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
-- **The story so far** (`pipeline/story.py`, D508): `story.md`, one standing account of the whole
+- **The story so far** (`pipeline/story.py`, D509): `story.md`, one standing account of the whole
   investigation. The last stage of a run that wrote a briefing and whose investigation held earlier
   documents; also on request (`write-story`, `story.estimate`). One call over facts code chooses
   (`choose_facts`: cited, verified, about well-connected entities, sharing words with the brief,
@@ -763,7 +763,7 @@ registry, keyed for idempotent replay (D67).
   documents). One on the list leaves it only when handled, moved by the reporter
   (`review.place`, whose placing no run changes), or found to be a document since added; `remap`
   carries a place through request folds and entity merges. What the model noted while reading a
-  document (`document.reading_notes`, D506) is judged with them, one item a document, `worth` or
+  document (`document.reading_notes`, D507) is judged with them, one item a document, `worth` or
   `other`; it is in no queue or count. State: `registry/review_worth.json`,
   rebuildable, under its own lock. Nothing is resolved or deleted by it. `triage.worth_your_time`
   orders the list by the Start here signals, and `triage.set_aside` keeps those items out of the
@@ -860,7 +860,7 @@ documents/<slug>.md          document notes (slug gains -<sha6> when another doc
 morgue/<entity>/<type>/…     originals + a <name>.md full-text sibling (D26), <name>-text.md when that name is taken (D451; `text_path` in documents.json, read through `vault_paths.full_text_path`); same -<sha6> rule
 morgue/_no-subject/<type>/…  originals whose extraction named no primary subject (D393); never an entity id
 timeline.md                  rendered global timeline
-story.md                     the story so far (D508); rewritten whole, never edited
+story.md                     the story so far (D509); rewritten whole, never edited
 briefings/                   briefings, alerts, research memos
 requests.md                  open document requests
 verification.md              generated list of the facts a reporter has marked (D271); never hand-edited
@@ -876,12 +876,12 @@ queries/ wiki/               session-written findings and threads
   queue/_kept/<sha>.json     a committed thin extraction's descriptor, for Retry extraction (D367)
   reasoning/<run>/NNNN-<task>.json  each model call's saved reasoning, stop reason and tokens, when `save_reasoning` is on or a benchmark runs (D368); named by the usage record's `reasoning_file`
   staging/<sha>/             chewed originals
-  extracted/<sha>.json       staged, validated extractions, with the reading notes (D506); kept, and the source every entity note is rendered from (D280)
+  extracted/<sha>.json       staged, validated extractions, with the reading notes (D507); kept, and the source every entity note is rendered from (D280)
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
   briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), its headline as `status` (D285, D485), word count and the open Review ids with those its batch added (D327)
-  story.json                 the story's record: headings, open questions, parts drawing on the latest batch, the documents it covers (first 12 characters of each hash) and its short-ref → D271 id map (D508)
+  story.json                 the story's record: headings, open questions, parts drawing on the latest batch, the documents it covers (first 12 characters of each hash) and its short-ref → D271 id map (D509)
   research/                  research worklist (§14)
   backups/<ts>-<op>/         pre-mutation snapshots (merge-entities, undo-merge, a fresh run's wipe of leftovers)
   damaged/<ts>/              record files that could not be read, kept when repair-records replaced them (D452)
@@ -1535,8 +1535,8 @@ noted as such.
   dropped (generated text) or shown as "source not found" (a page a session wrote, never rewritten).
   A short ref resolves only through the map stored with the text that cited it, and a contradiction
   side only within its named document. A cited sentence whose figure, date or name its facts do not
-  hold is marked, never silently kept or removed (D505). Uncited sentences are allowed and never flagged; a Disputed
-  fact is cited and labelled, never hidden. *History: D271, D280, D283, D505.* Guarded by
+  hold is marked, never silently kept or removed (D506). Uncited sentences are allowed and never flagged; a Disputed
+  fact is cited and labelled, never hidden. *History: D271, D280, D283, D506.* Guarded by
   `tests/test_citations.py`, `tests/test_support.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
 - **I15 — A disputed fact is labelled wherever a fact is shown, and never dropped.** A fact the
   reporter marked Disputed stays in every list, note, timeline, export, search result and session
