@@ -42,6 +42,7 @@ There is no shell in this session. Use the Read, Glob and Grep tools for files, 
 | Show the journalist a passage on a page of the original, highlighted, in the conversation | `mcp__watchdog__show_excerpt` |
 | The lead sweep over the entity graph | `mcp__watchdog__leads` |
 | Shared addresses, people in several organizations, organizations alike | `mcp__watchdog__connections` |
+| What is easy to miss in a kind of record, and its official registers | `mcp__watchdog__record_advice` |
 | Check a page's fact citations (changes nothing) | `mcp__watchdog__check_citations` |
 | Check that the investigation's records, notes and links agree (changes nothing) | `mcp__watchdog__check_vault` |
 | Web sources the investigation already has or has queued | `mcp__watchdog__research_seen` |

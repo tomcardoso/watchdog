@@ -984,7 +984,7 @@ rest of a page too long for one reply, `facts_more` for facts not listed (D462),
 `find_entities` and `find_documents`, which list the records by name, type, relationship or date a
 part at a time so no command reads the registry files (D464; `find_documents` also by a briefing's batch or the day added, with summaries, D503), `check_vault` (the integrity check of
 `watchdog/health.py`, D463),
-`leads`, `connections` (shared addresses, people in several organizations and organizations alike, counted by `pipeline/connections.py`, D506), `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
+`leads`, `connections` (shared addresses, people in several organizations and organizations alike, counted by `pipeline/connections.py`, D506), `record_advice` (a record skill's two sections written for people, also shown on a document's Summary tab), `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are
 pre-approved; so is `save_page`, which writes only `queries/` and `wiki/` pages (a `title`
 required, the reporter's Notes kept under the page-notes lock, citations checked, D415), as Write

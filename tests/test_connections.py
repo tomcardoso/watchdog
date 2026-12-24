@@ -69,3 +69,18 @@ def test_the_tool_counts_pages_and_cites(tmp_path):
         tools.connections("nonsense")
     with pytest.raises(ToolError):
         tools.connections("shared_addresses", 5)
+
+
+def test_a_document_leads_to_the_advice_for_its_kind(tmp_path):
+    reg = tmp_path / ".watchdog" / "registry"
+    reg.mkdir(parents=True)
+    (tmp_path / "CLAUDE.md").write_text("x")
+    (reg / "documents.json").write_text(json.dumps({
+        "a": {"filename": "claim.pdf", "title": "Claim", "record_skill": "court-documents"},
+        "b": {"filename": "memo.pdf", "title": "Memo"}}))
+    tools = SessionTools(tmp_path)
+    out = json.loads(tools.record_advice(document="claim.pdf"))
+    assert out["skill"] == "court-documents" and "exhibit" in out["look_for"].lower()
+    assert "court-documents" in json.loads(tools.record_advice())["kinds"]
+    with pytest.raises(ToolError):
+        tools.record_advice(kind="nonsense")

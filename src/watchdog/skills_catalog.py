@@ -93,6 +93,32 @@ def read_skill(name: str) -> str:
     return Path(path).read_text(encoding="utf-8") if path else ""
 
 
+# The two parts of a record skill written for a person rather than for the extractor.
+_ADVICE = {"look_for": "what investigators typically miss", "sources": "sources and further reading"}
+
+
+def advice(name: str | None) -> dict | None:
+    """What a skill tells a reporter about its kind of record: ``{"skill", "about",
+    "look_for", "sources"}``, the last two as Markdown and either one empty. None when the skill is
+    unknown or has neither part, as one of the reporter's own may not."""
+    skill = str(name or "").removesuffix(".md")
+    text = read_skill(skill) if skill else ""
+    if not text:
+        return None
+    parts: dict[str, list[str]] = {}
+    current = None
+    for line in _split_frontmatter(text)[1].splitlines():
+        if line.startswith("## "):
+            title = line[3:].strip().casefold()
+            current = next((k for k, v in _ADVICE.items() if title.startswith(v)), None)
+        elif current and line.strip() != "---":
+            parts.setdefault(current, []).append(line)
+    out = {k: "\n".join(parts.get(k, [])).strip() for k in _ADVICE}
+    if not any(out.values()):
+        return None
+    return {"skill": skill, "about": _skill_descriptor(text), **out}
+
+
 def resolve(value: str) -> str | None:
     """Resolve a skill pin — a catalog name or an explicit file path — to a skill file path,
     or None if neither matches. Shared by the run's `skill`/`default_skill` (ops/ingest.py) and the
