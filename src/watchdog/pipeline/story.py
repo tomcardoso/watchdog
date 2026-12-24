@@ -18,15 +18,13 @@ account. The reporter can also ask for it (`run`), with the cost shown first.
 
 from __future__ import annotations
 
-import asyncio
 import datetime
 import heapq
 import math
 import re
 from pathlib import Path
 
-from watchdog import progress
-from watchdog.pipeline import chunking, citations, entity_facts, passages, support
+from watchdog.pipeline import chunking, citations, entity_facts, on_request, passages, support
 from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
 
 FILE = "story.md"
@@ -39,10 +37,6 @@ OPEN_ITEMS = 15           # contradictions and requests on Worth your time shown
 _CROWDING = 0.06
 
 BUSY = "Watchdog is adding documents to this investigation. Write the story when that has finished."
-
-
-class Busy(RuntimeError):
-    """A run holds the investigation."""
 
 
 # ── state ────────────────────────────────────────────────────────────────────────────────────
@@ -248,13 +242,6 @@ async def write(vault: Path, brief: str | None, batch: set[str], model: str, bac
 
 # ── on request ───────────────────────────────────────────────────────────────────────────────
 
-def writing_stage() -> tuple[str | None, str, str | None]:
-    """(backend, model, effort) it is written with: the finishing step's writing model (D339)."""
-    from watchdog.ops.ingest import RunOptions, resolve_plan
-    plan = resolve_plan(RunOptions())
-    return plan.overrides["story_backend"], plan.overrides["story_model"], plan.post_effort
-
-
 def est_tokens(vault: Path, brief: str | None, model: str, backend: str | None) -> int:
     """chars/4 of what writing it now would send: the prompt itself, and an allowance for the
     pages the check for missing things reads."""
@@ -263,40 +250,16 @@ def est_tokens(vault: Path, brief: str | None, model: str, backend: str | None) 
     return len(prompts.build_story_prompt(brief, material)) // 4 + ingest_setup._GAP_PAGES_EST
 
 
-def run(vault: Path, *, model: str | None = None, backend: str | None = None, effort: str | None = None,
-        say=print, check_keys: bool = True) -> dict:
-    """Write the story now, under the processing lock. Raises `Busy` when a run holds it."""
-    from watchdog import model_client
-    from watchdog.pipeline import history, orchestrate
-    from watchdog.pipeline.ingest_setup import STALE_SECONDS
-    from watchdog.pipeline.locks import acquire_or_take_stale, heartbeat, lock_contents, release_lock
-    from watchdog.vault_paths import processing_lock
+def run(vault: Path, *, say=print, **stage) -> dict:
+    """Write the story now (`on_request.run`, which `stage` is passed to): `{"headline", "error",
+    "spending_limit"}`. Raises `on_request.Busy` when a run holds the investigation."""
+    from watchdog.pipeline import orchestrate
+
+    async def work(backend, model, effort):
+        say("Writing the story so far…")
+        return await write(vault, orchestrate._read_brief(vault), set(), model, backend, effort)
 
     vault = Path(vault)
-    if model is None:
-        backend, model, effort = writing_stage()
-    if check_keys:
-        from watchdog.auth import check_run_keys
-        check_run_keys(vault, [backend])
-    lock = processing_lock(vault)
-    if not acquire_or_take_stale(lock, lock_contents("write-story"), STALE_SECONDS):
-        raise Busy(BUSY)
-    out: dict = {"headline": None, "error": None, "spending_limit": None}
-    try:
-        with heartbeat(lock):
-            orchestrate._begin_usage_run(vault)
-            try:
-                out["spending_limit"] = orchestrate._spending_stop()
-                if not out["spending_limit"]:
-                    progress.emit("stage", stage="story", done=None, total=None)
-                    say("Writing the story so far…")
-                    with history.recording(vault, {"kind": "story"}):
-                        out["headline"] = asyncio.run(write(
-                            vault, orchestrate._read_brief(vault), set(), model, backend, effort))
-            except model_client.CALL_FAILURES as e:
-                out["error"] = str(e)
-            finally:
-                orchestrate._end_usage_run(vault)
-    finally:
-        release_lock(lock)
-    return out
+    out = on_request.run(vault, label="write-story", stage="story", busy=BUSY, cause={"kind": "story"},
+                         work=work, **stage)
+    return {"headline": out.pop("result"), **out}

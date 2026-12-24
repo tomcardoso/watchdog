@@ -423,6 +423,7 @@ def test_I13_model_prose_is_never_an_input_and_notes_rebuild_from_facts(tmp_path
     (vault / "incoming" / "test-doc.pdf").write_text("dummy")
     wv_run(make_extraction(tmp_path), vault)
     wv_run(make_extraction(tmp_path, {"document": {"sha256": "def456", "filename": "two.pdf"}}), vault)
+    (vault / "watchlist.md").write_text("Alice Smith\n")       # so a run summarizes the record (D508)
     reg = vault / ".watchdog" / "registry" / "entities.json"
     ents = _json.loads(reg.read_text())
     ents["alice-smith"]["synthesis"] = {"summary": "PROSE-ONLY-CLAIM about Alice.", "analysis": "",
@@ -497,6 +498,7 @@ def test_I17_removing_an_entity_changes_no_record_and_no_model_input(tmp_path):
     (vault / "incoming" / "test-doc.pdf").write_text("dummy")
     wv_run(make_extraction(tmp_path), vault)
     wv_run(make_extraction(tmp_path, {"document": {"sha256": "def456", "filename": "two.pdf"}}), vault)
+    (vault / "watchlist.md").write_text("Alice Smith\n")       # so a run summarizes the record (D508)
 
     def files():
         return {p.relative_to(vault).as_posix(): p.read_bytes() for p in vault.rglob("*")

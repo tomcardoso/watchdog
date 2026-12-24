@@ -3895,9 +3895,9 @@ def test_finalize_after_skip_finalize_consumes_staged_inputs(tmp_path, monkeypat
     assert orchestrate.has_pending_finalization(vault) is False
 
 
-def test_pending_finalization_uses_registry_appears_in_gate(tmp_path):
-    """Entity count reflects the registry's `appears_in >= 2` gate (D26), read over the entities
-    mentioned in this batch's staged extractions (#403 phase 4) — not a fragment-queue count."""
+def test_pending_finalization_counts_the_summaries_a_run_would_write(tmp_path):
+    """The entities `synthesis_bundle.chosen` picks (D508) among those this batch's staged
+    extractions name (#403 phase 4) — not a fragment-queue count."""
     vault = make_vault(tmp_path)
     tmp = vault / ".watchdog" / "tmp"
     _stage_extracted(vault, tmp_path / "a", "sha-a", "doc-a.pdf", overrides={
@@ -3911,15 +3911,17 @@ def test_pending_finalization_uses_registry_appears_in_gate(tmp_path):
         "morgue_document_type": "filing",
     })
     (vault / ".watchdog" / "registry" / "entities.json").write_text(json.dumps({
-        "acme-corp": {"appears_in": ["doc1", "doc2"]},   # recurs project-wide → eligible
-        "beta-llc": {"appears_in": ["doc1"]},            # single-document → not eligible
+        "acme-corp": {"appears_in": ["doc1", "doc2"], "note_path": "entities/organization/acme-corp"},
+        "beta-llc": {"appears_in": ["doc1"], "note_path": "entities/organization/beta-llc"},   # one document
     }))
+    (vault / ".watchdog" / "registry" / "documents.json").write_text(json.dumps(
+        {"doc1": {"morgue_path": "morgue/acme-corp/filing/a.pdf"}}))
     tmp.mkdir(parents=True, exist_ok=True)
     (tmp / "result_sha-a.json").write_text("{}")
 
     result = orchestrate.pending_finalization(vault)
     assert result["docs"] == 1
-    assert result["entities"] == 1   # only acme-corp crosses appears_in >= 2
+    assert result["entities"] == 1
 
 
 def test_ingest_setup_keeps_a_pending_batch(tmp_path):

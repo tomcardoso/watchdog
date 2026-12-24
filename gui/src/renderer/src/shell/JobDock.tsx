@@ -20,7 +20,6 @@ export const STAGE_LABELS: Record<string, string> = {
   dates: 'Reading dates',
   commit: 'Adding to the investigation',
   contradictions: 'Flagging contradictions',
-  relationships: 'Grouping relationship wordings',
   recheck: 'Re-checking contradictions',
   migrate: 'Bringing the investigation up to date',
   'rebuild-notes': 'Rebuilding notes',

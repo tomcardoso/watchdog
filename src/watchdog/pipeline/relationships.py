@@ -12,7 +12,7 @@ top:
   "Director of" and "the director of" share a key and "counsel to" and "counsel for" do not.
   The graph draws one edge per pair, entity notes and the app list one row per counterpart and
   meaning, and the export carries the canonical label with the wording.
-- **A grouping log.** ``.watchdog/registry/relationships.json``::
+- **The grouping log of earlier versions.** ``.watchdog/registry/relationships.json``::
 
       {"schema_version": 1,
        "groups": [{"id", "from", "to", "keys": [...], "canonical", "wordings": [...],
@@ -21,20 +21,17 @@ top:
                    "superseded_at", "split_by", "split_at"}],
        "evaluated": {"<from>|<to>": [key, ...]}}
 
-  After a run, every ordered pair a committed document of the batch touched that holds two or more
-  keys with at least one not yet `evaluated` is sent to the finalizer model, which proposes groups
-  of keys that name the same relationship and picks one member wording as the canonical label. Code
-  checks each group (two or more keys of that pair, a canonical that is one of them, nothing the
-  reporter split apart) and records it; anything else stays apart. A new decision on a pair
-  supersedes the model's earlier groups for it. The reporter can split a group (`split`), which
-  keeps its keys apart for good. Ids follow the merge log to the record that absorbed them.
+  Until D508 the finalizer model grouped different wordings of one relationship after each run and
+  code recorded the groups here. Nothing adds a group now; the ones an investigation holds are still
+  shown under their canonical label, and the reporter can still split one (`split`). `evaluated`
+  belonged to that pass and is no longer read. Ids follow the merge log to the record that absorbed
+  them.
 
 Writers take the registry lock (I7); `View` only reads.
 """
 
 from __future__ import annotations
 
-import hashlib
 import re
 import unicodedata
 from collections import Counter
@@ -45,11 +42,6 @@ from watchdog.pipeline.json_io import _read_json_or
 
 SCHEMA_VERSION = 1
 LOG_FILE = "relationships.json"
-
-# Most label keys one relationship-labels call is shown; a larger set is split across calls.
-MAX_ITEMS_PER_CALL = 120
-# Most distinct wordings one pair sends; a pair with more keeps its most-documented ones.
-MAX_KEYS_PER_PAIR = 12
 
 _ARTICLES = frozenset({"a", "an", "the"})
 _LEADING = frozenset({"is", "are"})
@@ -77,7 +69,7 @@ def normalize(label: str | None) -> str:
     """The key two wordings share when they differ only in case, spacing, punctuation, "&" for
     "and", an article, a leading "is"/"are", or a plain plural. Prepositions, tense and every other
     word are kept: "counsel to" and "counsel for", "director of" and "former director of" are
-    different keys, and only the model may group them."""
+    different keys, and are shown apart."""
     text = unicodedata.normalize("NFKC", label or "").casefold().replace("&", " and ")
     words = [w for w in re.split(r"[^\w]+", text) if w and w != "_"]
     words = [_singular(w) for w in words if w not in _ARTICLES]
@@ -117,15 +109,6 @@ def _save(vault: Path, data: dict) -> None:
     p = path(vault)
     p.parent.mkdir(parents=True, exist_ok=True)
     _write_json_atomic(p, data)
-
-
-def group_id(frm: str, to: str, keys) -> str:
-    key = f"{frm}|{to}|{'|'.join(sorted(keys))}"
-    return "rel:" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
-
-
-def _pair_key(frm: str, to: str) -> str:
-    return f"{frm}|{to}"
 
 
 # ── the view ──────────────────────────────────────────────────────────────────────────────
@@ -245,23 +228,6 @@ class View:
         self._active = out
         return out
 
-    def split_keys(self, frm: str, to: str) -> list[set[str]]:
-        """The key sets the reporter split apart on this ordered pair."""
-        out = []
-        for g in self.log.get("groups") or []:
-            if (isinstance(g, dict) and g.get("status") == "split"
-                    and self.current(g.get("from")) == frm and self.current(g.get("to")) == to):
-                out.append(set(g.get("keys") or []))
-        return out
-
-    def evaluated(self, frm: str, to: str) -> set[str]:
-        out: set[str] = set()
-        for pk, keys in (self.log.get("evaluated") or {}).items():
-            a, _, b = pk.partition("|")
-            if self.current(a) == frm and self.current(b) == to:
-                out |= set(keys or [])
-        return out
-
     # grouped
     def groups(self) -> dict[tuple, list[dict]]:
         """(from, to) → its relationships, one per canonical group (see `group_statements`)."""
@@ -328,36 +294,6 @@ class View:
             if key in r["keys"]:
                 return r["label"]
         return (label or "").strip()
-
-    # what the model is asked
-    def pending(self, shas) -> list[dict]:
-        """Ordered pairs a document in `shas` states a relationship on, holding two or more keys at
-        least one of which was never put to the model: `from`, `to`, `labels` (each key's most
-        used wording and document count, most-documented first, at most `MAX_KEYS_PER_PAIR`)."""
-        shas = set(shas or ())
-        touched: dict[tuple, dict[str, list[dict]]] = {}
-        hit: set[tuple] = set()
-        for s in self.statements():
-            pair = (s["from"], s["to"])
-            if pair[0] not in self.entities or pair[1] not in self.entities:
-                continue
-            touched.setdefault(pair, {}).setdefault(s["key"], []).append(s)
-            if s["sha"] in shas:
-                hit.add(pair)
-        out = []
-        for pair in sorted(hit):
-            by_key = touched[pair]
-            if len(by_key) < 2 or set(by_key) <= self.evaluated(*pair):
-                continue
-            labels = []
-            for key, stmts in by_key.items():
-                counts = Counter(s["label"] for s in stmts)
-                docs = {s["sha"] for s in stmts if s["sha"]}
-                labels.append({"key": key, "label": sorted(counts, key=lambda w: (-counts[w], w))[0],
-                               "docs": len(docs) or 1})
-            labels.sort(key=lambda x: (-x["docs"], x["label"].casefold()))
-            out.append({"from": pair[0], "to": pair[1], "labels": labels[:MAX_KEYS_PER_PAIR]})
-        return out
 
 
 def group_statements(statements: list[dict], active: dict[tuple, dict],
@@ -451,98 +387,6 @@ def rows_for_entry(entry: dict) -> list[dict]:
     return rows
 
 
-# ── the model's answer, applied by code ─────────────────────────────────────────────────
-
-def checked_groups(item: dict, answer: dict | None, split: list[set[str]]) -> tuple[list[dict], list[str]]:
-    """The groups of one pair's answer that code accepts, and why each other one was dropped. A
-    group must name two or more of the pair's labels (by number, each at most once across the
-    answer), its canonical must be one of them, and it must not join two keys the reporter split."""
-    labels = item["labels"]
-    accepted, dropped, used = [], [], set()
-    for g in (answer or {}).get("groups") or []:
-        if not isinstance(g, dict):
-            continue
-        nums = g.get("labels")
-        if not isinstance(nums, list) or not all(isinstance(n, int) and not isinstance(n, bool) for n in nums):
-            dropped.append("labels not numbers")
-            continue
-        nums = sorted(set(nums))
-        if len(nums) < 2 or any(n < 1 or n > len(labels) for n in nums):
-            dropped.append("fewer than two of the pair's labels")
-            continue
-        if used & set(nums):
-            dropped.append("a label in two groups")
-            continue
-        canon = g.get("canonical")
-        if not isinstance(canon, int) or isinstance(canon, bool) or canon not in nums:
-            dropped.append("canonical label not one of the group's")
-            continue
-        keys = {labels[n - 1]["key"] for n in nums}
-        if any(len(keys & s) >= 2 for s in split):
-            dropped.append("joins labels the reporter split")
-            continue
-        used |= set(nums)
-        accepted.append({"keys": sorted(keys), "canonical": labels[canon - 1]["label"],
-                         "wordings": [labels[n - 1]["label"] for n in nums],
-                         "reason": (g.get("reason") or "").strip()[:300] or None})
-    return accepted, dropped
-
-
-def apply(vault: Path, items: list[dict], answers: dict[int, dict], *, model: str | None = None,
-          run: str | None = None) -> dict:
-    """Record the model's decisions for `items` (each pair `pending` returned; `answers` maps an
-    item's index to its answer, `{}` for "nothing to group"). Under the registry lock. Returns
-    `{"grouped": [...], "dropped": n, "entities": {ids whose rows changed}}`. An item with no
-    answer (its call failed) is left unevaluated, for the next run that touches it."""
-    from watchdog.pipeline.write_vault import _registry_lock
-    vault = Path(vault)
-    registry = vault / ".watchdog" / "registry"
-    if not registry.is_dir():
-        return {"grouped": [], "dropped": 0, "entities": set()}
-    with _registry_lock(registry):
-        data = load(vault)
-        if too_new(data):
-            return {"grouped": [], "dropped": 0, "entities": set(), "too_new": True}
-        view = View(vault, log=data)
-        at = _now()
-        grouped, dropped, touched = [], 0, set()
-        for i, item in enumerate(items):
-            if i not in answers:
-                continue
-            frm, to = item["from"], item["to"]
-            accepted, why = checked_groups(item, answers[i], view.split_keys(frm, to))
-            dropped += len(why)
-            item_keys = {lab["key"] for lab in item["labels"]}
-            before = {g["id"] for g in data["groups"]
-                      if g.get("status", "active") == "active" and g.get("decided_by") == "model"
-                      and view.current(g.get("from")) == frm and view.current(g.get("to")) == to
-                      and set(g.get("keys") or []) & item_keys}
-            new_ids = {group_id(frm, to, g["keys"]) for g in accepted}
-            for g in data["groups"]:
-                if g.get("id") in before - new_ids and g.get("status", "active") == "active":
-                    g["status"], g["superseded_at"] = "superseded", at
-                    touched |= {frm, to}
-            for g in accepted:
-                gid = group_id(frm, to, g["keys"])
-                existing = next((x for x in data["groups"] if x.get("id") == gid
-                                 and x.get("status", "active") == "active"), None)
-                if existing:
-                    if existing.get("canonical") != g["canonical"]:
-                        existing.update({"canonical": g["canonical"], "at": at, "model": model})
-                        touched |= {frm, to}
-                    continue
-                entry = {"id": gid, "from": frm, "to": to, **g, "decided_by": "model",
-                         "model": model, "at": at, "run": run, "status": "active"}
-                data["groups"].append(entry)
-                grouped.append(entry)
-                touched |= {frm, to}
-            pk = _pair_key(frm, to)
-            data["evaluated"][pk] = sorted(set(data["evaluated"].get(pk) or []) | item_keys)
-        data["schema_version"] = SCHEMA_VERSION
-        _save(vault, data)
-    return {"grouped": grouped, "dropped": dropped, "entities": touched}
-
-
 def split(vault: Path, gid: str, by: str | None = None) -> dict:
     """Undo one grouping: its wordings are shown apart again, and no later run may group any two of
     them on that pair. Recorded as a version of the vault's history; the two entities' notes are
@@ -575,33 +419,3 @@ def split(vault: Path, gid: str, by: str | None = None) -> dict:
         except OSError:
             pass
     return entry
-
-
-def prompt_items(items: list[dict], entities: dict) -> str:
-    """The pairs as the relationship-labels prompt lists them: `P<n>: <from> (<type>) → <to>
-    (<type>)`, then each wording numbered with its document count."""
-    lines = []
-    for n, item in enumerate(items, 1):
-        a, b = entities.get(item["from"]) or {}, entities.get(item["to"]) or {}
-        lines.append(f"P{n}: {a.get('name') or item['from']} ({a.get('type') or 'unknown'}) → "
-                     f"{b.get('name') or item['to']} ({b.get('type') or 'unknown'})")
-        for i, lab in enumerate(item["labels"], 1):
-            docs = lab["docs"]
-            lines.append(f"  {i}. \"{lab['label']}\" ({docs} document{'s' if docs != 1 else ''})")
-        lines.append("")
-    return "\n".join(lines).rstrip() + "\n"
-
-
-def chunks(items: list[dict]) -> list[list[int]]:
-    """Item indices split so no call lists more than `MAX_ITEMS_PER_CALL` labels."""
-    out, cur, n = [], [], 0
-    for i, item in enumerate(items):
-        size = len(item["labels"])
-        if cur and n + size > MAX_ITEMS_PER_CALL:
-            out.append(cur)
-            cur, n = [], 0
-        cur.append(i)
-        n += size
-    if cur:
-        out.append(cur)
-    return out

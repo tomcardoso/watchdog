@@ -457,9 +457,15 @@ the same way.
 
 **Code:** `pipeline/synthesis_bundle.py`, `pipeline/finalize_entity.py`.
 
-An entity earns a synthesized summary once its `appears_in` reaches 2 documents, counted across the
-whole vault (D26). Only entities named in this batch are candidates; the batch is the run's
-`result_*.json` set, so a resumed run still re-synthesizes it (D129). An entity whose `synthesis`
+A run writes a summary for the entities that matter to the investigation (`chosen`, D508), not for
+every one that recurs: at most 25 of those named in this batch, first any the reporter asked for
+(`synthesis.requested`, or written in a session), then those the brief names or the watchlist
+matches, those a document is mainly about, and people and bodies named in a tenth of the documents
+(four at least). Apart from the first kind, an entity must be in two documents. The batch is the run's
+`result_*.json` set, so a resumed run still re-synthesizes it (D129). Any other is written on request
+(`write_one`, the `write-summary` operation, `entity.summaryEstimate`). An existing summary the batch
+bears on but the run did not rewrite is marked with the documents it leaves out (`mark_behind`,
+`synthesis.behind`), and its note and app page say so. An entity whose `synthesis`
 is marked `stale` (written before a merge into it, or an undo of one) is a candidate at every run
 until rewritten, even with one document left, and its note and app page carry an "Out of date"
 warning until then (`entity_notes.STALE_NOTICES`, D285). `build_bundle` gives the model
@@ -671,7 +677,7 @@ registry, keyed for idempotent replay (D67).
 
 **Post-ingest:**
 
-- **Contradictions** (§8.5), then **relationship wordings** (§12, D291), then **entity synthesis** (§8).
+- **Contradictions** (§8.5), then **entity synthesis** (§8).
 - **Timeline.** Each document stages raw `{date}_{sha7}.ndjson` files; `timeline.collisions`
   promotes uncontested dates and returns dates with events from several documents (including
   several from one batch, D240). Each colliding date gets one dedup call (five dates at a time, at
@@ -899,7 +905,7 @@ queries/ wiki/               session-written findings and threads
     resolutions.json requests.json batch-pending.json
     verification.json        the reporter's marks on facts (D271); source of truth for verification.md
     merges.json              the merge log and "possible same" candidates (D279); source of merges.md
-    relationships.json       relationship-wording groups, split marks and compared wordings (D291)
+    relationships.json       relationship-wording groups from earlier versions, and split marks (D291, D508)
     request_sources.json     groups of request sources named in several ways, split marks and keys already compared (D334); Review's grouping reads it
     review_worth.json        where each open Review item belongs: Worth your time, set aside and why, or its queue (D492)
     hidden.json              entities the reporter removed from the investigation, with who, when, name and type (D326); a view overlay
@@ -1132,14 +1138,9 @@ active groups of `registry/relationships.json` (`schema_version` 1: `groups` wit
 `status` active/superseded/split; `evaluated`, per ordered pair, the keys already put to the model).
 Ids follow the merge log. The graph (`vault.graph`: one edge per unordered pair listing every
 row), entity notes, the entity page and the `export` operation (canonical type plus `wording`) read it.
-Post-processing step 0b (`orchestrate._relationship_labels`, task `relationship-labels`, finalizer
-model) asks about ordered pairs a batch document touched with two or more keys not all `evaluated`,
-batched at 120 wordings per call; `apply` checks each proposed group (two or more of that pair's
-wordings, canonical a member, nothing the reporter split), supersedes the model's earlier groups on
-that pair, records it under the registry lock and refreshes the two notes. A failed call leaves its
-pairs unevaluated for the next run that touches them. `split` (the app's **Show wordings
-separately**, `vault.relationshipSplit`) marks a group `split`, recorded as a history version; a
-later group joining two of its keys is refused.
+Groups come from earlier versions, whose finalizer proposed them after each run; no step adds one now (D508), so wordings that differ by a
+word are listed apart, and `evaluated` is no longer read. `split` (the app's **Show wordings
+separately**, `vault.relationshipSplit`) marks a group `split`, recorded as a history version.
 
 **Undo merge (D281).** `pipeline/merge_undo.py` (the app's job `jobs.undoMerge`) re-tags the
 recorded items to the split record (the merged id when free), marks the entry `undone`, rebuilds
@@ -1256,7 +1257,7 @@ same content to the user's own model server; every other backend sends it to tha
 | verify | once per document or section, when enabled | the extraction prompt plus its facts | vault data |
 | digest | once per sectioned document | filename, title, type, page count, merged facts, skill, brief, sidecar | raw text |
 | reconcile | once per run (chunked when large), plus up to two rounds for large same-name groups | candidate pairs; same-name groups of at most 30 members; each recurring entity's attributed claims and roles | raw text |
-| entity-synthesis | per 25 recurring entities touched this run | each entity's facts with short citation refs, warnings and marks (not its earlier prose, D280) | timeline, relationships, contradictions |
+| entity-synthesis | per 25 of the entities chosen for a summary, and on request for one | each entity's facts with short citation refs, warnings and marks (not its earlier prose, D280) | timeline, relationships, contradictions |
 | fact-tags | when a staged fact carries a tag its document does not define, after post-flight's near-miss step (≤40 per call) | the tag, up to three facts carrying it, the document's entities (the ≤60 nearest each of its tags, listed once per document, D359): ids, names, types, aliases | other documents; raw text; everything else |
 | role-targets | when a staged relationship names a target id no entity has and code found no exact match (≤40 per call) | the id, the naming entities and wordings, the document's entities (the ≤60 nearest each of its targets, listed once per document, D359) and up to 8 similarly named registry entities: ids, names, types, aliases | facts; raw text; everything else |
 | date-resolve | when staged facts carry a date code could not settle (≤80 per call) | the printed date, the fact's text, the document's date, the two readings of an ambiguous one | everything else |
@@ -1457,9 +1458,8 @@ noted as such.
   (identity, provenance, slugs, role targets, timeline fan-out) is stamped in code, and the model
   is not asked to restate as prose what it emitted structurally. Exception: `document.summary`, a
   bounded digest grounded in `key_facts` — a prompt instruction, not a checked postcondition.
-  A document's own wording is never rewritten: a relationship's canonical label is a model
-  proposal that code checks and records beside it (D291), and so is a date the model settles,
-  which keeps its printed wording and is marked inferred (D330).
+  A document's own wording is never rewritten: a date the model settles
+  keeps its printed wording and is marked inferred (D330).
   *History: D2, D18, D24–D26, D29–D31, D33, D34, D75, D77, D78, D170, D270, D291, D330.*
 - **I2 — Local-first preprocessing.** Source documents never leave the machine during chew, and
   chew costs no API tokens. This bounds source-document egress; web research is allowed (§14).

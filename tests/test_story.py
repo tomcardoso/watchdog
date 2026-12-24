@@ -5,7 +5,7 @@ import json
 import pytest
 
 from watchdog import model_client
-from watchdog.pipeline import citations, entity_facts, orchestrate, prompts, story, verification
+from watchdog.pipeline import citations, entity_facts, on_request, orchestrate, prompts, story, verification
 from tests.gui_support import call, call_error, wdg_home  # noqa: F401
 from tests.test_briefing_input import NEW, OLD, THIRD, _model, _vault
 
@@ -137,5 +137,5 @@ def test_running_it_waits_for_nothing_and_reports_a_busy_investigation(vault, mo
     assert out == {"headline": "Acme never repaid a loan", "error": None, "spending_limit": None}
     assert not processing_lock(vault).exists()
     acquire_or_take_stale(processing_lock(vault), lock_contents("dig"), 600)
-    with pytest.raises(story.Busy):
+    with pytest.raises(on_request.Busy):
         story.run(vault, model="haiku", backend="claude-api", say=lambda m: None, check_keys=False)
