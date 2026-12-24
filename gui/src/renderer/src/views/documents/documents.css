@@ -1029,6 +1029,10 @@ mark.find-hit.current {
   overflow: hidden;
   cursor: pointer;
 }
+/* The reader's pane is about half as wide as an entity's column. */
+.docv-right-body .fact.is-line .fact-text.is-cut {
+  -webkit-line-clamp: 3;
+}
 .fact.is-line .fact-date {
   margin-right: 8px;
 }
