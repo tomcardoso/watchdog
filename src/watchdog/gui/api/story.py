@@ -1,6 +1,6 @@
 """What the app writes when the reporter asks: the story so far (`story.estimate`,
-`jobs.writeStory`, D510) and one entity's summary (`entity.summaryEstimate`, `jobs.writeSummary`,
-D511).
+`jobs.writeStory`, D519) and one entity's summary (`entity.summaryEstimate`, `jobs.writeSummary`,
+D520).
 
 A run writes both by itself where they matter. An estimate is a read: it builds the prompt the call
 would send and prices it, as the contradiction re-check's does.

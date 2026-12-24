@@ -1,5 +1,5 @@
-// Something Claude writes because the reporter asked, between runs: the story so far (D510) or an
-// entity's summary (D511). A button, then what it would cost and what could stop it, then the job.
+// Something Claude writes because the reporter asked, between runs: the story so far (D519) or an
+// entity's summary (D520). A button, then what it would cost and what could stop it, then the job.
 
 import { RefreshCw } from 'lucide-react'
 import { useState, type ReactNode } from 'react'

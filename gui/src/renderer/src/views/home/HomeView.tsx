@@ -227,7 +227,7 @@ export default function HomeView() {
 }
 
 // ── Totals and question ───────────────────────────────────────────────────────
-/** How much there is, on one line (D510): each total opens its screen. */
+/** How much there is, on one line (D519): each total opens its screen. */
 function Totals({ s }: { s: Summary }) {
   const disputed = s.verification?.disputed ?? 0
   const totals: [string, () => void][] = [
