@@ -628,6 +628,16 @@ An Intel Mac gets its own, older set: PyTorch's last build for it needs NumPy 1,
 
 Tradeoff: a fix to a library, security ones included, reaches reporters only with a Watchdog release, so the lists have to be updated for each one. An update that changes the lists downloads more than the app itself. No migration: nothing in an investigation changes.
 
+### D506 — A failed save is a failed document, and one rule decides what a failure stops
+
+*2026-12-24.* A document that was extracted but could not be written was logged as a warning only: the run counted it as extracted, ended "Done" and described it in the briefing. It is now counted as failed, listed with its reason at the end of the run and in Documents, and left out of the briefing. Its extraction stays, so the next run saves it without paying again. A damaged stored extraction no longer stops the others from being saved. A full disk still stops the saving, since every document after it would fail.
+
+Conflicts between documents are found before saving and written after it. A stop in between lost them for good, because saved facts are not compared with each other again. They are now kept in `.watchdog/pending-contradictions.json` until written.
+
+Extracting one document at a time and submitting a discounted batch each had their own handling of a failure, and one bad document stopped a whole batch. Both now use `run_stop.Stops`: a document's own failure sets that document aside, and a limit, an outage or a refused key stops the run and submits nothing. The state, stopping and saving parts of `orchestrate.py` are now modules of their own; post-processing stays there for now.
+
+No migration: the new file exists only between a save and the steps after it.
+
 ### D507 — A conversation can be about one page, and knows what was added when
 
 *2026-12-24.* A reporter's first question after a batch was "what's in the ones I just added?", and nothing led to it: Claude had no date added, no summaries in its document list, and had to work back from a briefing. `find_documents` now gives both, and lists a briefing's batch (read from the page's own list of documents, else from the days they were added). A question asked from a briefing, a document or an entity carries that page in its first words, `About “title” (path): `, rather than in a hidden field, so the saved conversation, the resumed one and Claude all read the same thing. The document button no longer sends "What does this show?" by itself: the document's summary answers that for nothing.
