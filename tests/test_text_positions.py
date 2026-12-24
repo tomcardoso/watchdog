@@ -164,7 +164,7 @@ def test_pre_processing_writes_positions_beside_the_queue_never_into_it(tmp_path
         result["text_positions"] = positions
     monkeypatch.setattr(ppb, "preprocess_one", lambda path, *a, **kw: dict(result))
 
-    ppb._run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    ppb._run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     queued = json.loads((queue / f"{sha}.json").read_text(encoding="utf-8"))
     assert "text_positions" not in queued

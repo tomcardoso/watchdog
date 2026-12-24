@@ -42,6 +42,8 @@ IDLE_CLOSE_S = 600
 # How long closing a conversation waits for an interrupted turn to report what it cost.
 STOP_WAIT_S = 8
 _AUTH_HINT = ("Claude is not signed in. Sign in under Settings → Models & keys, then try again.")
+_KEY_HINT = ("Anthropic did not accept the API key. Check it under Settings → Models & keys, then try "
+             "again.")
 _MISSING_HINT = ("Claude, which comes with Watchdog's engine, could not be started. Repair the "
                  "engine under Settings → Setup, then try again.")
 
@@ -434,7 +436,8 @@ def _friendly(error: Exception | str) -> str:
     if type(error).__name__ == "CLINotFoundError":
         return _MISSING_HINT
     if any(w in low for w in ("not logged in", "/login", "authenticat", "invalid api key", "401")):
-        return _AUTH_HINT
+        from watchdog import auth
+        return _KEY_HINT if auth.session_mode() == "api-key" else _AUTH_HINT
     return text or "The session ended unexpectedly."
 
 
