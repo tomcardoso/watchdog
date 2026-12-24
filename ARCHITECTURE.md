@@ -685,18 +685,35 @@ registry, keyed for idempotent replay (D67).
   with its printed wording. The app's Timeline reads the NDJSON itself; its Key events view is code's
   (`triage.key_event`, computed on read by `vaultio.timeline_events`, D489): the facts a briefing or a
   summary cites (`citations.cited_blocks`, D497), and it is the view the Timeline opens on.
-- **Briefing.** One call over per-document rows (`_briefing_rows`: title, type, date, stored summary,
-  entity names, key facts), the titles already in the vault (`_earlier_documents`), near-dup alerts,
-  contradiction flags and the scratchpads, condensed in steps when the batch is large
-  (D238). The key facts are read from the stored extractions as citable lines
+- **Briefing** (`_briefing_stage`; its inputs in `pipeline/briefing_input.py`, D518). One call over
+  per-document rows (`_briefing_rows`: title, type, date, stored summary,
+  entity names, key facts), what earlier documents recorded about the entities the batch shares with
+  them (`known_before`: facts, never earlier prose, ranked by closeness to the new facts, citation and
+  mark), the last two briefings' headlines and open gaps, the titles already in the vault
+  (`_earlier_documents`), near-dup alerts, contradiction flags with both claims and the scratchpads.
+  A batch that does not fit is read first in groups of related documents, one `briefing-group` call
+  each (`_read_in_groups`), and the briefing is written from their notes; what still does not fit is
+  condensed in steps, a document's facts thinned evenly (D238). Before the page is written, a
+  `gap-check` call reads the pages full-text and semantic search find for each thing the briefing
+  calls missing (`_check_gaps`); an answered one is taken out and its answer given, with the page. The key facts are read from the stored extractions as citable lines
   (`_briefing_cited_facts`: a short ref unique across the batch, date, page, warnings and the
   reporter's mark, Disputed labelled, D283). `_write_briefing` renders the model's `[f:…]`
   citations as links (§8.6) and writes `briefings/<ts>.md` (a counter suffix on collision): the
-  model's headline, account, what the documents don't say and up to three next steps, then, from
-  code, what the run put on Worth your time (D492), a line per other kind of Review item and each document folded on its summary (D485). It also writes
+  model's headline, account, what the documents change, story ideas, what was not found and up to
+  three next steps, then, from code, any answers the gap check found, a line at the top when the view
+  was partial or pages were hard to read, what the run put on Worth your time (D492), a line per other kind of Review item and each document folded on its summary (D485). It also writes
   a `log.md` entry and
-  `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
+  `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count, what it leaves open (`open`) and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
+- **The story so far** (`pipeline/story.py`, D519): `story.md`, one standing account of the whole
+  investigation. The last stage of a run that wrote a briefing and whose investigation held earlier
+  documents; also on request (`write-story`, `story.estimate`). One call over facts code chooses
+  (`choose_facts`: cited, verified, about well-connected entities, sharing words with the brief,
+  matching the watchlist, new; each further fact from one document counts for less; 80,000 characters
+  at most), the open items on Worth your time, the titles of other documents, and the last version's
+  headings and open questions, never its prose. Citations are linked and checked as a briefing's are
+  (`support.renderer`) and what it calls missing goes through the gap check. A failure leaves the last
+  version, which counts the documents it is behind, and never holds the batch back.
 - **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
   `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
   Model-free sweeps find them; watchlist hits are also written to a dated briefing file, leads are not (D496);
@@ -746,7 +763,9 @@ registry, keyed for idempotent replay (D67).
   asked again only when its fingerprint changes (an entity's inferred claims, a request's similar
   documents). One on the list leaves it only when handled, moved by the reporter
   (`review.place`, whose placing no run changes), or found to be a document since added; `remap`
-  carries a place through request folds and entity merges. State: `registry/review_worth.json`,
+  carries a place through request folds and entity merges. What the model noted while reading a
+  document (`document.reading_notes`, D517) is judged with them, one item a document, `worth` or
+  `other`; it is in no queue or count. State: `registry/review_worth.json`,
   rebuildable, under its own lock. Nothing is resolved or deleted by it. `triage.worth_your_time`
   orders the list by the Start here signals, and `triage.set_aside` keeps those items out of the
   counts and queues. Until something has been judged, the app shows **Start here** instead.
@@ -842,6 +861,7 @@ documents/<slug>.md          document notes (slug gains -<sha6> when another doc
 morgue/<entity>/<type>/…     originals + a <name>.md full-text sibling (D26), <name>-text.md when that name is taken (D451; `text_path` in documents.json, read through `vault_paths.full_text_path`); same -<sha6> rule
 morgue/_no-subject/<type>/…  originals whose extraction named no primary subject (D393); never an entity id
 timeline.md                  rendered global timeline
+story.md                     the story so far (D519); rewritten whole, never edited
 briefings/                   briefings, alerts, research memos
 requests.md                  open document requests
 verification.md              generated list of the facts a reporter has marked (D271); never hand-edited
@@ -858,11 +878,12 @@ queries/ wiki/               session-written findings and threads
   reasoning/<run>/NNNN-<task>.json  each model call's saved reasoning, stop reason and tokens, when `save_reasoning` is on or a benchmark runs (D368); named by the usage record's `reasoning_file`
   staging/<sha>/             chewed originals
   pending-contradictions.json  conflicts found before a commit, until they are applied after it (D506)
-  extracted/<sha>.json       staged, validated extractions; kept, and the source every entity note is rendered from (D280)
+  extracted/<sha>.json       staged, validated extractions, with the reading notes (D517); kept, and the source every entity note is rendered from (D280)
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
   briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), its headline as `status` (D285, D485), word count and the open Review ids with those its batch added (D327)
+  story.json                 the story's record: headings, open questions, parts drawing on the latest batch, the documents it covers (first 12 characters of each hash) and its short-ref → D271 id map (D519)
   research/                  research worklist (§14)
   backups/<ts>-<op>/         pre-mutation snapshots (merge-entities, undo-merge, a fresh run's wipe of leftovers)
   damaged/<ts>/              record files that could not be read, kept when repair-records replaced them (D452)
@@ -1053,11 +1074,10 @@ in `context.md`, counts and verification progress, the most-mentioned entities w
 open contradictions, leads, gaps in the record, document requests, possible same entities and disputed facts (with
 citation links), the last three briefings with their status lines, and how to cite. It is read from
 the registry, the ledger, the merge log and the requests ledger with no model call, built fresh for
-every session, and budgeted (`BUDGET_CHARS`, 6,000 characters; lists shrink from five items to
-none until it fits). It never fails a session's start, and is not rebuilt after a compaction. The app's Briefings → Current state renders the same
-`primer.gather` data for the reporter, without the citing instructions or budget
-(`gui/current_state.py`, `vault.currentState`); the primer itself, verbatim, is its secondary
-"What Claude is given" view (`vault.sessionPrimer`).
+every session, and budgeted (`BUDGET_CHARS`, 6,400 characters; lists shrink from five items to
+none until it fits). It never fails a session's start, and is not rebuilt after a compaction. It points to `story.md` when
+there is one. The app shows it, verbatim, as "What Claude is given" on the story's page in Reports
+(`vault.sessionPrimer`).
 
 **Saved-page notes (D296).** The reporter's `## Notes` on a page in `queries/` or `wiki/` is guarded
 by `pipeline/page_notes.py` under `.notes-lock`: the app's `vault.saveNotes` writes it with a
@@ -1258,7 +1278,10 @@ same content to the user's own model server; every other backend sends it to tha
 | request-sources | when an open request's likely source was never compared (≤150 per call) | each source's name as Review groups it, up to three wordings, its number of requests | the requests' text; everything else |
 | review-worth | when Review holds an item never judged, or changed since (≤60 per call) | brief, titles on the list, each item's own words, the documents it comes from by title, type and date, and up to four similar held documents' titles | raw text; everything else |
 | review-shortlist | when proposals and the list together pass 12 (≤80 per call) | brief, titles on the list, each proposal's title and reason | everything else |
-| briefing | once per run | brief, per-document rows (summary, citable fact lines), earlier documents' titles, alerts, contradiction flags, scratchpads | raw text; full notes |
+| briefing | once per run | brief, per-document rows (summary, citable fact lines), up to 80 earlier facts about the same entities, the last two briefings' headlines and gaps, earlier documents' titles, alerts, contradictions with both claims, scratchpads or group notes | raw text; full notes; earlier prose |
+| briefing-group | per group of related documents, when a batch is too large for one briefing call | brief, those documents' rows with every fact and reading notes | the other groups |
+| story | once per run after the first, and on request | brief, up to 80,000 characters of chosen facts by document, other documents' titles, up to 15 open items, the last version's headings and open questions | the last version's text; briefings; summaries |
+| gap-check | once per briefing or story that calls something missing or proposes a step | each such statement and up to five pages' passages of 700 characters found by search | everything else |
 
 ---
 

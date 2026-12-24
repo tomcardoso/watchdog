@@ -1,11 +1,10 @@
 // Reports: everything Watchdog and Claude write for the journalist, as a reading list (the route
 // and folder keep the older name, `briefings`). Two living pages are pinned at the top: the
-// current state (built now from the investigation's records, for the reporter; the session primer
-// Claude starts each conversation with, D285, is one click away as "What Claude is given") and the
-// processing history. Below them, the pages Ask Claude saves (`queries/`, `wiki/`), then
+// story so far (D519; the session primer Claude starts each conversation with, D285, is one click
+// away as "What Claude is given") and the processing history. Below them, the pages Ask Claude saves (`queries/`, `wiki/`), then
 // briefings and research memos by month.
 
-import { Activity, ArrowLeft, Bot, FileText, History, MessageSquareQuote, Network, Search, Send } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bot, FileText, History, MessageSquareQuote, Network, Search, Send } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { BriefingRow } from '@shared/api'
@@ -16,15 +15,13 @@ import { fmtDate, fmtDateTime, plural } from '@renderer/lib/format'
 import { navigate, useApp, useVault } from '@renderer/lib/store'
 import { useReports } from '@renderer/lib/reportsRead'
 import { NoteActions, stripFrontmatter } from './NoteView'
+import { STORY, WriteStory } from '@renderer/views/home/StoryCard'
 import { NotesEditor, splitNotes } from '@renderer/components/NotesEditor'
 import './briefings.css'
 
-// Not a file: built on request (`vault.currentState`, and `vault.sessionPrimer` for what Claude is
-// given), as each session builds its primer.
-const PRIMER = 'session-primer'
 
 const PINNED: { path: string; label: string; sub: string; icon: LucideIcon }[] = [
-  { path: PRIMER, label: 'Current state', sub: 'Where the whole investigation stands', icon: Activity },
+  { path: STORY, label: 'The story so far', sub: 'Where the whole investigation stands', icon: BookOpen },
   { path: 'log.md', label: 'Processing history', sub: 'What each run added', icon: History }
 ]
 
@@ -160,16 +157,15 @@ export default function BriefingsView() {
 
 function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: { kind: string; title: string; newer: number } }) {
   const vault = useVault()
-  const isPrimer = path === PRIMER
-  const file = useRpc('vault.readFile', vault && !isPrimer ? { vault, path } : null, { staleTime: 5_000 })
-  // Current state is written for the reporter; what Claude is given (the session primer, with its
-  // instructions for the model) is a secondary view of the same records.
+  const isStory = path === STORY
+  // What Claude is given (the session primer, with its instructions for the model) is not a file:
+  // it is built on request, as each session builds its own.
   const [asClaude, setAsClaude] = useState(false)
-  const state = useRpc('vault.currentState', vault && isPrimer && !asClaude ? { vault } : null, { staleTime: 5_000 })
-  const primer = useRpc('vault.sessionPrimer', vault && isPrimer && asClaude ? { vault } : null, { staleTime: 5_000 })
-  const built = asClaude ? primer : state
-  const q = isPrimer
-    ? { ...built, data: built.data ? { text: built.data.text, exists: true } : undefined }
+  const file = useRpc('vault.readFile', vault && !asClaude ? { vault, path } : null, { staleTime: 5_000 })
+  const primer = useRpc('vault.sessionPrimer', vault && asClaude ? { vault } : null, { staleTime: 5_000 })
+  const { data: summary } = useRpc('vault.summary', vault && isStory ? { vault } : null)
+  const q = asClaude
+    ? { ...primer, data: primer.data ? { text: primer.data.text, exists: true } : undefined }
     : file
   const pinned = PINNED.find((p) => p.path === path)
   useEffect(() => {
@@ -182,7 +178,7 @@ function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: {
   const heading = /^\s*# (.*)\n?/.exec(whole)
   const body = heading && row?.title && heading[1].trim() === row.title.trim() ? whole.slice(heading[0].length) : whole
   // A saved page's Notes section is the reporter's, edited here as in the note view (D288).
-  const split = note && !isPrimer ? splitNotes(body) : null
+  const split = note && !asClaude ? splitNotes(body) : null
   const hasChecks = /^\s*- \[[ xX]\]/m.test(body)
 
   return (
@@ -190,14 +186,15 @@ function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: {
       <div className="bf-reader-bar">
         <div className="grow">
           <div className="eyebrow">{pinned ? 'Pinned' : note ? noteKind(note.kind) : KINDS.find((k) => k.kind === row?.kind)?.label ?? (row && UNLISTED[row.kind]) ?? 'Briefing'}</div>
-          <div className="bf-reader-title">{isPrimer && asClaude ? 'What Claude is given' : pinned?.label ?? row?.title ?? note?.title ?? row?.name ?? path}</div>
+          <div className="bf-reader-title">{asClaude ? 'What Claude is given' : pinned?.label ?? row?.title ?? note?.title ?? row?.name ?? path}</div>
         </div>
-        {isPrimer && (
+        {isStory && !asClaude && !!summary?.totals.documents && <WriteStory update={!!summary.story} />}
+        {isStory && (
           <Button size="sm" variant="ghost" icon={asClaude ? ArrowLeft : Bot} aria-pressed={asClaude} onClick={() => setAsClaude(!asClaude)}>
-            {asClaude ? 'Back to current state' : 'What Claude is given'}
+            {asClaude ? 'Back to the story' : 'What Claude is given'}
           </Button>
         )}
-        {!isPrimer && <NoteActions path={path} />}
+        {!asClaude && !!q.data?.exists && <NoteActions path={path} />}
       </div>
       <div className="bf-reader-scroll">
         <div className="bf-measure bf-article">
@@ -206,14 +203,14 @@ function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: {
           ) : q.isLoading ? (
             <><Skeleton w="55%" h={28} /><Skeleton h={14} style={{ marginTop: 22 }} /><Skeleton h={14} style={{ marginTop: 8 }} /><Skeleton w="75%" h={14} style={{ marginTop: 8 }} /></>
           ) : !q.data?.exists || !body.trim() ? (
-            <Empty icon={FileText} title={pinned ? `${pinned.label} is empty` : 'Nothing here'}>
-              {path === 'log.md' ? 'This file is written at the end of a run that produces a briefing.' : 'This file does not exist yet.'}
+            <Empty icon={FileText} title={isStory ? 'Not written yet' : pinned ? `${pinned.label} is empty` : 'Nothing here'}>
+              {isStory ? 'It is written once there is a second batch of documents to put together with the first. Until then, read the briefing.' : path === 'log.md' ? 'This file is written at the end of a run that produces a briefing.' : 'This file does not exist yet.'}
             </Empty>
           ) : (
             <>
-              {isPrimer && asClaude && (
+              {asClaude && (
                 <Callout tone="info" style={{ marginBottom: 18 }}>
-                  Every Ask Claude conversation starts with this text, word for word, built from the same records as Current state. It includes instructions written for Claude, such as how to cite a fact; you don't need to follow them. Lists are shortened so the text stays a fixed size.
+                  Every Ask Claude conversation starts with this text, word for word, built from the investigation’s records. It includes instructions written for Claude, such as how to cite a fact; you don't need to follow them. Lists are shortened so the text stays a fixed size.
                 </Callout>
               )}
               {hasChecks && (

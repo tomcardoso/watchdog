@@ -87,7 +87,7 @@ def effort(flag_val, config_val, *, default=None, backend=None, model=None):
 # reads the override of the call key it names (`orchestrate`'s `fo.get("<call>_model")`); a new
 # call joins a group by being listed here.
 FINALIZER_GROUPS = {
-    "writing": ("synthesis", "briefing"),
+    "writing": ("synthesis", "briefing", "story"),
     "housekeeping": ("reconciliation", "timeline", "relationship", "request_dedup"),
 }
 FINALIZER_STAGES = tuple(FINALIZER_GROUPS)

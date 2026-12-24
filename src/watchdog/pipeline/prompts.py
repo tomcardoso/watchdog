@@ -330,36 +330,70 @@ def build_reconcile_prompt(bundle: dict) -> str:
     )
 
 
-def _briefing_length(documents: int) -> int:
+def _briefing_length(documents: int, known: bool = False) -> int:
     """Most words a briefing should run to: 200 for one document, 50 more for each further one,
-    350 at most (D485)."""
-    return min(350, 150 + 50 * max(1, documents))
+    350 at most (D485), and 100 more when there is something known before to compare with (D518)."""
+    return min(350, 150 + 50 * max(1, documents)) + (100 if known else 0)
 
 
 def build_briefing_prompt(*, brief: str | None, results: list, scratchpads: list,
                           neardup_alerts: list, contradiction_flags: list,
                           earlier_documents: list | None = None, documents: int | None = None,
-                          condensed: dict | None = None) -> str:
+                          condensed: dict | None = None, known: list | None = None,
+                          earlier_briefings: list | None = None, group_notes: list | None = None) -> str:
     # `condensed` (#696) is set when the batch was too large to show in full
     # (`orchestrate._fit_briefing_inputs`); the note tells the model its view is partial.
     # `documents` is the batch's real size, which a condensed RESULTS no longer shows.
     count = documents if documents is not None else len(results)
-    note = (f"LENGTH: at most {_briefing_length(count)} words in all, headline to next steps. "
+    note = (f"LENGTH: at most {_briefing_length(count, bool(known))} words in all, headline to next steps. "
             f"Shorter is better when there is less to say.\n\n")
     if condensed:
         note += (f"NOTE: this batch is large ({condensed['documents']} documents), so RESULTS below "
                  f"is condensed ({condensed['level']}). Every document is in the vault; you are "
                  f"seeing a partial view, so describe the rest by type and period, and do not say "
                  f"that something is missing from the batch.\n\n")
+    groups = ""
+    if group_notes:
+        note += ("NOTE: there were too many documents to read at once, so they were read in groups. "
+                 "GROUP NOTES says what each group showed, with the facts' ids to cite; RESULTS lists "
+                 "every document without its facts. Write one briefing from all of it, not one part "
+                 "for each group.\n\n")
+        groups = f"GROUP NOTES:\n{json.dumps(group_notes, ensure_ascii=False)}\n\n"
     return (
         f"{_text('briefing')}\n\n{note}"
         f"INVESTIGATION BRIEF:\n{brief or '(none)'}\n\n"
+        f"KNOWN BEFORE:\n{json.dumps(known, ensure_ascii=False) if known else '(nothing about the same people or companies)'}\n\n"
+        f"EARLIER BRIEFINGS:\n{json.dumps(earlier_briefings or [], ensure_ascii=False)}\n\n"
+        f"{groups}"
         f"RESULTS:\n{json.dumps(results, ensure_ascii=False)}\n\n"
         f"EARLIER DOCUMENTS:\n{json.dumps(earlier_documents or [], ensure_ascii=False)}\n\n"
         f"NEAR-DUP ALERTS:\n{json.dumps(neardup_alerts, ensure_ascii=False)}\n\n"
         f"CONTRADICTION FLAGS:\n{json.dumps(contradiction_flags, ensure_ascii=False)}\n\n"
         f"SCRATCHPADS:\n" + "\n\n---\n\n".join(scratchpads)
     )
+
+
+def build_briefing_group_prompt(brief: str | None, documents: list) -> str:
+    """One group of a large batch, read with all its facts (`schemas.BRIEFING_GROUP`, D518)."""
+    return (f"{_text('briefing_group')}\n\nINVESTIGATION BRIEF:\n{brief or '(none)'}\n\n"
+            f"DOCUMENTS:\n{json.dumps(documents, ensure_ascii=False)}")
+
+
+def build_story_prompt(brief: str | None, material: dict) -> str:
+    """The whole investigation, as `story.gather` chose it (`schemas.STORY`, D519)."""
+    def dump(x) -> str:
+        return json.dumps(x, ensure_ascii=False)
+    more = f"\n(and {material['others_unlisted']} more)" if material.get("others_unlisted") else ""
+    items = "\n".join(f"- {x}" for x in material["open_items"]) or "(none)"
+    return (f"{_text('story')}\n\nINVESTIGATION BRIEF:\n{brief or '(none)'}\n\n"
+            f"LAST TIME:\n{dump(material['before'])}\n\nOPEN ITEMS:\n{items}\n\n"
+            f"OTHER DOCUMENTS:\n{dump(material['others'])}{more}\n\n"
+            f"DOCUMENTS:\n{dump(material['documents'])}")
+
+
+def build_gap_check_prompt(items: str) -> str:
+    """What a briefing says is missing, with pages that might answer it (`schemas.GAP_CHECK`, D518)."""
+    return f"{_text('gap_check')}\n\nSTATEMENTS:\n\n{items}"
 
 
 def build_timeline_dedup_prompt(date: str, events: list[dict]) -> str:

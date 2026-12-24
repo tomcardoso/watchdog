@@ -312,6 +312,10 @@ def find_entities(vault: Path, name: str | None = None, entity_type: str | None 
     return out
 
 
+# With no more documents than this in the answer, each comes with its reading notes.
+_NOTES_ROWS = 10
+
+
 def find_documents(vault: Path, name: str | None = None, document_type: str | None = None,
                    date_from: str | None = None, date_to: str | None = None, entity_name: str | None = None,
                    without_entities: bool = False, start: int | None = None, limit: int | None = None,
@@ -325,7 +329,7 @@ def find_documents(vault: Path, name: str | None = None, document_type: str | No
     kind = str(document_type or "").strip().casefold()
     about = set((index.entities.get(entity(vault, entity_name)) or {}).get("appears_in") or []) if entity_name else None
     batch = briefing_documents(vault, briefing) if briefing else None
-    rows, undated = [], 0
+    rows, undated, shas = [], 0, {}
     for sha, rec in documents(vault).items():
         if batch is not None and sha not in batch:
             continue
@@ -352,12 +356,19 @@ def find_documents(vault: Path, name: str | None = None, document_type: str | No
                      "date": date, "added": added, "pages": rec.get("page_count"),
                      "note": rec.get("document_note"), "entities": len(found),
                      "summary": " ".join(((index.document(sha) or {}).get("summary") or "").split()) or None})
+        shas[id(rows[-1])] = sha
     by_added = bool(added_from or added_to)
     rows.sort(key=lambda r: (str((r["added"] if by_added else r["date"]) or "9999"), str(r["title"] or r["filename"]).casefold()))
     if len(rows) > SUMMARY_ROWS:
         for r in rows:
             if r["summary"] and len(r["summary"]) > SUMMARY_CHARS:
                 r["summary"] = r["summary"][:SUMMARY_CHARS].rstrip() + "…"
+    if len(rows) <= _NOTES_ROWS:
+        # What the model that read each one noted to follow up (D517): leads, not facts.
+        from watchdog.pipeline.worth import reading_notes
+        for r in rows:
+            if text := reading_notes(vault, shas[id(r)]):
+                r["reading_notes"] = text
     out = _pages(rows, start, limit, "documents")
     if undated:
         out["undated"] = f"{undated} matching document(s) have no date of their own, so the date range leaves them out."

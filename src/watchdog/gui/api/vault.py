@@ -18,7 +18,7 @@ from pathlib import Path
 
 from watchdog.gui import vaultio
 from watchdog.gui.rpc import RpcError, method
-from watchdog.pipeline import entity_facts, support, text_positions
+from watchdog.pipeline import entity_facts, support, text_positions, worth
 from watchdog.pipeline.write_vault import _defang_links
 from watchdog.gui.vaultio import require_vault, resolve_in_vault
 from watchdog.vault_paths import SET_ASIDE_NAMES, context_dir, incoming_dir, incoming_failed_dir, incoming_skipped_dir
@@ -39,7 +39,7 @@ _NOTES_PLACEHOLDER = {
 _PIPELINE_NOTES = ("entities", "documents")
 _NOTES_LOCK_WAIT = 3.0
 _READABLE_FILES = {"context.md", "watchlist.md", "requests.md", "log.md", "timeline.md",
-                   "index.md"}
+                   "index.md", "story.md"}
 _READABLE_DIRS = ("briefings/", "queries/", "wiki/")
 _WRITABLE_FILES = {"context.md", "watchlist.md"}
 _NOTE_KINDS = (("entities/", "entity"), ("documents/", "document"), ("briefings/", "briefing"),
@@ -76,6 +76,7 @@ def _briefing_date(name: str, path: Path) -> str | None:
 def summary(vault: str) -> dict:
     from watchdog import overview as home
     from watchdog import triage
+    from watchdog.pipeline import story
 
     v = require_vault(vault)
     s = home.summary(v)
@@ -97,6 +98,10 @@ def summary(vault: str) -> dict:
         "name": vaultio.vault_name(v),
         "path": str(v),
         "briefing": briefing,
+        # The story so far (D519), or null; and whether to offer writing one, which an
+        # investigation of a single batch doesn't need: its briefing is the whole account.
+        "story": (written := story.status(v, docs)),
+        "story_offer": written is None and len(home.run_briefings(v)) > 1,
         "headline": s["headline"],
         "contradictions": s["contradictions"],
         "leads": s["leads"],
@@ -287,6 +292,7 @@ def document(vault: str, sha: str) -> dict:
         "facts": facts,
         "summary_md": support.source_summary(_defang_links(row["summary"]), entity_facts.FactIndex(
             v, entities=ents, documents=docs).document_facts(full)) if row.get("summary") else None,
+        "reading_notes": [_defang_links(ln) for ln in worth.note_lines(worth.reading_notes(v, full))],
         "entities": _doc_entities(full, rec, ents),
         "pages": pages,
         "file_metadata": vaultio.plain(file_metadata) if isinstance(file_metadata, dict) else {},
@@ -1108,14 +1114,6 @@ def session_primer(vault: str) -> dict:
     from watchdog import primer
     text = primer.build(require_vault(vault))
     return {"text": text, "chars": len(text), "budget": primer.BUDGET_CHARS}
-
-
-@method("vault.currentState")
-def current_state(vault: str) -> dict:
-    """Briefings → Current state: the primer's picture of the investigation written for the
-    reporter, without the instructions meant for Claude (`gui/current_state.py`). Read-only."""
-    from watchdog.gui import current_state as cs
-    return {"text": cs.build(require_vault(vault))}
 
 
 @method("vault.briefForm")

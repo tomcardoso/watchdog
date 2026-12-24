@@ -717,3 +717,29 @@ Tradeoff: nothing may start the packaged app through `ELECTRON_RUN_AS_NODE` or p
 No migration: summaries are checked each time a note is written or read, and briefings already written are the reporter's record of that run and stay as they are.
 
 Tradeoff: the check sees figures, dates and names only. A sentence can pass and still misstate what a figure means, and the docs say so. Some notes will be false alarms, on a name written two ways or a total of three figures.
+
+### D517 — What the model noted while reading a document is kept with it
+
+*2026-12-24.* Extraction has always asked for leads and open questions as well as facts, and the record skills lean on it ("log a lead to…"). Those notes went to a temporary file, passed through the briefing once and were deleted. The briefing has room for three next steps, so in a large batch nearly all of them vanished, though the model that read the whole document with its record skill is the one best placed to leave them. They are now stored as `document.reading_notes`, shown under the document's summary, returned to Ask Claude with a short list of documents, and offered to the pass behind Worth your time as one item a document. They are in no queue and no count: a list of every lead from every document is what reporters had stopped reading (D492). They are labelled as suggestions, never cited, and never an input to a summary.
+
+No migration: notes from documents already processed were deleted, and only reading a document again would bring them back.
+
+Tradeoff: the sorting pass reads up to 1,500 characters more for each new document, and it can pick one lead from a document's notes, not two.
+
+### D518 — The briefing compares new documents with what was known, and looks before saying something is missing
+
+*2026-12-24.* The briefing saw its own batch and the titles of the rest, so it could describe new documents but not say what they changed. It is now also given earlier facts about the entities the batch shares with earlier documents, chosen by code. Facts and not earlier briefings or summaries, for the reason synthesis reads none (I13): a mistake in prose would be repeated until it looked established. Only the last two headlines and open gaps are passed, as direction.
+
+It also claimed absences from extracted facts, which leave part of a document out. Each one is now searched for in the full text, and a second call reads what is found. A failed check leaves the briefing as written.
+
+A batch too large for one call used to lose facts, the first few per document being kept, which for a long document meant its first pages. Related documents are now read together in groups with every fact, and the briefing is written from the notes.
+
+Tradeoff: one more call per run, and one per group for a large batch. A person known only under another name is not recognized as already known until the records are merged. No migration: past briefings stay as written.
+
+### D519 — One standing account of the investigation, rewritten from facts
+
+*2026-12-24.* Nothing said where a whole investigation stood: a briefing covers its batch, and Current state was a list of counts. `story.md` is now that account, at the top of the Overview, and Current state is gone. Each version is written from facts code chooses, never from the last version or the briefings, for the reason in I13; only headings and open questions carry over, so a matter keeps its name. It is one file rewritten whole, with earlier versions in the history, because a reporter coming back wants one page and not a series.
+
+It is the last stage of a run and optional to it: a failure is logged and leaves the old version, since the batch is already saved and briefed. The first batch gets none, its briefing being the whole account.
+
+Tradeoff: one more call a run (two with its gap check), of about 25,000 tokens in a large investigation, and a selection of facts, so a matter it leaves out may still be in the documents. No migration: the next run writes it, and the Overview offers to write it sooner.

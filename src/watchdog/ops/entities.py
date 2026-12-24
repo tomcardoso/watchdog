@@ -74,6 +74,31 @@ def recheck_contradictions(rep, vault: Path, *, ids: list[str] = (), all: bool =
     return out
 
 
+@op("write-story", engine="index", secrets=True,
+    exit_code=lambda r: 1 if (r or {}).get("error") else 2 if (r or {}).get("spending_limit") else 0)
+def write_story(rep, vault: Path) -> dict:
+    """Write the story so far (`story.md`) from the investigation's facts, with the finalizer's
+    writing model (D519)."""
+    from watchdog.defaults import FINALIZER_MODEL
+    from watchdog.ops import sample
+    from watchdog.pipeline import story
+    require_vault(vault)
+    try:
+        if sample.is_sample_folder(vault):
+            with sample.answers(vault):        # prepared answers: no model, no key, no cost (D307)
+                out = story.run(vault, model=FINALIZER_MODEL, say=rep.log, check_keys=False)
+        else:
+            out = story.run(vault, say=rep.log)
+    except story.Busy as e:
+        sys.exit(f"Error: {e}")
+    if out["headline"]:
+        rep.log(f"The story so far: {out['headline']}.")
+    else:
+        rep.log(f"The story so far was not written: {out['spending_limit'] or out['error']}. "
+                "The last version, if there is one, is unchanged.")
+    return out
+
+
 def _registry_busy(e: OSError) -> None:
     # The registry lock (D258): on Windows `msvcrt` gives up after ~10s while another run (usually
     # post-processing committing a batch) holds it, as for a merge.
