@@ -8,6 +8,7 @@ import { Button, Dropdown, Progress } from '@renderer/components/ui'
 import { LogoMark } from '@renderer/components/Logo'
 import { useRpc } from '@renderer/lib/rpc'
 import { finishSetup, useEngineGate } from '@renderer/lib/engine'
+import { chatMark, useChats } from '@renderer/lib/chats'
 import { Route, useApp, ViewName } from '@renderer/lib/store'
 import { plural } from '@renderer/lib/format'
 import type { Project } from '@shared/api'
@@ -64,6 +65,12 @@ export function sidebarViewOf(view: ViewName): ViewName {
   return ({ document: 'documents', entity: 'entities', note: 'briefings' } as Partial<Record<ViewName, ViewName>>)[view] ?? view
 }
 
+function chatBadge(mark: ReturnType<typeof chatMark>) {
+  if (mark === 'working') return <span className="spinner nav-spin" data-tip="Claude is working" />
+  if (mark) return <span className="count-pill" data-tip={mark === 'waiting' ? 'Claude needs your answer to go on' : 'Claude has answered'}>{mark === 'waiting' ? '?' : '1'}</span>
+  return undefined
+}
+
 export function Sidebar() {
   const project = useApp((s) => s.project)
   const route = useApp((s) => s.route)
@@ -77,6 +84,7 @@ export function Sidebar() {
   const { data: summary } = useRpc('vault.summary', project ? { vault: project.path } : null, { refetchInterval: 30_000 })
   // Judgement items only, like the Overview's headline number (D327); tidy-up is counted in Review.
   const reviewCount = summary ? (summary.worth?.judged ? summary.worth.items.length : summary.judgement ?? 0) : 0
+  const chats = useChats((s) => s.chats)
   const reports = useReports(project?.path ?? '')
   const backend = useApp((s) => s.project) // re-render on project change
   void backend
@@ -144,7 +152,9 @@ export function Sidebar() {
                     <span className="count-pill">{reviewCount}</span>
                   ) : n.view === 'briefings' && reports.unread.size > 0 ? (
                     <span className="count-pill" data-tip="Reports you haven’t opened yet">{reports.unread.size}</span>
-                  ) : undefined
+                  ) : (
+                    chatBadge(chatMark(chats, project.path, n.view))
+                  )
                 )
               )}
             </div>

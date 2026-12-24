@@ -72,7 +72,7 @@
 # Most of the models measured have since left the catalog (D310), so most entries here carry a
 # COPIED family value: Claude Sonnet 5.6, every
 # GPT-6 entry, every Gemini entry and `deepseek-flash`. Only Haiku 5.5 (D375) and `deepseek-v4-pro`
-# are ids that were measured themselves. The CLAUDE.md Standing Follow-ups list the copied ones.
+# are ids that were measured themselves. FOLLOW-UPS.md lists the copied ones.
 #
 # The Claude/Gemini values are corpus-wide (est-token-weighted), not per-document means, and the
 # per-document spread is real: 0.902-1.146 (old Claude), 1.243-1.703 (new Claude), 0.847-1.074
@@ -276,7 +276,7 @@ models:
   # fetched 2026-12-23. Thinking is always on; the API's default effort is `medium` (5.5's was
   # `high`). No `max_output_tokens_batch`: the 300K batch beta has no effect on this model.
   # `tokenizer_ratio` is COPIED from Sonnet 5.5 (D375), not measured: the vendor describes one
-  # "current tokenizer (introduced with Claude Opus 4.7)" — see the Standing Follow-ups.
+  # "current tokenizer (introduced with Claude Opus 4.7)" — see FOLLOW-UPS.md.
   - id: claude-sonnet-5-6
     name: Claude Sonnet 5.6
     provider: anthropic
@@ -353,7 +353,7 @@ models:
   # breakpoints (developers.openai.com/api/docs/guides/prompt-caching), hence `cache_write` and
   # `cache_breakpoints` on both. `reasoning.effort` also accepts `none`, which the abstract effort
   # knob has no level for, so it is not listed. The GPT-6 tokenizer has not been measured: both
-  # `tokenizer_ratio`s are COPIED from the GPT-5.x value (#617) — see the Standing Follow-ups.
+  # `tokenizer_ratio`s are COPIED from the GPT-5.x value (#617) — see FOLLOW-UPS.md.
   #
   # Left out on purpose: GPT-6.3 Astra ($8 / $40) and GPT-6.2 Sol ($2 / $10, OpenAI's tier above
   # Terra), more than a stage needs (D311, D442); GPT-5.6 Luna, superseded by GPT-6 Luna at half
@@ -422,7 +422,7 @@ models:
   # run in the background. Default thinking `high`. Its OpenAI-compatible endpoint takes
   # `reasoning_effort` minimal, low, medium, high and xhigh; `minimal` has no level in the abstract
   # effort knob. Caching is implicit. From 2027-01-12 Google bills cache WRITES at 1.25x input on
-  # "all Gemini 4 models" without saying whether Helium is one — see the Standing Follow-ups.
+  # "all Gemini 4 models" without saying whether Helium is one — see FOLLOW-UPS.md.
   - id: gemini-helium
     name: Gemini Helium
     provider: gemini
