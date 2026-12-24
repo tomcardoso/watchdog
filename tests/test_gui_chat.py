@@ -149,12 +149,12 @@ def test_a_failed_refresh_never_stops_the_conversation(env, monkeypatch):
     assert FakeClient.instances[0].prompts == ["/watchdog-query x"]
 
 
-def test_the_context_prompt_seeds_the_file(env):
+def test_the_context_prompt_writes_no_blank_brief(env):
     vault, events = env
     api.start(str(vault), "context")
     _wait_state(events)
     assert FakeClient.instances[0].prompts == ["/watchdog-context"]
-    assert (vault / "context.md").read_text(encoding="utf-8").startswith("# vault")  # template, vault name
+    assert not (vault / "context.md").exists()      # a blank form is not a brief
 
 
 def test_bad_mode_and_not_a_vault(env, tmp_path):

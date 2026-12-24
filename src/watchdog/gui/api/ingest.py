@@ -307,6 +307,8 @@ def estimate(vault: str, stage: str, all_models: bool = False, options: dict | N
             v, len(queue_files), model_client.resolve_model_id(plan.extract[1] or model_client.DEFAULT_TIER),
             _effective_extract_backend(backend, mode))
         text += "\n  " + time_estimate.describe(timing)
+        if timing:
+            timing = {**timing, "span": time_estimate.span(timing["low_s"], timing["high_s"])}
 
         def rows_fn(vault, est_tokens):
             return ingest_setup.cost_estimate_all_models(vault, est_tokens, queue_files=queue_files)

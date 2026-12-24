@@ -7,7 +7,6 @@ and prints a Claude Code handoff message when done.
 """
 
 import collections
-import errno
 import json
 import queue as _queue
 import subprocess
@@ -21,7 +20,8 @@ from pathlib import Path
 from watchdog import progress
 from watchdog.pipeline import harvest, originals, sidecar, text_positions, transcribe
 from watchdog.pipeline.language import name as language_name
-from watchdog.pipeline.json_io import _read_json_or, write_json_atomic
+from watchdog.pipeline.file_names import fit
+from watchdog.pipeline.json_io import DISK_FULL, _read_json_or, write_json_atomic
 from watchdog.pipeline.preprocess import _perf_cpu_count, pdf_page_count, sha256_file
 from watchdog import config as user_config
 from watchdog.vault_paths import (INCOMING_NAME, SET_ASIDE_NAMES, incoming_dir, incoming_failed_dir,
@@ -678,7 +678,7 @@ def _set_aside(f: Path, folder: Path) -> str:
     n = 1
     while dest.exists() and not _same_bytes(f, dest):
         n += 1
-        dest = folder / f"{f.stem}-{n}{f.suffix}"
+        dest = folder / fit(f.stem, f"-{n}{f.suffix}")
     side = sidecar.beside(f)
     try:
         f.replace(dest)
@@ -953,9 +953,6 @@ def _docling_on_gpu() -> bool:
         return False
 
 
-_DISK_FULL = {errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)}
-
-
 def _queue_document(vault: Path, path: Path, result: dict, index: "NearDupIndex | None") -> list[str]:
     """Queue one file that was read, then move its original to the staging folder; returns notes
     for the run's output. The descriptor is written first (D503): stopped at any point, the file
@@ -1177,7 +1174,7 @@ def _chew_files(
                     for note in _queue_document(vault, path, result, neardup_index):
                         live.note(f"       ⚠  {note}")
                 except OSError as e:
-                    if e.errno in _DISK_FULL:   # every file after it would fail the same way
+                    if e.errno in DISK_FULL:   # every file after it would fail the same way
                         raise
                     unrecorded += 1
                     live.note(f"       ⚠  {rel} was read but could not be queued, and stays in "
