@@ -12,6 +12,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { removeTestFolder } from './cleanup'
+import { OFFLINE } from './sample'
 import { join, resolve } from 'node:path'
 
 const python = process.env.WATCHDOG_PYTHON ?? 'python3'
@@ -61,7 +62,7 @@ test('every screen renders against the demo investigation', async () => {
     // USERPROFILE as well as HOME: on Windows both Node and Python take the home folder from it.
     const app = await electron.launch({
       args: [resolve(__dirname, '..'), '--no-sandbox'],
-      env: { ...process.env, HOME: home, USERPROFILE: home, WATCHDOG_USER_DATA: join(home, 'user-data'), WATCHDOG_PYTHON: python, WATCHDOG_SRC: repoSrc }
+      env: { ...process.env, ...OFFLINE, HOME: home, USERPROFILE: home, WATCHDOG_USER_DATA: join(home, 'user-data'), WATCHDOG_PYTHON: python, WATCHDOG_SRC: repoSrc }
     })
     const page = await app.firstWindow()
     const errors: string[] = []
