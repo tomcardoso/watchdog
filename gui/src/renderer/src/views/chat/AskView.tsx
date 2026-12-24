@@ -5,7 +5,7 @@ import { navigate, useApp } from '@renderer/lib/store'
 import ChatWorkspace, { WorkspaceApi } from './ChatWorkspace'
 import { WebSources } from './WebSources'
 
-// Ways to start (D508), in the reporter's words. Each goes in the box to be read, changed and sent:
+// Ways to start (D509), in the reporter's words. Each goes in the box to be read, changed and sent:
 // nothing here spends money on a click.
 const STARTS = [
   { name: 'What’s in the latest documents', text: 'The substance of what you added last, and what is new in it.', ask: 'What is in the documents I added most recently? Tell me what matters in them, and what they change about what we already knew.' },

@@ -39,7 +39,7 @@ def _edit_rule(entry: str) -> str:
 # sources to download, and edits to the paths above.
 # The tools that write (timeline, write_entity, watchlist_add, contradiction_add) ask the reporter
 # every time (D304). WebSearch / WebFetch are deliberately NOT here: they make outbound requests, so
-# the app asks once per conversation, and again for each new site (D508). File-permission checks only match Edit(path) rules, which cover every file-editing
+# the app asks once per conversation, and again for each new site (D509). File-permission checks only match Edit(path) rules, which cover every file-editing
 # tool, Write included.
 SESSION_PERMISSIONS = [
     *(f"mcp__watchdog__{name}" for name in (
