@@ -32,6 +32,11 @@ Loaded by Watchdog when the document type is a statement of claim, affidavit, ju
 | **Counsel** | Lawyers for each party — name, firm, and which party they represent |
 | **Court staff** | Judges, justices of the peace, magistrates, clerks, bailiffs, court reporters, etc. |
 | **Date of document** | Date the document was sworn, issued, or filed |
+| **What is alleged** | Each separate thing a party says another did wrong: who alleges it, against whom, what happened, when, and the amount if one is given. One fact per allegation that matters, not one per paragraph of the pleading |
+| **The answer to it** | What the other side admits, denies or says happened instead, allegation by allegation where the document does so. Record an admission as carefully as a denial: an admitted allegation is no longer in dispute |
+| **What the court found** | Findings of fact and conclusions the judge states as the court's own, kept apart from the judge's account of what each side argued |
+| **Outcome** | What was ordered, for and against whom, with amounts, costs, deadlines and conditions; for a settlement or discontinuance, who ended the case, when, and whether the terms are stated |
+| **Stage of the case** | Where the case stood on the document's date (claim filed, defended, under appeal, discontinued, judgment entered, being enforced) and the next step or date it names |
 | **Relief sought** | What the plaintiff/applicant is asking the court to do |
 | **Monetary amounts** | All dollar figures — damages claimed, amounts in dispute, costs awarded |
 | **Addresses** | All addresses referenced — residential, business, registered |
@@ -40,6 +45,13 @@ Loaded by Watchdog when the document type is a statement of claim, affidavit, ju
 ---
 
 ## Red flags
+
+### Whose version it is
+
+- **Pleadings and affidavits are one side's account** — a statement of claim, a defence, a counterclaim, a brief or an affidavit proves nothing by itself. Write each contested statement with the party or witness who makes it ("The plaintiff alleges the roof was never repaired"; "Dana Ruiz swears she paid the deposit on May 3"). Details that nobody disputes on the page, such as the file number, the parties, the filing date and the amount claimed, need no such wording.
+- **Admission in a defence or an affidavit** — a party agreeing with something said against it is often the most solid fact in the file. Record what is admitted and by whom.
+- **Allegation the other side leaves unanswered** — where a response skips or only partly answers an allegation it quotes, record what it answers and log a lead on the rest.
+- **Order made without a finding** — a default, consent or procedural order decides nothing about whether the allegations are true. Record how the order came about (nobody responded, both sides agreed, a hearing was held).
 
 ### Party patterns
 
@@ -117,7 +129,8 @@ Loaded by Watchdog when the document type is a statement of claim, affidavit, ju
 
 Record these as facts, tagged with the entities they concern, not as relationships:
 
-- Each transaction alleged in the claim: the amounts, dates and parties
+- Each transaction alleged in the claim: who alleges it, the amounts, dates and parties
+- What each side alleges, admits and denies, and what the court found and ordered
 
 ---
 
