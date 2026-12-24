@@ -900,7 +900,7 @@ def _briefing_cited_facts(vault: Path, results: list, extra: list[dict] = (), in
     any warning or reporter's mark (`inferred`, a figure warning, `verified`, `disputed by the
     reporter`). Returns the rows and the map from each short ref to its D271 id, which is stored
     with the briefing so its citations can be linked. `extra` are facts of earlier documents shown
-    in the same prompt (D508), whose refs share the map. A document with no stored extraction keeps
+    in the same prompt (D509), whose refs share the map. A document with no stored extraction keeps
     the row it had, uncitable."""
     from watchdog.pipeline import briefing_input, entity_facts
     index = index or entity_facts.FactIndex(vault)
@@ -993,7 +993,7 @@ def _keep_notes(extraction: dict, notes) -> str:
     """Store what the model jotted while reading (leads, open questions) with the document, as
     `document.reading_notes`, and return it. The briefing reads it once from the run's temporary
     files; kept here, it is on the document's page, in Ask Claude's reach and among the things
-    Worth your time chooses from (D507)."""
+    Worth your time chooses from (D508)."""
     text = notes.strip() if isinstance(notes, str) else ""
     if text:
         extraction.setdefault("document", {})["reading_notes"] = text
@@ -2401,10 +2401,10 @@ def _fit_briefing_inputs(results: list, scratchpads: list, budget: int
                          ) -> tuple[list, list, dict | None]:
     """Shrink the briefing's input until it fits one call of `budget` characters (#696).
 
-    A batch too large for one call is first read in groups (`_read_in_groups`, D508); this is for
+    A batch too large for one call is first read in groups (`_read_in_groups`, D509); this is for
     what is left when a group could not be read, or when the rows alone are too many. The input
     then degrades in steps, stopping at the
-    first that fits: every document's key facts, then five per document, taken from across it (D508),
+    first that fits: every document's key facts, then five per document, taken from across it (D509),
     three, two, one, then none; past that, the per-document rows are replaced by a tally by document type and date range
     plus as many rows as still fit. Scratchpads take whatever room the results leave, whole and in
     order. Nothing here is lost from the vault — every fact is still in its document and entity
@@ -2483,7 +2483,7 @@ def _briefing_documents(index, results: list) -> str:
 
 
 def _briefing_coverage(index, documents: int, partial: int, hard_to_read: list[str]) -> str:
-    """One line on what this briefing may have missed, or "" (D508)."""
+    """One line on what this briefing may have missed, or "" (D509)."""
     from watchdog.pipeline.write_vault import _defang
     said = []
     if partial:
@@ -2602,7 +2602,7 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
                        {"version": 1, "briefing": f"briefings/{slug}.md",
                         # What the Overview and a session's primer show for this briefing.
                         "status": headline, "words": words,
-                        # What it leaves open, for the next briefing to answer (D508).
+                        # What it leaves open, for the next briefing to answer (D509).
                         "open": [citations.strip_short(x) for x in b.get("not_shown") or [] if isinstance(x, str)][:5],
                         "fact_refs": dict(sorted((fact_refs or {}).items())),
                         "citations": cite_stats})
@@ -2924,7 +2924,7 @@ async def _request_source_pass(vault: Path, out: dict, model: str, backend: str 
 async def _worth_pass(vault: Path, out: dict, brief: str | None, model: str, backend: str | None,
                       effort: str | None) -> None:
     """Put each new open contradiction, inferred link, document request and document's reading notes
-    in its place (D492, D507,
+    in its place (D492, D508,
     `worth.chore`, on the request-dedup model): worth the reporter's time, set aside with a reason,
     or left where it is. When that proposes more than a short list holds, a second call chooses
     which join (`worth.shortlist_chore`); if it fails, all of them do. No call when nothing is new;
@@ -3032,7 +3032,7 @@ def _stage_stop(vault: Path, out: dict) -> bool:
 async def _read_in_groups(vault: Path, rows: list, results: list, pads: dict[str, str], index, brief: str | None,
                           model: str, backend: str | None, effort: str | None, budget: int
                           ) -> tuple[list, list, list[int]]:
-    """Read a batch too large for one briefing call a group at a time (D508): related documents
+    """Read a batch too large for one briefing call a group at a time (D509): related documents
     together, each with all its facts, one call a group, side by side. Returns the notes each
     group's call wrote (``[{"documents", "notes"}]``), the rows the briefing is then given (a
     document whose group was read has no facts of its own, its notes stand for them), and the
@@ -3082,7 +3082,7 @@ async def _read_in_groups(vault: Path, rows: list, results: list, pads: dict[str
 
 
 async def _check_gaps(vault: Path, b: dict, index, model: str, backend: str | None, effort: str | None) -> list[str]:
-    """Look in the full text for what the briefing says is missing, before saying so (D508). The
+    """Look in the full text for what the briefing says is missing, before saying so (D509). The
     model writes gaps from extracted facts, which leave some of a document out. Each one, and each
     next step, is searched for across every document; one call says which the pages found there do
     answer. Those are taken out of `b` and returned as lines giving the answer with its page. A
@@ -3118,7 +3118,7 @@ async def _check_gaps(vault: Path, b: dict, index, model: str, backend: str | No
 async def _briefing_stage(vault: Path, out: dict, ok: list, brief: str | None, model: str,
                           backend: str | None, effort: str | None) -> None:
     """Write the run's briefing: what the new documents show and, from what was already recorded
-    about the same people and companies, what they change (D508)."""
+    about the same people and companies, what they change (D509)."""
     from watchdog.pipeline import briefing_input, entity_facts, hidden
     progress.emit("stage", stage="briefing", done=None, total=None)
     _say("→  writing briefing…")

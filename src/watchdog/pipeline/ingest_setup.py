@@ -498,7 +498,7 @@ _POST_PER_OUTPUT_TOKEN = (3.0, 5.0)
 # chars/4 of the prompts the small passes send whatever the batch (relationship labels, timeline,
 # dates, role targets, fact tags, request sources): about 3,000 on each of the sample's runs.
 _SMALL_PASSES_EST = 3_000
-# The passages shown to the gap check (D508): up to six statements, five pages of 700 characters each.
+# The passages shown to the gap check (D509): up to six statements, five pages of 700 characters each.
 _GAP_PAGES_EST = 5_000
 
 
