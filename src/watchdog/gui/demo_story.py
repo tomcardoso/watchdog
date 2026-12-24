@@ -291,7 +291,7 @@ SYNTHESIS_LATER = {
 
 # Two briefings, one per ingest batch: the early run covers four documents from the City's side of
 # the story; the main run adds the registry, lobbying, audit and court records that connect them.
-# Each `account` part is (heading or None, text), as `schemas.BRIEFING` has it. `changes` (D507)
+# Each `account` part is (heading or None, text), as `schemas.BRIEFING` has it. `changes` (D508)
 # compares the new records with the first four, whose facts the prompt shows as KNOWN BEFORE.
 BRIEFINGS = {
     "early": {

@@ -919,7 +919,7 @@ def test_cross_document_contradiction_caught_and_fed_to_briefing(tmp_path, monke
     # And it reached the briefing's flagged count — fed by reconciliation, not by any single doc.
     assert summary["post_ingest"]["contradictions"]
     assert "Contradictions flagged:** 1" in (vault / "log.md").read_text()
-    # The briefing says what each side says, so the flag must carry both claims (D507).
+    # The briefing says what each side says, so the flag must carry both claims (D508).
     flags = briefing_prompts[0].split("CONTRADICTION FLAGS:\n", 1)[1].split("\n", 1)[0]
     assert "insolvent as of 2023-01-01 (doc-one.pdf, p. 1)" in flags
     assert "insolvent as of 2024-06-01 (doc-two.pdf, p. 1)" in flags
