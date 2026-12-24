@@ -1,0 +1,59 @@
+name: Update engine versions
+
+# Moves the Python libraries the app installs to their newest allowed versions
+# (gui/scripts/lock-engine.mjs, gui/engine-versions/README.md) and pushes them to a branch. Open
+# the pull request from the link in the run's summary: Reading check and CI then run on it, which
+# they would not on one opened by this job's own token. Run by hand, before preparing a release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      upgrade:
+        description: Move every library (off, add only what pyproject.toml newly needs)
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Write the lists
+        env:
+          UPGRADE: ${{ inputs.upgrade }}
+        run: |
+          node gui/scripts/fetch-uv.mjs
+          node gui/scripts/lock-engine.mjs $([ "$UPGRADE" = true ] && echo --upgrade)
+
+      - name: Push them to a branch
+        run: |
+          lists=(gui/engine-versions src/watchdog/gui/capture-requirements.txt)
+          if git diff --quiet -- "${lists[@]}"; then
+            echo "Every library is already at its newest allowed version." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="engine-versions/$(date -u +%Y-%m-%d)-$GITHUB_RUN_NUMBER"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -q -c "$branch"
+          git add "${lists[@]}"
+          git commit -q -m "Update the engine's version lists"
+          git push -q origin "$branch"
+          {
+            echo "[Open the pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1), then merge it once Reading check passes on every platform."
+            echo
+            echo '```diff'
+            git show --format= --unified=0 -- "${lists[@]}" | grep -E '^[+-]([a-z0-9]|\+\+|--)' | sed 's/ \\$//'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

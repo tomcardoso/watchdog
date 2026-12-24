@@ -1331,8 +1331,13 @@ See D45–D48.
   same version, then downloads the local models (`gui/src/main/engine.ts`,
   `watchdog/gui/engine_setup.py`). It installs in two phases (D272): phase 1 (Python, the wheel,
   the light libraries from `engine_setup core-requirements`) is what first-run setup waits for;
-  phase 2 (the rest of one `uv pip compile` lock, then the models) runs in the background and
-  resumes at launch. Until it finishes the sidecar runs with `WATCHDOG_ENGINE_PENDING=1` and
+  phase 2 (the rest of the libraries, then the models) runs in the background and
+  resumes at launch. The libraries come from the version list the installer carries for its
+  platform (`gui/engine-versions/`, exact versions with hashes, `--require-hashes`, D505), copied to
+  `requirements.lock`; a platform without one (macOS 13 on Apple silicon) resolves its own with `uv
+  pip compile`. A release whose list differs updates the libraries with the wheel. The model step
+  loads each library as well as fetching its files, and reports one that is there but won't load as
+  `broken`. Until it finishes the sidecar runs with `WATCHDOG_ENGINE_PENDING=1` and
   `jobs.start`/`action.run` refuse document-adding operations (`engine_not_ready`);
   `engine.setReady` lifts it without a restart (an operation's `engine` flag, `add` or `index`, says
   which are refused). `engine.json` is versioned (`schema`, finished

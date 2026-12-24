@@ -1342,6 +1342,8 @@ export interface EngineStep {
   phase: 1 | 2
   state: 'pending' | 'running' | 'done' | 'warning' | 'failed' | 'skipped'
   detail: string | null
+  /** With 'warning': its library doesn't load on this computer, so downloading again won't help. */
+  broken?: boolean
 }
 /** One snapshot of an install run; `log` carries only the lines added since the last event. */
 export interface EngineProgress {
@@ -1364,7 +1366,7 @@ export interface EngineStatus {
   installedVersion: string | null
   bundledVersion: string | null
   modelsDone: boolean
-  modelResults: Record<string, 'ok' | 'warn'> | null
+  modelResults: Record<string, 'ok' | 'warn' | 'broken'> | null
   canInstall: boolean
   /** The Python the backend runs on when it is not the managed engine. */
   usingExternal: string | null
