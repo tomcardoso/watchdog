@@ -463,35 +463,6 @@
   flex-direction: column;
   gap: 8px;
 }
-.docv-crumbs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-sm);
-  color: var(--text-3);
-}
-.docv-crumbs button {
-  all: unset;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--text-2);
-  border-radius: var(--r-sm);
-  padding: 1px 4px;
-  margin-left: -4px;
-}
-.docv-crumbs button:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.docv-crumbs button:focus-visible {
-  box-shadow: var(--focus-ring);
-}
-.docv-crumbs svg {
-  width: 13px;
-  height: 13px;
-}
 .docv-titlerow {
   display: flex;
   align-items: flex-start;
@@ -1452,4 +1423,38 @@ mark.find-hit.current {
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
   font-size: var(--fs-sm);
+}
+
+/* Extracted text drawn as it reads: headings, lists and tables */
+.sheet-md p {
+  margin: 0 0 10px;
+}
+.sheet-md .sheet-h {
+  margin-top: 16px;
+  font-weight: 650;
+}
+.sheet-md .sheet-li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.sheet-table {
+  margin: 0 0 12px;
+  overflow-x: auto;
+}
+.sheet-table table {
+  border-collapse: collapse;
+}
+.sheet-table th,
+.sheet-table td {
+  padding: 4px 9px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+.sheet-table th {
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  white-space: normal;
 }

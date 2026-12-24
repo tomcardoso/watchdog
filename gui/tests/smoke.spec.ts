@@ -291,6 +291,7 @@ test('every screen renders against the demo investigation', async () => {
     await page.getByRole('button', { name: 'Select', exact: true }).click()
     await page.getByRole('button', { name: /^Select all \d+ shown$/ }).click()
     await page.getByRole('button', { name: 'Keep as background' }).click()
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
     await expect(page.getByRole('button', { name: /^Background only \(\d+\)$/ })).toBeVisible({ timeout: 10_000 })
     if (process.env.WD_SHOTS) await page.screenshot({ path: join(process.env.WD_SHOTS, 'bg-documents.png') })
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'review', kind: 'contradictions' }))
