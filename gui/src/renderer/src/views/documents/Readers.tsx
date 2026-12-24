@@ -11,6 +11,7 @@ import { plural } from '@renderer/lib/format'
 import type { DocumentDetail, PagePositions } from '@shared/api'
 import { FindBox, FindNote, Marked, SearchTextInstead, useFindQuery, useRevealCurrent, useTextMatches } from './FindBox'
 import { OcrLayer } from './OcrLayer'
+import { wordsToFind } from './passage'
 import type { JumpTarget } from './PdfViewer'
 import type { PositionsSource } from './positions'
 
@@ -19,10 +20,11 @@ interface ImageProps {
   positions?: PositionsSource | null
   /** The text extracted from the image (its one page). */
   text?: string
+  target?: JumpTarget | null
   onSearchText?: (q: string) => void
 }
 
-export function ImageViewer({ src, positions, text, onSearchText }: ImageProps) {
+export function ImageViewer({ src, positions, text, target, onSearchText }: ImageProps) {
   const [zoom, setZoom] = useState<number | null>(null) // null = fit
   const [nat, setNat] = useState<number | null>(null)
   const [shown, setShown] = useState({ w: 0, h: 0 })
@@ -41,6 +43,11 @@ export function ImageViewer({ src, positions, text, onSearchText }: ImageProps) 
       dead = true
     }
   }, [positions])
+
+  // A fact's page number or passage: mark the passage on the image.
+  useEffect(() => {
+    if (target?.find) find.setQuery(wordsToFind(pos ? pos.lines.map((l) => l[4]).join('\n') : (text ?? ''), target.find))
+  }, [target, pos]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
     const el = img.current
@@ -120,7 +127,7 @@ export function TextReader({ d, target, note, onOpen, onSearchText }: TextReader
     const el = ref.current?.querySelector(`[data-p="${target.page}"]`)
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     setFlash(target.page)
-    if (target.find) find.setQuery(target.find)
+    if (target.find) find.setQuery(wordsToFind(d.pages.find((p) => p.page === target.page)?.text ?? '', target.find))
     const t = setTimeout(() => setFlash(null), 1700)
     return () => clearTimeout(t)
   }, [target]) // eslint-disable-line react-hooks/exhaustive-deps
