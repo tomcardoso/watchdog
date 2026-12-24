@@ -6,6 +6,7 @@ import type { AuthStatus, KeyStorage, LabelledKey } from '@shared/api'
 import { Badge, Button, Callout, Dropdown, ErrorNote, Skeleton } from '@renderer/components/ui'
 import { plural } from '@renderer/lib/format'
 import { ModelPicker, modelLabel, providerName } from '@renderer/components/ModelPicker'
+import { TermsNote } from '@renderer/components/TermsNote'
 import { ClaudeSignIn } from '@renderer/components/ClaudeSignIn'
 import { call, errorMessage, queryClient, useRpc } from '@renderer/lib/rpc'
 import { toast } from '@renderer/lib/store'
@@ -187,6 +188,7 @@ function KeyRow({ provider, label, stored, keys, pays, opening, onClosed, onStat
             </Button>
             <Button variant="ghost" onClick={() => open(null)}>Cancel</Button>
           </div>
+          {(form.kind === 'add' || form.kind === 'replace') && <TermsNote provider={provider} />}
           {form.kind === 'add' && keys.length > 0 && <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>Your current default keeps working. Each investigation can choose which key it bills, on its Overview.</div>}
           {form.kind === 'limit' && <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>What {form.label} pays for in Watchdog on this computer, across every investigation, from now. Once it is reached, processing and Ask Claude stop before sending anything more on this key. Leave it blank for no limit. A limit set with {label} itself is still the one it enforces.</div>}
           {err && <div className="field-error">{err}</div>}

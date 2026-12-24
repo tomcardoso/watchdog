@@ -165,7 +165,22 @@ You can add your own skills as plain Markdown files, no code required. **Setting
 
 ## What leaves your computer
 
-Pre-processing (transcription included), search and the small local models never leave your computer and never cost anything; the only network use is downloading a model the first time it is needed. What goes to the AI provider you chose is the extracted text of each document during processing, with your investigation's brief, `context.md`, and during post-processing the facts, names and short quoted excerpts it works across, never the original file. That is why Watchdog must only be used on documents that are public or presumptively public.
+Your investigation is a folder on your computer, and Watchdog has no server of its own. Reading files, transcribing recordings, recognizing text in scans and searching all happen on your computer. Text leaves it when an AI model has to read something, or when something is looked up online:
+
+| When | What is sent | To whom |
+|---|---|---|
+| Adding documents: processing | The extracted text of each document, the details and notes you typed about it, and the investigation's brief, `context.md`. Never the file itself. | The provider of the model you chose |
+| Adding documents: post-processing | Facts, names and short quoted excerpts from the investigation's documents, and the brief | The provider of the model you chose |
+| **Ask Claude** and **Web research** | Your questions, the instructions and brief, and whatever Claude reads to answer: pages and passages of documents, facts, entity and document notes, saved pages, files in `context/`, and sometimes a picture of a page | Anthropic, always, whichever model read the documents |
+| Claude searches the web | The words searched for | Anthropic, which runs the search |
+| Claude reads a web page, or queries public data | The address, which can hold search terms | The website. Anthropic is told the name of a site before Claude opens a page on it |
+| You download links or research sources | The address, from your own internet connection ([what the site can see](using-watchdog.md#what-the-site-can-see)) | The website |
+| You save a page to the Wayback Machine, or turn that on for sources | The page's address | The Internet Archive |
+| Setup and updates | A request for the file, and nothing about your investigations | GitHub and the services that host Watchdog's libraries and models |
+
+[Your own notes](using-watchdog.md#history-and-your-notes) are not sent, unless you let Claude read them. With a [model on your own computer](models-and-cost.md#local-and-self-hosted-models), the first two rows stay there; the others don't change. The first time you ask Claude about an investigation that only such a model has read, Watchdog asks before anything is sent.
+
+What a provider may do with the text afterwards differs a good deal from one to the next, and on a Claude plan it depends on a setting in your account: see [What each provider may do with your text](models-and-cost.md#what-each-provider-may-do-with-your-text). Once sent, text can't be called back. That is why Watchdog must only be used on documents that are public or presumptively public, whichever model reads them.
 
 ---
 

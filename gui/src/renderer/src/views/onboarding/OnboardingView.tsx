@@ -8,6 +8,7 @@ import type { AuthStatus, BackendStatus, ModelChoice } from '@shared/api'
 import { Button, Callout, Field, Spinner, cx } from '@renderer/components/ui'
 import { LogoMark } from '@renderer/components/Logo'
 import { ModelPicker, providerName } from '@renderer/components/ModelPicker'
+import { TermsNote } from '@renderer/components/TermsNote'
 import { ClaudeSignIn } from '@renderer/components/ClaudeSignIn'
 import { call, errorMessage, useRpc } from '@renderer/lib/rpc'
 import { EngineActions, EngineProgressView, ENGINE_DISK_TEXT, ENGINE_DOWNLOAD_TEXT, ENGINE_FIRST_TEXT, useEngine } from './EngineInstall'
@@ -339,6 +340,7 @@ function ProviderStep({ next, back }: { next: () => void; back: () => void }) {
               <Button variant="ghost" onClick={() => void window.watchdog.shell.openExternal('https://platform.claude.com/')}>Open the Console</Button>
               {connected && <span className="onb-ok"><CheckCircle2 /> Key saved</span>}
             </div>
+            <TermsNote provider="anthropic" />
             {error && <Callout tone="danger">{error}</Callout>}
             {connected && (
               <Callout tone="info" title="Ask Claude on your subscription">
@@ -395,6 +397,7 @@ function ProviderStep({ next, back }: { next: () => void; back: () => void }) {
               <Button variant="primary" loading={busy} disabled={!canSaveOther} onClick={() => void saveOther()}>Save</Button>
               {connected && <span className="onb-ok"><CheckCircle2 /> {providerName(provider)} is set up</span>}
             </div>
+            <TermsNote provider={provider} />
             {error && <Callout tone="danger">{error}</Callout>}
             <Callout tone="info" title="Ask Claude needs a Claude sign-in">
               The question-and-answer screens always use Claude. Sign in with your Claude account to use them. This is optional now and
@@ -425,8 +428,8 @@ function ApproveStep({ next, back, busy, error }: { next: (autoApprove: boolean)
       <h1>Confirm what you send</h1>
       <p className="onb-lead">
         Before sending documents to a model, Watchdog pauses and asks you to confirm they are public records. You can skip that pause for runs where every
-        step uses your Claude subscription. Do this only if you already check that what you add is public record. A run that uses a paid API key for any
-        step always asks.
+        step uses your Claude subscription. Do this only if you already check that what you add is public record, and have turned off model training in your Claude account’s privacy settings. A run that uses
+        a paid API key for any step always asks.
       </p>
       <div className="col gap-12" role="radiogroup" aria-label="Public-records pause">
         <Choice on={!skip} onClick={() => setSkip(false)} title="Ask before every run" badge="Recommended">

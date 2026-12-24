@@ -261,7 +261,25 @@ export default function ChatWorkspace(p: Props) {
           // skill. A prompt that is already a slash command is sent as a
           // message once the session is open, so it is never wrapped.
           const asPrompt = !!t && !t.startsWith('/') && mode !== 'context'
-          const r = await call('chat.start', { vault, mode, model, prompt: asPrompt ? t : undefined })
+          const start = { vault, mode, model, prompt: asPrompt ? t : undefined }
+          const r = await call('chat.start', start).catch(async (e) => {
+            // Only local models have read this investigation: its text is about to leave the
+            // computer for the first time, so the reporter decides (D504).
+            if ((e as RpcFailure | null)?.code !== 'first_cloud_use') throw e
+            const ok = await window.watchdog.dialog.confirm({
+              title: 'Send text from this investigation to Anthropic?',
+              message: 'So far only a model on your own computer or network has read these documents. Claude runs at Anthropic, so answering means sending it your question and the parts of the documents and notes it reads.',
+              detail: 'Go ahead only if the documents are public records. You are asked once for each investigation.',
+              confirm: 'Send to Claude'
+            })
+            return ok ? call('chat.start', { ...start, confirmed: true }) : null
+          })
+          if (!r) {
+            startingRef.current = false
+            setState('idle')
+            if (t) setText(input)
+            return
+          }
           attach(r.session, true)
           if (t) optimistic(t)
           setState('thinking')

@@ -113,7 +113,8 @@ SETTINGS = {
             "  warning and waits for you to acknowledge it. Set this to true and a run where every\n"
             "  step (classify, extract and the finishing steps) uses your Claude subscription goes\n"
             "  ahead with a one-line notice instead. Turning it on means you have already checked\n"
-            "  that what you add is public record. A run where any step uses a paid API key still\n"
+            "  that what you add is public record, and your Claude account does not allow model training\n"
+            "  on what you send. A run where any step uses a paid API key still\n"
             "  asks, whatever it would cost. Default: false."
         ),
         "type": "bool",

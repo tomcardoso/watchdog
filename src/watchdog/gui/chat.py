@@ -926,13 +926,18 @@ class ChatManager:
             pass
 
     # ── RPC operations ──────────────────────────────────────────────────────────────────
-    def start(self, vault: Path, mode: str, model: str | None, prompt: str | None) -> dict:
+    def start(self, vault: Path, mode: str, model: str | None, prompt: str | None,
+              confirmed: bool = False) -> dict:
         if mode not in MODES:
             raise RpcError(f"mode must be one of {', '.join(MODES)}.", code="bad_params")
         model = model or DEFAULT_CHAT_MODEL
         if model not in CHAT_MODELS:
             raise RpcError(f"model must be one of {', '.join(CHAT_MODELS)}.", code="bad_params")
         _check_session_key(vault, mode)
+        from watchdog.usage import only_local_models
+        if not confirmed and only_local_models(vault) and not self.list(vault):
+            raise RpcError("Only local models have read this investigation so far. A conversation sends "
+                           "text from it to Anthropic.", code="first_cloud_use")
         refresh_setup(vault)
         opening = first_prompt(vault, mode, prompt)
         s = Session(vault, mode, model, _title(mode, prompt))

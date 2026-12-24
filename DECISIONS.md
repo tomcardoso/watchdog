@@ -4097,3 +4097,11 @@ A page named as `@path` in a question is no longer attached whole; Claude reads 
 No migration: nothing stored changes, and each investigation's instructions are refreshed when a conversation starts (D354).
 
 Tradeoff: Claude can't use a reporter's notes as a guide to what matters until the setting is on, and doesn't say when a search matched only there. Claude Code opened on the folder outside the app has no such guard, which the docs say. A conversation that read notes before this change still holds them.
+
+### D504 — The first question after a local-only run asks before it is sent, and each provider's terms are shown where it is chosen
+
+*2026-12-24.* A run on a model on this computer skips the public-records pause (D306), so a reporter could reach Ask Claude without ever having been told that text leaves. `chat.start` now refuses with `first_cloud_use` when every recorded model call went to a self-hosted model and no conversation is saved for the investigation, until the app passes the reporter's yes. The engine decides, from the usage records, so every way of starting a conversation is covered; nothing new is stored. The public-records rule stays the same for local models.
+
+What providers may do with text differs more than the app let on, above all on a Claude plan, where an account setting allows training. A line with a link and the date it was checked now stands where a key is added or a sign-in happens (`gui/src/renderer/src/lib/providerTerms.ts`), and in one table in the docs. Auto-approve still skips the pause only on a subscription, because it exists to avoid unannounced charges; its wording now says that this is about cost, not privacy.
+
+Tradeoff: the terms are a dated copy that will go stale. The date is shown so a reader can tell, and there is no automatic check. Deleting every saved conversation makes Watchdog ask again. No migration: nothing stored changes.
