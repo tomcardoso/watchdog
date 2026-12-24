@@ -701,7 +701,7 @@ def test_a_built_in_tool_is_allowed_for_the_conversation_within_its_scope_only(e
     sid = api.start(str(vault), "ask", prompt="x")["session"]
     first = _wait_permissions(events, 1)[0]
     assert first["scope"] == "fetching pages on example.org" and first["once_only"] is False
-    assert "until you close this chat" in first["note"]
+    assert "until this conversation closes" in first["note"]
     api.permission(sid, first["request_id"], True, for_conversation=True)
     second = _wait_permissions(events, 2)[1]
     assert second["input"] == {"url": "https://elsewhere.example/c"}
@@ -981,3 +981,105 @@ def test_ask_claude_opens_a_real_session_in_the_sample(env, monkeypatch):
     with pytest.raises(rpc.RpcError) as e:
         api.start(str(vault), "research", prompt="x")
     assert e.value.code == "sample"
+
+
+# ── leaving a conversation while Claude works (D501) ─────────────────────────────────────────
+
+class SlowClient(FakeClient):
+    """A turn that waits until the test releases it, or until it is interrupted."""
+    async def receive_response(self):
+        import asyncio
+        self.release = asyncio.Event()
+        yield _delta("Half an ")
+        await self.release.wait()
+        if not self.interrupted:
+            yield _assistant(TextBlock("Half an answer, then the rest."))
+        yield _result(cost=0.07)
+
+    async def interrupt(self):
+        self.interrupted = True
+        self.release.set()
+
+
+def _until(check, timeout=10):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if check():
+            return
+        time.sleep(0.02)
+    raise AssertionError("timed out")
+
+
+def _slow(env, monkeypatch):
+    vault, events = env
+    monkeypatch.setattr(chat, "make_client", SlowClient)
+    sid = api.start(str(vault), "ask", prompt="who signed it?")["session"]
+    _until(lambda: any(e["event"] == "chat.delta" for e in events))
+    return vault, events, sid, FakeClient.instances[0]
+
+
+def test_leaving_a_working_conversation_lets_the_answer_finish(env, monkeypatch):
+    monkeypatch.setattr(chat, "IDLE_CLOSE_S", 0.1)
+    vault, events, sid, client = _slow(env, monkeypatch)
+    assert api.leave(sid)["working"] is True
+    assert [w["session"] for w in api.working()] == [sid]
+    time.sleep(0.3)
+    assert not client.disconnected                                  # working: never closed by the timer
+    chat.MANAGER.loop().call_soon_threadsafe(client.release.set)
+    _wait_state(events, states=("closed",))                         # then idle and unwatched: closed
+    saved = api.get(sid)
+    assert saved["live"] is False and saved["messages"][-1]["text"] == "Half an answer, then the rest."
+    assert not client.interrupted and api.working() == []
+
+
+def test_coming_back_shows_what_is_under_way_and_keeps_it_open(env, monkeypatch):
+    monkeypatch.setattr(chat, "IDLE_CLOSE_S", 0.2)
+    vault, events, sid, client = _slow(env, monkeypatch)
+    api.leave(sid)
+    got = api.get(sid)
+    assert got["live"] is True and got["state"] == "thinking" and got["permissions"] == []
+    assert got["messages"][-1]["text"] == "Half an "
+    chat.MANAGER.loop().call_soon_threadsafe(client.release.set)
+    _wait_state(events, states=("idle",))
+    time.sleep(0.5)
+    assert sid in chat.MANAGER.sessions and api.get(sid)["cost_usd"] == 0.07
+
+
+def test_a_card_left_unanswered_is_still_there_on_return(env):
+    vault, events = env
+
+    async def ask_tool(client):
+        return await client.options.can_use_tool("WebSearch", {"query": "x"}, ToolPermissionContext())
+    FakeClient.scripts = [[ask_tool, _result()]]
+    sid = api.start(str(vault), "ask", prompt="x")["session"]
+    _until(lambda: any(e["event"] == "chat.permission" for e in events))
+    api.leave(sid)
+    cards = api.get(sid)["permissions"]
+    assert len(cards) == 1 and cards[0]["tool"] == "WebSearch"
+    api.permission(sid, cards[0]["request_id"], True)
+    _wait_state(events)
+    assert api.get(sid)["permissions"] == []
+
+
+def test_ending_a_working_conversation_records_its_cost_and_what_was_written(env, monkeypatch):
+    vault, events, sid, client = _slow(env, monkeypatch)
+    api.close(sid)
+    assert client.interrupted and client.disconnected
+    saved = chat.MANAGER.load(sid)
+    assert saved["cost_usd"] == 0.07 and saved["messages"][-1]["text"] == "Half an "
+    usage = list((vault / ".watchdog" / "registry" / "usage" / "sessions").glob("usage-*.json"))
+    assert len(usage) == 1
+
+
+def test_a_conversation_cut_off_before_its_first_answer_can_carry_on(env, monkeypatch):
+    vault, events = env
+    sid = api.start(str(vault), "ask")["session"]
+    s = chat.MANAGER.sessions[sid]
+    chat.MANAGER.add_message(s, "user", "/watchdog-query who signed it?")
+    api.close(sid)
+    assert api.resume(sid) == {"session": sid}
+    api.send(sid, "and when?")
+    _wait_state(events, count=3)
+    prompt = FakeClient.instances[-1].prompts[0]
+    assert prompt.startswith("/watchdog-query ") and "who signed it?" in prompt and prompt.endswith("now: and when?")
+    assert api.get(sid)["messages"][1]["text"] == "and when?"

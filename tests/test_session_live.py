@@ -277,3 +277,31 @@ def test_a_session_sends_no_usage_reports(live):
     _, vault = live
     env = chat.build_options(chat.Session(vault, "ask", None, "t"), None).env
     assert CLAUDE_QUIET_ENV.items() <= env.items()
+
+
+def test_a_first_question_closed_partway_can_be_reopened(live, monkeypatch):
+    """D501: closed while its first tool call waits on the reporter, a conversation still has its
+    Claude Code session, so reopening it resumes with the question in it."""
+    import time
+    from watchdog.gui import chat, rpc
+    home, vault = live
+    monkeypatch.setattr(rpc, "_test_sink", [])
+    monkeypatch.setattr("watchdog.auth.key_env_conflict", lambda *a, **k: None)
+    manager = chat.ChatManager()
+    with MockAPI([["WebSearch", {"query": "pier nine"}]]) as api:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", api.url)
+        sid = manager.start(vault, "ask", None, "Who signed the Pier Nine lease?")["session"]
+        end = time.time() + 90
+        while not manager.sessions[sid].asked and time.time() < end:
+            time.sleep(0.1)
+        assert manager.sessions[sid].asked, manager.sessions[sid].messages
+        manager.close(sid)
+        saved = manager.load(sid)
+        assert saved["sdk_session_id"]
+        before = len(api.bodies)
+        manager.resume(sid)
+        manager.send(sid, "Please carry on.")
+        while manager.sessions[sid].busy and time.time() < end + 90:
+            time.sleep(0.1)
+        assert "Pier Nine lease" in json.dumps(api.bodies[before:])
+        manager.close(sid)

@@ -6,6 +6,7 @@
 import type { Project } from '@shared/api'
 import { call, invalidate, queryClient } from './rpc'
 import { toast, useApp } from './store'
+import { useChats } from './chats'
 
 /** The investigation at `path`, from the open one or the cached investigations list. */
 export function knownProject(path: string | null | undefined): Project | null {
@@ -60,6 +61,7 @@ function parentFolder(path: string): string {
 /** Close the investigation's open Ask Claude chats before its folder is renamed or moved: each
  * runs in the folder. They are saved, and resume from the new place. */
 export async function closeChatsIn(p: Project): Promise<void> {
+  useChats.getState().forgetVault(p.path)
   await call('chat.closeVault', { vault: p.path })
 }
 
