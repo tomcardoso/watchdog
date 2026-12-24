@@ -840,7 +840,7 @@ def _agent_supports_thinking() -> bool:
 
 
 # What every Claude Code process Watchdog starts is told: send no usage reports, error reports or
-# other traffic a call doesn't need (#491, D500). Processing and Ask Claude sessions alike.
+# other traffic a call doesn't need (#491, D501). Processing and Ask Claude sessions alike.
 CLAUDE_QUIET_ENV = {
     "DISABLE_TELEMETRY": "1",
     "DISABLE_ERROR_REPORTING": "1",
@@ -877,7 +877,7 @@ async def _agent_query(prompt: str, model: str, env: dict | None,
         max_turns=1,            # single completion, no agent loop
         env=call_env,
         # Claude Code saves each conversation in plain text to be able to resume it. This call is
-        # never resumed, and its text is a document's (D500).
+        # never resumed, and its text is a document's (D501).
         extra_args={"no-session-persistence": None},
     )
     # `tools=[]` is what actually keeps the built-in tool suite out of the request. `allowed_tools`
