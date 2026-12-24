@@ -79,8 +79,6 @@ def recheck_contradictions(rep, vault: Path, *, ids: list[str] = (), all: bool =
 def write_story(rep, vault: Path) -> dict:
     """Write the story so far (`story.md`) from the investigation's facts, with the finalizer's
     writing model (D510)."""
-    from watchdog.defaults import FINALIZER_MODEL
-    from watchdog.ops import sample
     from watchdog.pipeline import story
     out = _written(vault, lambda **stage: story.run(vault, say=rep.log, **stage))
     if out["headline"]:
