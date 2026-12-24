@@ -592,7 +592,7 @@ Code makes and checks every one; no model ever writes a link a reader sees unche
   them all. A session's `search` tool gives each passage and corpus hit the facts on its page with
   their `cite` link, so a session cites what it found.
 
-**Does the fact support the sentence?** (`pipeline/support.py`, D504, code only.) `check_claims`
+**Does the fact support the sentence?** (`pipeline/support.py`, D505, code only.) `check_claims`
 runs on a summary or briefing as its citations are rendered: a cited sentence with a figure, date
 or name that none of its cited facts hold gets `*(check: …)*` after it, and so does one whose every
 citation was dropped. Where one other fact the model was shown plainly holds the missing figure,
@@ -684,7 +684,7 @@ registry, keyed for idempotent replay (D67).
   with its printed wording. The app's Timeline reads the NDJSON itself; its Key events view is code's
   (`triage.key_event`, computed on read by `vaultio.timeline_events`, D489): the facts a briefing or a
   summary cites (`citations.cited_blocks`, D497), and it is the view the Timeline opens on.
-- **Briefing** (`_briefing_stage`; its inputs in `pipeline/briefing_input.py`, D506). One call over
+- **Briefing** (`_briefing_stage`; its inputs in `pipeline/briefing_input.py`, D507). One call over
   per-document rows (`_briefing_rows`: title, type, date, stored summary,
   entity names, key facts), what earlier documents recorded about the entities the batch shares with
   them (`known_before`: facts, never earlier prose, ranked by closeness to the new facts, citation and
@@ -754,7 +754,7 @@ registry, keyed for idempotent replay (D67).
   documents). One on the list leaves it only when handled, moved by the reporter
   (`review.place`, whose placing no run changes), or found to be a document since added; `remap`
   carries a place through request folds and entity merges. What the model noted while reading a
-  document (`document.reading_notes`, D505) is judged with them, one item a document, `worth` or
+  document (`document.reading_notes`, D506) is judged with them, one item a document, `worth` or
   `other`; it is in no queue or count. State: `registry/review_worth.json`,
   rebuildable, under its own lock. Nothing is resolved or deleted by it. `triage.worth_your_time`
   orders the list by the Start here signals, and `triage.set_aside` keeps those items out of the
@@ -866,7 +866,7 @@ queries/ wiki/               session-written findings and threads
   queue/_kept/<sha>.json     a committed thin extraction's descriptor, for Retry extraction (D367)
   reasoning/<run>/NNNN-<task>.json  each model call's saved reasoning, stop reason and tokens, when `save_reasoning` is on or a benchmark runs (D368); named by the usage record's `reasoning_file`
   staging/<sha>/             chewed originals
-  extracted/<sha>.json       staged, validated extractions, with the reading notes (D505); kept, and the source every entity note is rendered from (D280)
+  extracted/<sha>.json       staged, validated extractions, with the reading notes (D506); kept, and the source every entity note is rendered from (D280)
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
@@ -1524,8 +1524,8 @@ noted as such.
   dropped (generated text) or shown as "source not found" (a page a session wrote, never rewritten).
   A short ref resolves only through the map stored with the text that cited it, and a contradiction
   side only within its named document. A cited sentence whose figure, date or name its facts do not
-  hold is marked, never silently kept or removed (D504). Uncited sentences are allowed and never flagged; a Disputed
-  fact is cited and labelled, never hidden. *History: D271, D280, D283, D504.* Guarded by
+  hold is marked, never silently kept or removed (D505). Uncited sentences are allowed and never flagged; a Disputed
+  fact is cited and labelled, never hidden. *History: D271, D280, D283, D505.* Guarded by
   `tests/test_citations.py`, `tests/test_support.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
 - **I15 — A disputed fact is labelled wherever a fact is shown, and never dropped.** A fact the
   reporter marked Disputed stays in every list, note, timeline, export, search result and session

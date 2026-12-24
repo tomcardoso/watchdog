@@ -612,7 +612,7 @@ No migration: a record from before this holds a whole path, which `locate` reads
 
 Tradeoff: a stop between the two steps shows one document both as waiting to be read and as ready until the next reading. A stranded file's sidecar was already gone, so its details are not brought back.
 
-### D504 — Code checks that a cited fact holds what the sentence says
+### D505 — Code checks that a cited fact holds what the sentence says
 
 *2026-12-24.* A citation proved only that a fact exists (D283). A summary could cite a real fact beside a figure, a date or a name found nowhere in it, and look as well sourced as any other, while the facts below it carried every warning. Code now compares each cited sentence of a summary or briefing with its cited facts and writes a short note after one that says more than they do. A note, not a removal: the sentence may rest on a fact it failed to cite, and only a reader can tell. A second model as the checker was rejected: it costs a call per summary and can be wrong in the same way, while a figure is either in the fact or not. Document summaries, which carry no citations, are linked to the document's facts by matching their words and figures when the page is opened. Warnings on a fact (inferred, figure or quotation not matched) come from one function and show wherever the fact does, and "matched passage" is now "closest passage", since matching never meant confirming.
 
@@ -620,7 +620,7 @@ No migration: summaries are checked each time a note is written or read, and bri
 
 Tradeoff: the check sees figures, dates and names only. A sentence can pass and still misstate what a figure means, and the docs say so. Some notes will be false alarms, on a name written two ways or a total of three figures.
 
-### D505 — What the model noted while reading a document is kept with it
+### D506 — What the model noted while reading a document is kept with it
 
 *2026-12-24.* Extraction has always asked for leads and open questions as well as facts, and the record skills lean on it ("log a lead to…"). Those notes went to a temporary file, passed through the briefing once and were deleted. The briefing has room for three next steps, so in a large batch nearly all of them vanished, though the model that read the whole document with its record skill is the one best placed to leave them. They are now stored as `document.reading_notes`, shown under the document's summary, returned to Ask Claude with a short list of documents, and offered to the pass behind Worth your time as one item a document. They are in no queue and no count: a list of every lead from every document is what reporters had stopped reading (D492). They are labelled as suggestions, never cited, and never an input to a summary.
 
@@ -628,7 +628,7 @@ No migration: notes from documents already processed were deleted, and only read
 
 Tradeoff: the sorting pass reads up to 1,500 characters more for each new document, and it can pick one lead from a document's notes, not two.
 
-### D506 — The briefing compares new documents with what was known, and looks before saying something is missing
+### D507 — The briefing compares new documents with what was known, and looks before saying something is missing
 
 *2026-12-24.* The briefing saw its own batch and the titles of the rest, so it could describe new documents but not say what they changed. It is now also given earlier facts about the entities the batch shares with earlier documents, chosen by code. Facts and not earlier briefings or summaries, for the reason synthesis reads none (I13): a mistake in prose would be repeated until it looked established. Only the last two headlines and open gaps are passed, as direction.
 

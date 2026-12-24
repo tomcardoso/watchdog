@@ -332,7 +332,7 @@ def build_reconcile_prompt(bundle: dict) -> str:
 
 def _briefing_length(documents: int, known: bool = False) -> int:
     """Most words a briefing should run to: 200 for one document, 50 more for each further one,
-    350 at most (D485), and 100 more when there is something known before to compare with (D506)."""
+    350 at most (D485), and 100 more when there is something known before to compare with (D507)."""
     return min(350, 150 + 50 * max(1, documents)) + (100 if known else 0)
 
 
@@ -374,13 +374,13 @@ def build_briefing_prompt(*, brief: str | None, results: list, scratchpads: list
 
 
 def build_briefing_group_prompt(brief: str | None, documents: list) -> str:
-    """One group of a large batch, read with all its facts (`schemas.BRIEFING_GROUP`, D506)."""
+    """One group of a large batch, read with all its facts (`schemas.BRIEFING_GROUP`, D507)."""
     return (f"{_text('briefing_group')}\n\nINVESTIGATION BRIEF:\n{brief or '(none)'}\n\n"
             f"DOCUMENTS:\n{json.dumps(documents, ensure_ascii=False)}")
 
 
 def build_gap_check_prompt(items: str) -> str:
-    """What a briefing says is missing, with pages that might answer it (`schemas.GAP_CHECK`, D506)."""
+    """What a briefing says is missing, with pages that might answer it (`schemas.GAP_CHECK`, D507)."""
     return f"{_text('gap_check')}\n\nSTATEMENTS:\n\n{items}"
 
 
