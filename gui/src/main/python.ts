@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline'
 import type { BackendStatus } from '@shared/api'
 import { getPref } from './prefs'
 import { accessFile } from './access'
-import { Engine, PENDING_ENV, versionAtLeast } from './engine'
+import { Engine, PENDING_ENV, RANKING_ENV, versionAtLeast } from './engine'
 import { childEnv } from './childEnv'
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; method: string }
@@ -79,9 +79,10 @@ function pythonPathEnv(src: string | null, engine?: Engine, managed = false): No
   // Only what the app chooses (D409): see childEnv.ts.
   const env: NodeJS.ProcessEnv = { ...childEnv(), PYTHONUNBUFFERED: '1', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', NO_COLOR: '1' }
   delete env[PENDING_ENV]
+  delete env[RANKING_ENV]
   // While the engine's background phase is unfinished the backend refuses to add documents
   // (D272). The simulated engine sets it too, so the gated screens can be exercised.
-  if (engine && (managed || engine.simulate) && !engine.complete()) env[PENDING_ENV] = '1'
+  if (engine && (managed || engine.simulate) && !engine.complete()) env[engine.reading() ? RANKING_ENV : PENDING_ENV] = '1'
   if (src) env.PYTHONPATH = [src, process.env.PYTHONPATH].filter(Boolean).join(delimiter)
   // Folder access (src/watchdog/access.py): the backend, every job and every command a Claude
   // session runs may change files only in folders the user has allowed. The engine and the app's
@@ -271,13 +272,14 @@ export class PythonBackend {
     })
   }
 
-  /** Tell a running backend that the engine's background phase has finished, so it accepts
-   * commands that add documents (engine.setReady). A backend that is not running reads the state
+  /** Tell a running backend that everything that reads documents is in place, so it accepts
+   * commands that add them (engine.setReady); `ranking` false while the search reranker is still
+   * downloading. A backend that is not running reads the state
    * afresh when it next starts. */
-  async engineReady(): Promise<void> {
+  async engineReady(ranking = true): Promise<void> {
     if (this.status.state !== 'ready') return
     try {
-      await this.call('engine.setReady', {})
+      await this.call('engine.setReady', { ranking })
     } catch (e) {
       log.warn('engine.setReady failed; restarting the backend', e)
       await this.start()

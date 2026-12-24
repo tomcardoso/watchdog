@@ -22,6 +22,7 @@ function Brief({ api }: { api: WorkspaceApi }) {
   const [base, setBase] = useState('') // the brief as the editor loaded it
   const [theirs, setTheirs] = useState<string | null>(null) // the brief as something else left it meanwhile
   const [saving, setSaving] = useState(false)
+  const [question, setQuestion] = useState('')
   const text = file.data?.text ?? ''
   // The blank form on its own is not a brief: it is neither shown as one nor sent (`watchdog.brief`).
   const summary = useRpc('vault.summary', { vault })
@@ -39,6 +40,19 @@ function Brief({ api }: { api: WorkspaceApi }) {
       if ((e as RpcFailure).code === 'changed') setTheirs(((e as RpcFailure).data as { current?: string } | null)?.current ?? '')
       else toast({ kind: 'error', title: 'Could not save', body: errorMessage(e) })
     } finally {
+      setSaving(false)
+    }
+  }
+  const start = async () => {
+    setSaving(true)
+    try {
+      await call('vault.startBrief', { vault, question })
+      setQuestion('')
+      toast({ kind: 'success', title: 'Brief saved', body: 'That is enough to start. Add to it whenever you know more.' })
+    } catch (e) {
+      toast({ kind: 'error', title: 'Could not save', body: errorMessage(e) })
+    } finally {
+      invalidate('vault.readFile', 'vault.summary')
       setSaving(false)
     }
   }
@@ -88,9 +102,14 @@ function Brief({ api }: { api: WorkspaceApi }) {
         <div className="bf-article ctx-brief" tabIndex={0} role="region" aria-label="Your brief"><Markdown text={stripFrontmatter(text)} /></div>
       ) : (
         <div className="ctx-start">
-          <p>No brief yet. Claude can build one with you: it reads the background material below, then asks you what you are looking for. Or write it yourself.</p>
+          <label htmlFor="ctx-question">What are you trying to find out?</label>
+          <textarea id="ctx-question" className="textarea" rows={3} value={question} onChange={(e) => setQuestion(e.target.value)} />
+          <div className="row" style={{ gap: 8, margin: '10px 0 18px' }}>
+            <Button variant="primary" icon={Save} disabled={!question.trim()} loading={saving} onClick={() => void start()}>Save as the brief</Button>
+          </div>
+          <p>No brief yet. A sentence or two is enough to start. Once you have documents, Claude can build a fuller one with you: it reads the background material below, then asks you questions. Or fill in the form yourself.</p>
           <div className="row" style={{ gap: 8 }}>
-            <Button variant="primary" icon={MessageCircle} onClick={() => void api.begin('', 'context')} loading={api.busy}>Build it with Claude</Button>
+            <Button icon={MessageCircle} onClick={() => void api.begin('', 'context')} loading={api.busy}>Build it with Claude</Button>
             <Button icon={Pencil} onClick={() => void edit()}>Write it yourself</Button>
           </div>
         </div>

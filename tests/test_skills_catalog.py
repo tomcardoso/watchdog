@@ -72,3 +72,16 @@ def test_record_skills_ask_only_for_relationships_between_entities():
             checked += 1
             assert not any(not_entities.search(e) for e in ends), (name, ends)
     assert checked > 100
+
+
+def test_every_bundled_skill_has_advice_for_a_person():
+    for name in sc.catalog():
+        found = sc.advice(f"{name}.md")
+        assert found and found["look_for"] and found["sources"], name
+        assert "\n## " not in found["look_for"] and "---" not in found["look_for"].splitlines()
+
+
+def test_a_skill_without_advice_and_an_unknown_one_have_none(monkeypatch, tmp_path):
+    _fake_records(monkeypatch, tmp_path)
+    assert sc.advice("court-documents") is None
+    assert sc.advice("nonsense") is None and sc.advice(None) is None

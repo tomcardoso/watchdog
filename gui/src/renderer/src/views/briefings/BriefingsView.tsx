@@ -12,7 +12,7 @@ import type { BriefingRow } from '@shared/api'
 import { Button, Callout, Empty, ErrorNote, Skeleton, cx } from '@renderer/components/ui'
 import { Markdown } from '@renderer/components/Markdown'
 import { useRpc } from '@renderer/lib/rpc'
-import { fmtDate, fmtDateTime } from '@renderer/lib/format'
+import { fmtDate, fmtDateTime, plural } from '@renderer/lib/format'
 import { navigate, useApp, useVault } from '@renderer/lib/store'
 import { useReports } from '@renderer/lib/reportsRead'
 import { NoteActions, stripFrontmatter } from './NoteView'
@@ -120,7 +120,7 @@ export default function BriefingsView() {
                     <KindTile kind={g.kind} icon={g.icon} />
                     <span className="bf-item-text">
                       <span className="bf-item-title">{dot(n.path)}{n.title}</span>
-                      <span className="bf-item-sub">{fmtDate(n.modified)}</span>
+                      <span className="bf-item-sub">{fmtDate(n.modified)}{n.newer > 0 ? ` · ${plural(n.newer, 'newer document')}` : ''}</span>
                     </span>
                   </button>
                 ))}
@@ -158,7 +158,7 @@ export default function BriefingsView() {
   )
 }
 
-function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: { kind: string; title: string } }) {
+function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: { kind: string; title: string; newer: number } }) {
   const vault = useVault()
   const isPrimer = path === PRIMER
   const file = useRpc('vault.readFile', vault && !isPrimer ? { vault, path } : null, { staleTime: 5_000 })
@@ -220,6 +220,12 @@ function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: {
                 <div className="bf-check-note">
                   Checkboxes here are display only. Mark items handled in <button className="srch-link" onClick={() => navigate({ view: 'review' })}>Review</button>, or tick them in the file and sync them from Review → Handled.
                 </div>
+              )}
+              {note && note.newer > 0 && (
+                <Callout tone="info" style={{ marginBottom: 18 }}>
+                  {plural(note.newer, 'document')} about the people and organizations on this page {note.newer === 1 ? 'was' : 'were'} added after it was written.{' '}
+                  <button className="srch-link" onClick={() => navigate({ view: 'ask', about: { title: note.title, ref: path.replace(/\.md$/, '') }, prompt: 'Check this page against the documents added since, and update it.' })}>Ask Claude to bring it up to date</button>
+                </Callout>
               )}
               <Markdown text={split ? split.rest : body} />
               {split && note && (

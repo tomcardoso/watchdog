@@ -24,6 +24,7 @@ _LIST_LEVELS = (5, 3, 1, 0)
 _QUESTIONS_MAX = 8
 _ENTITIES_MAX = 8
 _BRIEFINGS_MAX = 3
+_SAVED_MAX = 8
 _LINE_MAX = 220          # characters of one item's text
 
 _PLACEHOLDER = re.compile(r"^\s*(<!--.*?-->)?\s*$")
@@ -112,6 +113,11 @@ def _briefing_label(stem: str) -> str:
     return when.strftime("%Y-%m-%d %H:%M")
 
 
+def _saved(vault: Path, docs: dict, ents: dict) -> list[dict]:
+    from watchdog import saved_pages
+    return [p for p in saved_pages.pages(vault, docs, ents) if p["kind"] != "request"]
+
+
 def gather(vault: Path) -> dict:
     """Everything the primer shows, read from local files only."""
     from watchdog.review import open_items
@@ -170,6 +176,7 @@ def gather(vault: Path) -> dict:
         "worth": listed["items"],
         "disputed": disputed,
         "briefings": _briefings(vault),
+        "saved": _saved(vault, docs, ents),
     }
 
 
@@ -273,6 +280,22 @@ def render(data: dict, per_list: int = _LIST_LEVELS[0]) -> str:
         for stem, status in data["briefings"]:
             tail = f": {_clip(status, 300)}" if status else ""
             lines.append(f"- [[briefings/{stem}|{_briefing_label(stem)}]]{tail}")
+        lines.append("")
+
+    saved = data.get("saved") or []
+    if saved:
+        # Titles only: enough to know an answer exists. The page itself is read when it is needed.
+        n = min(_SAVED_MAX, per_list * 2) or 1
+        lines += [f"## Answers already saved ({len(saved):,})", "",
+                  "Before you work out an answer, read any of these that bears on the question, then check "
+                  "what has been added since."]
+        for p in saved[:n]:
+            since = (f": {_plural(p['newer'], 'document')} about its subjects added since"
+                     if p["newer"] else "")
+            lines.append(f"- [[{p['path'][:-3]}|{_safe(p['title'], 110).replace('|', '/')}]]{since}")
+        if len(saved) > n:
+            lines.append(f"- …and {len(saved) - n:,} more in `queries/` and `wiki/`; the "
+                         "`mcp__watchdog__search` tool covers them")
         lines.append("")
 
     lines += ["## Citing", "",
