@@ -308,7 +308,7 @@ def write_entities(vault: Path, ids, entities: dict, documents: dict, *,
     maps an id to a Notes section to use instead of the one on disk (a merge carrying the merged
     record's notes over). Text the reporter typed elsewhere in the note moves into Notes
     (`own_text`, D453). A note that can't be written is said and tried again at the next commit;
-    it never stops the others, since everything in it is stored (D502)."""
+    it never stops the others, since everything in it is stored (D504)."""
     from watchdog.pipeline import resolutions
     from watchdog.pipeline.write_vault import _assert_in_vault
     from watchdog.pipeline import relationships as rel

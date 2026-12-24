@@ -51,7 +51,7 @@ def write_text_atomic(path: Path, text: str, durable: bool = True) -> None:
     path = Path(path)
     if path.is_symlink():
         path = path.resolve()
-    # Not named after `path`: the longer name would not fit for one near the system's limit (D502).
+    # Not named after `path`: the longer name would not fit for one near the system's limit (D504).
     tmp = path.with_name(f".{os.getpid()}-{threading.get_ident()}.tmp")
     try:
         with open(tmp, "w", encoding="utf-8") as f:
