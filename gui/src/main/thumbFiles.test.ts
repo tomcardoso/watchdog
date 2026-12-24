@@ -1,4 +1,4 @@
-// Unit tests for clearing page pictures (D506). Run with `npm run test:unit`.
+// Unit tests for clearing page pictures (D507). Run with `npm run test:unit`.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
