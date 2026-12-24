@@ -95,7 +95,7 @@ def test_find_documents_filters(vault):
 
 
 def test_find_documents_by_batch_and_by_when_they_were_added(vault):
-    """D505: what a briefing's batch brought in, or what is new since a day, with summaries."""
+    """D506: what a briefing's batch brought in, or what is new since a day, with summaries."""
     from watchdog import session_lookup as lk
     from watchdog.overview import run_briefings
     tools = SessionTools(vault)
