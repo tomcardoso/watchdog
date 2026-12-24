@@ -80,8 +80,8 @@ PHASE1_EXTRA = ("numpy",)
 
 # Set by the app while phase 2 is incomplete, for the backend and everything it starts.
 PENDING_ENV = "WATCHDOG_ENGINE_PENDING"
-ENGINE_NOT_READY = ("Watchdog is still setting up. You can add documents when it finishes, "
-                    "in a few minutes.")
+ENGINE_NOT_READY = ("Watchdog is still setting up. You can add documents when its one-time "
+                    "download finishes.")
 
 
 def engine_ready() -> bool:

@@ -14,6 +14,8 @@ import { useEvent } from '@renderer/lib/rpc'
  * 4 GB of models. */
 export const ENGINE_FIRST_TEXT = 'about 200 MB'
 export const ENGINE_DOWNLOAD_TEXT = 'about 4.5 GB'
+/** 4.5 GB at 50 and at 10 megabits a second. */
+export const ENGINE_TIME_TEXT = 'it can take from ten minutes to more than an hour, depending on your connection.'
 export const ENGINE_DISK_TEXT = 'about 7 GB'
 
 // How much of the bar each stage is worth; the model downloads are the slow part.
