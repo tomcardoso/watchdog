@@ -6,7 +6,7 @@
 import { Check, CircleHelp, MessageSquareText, ThumbsDown } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FactMark, VerifyStatus } from '@shared/api'
-import { Badge, cx } from '@renderer/components/ui'
+import { Badge, cx, Kbd } from '@renderer/components/ui'
 import { fmtDate } from '@renderer/lib/format'
 import { call, errorMessage, invalidate } from '@renderer/lib/rpc'
 import { toast, useVault } from '@renderer/lib/store'
@@ -172,4 +172,20 @@ export function FactCheck({ id, mark, marks, noteOpen, setNoteOpen }: { id: stri
       {mark?.note && !noteOpen && <div className="fcheck-note selectable">{mark.note}</div>}
     </div>
   )
+}
+
+/** The keys that mark the selected fact, spelled out. */
+export function MarkKeys() {
+  return (
+    <span className="faint" style={{ fontSize: 'var(--fs-xs)' }} data-tip="Select a fact first. Enter opens it, N adds a note, J and K move to the next and the one before">
+      <Kbd>V</Kbd> verified · <Kbd>D</Kbd> disputed · <Kbd>C</Kbd> can’t verify
+    </span>
+  )
+}
+
+/** What a filter over facts shows, said on the page while it is on. */
+export const FILTER_NOTE: Record<string, string | undefined> = {
+  unlocated: 'Watchdog could not match these facts to a passage on the page they cite. Read the page before using one.',
+  inferred: 'The model worked these facts out from the document; it does not say them outright. Check the reasoning as well as the page.',
+  figures: 'These facts have a figure or quotation Watchdog could not find on the page. Check it against the original.'
 }

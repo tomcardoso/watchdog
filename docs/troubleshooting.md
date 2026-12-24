@@ -94,7 +94,7 @@ The key was encrypted under another user account or on another computer, or the 
 
 ## A file could not be read
 
-Watchdog could not convert the file to text, so it set it aside and carried on with the rest. The **Documents** screen lists it under **Couldn't be read** in the strip above the list, with the reason it failed. Common causes:
+Watchdog could not convert the file to text, so it set it aside and carried on with the rest. The **Documents** screen lists it under **Couldn't be read**, in **Not yet added** above the list, with the reason it failed. Common causes:
 
 - **Password-protected PDF** — remove the password and try again.
 - **Corrupted file** — try re-downloading or re-exporting it.
@@ -140,7 +140,7 @@ Each file is mentioned once, when you add it. To clear the list, choose **Remove
 
 ## A document failed during a run
 
-A document whose extraction fails is logged and set aside, and the rest of the batch still completes. On the **Documents** screen, the strip above the list shows the failed documents with two buttons. **Retry** puts them back and runs them again. **Requeue** moves them back into the queue without running them. The Overview also shows failed documents with a **Retry** button, and **Activity → Maintenance → Requeue failed documents** does the same as Requeue.
+A document whose extraction fails is logged and set aside, and the rest of the batch still completes. On the **Documents** screen, **Not yet added** above the list shows the failed documents, with why each one failed and two buttons. **Retry** sends them to the model again. **Put back** leaves them waiting for the next time you add documents. The Overview also shows failed documents with a **Retry** button, and **Activity → Maintenance → Requeue failed documents** does the same as **Put back**.
 
 The full output of any run, including the reason a document failed, is under **Activity**: select the run on the **Jobs** tab. Watchdog keeps the output of the last 50 runs, including after you close the app.
 

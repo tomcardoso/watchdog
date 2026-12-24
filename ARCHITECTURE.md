@@ -1333,7 +1333,7 @@ See D45–D48.
   the light libraries from `engine_setup core-requirements`) is what first-run setup waits for;
   phase 2 (the rest of the libraries, then the models) runs in the background and
   resumes at launch. The libraries come from the version list the installer carries for its
-  platform (`gui/engine-versions/`, exact versions with hashes, `--require-hashes`, D504), copied to
+  platform (`gui/engine-versions/`, exact versions with hashes, `--require-hashes`, D505), copied to
   `requirements.lock`; a platform without one (macOS 13 on Apple silicon) resolves its own with `uv
   pip compile`. A release whose list differs updates the libraries with the wheel. The model step
   loads each library as well as fetching its files, and reports one that is there but won't load as
@@ -1583,7 +1583,8 @@ noted as such.
   `tests/test_machine_lock.py`.
 - **I23 — Nothing of the reporter's is lost to a write.** A file in an investigation is replaced
   whole or not at all. A record file that can't be read is never written over. An original is moved
-  once and never replaced. Text the reporter typed anywhere in a generated note below its
+  once and never replaced. A name too long for the disk is cut (`file_names.py`, D504), and an entity
+  note that can't be written waits for the next commit without stopping the others. Text the reporter typed anywhere in a generated note below its
   frontmatter survives a rewrite, and the app never saves over a change it has not shown them.
   An original waiting to be saved always has a record that leads to it, and no path outside the
   investigation is followed to one. *History: D241, D451, D452, D453, D454, D503.* Guarded by `tests/test_file_safety.py` and `tests/test_originals.py`.
