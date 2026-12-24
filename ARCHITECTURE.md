@@ -456,7 +456,7 @@ registry's `synthesis` with the model id, counts and the short-to-full citation 
 the note, linking each citation to its fact (§8.6). An entity the model omits keeps
 its synthesis. An optional `mixed` line says that some facts seem to be about someone else; it is
 stored in `synthesis.mixed` and Review lists the record under Merges (`review.mixed_records`,
-`mixed:<entity>`) until it is handled or the summary goes stale (D493). `/watchdog-entity` (`write_entity.py`) replaces only the summary, never the timeline (D461), and stores it the same way
+`mixed:<entity>`) until it is handled or the summary goes stale (D494). `/watchdog-entity` (`write_entity.py`) replaces only the summary, never the timeline (D461), and stores it the same way
 (`by: session`).
 
 ---
@@ -669,7 +669,7 @@ registry, keyed for idempotent replay (D67).
   The session primer (§12) carries the rest of what a session needs.
 - **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
   `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
-  Model-free sweeps find them; watchlist hits are also written to a dated briefing file, leads are not (D493);
+  Model-free sweeps find them; watchlist hits are also written to a dated briefing file, leads are not (D494);
   `resolutions.json` holds acknowledgments so handled items don't resurface (D68).
   The app's Review (`watchdog/review.py`) lists the open ones, plus near-duplicate documents
   (`documents.json` `near_duplicate_of`, stamped at extraction from chew's MinHash match), and
@@ -687,7 +687,7 @@ registry, keyed for idempotent replay (D67).
   possible duplicate is resolved with the label `copies` or `different`, and `different` hides the
   `near_duplicate_of` flag in the app at read time, the registry unchanged. `review.copy_roots` follows
   `near_duplicate_of` to the earliest document, so Documents lists near copies as one and Review
-  answers a group of them together (D493), again at read time. After the watchlist sweep, a run records the
+  answers a group of them together (D494), again at read time. After the watchlist sweep, a run records the
   open Review ids in its briefing's sidecar (`review.open`) and the ones the previous briefing's
   record lacked (`review.added`), which the Overview shows as what the batch added; Review's
   last-opened time, per investigation, is `.watchdog/review-seen.json`; the Overview shows one line

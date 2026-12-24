@@ -10,7 +10,7 @@ Four signals, read from `.watchdog/registry/entities.json`:
     Verification under "Worth checking" instead (D322).
 
 `scan` returns the four lists, which Review shows. Nothing is written: the `briefings/leads-<date>.md`
-file each run used to leave repeated Review and is no longer made (D493). See D40."""
+file each run used to leave repeated Review and is no longer made (D494). See D40."""
 
 import re
 from pathlib import Path
