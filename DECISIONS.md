@@ -769,3 +769,15 @@ Sending only facts that share a date, figure or name, as first proposed, would l
 No migration: nothing stored changes.
 
 Tradeoff: a conflict beyond the 200 closest is found only by a re-check. What this saves on a real investigation is not known; it needs an entity with more than 200 facts to save anything.
+
+### D523 — Nothing is published until its installers have been installed and have read real files
+
+*2026-12-24.* A release was tested from source, with the document libraries missing, so no check ever saw the program a reporter downloads. App release now installs each installer it built on a fresh Mac (Apple silicon and Intel), Windows and Linux computer, waits for setup, and reads a PDF, a scan, a Word file and a recording with the installed engine. A warning during setup counts as a failure, because a reporter would be missing that piece. A test build runs the same check, which makes it the pass or fail for a release candidate.
+
+Tradeoff: a release takes about half an hour longer, and a failed download or a missing Mac runner can hold it up until the job is run again. The check calls no AI service, so it says nothing about extraction.
+
+### D524 — Every stable release opens with a short written account
+
+*2026-12-24.* A list of pull requests doesn't tell a reporter what a release means for them. The account and the list live in `release-notes/<version>.md`, written with the version bump; the tests and App release refuse a stable version without them. They are a file because a release's page can't always be edited after it is published.
+
+Tradeoff: a release can't be cut without somebody writing a paragraph.
