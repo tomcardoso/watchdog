@@ -108,6 +108,14 @@ def no_ambient_provider_keys(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_key_check(monkeypatch):
+    """Saving a key asks its provider whether it works (`watchdog.key_check`); a test never does.
+    The provider accepts every key unless a test says otherwise."""
+    from watchdog import key_check
+    monkeypatch.setattr(key_check, "check", lambda provider, key: "ok")
+
+
+@pytest.fixture(autouse=True)
 def isolate_machine_slots(tmp_path, monkeypatch):
     """Keep this computer's shared slots (`watchdog.machine_lock`, D420) in `tmp_path`: never the
     developer's own `~/.watchdog/locks/`, and never shared between tests running side by side,
