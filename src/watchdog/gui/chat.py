@@ -550,6 +550,7 @@ _WATCHDOG_TOOL_TITLES = {
     "show_excerpt": "Show you a passage on a page",
     "save_page": "Save a page to Reports",
     "leads": "List leads",
+    "connections": "Look for shared addresses and people",
     "check_citations": "Check citations",
     "check_vault": "Check the investigation's files",
     "fetch_data": "Fetch data from the web",

@@ -42,7 +42,7 @@ from pathlib import Path
 SERVER = "watchdog"
 
 READ_TOOLS = ("search", "facts", "find_entities", "find_documents", "read_page", "view_page",
-              "show_excerpt", "leads", "check_citations", "check_vault", "research_seen",
+              "show_excerpt", "leads", "connections", "check_citations", "check_vault", "research_seen",
               "read_background")
 # Characters of leads per reply, and mentions listed for one named-but-never-profiled entity; rows
 # listed for each kind of problem `check_vault` finds.
@@ -396,9 +396,24 @@ class SessionTools:
         if left_out:
             out["set_aside"] = (f"{left_out} contradiction(s) are left out: Review set them aside as two sides "
                                 "of a dispute, a likely slip or a repeat. Don't report them as new.")
+        return self._by_kind(out, data, kind, start, "leads")
+
+    def connections(self, kind: str | None = None, start: int | None = None) -> str:
+        """Shared addresses, people in several organizations and organizations with two or more things
+        in common, counted by code (D506). No model call. Paged as `leads` is."""
+        from watchdog.pipeline import connections as _connections
+        data = _connections.scan(self._require_vault())
+        if kind is not None and kind not in data:
+            raise ToolError(f"`kind` is one of {', '.join(data)}.")
+        if start and kind is None:
+            raise ToolError("Give the `kind` to go on with.")
+        return self._by_kind({"counts": {k: len(v) for k, v in data.items()}}, data, kind, start, "connections")
+
+    def _by_kind(self, out: dict, data: dict[str, list], kind: str | None, start: int | None, what: str) -> str:
+        """Every kind's first items, or one `kind` from `start`, within the reply budget (D464)."""
         first = max(0, int(start or 0))
         if first and first >= len(data[kind]):
-            raise ToolError(f"There are {len(data[kind])} leads of that kind; `start` is past the last.")
+            raise ToolError(f"There are {len(data[kind])} {what} of that kind; `start` is past the last.")
         budget = LEADS_CHARS if kind else LEADS_CHARS // len(data)
         more = {}
         for k, items in data.items():
@@ -1043,6 +1058,17 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
         "and its first items; for the rest, pass `kind` and that kind's `next_start`.",
         {"type": "object", "properties": {
             "kind": {"type": "string", "enum": ["unprofiled", "isolated", "contradictions", "inferred"]},
+            "start": {**_INT, "minimum": 0},
+        }, "additionalProperties": False}),
+    "connections": (
+        "Connections counted from the recorded relationships, with no model call: `shared_addresses` (a "
+        "place two or more people or companies are tied to, with the pairs among them that nothing else links), "
+        "`several_organizations` (a person holding an office in two or more; `public_and_private` when "
+        "one is a public body) and `similar_organizations` (two companies sharing two or more of an address, "
+        "a person or an agent). Strongest first, each link with its document and page. Returns JSON with the "
+        "count of each kind and its first items; for the rest, pass `kind` and that kind's `next_start`.",
+        {"type": "object", "properties": {
+            "kind": {"type": "string", "enum": ["shared_addresses", "several_organizations", "similar_organizations"]},
             "start": {**_INT, "minimum": 0},
         }, "additionalProperties": False}),
     "check_vault": (
