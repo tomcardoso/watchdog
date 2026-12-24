@@ -237,7 +237,7 @@ def test_what_rests_only_on_background_documents_is_not_judged(vault, monkeypatc
     assert [i["rid"] for i in triage.worth_your_time(vault)["items"]] == [lease]     # its place was kept
 
 
-# ── reading notes (D508) ─────────────────────────────────────────────────────────────────
+# ── reading notes (D517) ─────────────────────────────────────────────────────────────────
 
 def _note(vault, sha, text):
     d = vault / ".watchdog" / "extracted"
