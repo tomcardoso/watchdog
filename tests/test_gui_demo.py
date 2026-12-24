@@ -346,7 +346,7 @@ def test_demo_scans_carry_saved_text_positions(demo_vault):
 
 
 def test_warnings_and_document_types_travel_with_a_fact(demo_vault, tmp_path):
-    """D504: an inferred fact says so in its citation, on the Timeline and in facts.csv, beside the
+    """D505: an inferred fact says so in its citation, on the Timeline and in facts.csv, beside the
     type of document it came from; a document's summary links to its facts; and no sentence of the
     sample's own text claims a figure, date or name its cited facts do not hold."""
     import csv
