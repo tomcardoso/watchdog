@@ -351,11 +351,11 @@ BRIEFING = _obj(
     ["headline", "account", "not_shown", "next_steps"],
 )
 
-# Semantic dedup of one date's colliding timeline events. The model returns `groups` — one
-# cluster per surviving event, each `{keep, duplicates}` naming the index to keep and the
-# indices of the pure restatements that fold into it. Python re-selects from the original
-# objects (which already carry page/basis/source_sha256) and unions each group's entity tags
-# onto the survivor (#237), rather than echoing full events back.
+# Semantic dedup of timeline events that share a date, several dates to a call (D506). The model
+# returns `groups` — one per event that others restate, each `{keep, duplicates}` naming the number
+# to keep and the pure restatements that fold into it; the rest are left out. Python re-selects from
+# the original objects (which already carry page/basis/source_sha256) and unions each group's entity
+# tags onto the survivor (#237), rather than echoing full events back.
 TIMELINE_DEDUP = _obj(
     {"groups": {"type": "array", "items": _obj(
         {"keep": {"type": "integer"},

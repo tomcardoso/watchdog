@@ -414,12 +414,22 @@ class CannedModel:
     def timeline_dedup(self, text: str) -> dict:
         from watchdog.gui import demo_story
         events = self._events(text)
+        # The date each event is listed under: only events of one date are grouped.
+        under, date = {}, None
+        for line in text.split("Events:\n", 1)[1].splitlines():
+            numbered = re.match(r"\[(\d+)\] ", line)
+            if numbered:
+                under[int(numbered.group(1))] = date
+            elif line.strip():
+                date = line.strip()
         clusters: list[list[int]] = []
         for i, ev in events:
             low = re.sub(r"\s+\(p\.\d+\)$", "", ev).lower()
             home = None
             for cl in clusters:
                 other = re.sub(r"\s+\(p\.\d+\)$", "", dict(events)[cl[0]]).lower()
+                if under.get(cl[0]) != under.get(i):
+                    continue
                 same_text = other == low
                 same_group = any(any(p in other for p in g) and any(p in low for p in g)
                                  for g in demo_story.DEDUP_GROUPS)

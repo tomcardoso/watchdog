@@ -25,7 +25,8 @@ from pathlib import Path
 from watchdog import defaults, model_client, progress, skills_catalog, telemetry_db
 from watchdog.pipeline import (
     batch_extract, chunking, harvest, merge, placeholders, preflight, postflight, prompts,
-    reconcile, requests, schemas, section, sidecar, synthesis_bundle, timeline, verify, watchlist,
+    reconcile, requests, schemas, section, sidecar, synthesis_bundle, timeline, timeline_dedup, verify,
+    watchlist,
 )
 from watchdog.pipeline.run_state import (
     RunHalted, SpendingLimitReached, _fail, _log, _progress_line, _queued_filename, _run, _say, _settle,
@@ -36,7 +37,7 @@ from watchdog.pipeline.saving import (
     clear_pending_contradictions, has_pending_finalization, keep_contradictions, pending_contradictions,
     pending_finalization, unreadable,  # noqa: F401 — the app asks here what is waiting
 )
-from watchdog.pipeline.json_io import _read_json, _read_json_or, write_text_atomic
+from watchdog.pipeline.json_io import _read_json, _read_json_or
 from watchdog.pipeline.write_vault import _doc_slug
 from watchdog import config as user_config
 
@@ -2209,11 +2210,8 @@ def _fts_add_note_safe(vault: Path, note_path: str, kind: str, title: str, text:
         print(f"  Warning: full-text index update failed for {note_path}: {e}", file=sys.stderr)
 
 
-# Timeline-dedup calls in flight at once (#696); each colliding date is its own call and file.
-_TIMELINE_DEDUP_CONCURRENCY = 5
-
 # The calls of one post-processing step sent at once when they don't depend on each other (D438):
-# synthesis's chunks, one reconcile round's slices and the merged entities' contradiction check.
+# synthesis's chunks, the timeline's comparisons, one reconcile round's slices and the merged entities' contradiction check.
 # Lower on a Claude subscription, whose rate limit every investigation's run shares (D421).
 _POST_CALL_CONCURRENCY = 5
 
@@ -2508,52 +2506,10 @@ def _valid_index(i, n: int) -> bool:
     return isinstance(i, int) and not isinstance(i, bool) and 0 <= i < n
 
 
-def _select_kept(events: list[dict], groups) -> list[dict]:
-    """Map the timeline-dedup model's `groups` back to the original event objects (deduped, in
-    original order). Each surviving event carries the union of its own and its dropped duplicates'
-    `entity_ids` (#237) — so entity attribution survives a cross-document collapse regardless of
-    which restatement the model kept. An index the model never placed in any group is preserved
-    as-is; falls back to all events when the output is unusable — dedup must never lose events. The
-    originals carry the authoritative page/basis/source_sha256."""
-    if not isinstance(groups, list):
-        return events
-    n = len(events)
-    survivors: dict[int, list[int]] = {}   # keep index -> its duplicate indices
-    for g in groups:
-        if not isinstance(g, dict):
-            continue
-        ki = g.get("keep")
-        if not _valid_index(ki, n) or ki in survivors:
-            continue
-        dups = g.get("duplicates")
-        # Two events are the same only when both ends of their dates match (D330): a range and a
-        # single date filed under the same start, or two ranges ending apart, are never folded.
-        end = timeline.event_end(events[ki])
-        survivors[ki] = [di for di in dups if _valid_index(di, n) and di != ki
-                         and timeline.event_end(events[di]) == end] if isinstance(dups, list) else []
-    dropped = {di for dups in survivors.values() for di in dups}
-
-    kept: list[dict] = []
-    for i, ev in enumerate(events):
-        if i in survivors:
-            merged = dict(ev)
-            entity_ids = list(merged.get("entity_ids", []))
-            for di in survivors[i]:
-                for eid in events[di].get("entity_ids", []):
-                    if eid not in entity_ids:
-                        entity_ids.append(eid)
-            if "entity_ids" in merged or entity_ids:
-                merged["entity_ids"] = entity_ids
-            kept.append(merged)
-        elif i not in dropped:
-            kept.append(ev)   # model never placed it — keep rather than lose it
-    return kept or events
-
-
 def _apply_request_dedup(vault: Path, open_: list[dict], groups) -> int:
     """Map the request-dedup model's `groups` (indices into `open_`, keep/duplicates like
     TIMELINE_DEDUP) onto rids and fold each group's duplicates into its `keep` via
-    `requests.merge_duplicates` — same index-validation discipline as `_select_kept`: an index
+    `requests.merge_duplicates` — same index-validation discipline as `timeline_dedup.select_kept`: an index
     the model gets wrong (out of range, self-referential, already folded away by an earlier
     group in this same pass) is dropped rather than guessed at. Returns the total folded."""
     if not isinstance(groups, list):
@@ -2894,6 +2850,82 @@ def _stage_stop(vault: Path, out: dict) -> bool:
     return True
 
 
+async def _timeline_dedup_pass(vault: Path, out: dict, model: str, backend: str | None,
+                               effort: str | None) -> None:
+    """Fold timeline events that restate each other: those several documents date to one day, then
+    those dated only to a month that a day of it already holds (#239, D63). Only events sharing a
+    name or a figure are sent, several dates to a call (`timeline_dedup`, D506). Enrichment: a
+    failed call leaves its dates and months as they stand for the next run, and is reported."""
+    limit = _post_call_limit(backend)
+    cols = timeline.collisions(vault)
+    out["timeline_collisions"] = len(cols)
+    dates, calls = timeline_dedup.plan(vault, cols, chunking.prompt_budget_chars(model, backend, vault),
+                                       _DEDUP_MAX_ITEMS)
+    stopped: list[Exception] = []      # a limit or a refused key: every call after it would fail
+    failures: list[Exception] = []
+
+    async def _call(**kw):
+        """The parsed answer, or None when the call failed or none should be sent any more."""
+        if stopped:
+            return None
+        try:
+            return (await _call_model(model=model, backend=backend, effort=effort, vault=vault, **kw)).parsed
+        except model_client.CALL_FAILURES as e:
+            failures.append(e)
+            if isinstance(e, STOPPING):
+                stopped.append(e)
+            return None
+
+    if calls:
+        n = len({id(p["of"]) for c in calls for p in c})
+        _say(f"   comparing events on {n} date{'s' if n != 1 else ''} shared across documents…")
+
+    async def _dates(_i: int, call: list[dict]) -> None:
+        answer = await _call(
+            task="timeline-dedup", schema=schemas.TIMELINE_DEDUP,
+            prompt=prompts.build_timeline_dedup_prompt(timeline_dedup.listed(call)),
+            detail=call[0]["of"]["date"] if len(call) == 1 else f"{len(call)} dates")
+        if answer is None:
+            for part in call:
+                part["of"]["failed"] = True
+        else:
+            timeline_dedup.record(call, answer.get("groups"))
+
+    await _side_by_side(calls, _dates, limit)
+    timeline_dedup.apply(dates)
+    left = sum(1 for d in dates if d["failed"])
+
+    compared: list[str] = []
+
+    async def _month(_i: int, grp: dict) -> None:
+        matches: list[dict] = []
+        for cw in ([grp["ask"][k] for k in w] for w in _chunked(grp["ask"])):
+            for pw in _chunked(grp["precise"]):
+                answer = await _call(
+                    task="timeline-precision", schema=schemas.TIMELINE_PRECISION_MATCH,
+                    prompt=prompts.build_timeline_precision_prompt(
+                        grp["month"], [grp["coarse"][i] for i in cw], [grp["precise"][j] for j in pw]),
+                    detail=grp["month"])
+                if answer is None:
+                    return      # leave the month untouched rather than risk a bad fold
+                for m in answer.get("matches") or []:
+                    if (isinstance(m, dict) and _valid_index(m.get("coarse"), len(cw))
+                            and _valid_index(m.get("precise"), len(pw))):
+                        matches.append({"coarse": cw[m["coarse"]], "precise": pw[m["precise"]]})
+        timeline.apply_precision_matches(vault, grp, matches)
+        compared.append(grp["month"])
+
+    months = timeline_dedup.months_to_compare(vault)
+    await _side_by_side(months, _month, limit)
+    timeline_dedup.mark_months(vault, compared)
+    left += len(months) - len(compared)
+    if failures:
+        what = f"{left} date{'s' if left != 1 else ''}"
+        _say(f"   ⚠  events on {what} could not be compared, so the timeline may repeat some. "
+             f"The next run tries again. ({failures[0]})")
+        _log(vault, f"WARN timeline: {what} not compared: {failures[0]}")
+
+
 async def _post_ingest(vault: Path, results: list, brief: str | None, post_model: str,
                        post_effort: str | None = None, post_backend: str | None = None,
                        rec_result: dict | None = None, skip_briefing: bool = False,
@@ -3020,88 +3052,13 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
         if failed:
             _log(vault, f"WARN synthesis: {failed} of {n_ents} entities not synthesized this run")
 
-    # 2. Timeline: promote pending, model-dedup any real collisions, rebuild timeline.md.
+    # 2. Timeline: promote pending, fold events that restate each other, rebuild timeline.md.
     progress.emit("stage", stage="timeline", done=None, total=None)
     _say("→  rebuilding timeline…")
     # At the spending limit the model's de-duplication is skipped and the colliding dates are
     # left as they are, the way a failed dedup call leaves them, for the next run (D324).
-    cols = [] if _stage_stop(vault, out) else timeline.collisions(vault)
-    out["timeline_collisions"] = len(cols)
-    if cols:
-        _say(f"   de-duplicating {len(cols)} date{'s' if len(cols) != 1 else ''} "
-             f"shared across documents…")
-    # Each colliding date is independent — its own canonical file, its own call — so they run
-    # concurrently (#696): a large batch can share thousands of dates, and in sequence that was
-    # hours of single calls.
-    gate = asyncio.Semaphore(_TIMELINE_DEDUP_CONCURRENCY)
-
-    async def _dedup(col: dict) -> None:
-        canonical = vault / col["canonical"]
-        raw_paths = [vault / r for r in col["raw"]]
-        events: list[dict] = []
-        for p in [canonical, *raw_paths]:
-            for line in timeline._read_ndjson_lines(p):
-                try:
-                    events.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass
-        if not events:
-            return
-        if len(events) > _DEDUP_MAX_ITEMS:
-            events.sort(key=lambda e: (e.get("event") or "").casefold())
-        groups: list[dict] = []
-        try:
-            for window in _chunked(events):
-                async with gate:
-                    r = await _call_model(
-                        task="timeline-dedup", model=timeline_model, backend=timeline_backend,
-                        schema=schemas.TIMELINE_DEDUP,
-                        prompt=prompts.build_timeline_dedup_prompt(
-                            col["date"], [events[i] for i in window]),
-                        effort=post_effort, detail=col["date"], vault=vault)
-                groups += _offset_groups(r.parsed.get("groups"), window)
-            kept = _select_kept(events, groups)
-        except model_client.CALL_FAILURES:
-            # Dedup failed (e.g. rate limit): leave the canonical AND its raws untouched so the
-            # next ingest retries this collision cleanly. Writing the canonical+raw union back
-            # here would bake in duplicate rows that compound on every later run (#250).
-            return
-        write_text_atomic(canonical, "\n".join(json.dumps(e, ensure_ascii=False) for e in kept) + "\n")
-        # The raws are now merged into the canonical — consume them so they aren't re-collided.
-        for rp in raw_paths:
-            rp.unlink(missing_ok=True)
-
-    await asyncio.gather(*(_dedup(col) for col in cols))
-
-    # 2b. Cross-precision reconciliation (#239, D63): date-keyed buckets never compare a
-    # month-precision event against the specific day it restates. For each month holding both, one
-    # focused model call folds coarse restatements into their day, unioning entity attribution.
-    # Gated on a month carrying both precisions, so most ingests make zero extra calls.
-    # A month with more events than one call should see is compared window by window; each
-    # month is its own files, so months run concurrently like the dedup above.
-    async def _precision(grp: dict) -> None:
-        matches: list[dict] = []
-        try:
-            for cw in _chunked(grp["coarse"]):
-                for pw in _chunked(grp["precise"]):
-                    async with gate:
-                        r = await _call_model(
-                            task="timeline-precision", model=timeline_model, backend=timeline_backend,
-                            schema=schemas.TIMELINE_PRECISION_MATCH, effort=post_effort,
-                            prompt=prompts.build_timeline_precision_prompt(
-                                grp["month"], [grp["coarse"][i] for i in cw],
-                                [grp["precise"][j] for j in pw]),
-                            detail=grp["month"], vault=vault)
-                    for m in r.parsed.get("matches") or []:
-                        if (isinstance(m, dict) and _valid_index(m.get("coarse"), len(cw))
-                                and _valid_index(m.get("precise"), len(pw))):
-                            matches.append({"coarse": cw[m["coarse"]], "precise": pw[m["precise"]]})
-        except model_client.CALL_FAILURES:
-            return   # leave the month untouched rather than risk a bad fold
-        timeline.apply_precision_matches(vault, grp, matches)
-
-    if not out.get("spending_limit"):
-        await asyncio.gather(*(_precision(grp) for grp in timeline.month_precision_groups(vault)))
+    if not _stage_stop(vault, out):
+        await _timeline_dedup_pass(vault, out, timeline_model, timeline_backend, post_effort)
     n_dates, n_events = timeline.rebuild_timeline(vault, quiet=True)
     _say(f"   timeline.md · {n_dates} date{'s' if n_dates != 1 else ''}, "
          f"{n_events} event{'s' if n_events != 1 else ''}")
