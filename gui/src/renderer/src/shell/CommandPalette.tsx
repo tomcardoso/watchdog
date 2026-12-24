@@ -2,12 +2,14 @@
 
 import { Command } from 'cmdk'
 import {
-  Activity, BookOpenText, CalendarRange, Compass, FilePlus2, Files, FolderOpen, House, Link2, ListChecks,
+  Activity, BookOpenText, CircleHelp, CalendarRange, Compass, FilePlus2, Files, FolderOpen, House, Link2, ListChecks,
   MessageSquareText, Moon, Network, Plus, Search, Settings, Shapes, Sun, Target, ScanSearch } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { typeMeta } from '@renderer/lib/entityTypes'
 import { useRpc } from '@renderer/lib/rpc'
 import { Route, useApp } from '@renderer/lib/store'
+import { findGuide } from '@shared/guide'
+import guide from 'virtual:guide'
 
 export function CommandPalette() {
   const { paletteOpen, setPalette, project, navigate, openAdd, setProject, setTheme } = useApp()
@@ -16,6 +18,7 @@ export function CommandPalette() {
   const { data: entities } = useRpc('vault.entities', vault && paletteOpen ? { vault } : null)
   const { data: documents } = useRpc('vault.documents', vault && paletteOpen ? { vault } : null)
   const { data: projects } = useRpc('projects.list', paletteOpen ? {} : null)
+  const help = useMemo(() => findGuide(guide, q), [q])
   if (!paletteOpen) return null
 
   const close = () => {
@@ -70,6 +73,18 @@ export function CommandPalette() {
                 <MessageSquareText />
                 Ask Claude: “{query}”
               </Command.Item>
+            </Command.Group>
+          )}
+          {/* Chosen by the words typed, not cmdk's letter matching, so they are always drawn. */}
+          {help.length > 0 && (
+            <Command.Group heading="In the guide" forceMount>
+              {help.map((s) => (
+                <Command.Item key={s.url} value={`guide ${s.url}`} forceMount onSelect={() => { close(); void window.watchdog.shell.openExternal(s.url) }}>
+                  <CircleHelp />
+                  <span className="truncate">{s.heading}</span>
+                  <span className="hint">{s.page} · opens in your browser</span>
+                </Command.Item>
+              ))}
             </Command.Group>
           )}
           {project && (

@@ -3,7 +3,7 @@
 
 import { AddDocumentsButton } from '@renderer/components/EngineWait'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Archive, ArrowDown, ArrowUp, CheckSquare, Copy, Files, FileText, LayoutGrid, List as ListIcon, RotateCw, Search, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, CheckSquare, Copy, Files, FileText, LayoutGrid, List as ListIcon, ListFilter, RotateCw, Search, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DocThumb } from '@renderer/components/DocThumb'
 import { Button, Callout, Empty, ErrorNote, Segmented, Skeleton, useDebounced } from '@renderer/components/ui'
@@ -148,6 +148,7 @@ export default function DocumentsView() {
   const [dupOnly, setDupOnly] = useState(false)
   const [bgOnly, setBgOnly] = useState(false)
   const [showCopies, setShowCopies] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   // The documents ticked for Keep as background; null when not choosing.
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [saving, setSaving] = useState(false)
@@ -224,6 +225,7 @@ export default function DocumentsView() {
   const behind = matching.length - fold.rows.length
 
   const filtered = !!(q || type || skill || fileType || dupOnly || bgOnly)
+  const narrowed = [type, skill, fileType, dupOnly, bgOnly].filter(Boolean).length
   const clear = () => {
     setFilter('')
     setType('')
@@ -373,6 +375,19 @@ export default function DocumentsView() {
                   ))}
                 </select>
                 <Button size="sm" variant="ghost" icon={dir === 1 ? ArrowUp : ArrowDown} tip={dir === 1 ? 'Ascending' : 'Descending'} onClick={() => setDir((d) => (d === 1 ? -1 : 1))} />
+                <button className="docs-toggle" aria-expanded={filtersOpen} aria-pressed={narrowed > 0} onClick={() => setFiltersOpen((v) => !v)}>
+                  <ListFilter />
+                  Filters{narrowed ? ` (${narrowed})` : ''}
+                </button>
+                <button className="docs-toggle" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}>
+                  <CheckSquare />
+                  Select
+                </button>
+                {filtered && (
+                  <Button size="sm" variant="ghost" onClick={clear}>
+                    Clear filters
+                  </Button>
+                )}
                 <span className="spacer" />
                 <Segmented
                   value={layout}
@@ -383,7 +398,7 @@ export default function DocumentsView() {
                   ]}
                 />
               </div>
-              <div className="docs-facets">
+              {filtersOpen && <div className="docs-facets">
                 <select className={'select' + (type ? ' active' : '')} value={type} onChange={(e) => setType(e.target.value)} aria-label="Document type">
                   <option value="">All document types</option>
                   {facets.types.map((t) => (
@@ -420,16 +435,7 @@ export default function DocumentsView() {
                     Background only ({bgCount})
                   </button>
                 )}
-                <button className="docs-toggle" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}>
-                  <CheckSquare />
-                  Select
-                </button>
-                {filtered && (
-                  <Button size="sm" variant="ghost" onClick={clear}>
-                    Clear filters
-                  </Button>
-                )}
-              </div>
+              </div>}
             </div>
 
             {rows.length === 0 ? (
