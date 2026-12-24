@@ -21,7 +21,7 @@ top:
                    "superseded_at", "split_by", "split_at"}],
        "evaluated": {"<from>|<to>": [key, ...]}}
 
-  Until D509 the finalizer model grouped different wordings of one relationship after each run and
+  Until D510 the finalizer model grouped different wordings of one relationship after each run and
   code recorded the groups here. Nothing adds a group now; the ones an investigation holds are still
   shown under their canonical label, and the reporter can still split one (`split`). `evaluated`
   belonged to that pass and is no longer read. Ids follow the merge log to the record that absorbed

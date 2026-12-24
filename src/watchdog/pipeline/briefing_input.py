@@ -1,4 +1,4 @@
-"""What the briefing is given besides the new documents, and how a large batch is read (D507).
+"""What the briefing is given besides the new documents, and how a large batch is read (D508).
 
 A briefing used to see its own batch and the titles of what was there before, so it could say what
 the new documents contain but never what they change. This module gathers, with no model call:

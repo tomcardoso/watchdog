@@ -166,7 +166,7 @@ def test_the_recheck_in_the_sample_answers_from_the_story(added):
 
 
 def test_the_story_so_far_in_the_sample(added):
-    """D508: the run rewrites it with the new documents, and it can be written on request."""
+    """D509: the run rewrites it with the new documents, and it can be written on request."""
     from tests.gui_support import call
     vault = added["vault"]
     s = call("vault.summary", vault=str(vault))["story"]
@@ -182,7 +182,7 @@ def test_the_story_so_far_in_the_sample(added):
 
 
 def test_an_entity_summary_on_request_in_the_sample(added):
-    """D509: a run leaves out those who matter less, and the reporter can ask for one."""
+    """D510: a run leaves out those who matter less, and the reporter can ask for one."""
     from tests.gui_support import call, call_error
     vault = added["vault"]
     assert call("vault.entity", vault=str(vault), id="nadia-ferreira")["synthesis"] is None

@@ -194,7 +194,7 @@ STALE_NOTICES = {
 
 def stale_notice(synthesis: dict | None) -> str | None:
     """The warning for a summary written before its record changed, or before documents that name it
-    were added (`synthesis_bundle.mark_behind`, D509), or None."""
+    were added (`synthesis_bundle.mark_behind`, D510), or None."""
     if not isinstance(synthesis, dict):
         return None
     if synthesis.get("stale"):
