@@ -136,7 +136,7 @@ export function DoctorPanel() {
 }
 
 /** Conversations and run output of investigations deleted before Watchdog removed them with the
- * folder (D503). Shown only when there are any. */
+ * folder (D504). Shown only when there are any. */
 function Leftovers() {
   const q = useRpc('projects.leftovers', {})
   const [busy, setBusy] = useState(false)

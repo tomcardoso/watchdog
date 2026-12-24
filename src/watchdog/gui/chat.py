@@ -173,7 +173,7 @@ def build_options(session: "Session", can_use_tool):
 # session pages (the edit hook below refuses anything else), the web for research (each fetch asks
 # unless the research command pre-approves it), a to-do list, and Skill, which a command uses to
 # hand over to another (`/watchdog-query` suggests `/watchdog-wiki`). No Grep: it would search the
-# reporter's own notes, so Watchdog's `find_text` takes its place (D505).
+# reporter's own notes, so Watchdog's `find_text` takes its place (D506).
 SESSION_TOOLS = ("Read", "Glob", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
                  "TodoWrite", "Skill")
 
@@ -302,7 +302,7 @@ def _vault_only_edits(vault: Path):
 
 
 def _private_reads(vault: Path):
-    """Keeps the reporter's own notes out of what Read returns (D505). A failure refuses the read."""
+    """Keeps the reporter's own notes out of what Read returns (D506). A failure refuses the read."""
     async def hook(input_data, tool_use_id, context):
         from watchdog import private_notes
         tool_input = input_data.get("tool_input") or {}
@@ -478,7 +478,7 @@ class Session:
         self.messages: list[dict] = []
         self.sdk_session_id: str | None = None
         # The id Claude Code files its transcript under, known from the start of the first turn, so
-        # a conversation stopped before any answer can still have it deleted (D503).
+        # a conversation stopped before any answer can still have it deleted (D504).
         self.transcript_id: str | None = None
         self.client = None
         self.lock: asyncio.Lock | None = None
@@ -736,7 +736,7 @@ class ChatManager:
 
     def save(self, s: Session) -> None:
         """Write the conversation, readable only by its owner, in a folder only they can open:
-        it holds the reporter's questions and what the documents say (D503)."""
+        it holds the reporter's questions and what the documents say (D504)."""
         from watchdog.pipeline.json_io import write_private_json
         try:
             d = chats_dir()
