@@ -64,12 +64,17 @@ export function ModelPicker({ value, onChange, models, emptyLabel = 'Use the def
     const close = (e: MouseEvent) => {
       if (!pop.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false)
     }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation() // the dialog behind stays open
+      setOpen(false)
+      btn.current?.focus()
+    }
     window.addEventListener('mousedown', close)
-    window.addEventListener('keydown', esc)
+    window.addEventListener('keydown', esc, true)
     return () => {
       window.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', esc)
+      window.removeEventListener('keydown', esc, true)
     }
   }, [open])
 
@@ -91,6 +96,7 @@ export function ModelPicker({ value, onChange, models, emptyLabel = 'Use the def
     onChange(v)
     setOpen(false)
     setQ('')
+    btn.current?.focus()
   }
 
   return (

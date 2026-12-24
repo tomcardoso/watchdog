@@ -8,6 +8,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { removeTestFolder } from './cleanup'
 
+/** A proxy that isn't there: saving a key asks its provider whether it works, and a test must not. */
+export const OFFLINE = Object.fromEntries(['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].flatMap((n) => [[n, 'http://127.0.0.1:9'], [n.toLowerCase(), 'http://127.0.0.1:9']]).concat([['NO_PROXY', ''], ['no_proxy', '']]))
+
 const python = process.env.WATCHDOG_PYTHON ?? 'python3'
 const repoSrc = resolve(__dirname, '..', '..', 'src')
 
@@ -31,7 +34,7 @@ export async function withSample(run: (s: Sample) => Promise<void>, opts: { widt
     const slug = Object.keys(JSON.parse(readFileSync(join(home, '.watchdog', 'projects.json'), 'utf8')))[0]
     const app = await electron.launch({
       args: [resolve(__dirname, '..'), '--no-sandbox'],
-      env: { ...process.env, HOME: home, USERPROFILE: home, WATCHDOG_USER_DATA: join(home, 'user-data'), WATCHDOG_PYTHON: python, WATCHDOG_SRC: repoSrc }
+      env: { ...process.env, ...OFFLINE, HOME: home, USERPROFILE: home, WATCHDOG_USER_DATA: join(home, 'user-data'), WATCHDOG_PYTHON: python, WATCHDOG_SRC: repoSrc }
     })
     try {
       const page = await app.firstWindow()
