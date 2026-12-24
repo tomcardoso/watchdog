@@ -339,7 +339,7 @@ def run_totals(calls: list[dict]) -> dict:
 
 def only_local_models(vault: Path) -> bool:
     """Whether every model call recorded for the investigation went to a self-hosted model, so none
-    of its text has been sent to an AI provider (D506). False with no calls recorded: there is then
+    of its text has been sent to an AI provider (D507). False with no calls recorded: there is then
     nothing to show the reporter chose to keep it that way."""
     from watchdog.model_client import provider_for_backend
     from watchdog.pipeline.orchestrate import usage_files
