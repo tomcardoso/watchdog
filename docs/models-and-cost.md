@@ -281,7 +281,8 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 
 | Field | Default | What it controls |
 |---|---|---|
-| Save to the Wayback Machine | off | Also submits every web source you keep in Ask Claude or save with **Fetch Links** to the Internet Archive's [Wayback Machine](https://web.archive.org), and records the snapshot's address, giving you a citable copy if the original changes. Best-effort; it never blocks a download. |
+| Tell websites Watchdog is downloading | off | Off, a site Watchdog downloads from sees an ordinary web browser. On, it sees Watchdog's name and a link to its project page. Either way the visit comes [from your own connection](using-watchdog.md#what-the-site-can-see). |
+| Save to the Wayback Machine | off | Also submits every web source you keep in Ask Claude or save with **Fetch Links** to the Internet Archive's [Wayback Machine](https://web.archive.org), and records the snapshot's address, giving you a citable copy if the original changes. The copy is public and dated, so anyone can see that the page was saved. Best-effort; it never blocks a download. |
 | Wayback access key / secret key | *(unset)* | A free pair from [archive.org/account/s3.php](https://archive.org/account/s3.php). Stored encrypted, like your API keys, and used only by Watchdog itself: when it downloads sources, and when you ask Claude to save a page to the Wayback Machine, which it does through Watchdog without ever seeing the keys. |
 
 ### Verification

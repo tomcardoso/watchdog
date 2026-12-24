@@ -635,6 +635,19 @@ SETTINGS = {
         "default": "BAAI/bge-reranker-base",
     },
     # ── Web archiving ─────────────────────────────────────────────────────────
+    "identify_downloads": {
+        "short": "Tell websites that Watchdog is downloading (default: false)",
+        "help": (
+            "A website's log records the program behind each visit. Off, a page Watchdog downloads\n"
+            "  or a register it queries sees an ordinary web browser. On, it sees Watchdog's name and\n"
+            "  a link to its project page, which is more open but tells the site's owner that an\n"
+            "  investigative tool is reading it. Either way the visit comes from your own internet\n"
+            "  connection, so the site sees your network's address.\n"
+            "  Default: false."
+        ),
+        "type": "bool",
+        "default": False,
+    },
     "wayback_save": {
         "short": "Also save each web source to the Wayback Machine (default: false)",
         "help": (
@@ -785,8 +798,8 @@ SECTIONS = [
      ["dup_threshold", "shingle_size"]),
     ("Search", "Local semantic search over the source corpus.",
      ["embed_model", "rerank_model"]),
-    ("Web archiving", "Optionally save web sources to the Wayback Machine.",
-     ["wayback_save", "wayback_access_key", "wayback_secret_key"]),
+    ("Web archiving", "How Watchdog appears to the sites it downloads from, and saving web sources to the Wayback Machine.",
+     ["identify_downloads", "wayback_save", "wayback_access_key", "wayback_secret_key"]),
     ("Verification", "How your checks of individual facts are recorded.",
      ["reporter_name"]),
     ("Conversations", "How much one conversation with Claude may cost.",

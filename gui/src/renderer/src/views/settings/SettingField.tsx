@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
   rerank_model: 'Reranker model',
   chew_workers: 'Pre-processing workers',
   preprocess_timeout: 'PDF repair timeout',
+  identify_downloads: 'Tell websites Watchdog is downloading',
   wayback_save: 'Save to the Wayback Machine',
   reporter_name: 'Your name',
   ask_cost_limit_usd: 'Ask Claude spending limit'

@@ -4,7 +4,7 @@
 import { Archive, ArrowLeft, BookOpen, ExternalLink, FileText, FolderOpen, History, Link2, MessageSquare, MoreHorizontal, Quote, Users, ListChecks, Info, StickyNote } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
-import { Badge, Button, Callout, Dropdown, ErrorNote, Skeleton, TabPanel, Tabs } from '@renderer/components/ui'
+import { Badge, Button, Callout, Dropdown, ErrorNote, Modal, Skeleton, TabPanel, Tabs } from '@renderer/components/ui'
 import { FileHistoryModal } from '@renderer/components/FileHistory'
 import { fmtDate, plural } from '@renderer/lib/format'
 import { fmtDuration } from '@renderer/lib/media'
@@ -41,7 +41,7 @@ function Original({ d, abs, target, onOpen, onSearchText }: { d: DocumentDetail;
     return (
       <div className="pdf-viewer">
         <div className="pdf-toolbar">
-          <span className="pdf-pagelabel">Saved web page, shown without scripts</span>
+          <span className="pdf-pagelabel">Saved web page, shown without scripts or anything from the internet</span>
           <span className="spacer" />
           <Button size="sm" icon={ExternalLink} onClick={onOpen}>Open original</Button>
         </div>
@@ -115,6 +115,8 @@ export default function DocumentView() {
   const title = d ? d.title || d.filename : ''
   const hasViewer = !!d && (d.ext === 'pdf' || d.pages.length > 0)
 
+  const [askOpen, setAskOpen] = useState(false)
+
   const jump = useCallback((t: Omit<JumpTarget, 'nonce'>) => setTarget({ ...t, nonce: Math.random() }), [])
 
   const counts = useMemo(() => ({ facts: d?.facts.length ?? 0, entities: d?.entities.length ?? 0 }), [d])
@@ -132,8 +134,11 @@ export default function DocumentView() {
     const bits = [`“${title}”`, d.filename + (d.date_of_document ? `, dated ${fmtDate(d.date_of_document)}` : ''), d.source ? `obtained from ${d.source}` : null, `SHA-256 ${d.sha.slice(0, 12)}`].filter(Boolean)
     void navigator.clipboard.writeText(bits.join('; ')).then(() => toast({ kind: 'success', title: 'Citation copied' }))
   }
-  const openOriginal = () => {
+  const isWebPage = !!d && ['html', 'htm', 'xhtml'].includes(d.ext)
+  const openOriginal = (sure = false) => {
     if (!abs) return
+    if (isWebPage && !sure) return setAskOpen(true)
+    setAskOpen(false)
     void window.watchdog.shell.openPath(abs).then((err) => err && toast({ kind: 'error', title: 'Could not open the file', body: err }))
   }
 
@@ -144,6 +149,21 @@ export default function DocumentView() {
 
   return (
     <div className="docv">
+      {askOpen && (
+        <Modal
+          open
+          onClose={() => setAskOpen(false)}
+          title="Open this page in your browser?"
+          footer={
+            <>
+              <Button autoFocus onClick={() => setAskOpen(false)}>Cancel</Button>
+              <Button variant="primary" onClick={() => openOriginal(true)}>Open in browser</Button>
+            </>
+          }
+        >
+          Your browser may load images from the site this page came from and run the page’s scripts, so the site’s owner could see that someone is looking at it. Here in Watchdog the page loads nothing from the internet.
+        </Modal>
+      )}
       <header className="docv-head">
         <div className="docv-titlerow">
           <div className="grow" style={{ minWidth: 280 }}>
@@ -178,7 +198,7 @@ export default function DocumentView() {
               align="right"
               trigger={(open) => <Button size="sm" icon={MoreHorizontal} tip="More actions" onClick={open} />}
               items={[
-                { label: 'Open original', icon: ExternalLink, onClick: openOriginal, disabled: !abs },
+                { label: 'Open original', icon: ExternalLink, onClick: () => openOriginal(), disabled: !abs },
                 { label: 'Show in folder', icon: FolderOpen, onClick: () => abs && void window.watchdog.shell.showItemInFolder(abs), disabled: !abs },
                 { label: 'Open in Obsidian', icon: BookOpen, onClick: () => void openNote(), disabled: !d.note },
                 { separator: true, label: '' },
@@ -195,7 +215,7 @@ export default function DocumentView() {
         <Group orientation="horizontal" id="docv-split">
           <Panel id="original" defaultSize="56%" minSize="28%">
             <div className="docv-pane-left">
-              <Original d={d} abs={abs} target={target} onOpen={openOriginal} onSearchText={searchText} />
+              <Original d={d} abs={abs} target={target} onOpen={() => openOriginal()} onSearchText={searchText} />
             </div>
           </Panel>
           <Separator className="docv-sep" />
