@@ -25,7 +25,6 @@ export type Route =
   // `prompt` waiting in it.
   | { view: 'ask'; session?: string; prompt?: string; about?: About }
   | { view: 'context'; session?: string; start?: boolean }
-  | { view: 'research'; session?: string }
   | { view: 'activity'; job?: string; tab?: string }
   | { view: 'settings'; tab?: string }
 

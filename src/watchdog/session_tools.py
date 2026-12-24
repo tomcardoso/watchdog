@@ -16,7 +16,7 @@ backend and appear to Claude as `mcp__watchdog__<name>`:
 - `check_citations`   check the fact citations on saved pages
 - `check_vault`       the investigation's records, notes and links checked against each other
 - `research_seen`     the source addresses the investigation already has or is waiting to download
-- `research_queue`    add sources to the web-research download list (/watchdog-research)
+- `research_queue`    add sources to the list of web sources to keep
 - `read_background`   one background file's text, converted as a document is (/watchdog-context)
 - `timeline`          rebuild `timeline.md` from the stored events
 - `write_entity`      store a refreshed summary of one entity (/watchdog-entity)
@@ -787,7 +787,7 @@ def _fetch_text(url: str, sleep=None) -> dict:
             raise ToolError(str(e).removeprefix("refused: ").capitalize() + ".")
     if not _is_text(content_type):
         raise ToolError(f"The address returned {content_type or 'a file'}, not text. To keep a file "
-                        "(a PDF, a spreadsheet), the reporter can queue it in Web research or add it "
+                        "(a PDF, a spreadsheet), queue its address with research_queue, or the reporter can add it "
                         "to the documents.")
     text = body.decode("utf-8-sig", errors="replace")
     records = None
@@ -1065,17 +1065,17 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
         "not downloaded yet. Don't queue these again.",
         {"type": "object", "properties": {}, "additionalProperties": False}),
     "research_queue": (
-        "Add sources to the web-research download list. Sources already on the list stay there, "
+        "Put web sources on the list the reporter can keep. Sources already on the list stay there, "
         "including other conversations'. Returns JSON: which were added, already queued, already "
         "captured by the investigation, or refused, and how many wait in all. Nothing is downloaded; "
-        "the reporter does that from Web research.",
+        "the reporter does that above the conversation.",
         {"type": "object", "properties": {
             "sources": {"type": "array", "items": {"type": "object", "properties": {
                 "url": {**_STR, "description": "The full http:// or https:// address."},
                 "title": _STR,
                 "source_type": {**_STR, "description": "official-registry, court-record, government, news, "
                                                        "trade-press, blog, forum or social."},
-                "relevance": {**_STR, "description": "One sentence: why this source matters to the mission."},
+                "relevance": {**_STR, "description": "One sentence: why this source matters to the question."},
             }, "required": ["url", "title", "source_type", "relevance"], "additionalProperties": False}},
             "remove": {"type": "array", "items": _STR,
                        "description": "Addresses queued earlier in this conversation to take back."},

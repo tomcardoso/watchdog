@@ -780,6 +780,13 @@ def check_citations(vault: str) -> dict:
     return citations.check_vault(require_vault(vault))
 
 
+@method("vault.checkRecords")
+def check_records(vault: str) -> dict:
+    """The investigation's integrity check (`watchdog/health.py`) for the reporter. Changes nothing."""
+    from watchdog import health
+    return health.for_reporter(require_vault(vault))
+
+
 @method("vault.diagnosticsReport")
 def diagnostics_report(vault: str) -> dict:
     """The content-free diagnostics report as Markdown, to show in full before it is saved

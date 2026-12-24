@@ -17,7 +17,7 @@ from watchdog.vault_paths import incoming_dir, is_set_aside
 TEMPLATES_DIR = Path(__file__).parent / "templates" / "vault"
 
 # What a session may write with Claude Code's file tools: its own pages and nothing else in the
-# vault (the web-research worklist only through `research_queue`, D460). Everything else belongs to the pipeline or to
+# vault (the list of web sources only through `research_queue`, D460). Everything else belongs to the pipeline or to
 # Claude Code's own setup (`.claude/`, `.mcp.json`), which a session that could write it could use to
 # run commands at the next session's start (D304). The app's edit hook (`gui/chat.py`) enforces this
 # list in code; the `Edit(...)` rules below only spare the reporter a prompt for these paths.
@@ -39,8 +39,7 @@ def _edit_rule(entry: str) -> str:
 # sources to download, and edits to the paths above.
 # The tools that write (timeline, write_entity, watchlist_add, contradiction_add) ask the reporter
 # every time (D304). WebSearch / WebFetch are deliberately NOT here: they make outbound requests, so
-# the watchdog-research skill's own `allowed-tools` pre-approves them only while it is active
-# (#186, D45). File-permission checks only match Edit(path) rules, which cover every file-editing
+# the app asks once per conversation, and again for each new site (D506). File-permission checks only match Edit(path) rules, which cover every file-editing
 # tool, Write included.
 SESSION_PERMISSIONS = [
     *(f"mcp__watchdog__{name}" for name in (

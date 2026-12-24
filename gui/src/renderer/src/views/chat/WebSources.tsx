@@ -1,23 +1,15 @@
-// Web research: a Claude Code session that queues sources, then a deterministic download into
-// incoming/.
+// Sources Claude found on the web and offered to keep (D506): a strip above the conversation. Kept
+// sources are downloaded into incoming/ and added like any other document, which is the only way
+// anything from the web becomes part of the investigation.
 
-import { AlertTriangle, Download, ExternalLink, Globe, Inbox, RotateCw, X } from 'lucide-react'
+import { AlertTriangle, Download, ExternalLink, Globe, RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
-import { Badge, Button, Callout } from '@renderer/components/ui'
+import { Badge, Button } from '@renderer/components/ui'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
 import { startJob, waitForJob } from '@renderer/lib/jobs'
 import { investigationName, isElsewhere, switchTo } from '@renderer/lib/investigation'
 import { plural } from '@renderer/lib/format'
 import { navigate, toast, useApp } from '@renderer/lib/store'
-import ChatWorkspace, { WorkspaceApi } from './ChatWorkspace'
-
-const STEPS = [
-  'Proposes a research mission from the investigation’s open gaps and leads.',
-  'Confirms the question, and how wide to cast the net: quick, standard or deep.',
-  'Researches in rounds, checking in with you between each.',
-  'Queues every source it keeps, with a reliability tag and why it matters.',
-  'Writes a research memo, saved to Reports.'
-]
 
 function useDownload() {
   const [busy, setBusy] = useState(false)
@@ -62,9 +54,9 @@ function why(error: string): string {
   return 'it couldn’t be fetched'
 }
 
-function Strip({ api }: { api: WorkspaceApi }) {
+export function WebSources({ live }: { live: boolean }) {
   const vault = useApp((s) => s.project!.path)
-  const q = useRpc('research.status', { vault }, { refetchInterval: api.live ? 4000 : false })
+  const q = useRpc('research.status', { vault }, { refetchInterval: live ? 4000 : false })
   const dl = useDownload()
   const [open, setOpen] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -74,10 +66,10 @@ function Strip({ api }: { api: WorkspaceApi }) {
   if (!all.length) return null
   // Sources that failed stay queued so they can be tried again (D346); they are shown as failed,
   // with the reason, never as still waiting to download.
-  const remove = async () => {
+  const remove = async (urls: string[]) => {
     setRemoving(true)
     try {
-      await call('research.dismiss', { vault, urls: failed.map((s) => s.url) })
+      await call('research.dismiss', { vault, urls })
       invalidate('research.status')
     } catch (e) {
       toast({ kind: 'error', title: 'Could not remove them', body: errorMessage(e) })
@@ -89,15 +81,16 @@ function Strip({ api }: { api: WorkspaceApi }) {
     <div className="chat-strip">
       {fresh.length > 0 && (
         <div className="row" style={{ gap: 10 }}>
-          <Inbox style={{ width: 16, height: 16, color: 'var(--text-3)' }} />
+          <Globe style={{ width: 16, height: 16, color: 'var(--text-3)' }} />
           <button className="chat-strip-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {plural(fresh.length, 'source')} queued
+            {plural(fresh.length, 'source')} from the web
           </button>
-          <span className="faint" style={{ fontSize: 'var(--fs-sm)' }}>Nothing is downloaded until you say so.</span>
+          <span className="faint" style={{ fontSize: 'var(--fs-sm)' }}>Kept sources are downloaded, then added like any document.</span>
           <span className="spacer" />
           <Button size="sm" variant="primary" icon={Download} loading={dl.busy} onClick={() => void dl.go(all.length)}>
-            Download {plural(fresh.length, 'source')}
+            Keep {fresh.length === 1 ? 'this source' : 'these sources'}
           </Button>
+          <Button size="sm" variant="ghost" icon={X} loading={removing} onClick={() => void remove(fresh.map((s) => s.url))}>Don’t keep</Button>
         </div>
       )}
       {failed.length > 0 && (
@@ -111,7 +104,7 @@ function Strip({ api }: { api: WorkspaceApi }) {
           {fresh.length === 0 && (
             <Button size="sm" icon={RotateCw} loading={dl.busy} onClick={() => void dl.go(all.length)}>Try again</Button>
           )}
-          <Button size="sm" variant="ghost" icon={X} loading={removing} onClick={() => void remove()}>Remove</Button>
+          <Button size="sm" variant="ghost" icon={X} loading={removing} onClick={() => void remove(failed.map((s) => s.url))}>Remove</Button>
         </div>
       )}
       {open && (
@@ -129,72 +122,12 @@ function Strip({ api }: { api: WorkspaceApi }) {
                   s.relevance && <div className="muted clamp-2" style={{ fontSize: 'var(--fs-sm)' }}>{s.relevance}</div>
                 )}
               </div>
-              {s.source_type && <Badge>{s.source_type}</Badge>}
+              {s.source_type && <Badge>{s.source_type.replace(/-/g, ' ')}</Badge>}
+              <Button size="sm" variant="ghost" icon={X} tip="Leave this one out" disabled={removing} onClick={() => void remove([s.url])} />
             </li>
           ))}
         </ul>
       )}
     </div>
-  )
-}
-
-function Empty({ api }: { api: WorkspaceApi }) {
-  const vault = useApp((s) => s.project!.path)
-  const status = useRpc('research.status', { vault })
-  const [q, setQ] = useState('')
-  const dl = useDownload()
-  const stale = status.data?.queued.filter((s) => !s.failed).length ?? 0
-  return (
-    <div className="chat-empty">
-      <h2>Research the open questions on the web</h2>
-      <p>
-        Seeded by your vault, Claude does bounded web research and queues the sources it finds. When you are ready, Watchdog downloads them, and you add them like any other document, so findings go through the same reading and extraction. Claude never writes vault notes directly. In the session it will:
-      </p>
-      <ol className="chat-steps">
-        {STEPS.map((s, i) => (
-          <li key={i}><span>{i + 1}</span>{s}</li>
-        ))}
-      </ol>
-      {stale > 0 && (
-        <Callout tone="warning" title={`${plural(stale, 'source')} from an earlier session ${stale === 1 ? 'is' : 'are'} queued and not downloaded`} action={<Button size="sm" loading={dl.busy} onClick={() => void dl.go(stale)}>Download now</Button>}>
-          Leaving them queued is fine; they are never discarded.
-        </Callout>
-      )}
-      {status.data && !status.data.wayback_configured && (
-        <Callout tone="info" title="Optional: archive each source on the Wayback Machine" action={<Button size="sm" onClick={() => navigate({ view: 'settings', tab: 'web-archiving' })}>Open Settings</Button>}>
-          With free archive.org keys, every source you find is also saved to the Internet Archive and its snapshot link recorded.
-        </Callout>
-      )}
-      <div className="chat-seed">
-        <label className="field-label" htmlFor="seed">Research question (optional)</label>
-        <textarea id="seed" className="textarea" rows={2} value={q} placeholder="Leave blank to let Claude propose one from the investigation" onChange={(e) => setQ(e.target.value)} />
-        <div className="row" style={{ gap: 8 }}>
-          <Button variant="primary" icon={Globe} loading={api.busy} onClick={() => void api.begin(q.trim() ? `/watchdog-research ${q.trim()}` : '/watchdog-research')}>
-            Start research
-          </Button>
-          <span className="faint" style={{ fontSize: 'var(--fs-sm)' }}>Sessions run on the Claude you are signed in with. Exit with End session; queued sources stay queued.</span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-export default function ResearchView() {
-  const project = useApp((s) => s.project)
-  const route = useApp((s) => s.route)
-  if (!project) return null
-  const r = route.view === 'research' ? route : { view: 'research' as const }
-  return (
-    <ChatWorkspace
-      key={project.slug}
-      view="research"
-      modes={['research']}
-      mode="research"
-      title="Web research"
-      placeholder="Reply to Claude, or add a direction for the research…"
-      session={r.session}
-      empty={(api) => <Empty api={api} />}
-      strip={(api) => <Strip api={api} />}
-    />
   )
 }

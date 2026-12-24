@@ -208,3 +208,16 @@ def test_no_command_tells_a_session_to_read_the_registry_files():
         text = f.read_text(encoding="utf-8")
         assert ".watchdog/registry/entities.json" not in text and ".watchdog/registry/manifest.json" not in text, f.name
         assert ".watchdog/registry/documents.json" not in text, f.name
+
+
+def test_the_app_shows_only_what_is_damaged_in_plain_words(demo_build, tmp_path):
+    from tests.demo_support import copy_demo
+    vault, _home = copy_demo(demo_build[0], tmp_path / "copy")
+    before = {p["kind"] for p in health.for_reporter(vault)["problems"]}
+    note = next((vault / "documents").glob("*.md"))
+    note.unlink()
+    report = health.for_reporter(vault)
+    missing = next(p for p in report["problems"] if p["kind"] == "missing_notes")
+    assert "missing_notes" not in before and missing["count"] == 1
+    assert note.stem in missing["examples"][0] and "Rebuild notes" in missing["fix"]
+    assert report["checked"]["documents"] > 0

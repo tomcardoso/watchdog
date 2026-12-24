@@ -218,12 +218,14 @@ def test_a_first_question_closed_partway_can_be_reopened(live, monkeypatch):
     manager = chat.ChatManager()
     with MockAPI([["WebSearch", {"query": "pier nine"}]]) as api:
         monkeypatch.setenv("ANTHROPIC_BASE_URL", api.url)
-        sid = manager.start(vault, "ask", None, "Who signed the Pier Nine lease?")["session"]
+        sid = manager.start(vault, "ask", None, "Who signed the Pier Nine lease?\n- Marlowe\n- Pike")["session"]
         end = time.time() + 90
         while not manager.sessions[sid].asked and time.time() < end:
             time.sleep(0.1)
         assert manager.sessions[sid].asked, manager.sessions[sid].messages
         manager.close(sid)
+        # A pasted list reaches Claude as a list, inside the command (D504).
+        assert "Pier Nine lease?\\n- Marlowe\\n- Pike" in json.dumps(api.bodies)
         saved = manager.load(sid)
         assert saved["sdk_session_id"]
         before = len(api.bodies)

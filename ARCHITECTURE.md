@@ -35,8 +35,7 @@ reporter's understanding and is not the product in itself.
 - **Two runtimes.** The document pipeline (`chew`, `dig`, `bark`) is Python run by the app's
   worker process; its single-shot, schema-bound calls go through a provider-agnostic `model_client`, so each stage can
   run on Claude, OpenAI, DeepSeek, Gemini, OpenRouter or a local model (D37, D94, D139). The
-  investigation layer (`/watchdog-query`, `-surface`, `-wiki`, `-entity`, `-context`, `-health`,
-  `-request`, `-research`) runs inside Claude Code as interactive sessions and is not portable: Claude Code is
+  investigation layer (`/watchdog-query`, `-surface`, `-request`, `-entity`, `-context`) runs inside Claude Code as interactive sessions and is not portable: Claude Code is
   a hard requirement. "Make it backend-portable" applies to pipeline steps only (D18).
 
 ---
@@ -876,7 +875,7 @@ queries/ wiki/               session-written findings and threads
     notes-stale.json         entities (and `doc:<sha>` document notes, D285) whose notes a mark could not refresh, rendered by the next commit flush (D280)
     processing.log           per-document START/OK/WARN/FAILED lines
     usage/usage-<ts>.json    per-call token/cost/latency records (D50, D86, D132)
-    usage/sessions/usage-<started>-<id>.json  one Ask Claude or Web research session's turns, task `ask`/`research` (D296); never read by the cost estimates
+    usage/sessions/usage-<started>-<id>.json  one Ask Claude session's turns, task `ask` (`research` from versions before D506; D296); never read by the cost estimates
     .processing-lock .write-lock .verification-lock .notes-lock .worth-lock
 ```
 
@@ -962,7 +961,7 @@ only. Every usage record carries the call's own `stop_reason` whatever the setti
 into a folder the reporter chose; `reasoning-clear` deletes the folder. The troubleshooting copy
 leaves it out.
 
-A processing run started with an estimate keeps it (D404): as the `estimate` key of its usage file, and as a `run_estimates` row in the telemetry store under the run's id, with the registry's entity and document counts at the time, so forecast and billed cost can be compared per stage. Every model call, and every Ask Claude or Web research turn (run id `session-<id>`, D296), is also recorded in `~/.watchdog/telemetry.db` (D193): vault path and name,
+A processing run started with an estimate keeps it (D404): as the `estimate` key of its usage file, and as a `run_estimates` row in the telemetry store under the run's id, with the registry's entity and document counts at the time, so forecast and billed cost can be compared per stage. Every model call, and every Ask Claude turn (run id `session-<id>`, D296), is also recorded in `~/.watchdog/telemetry.db` (D193): vault path and name,
 filename, model, tokens, cost. Each file pre-processing finishes adds a `reads` row (D436, `telemetry_db.record_read`, from `preprocess_batch._chew_files`; not the sample's files): outcome, pages, size, wall time, the per-step `timings` as JSON, Docling's device, the OCR engine and platform, the worker counts, and a `chew_id` grouping one reading; never page text. Off with the `telemetry` setting; deleting an investigation with its folder removes its rows
 (D247).
 
@@ -998,8 +997,7 @@ and Edit there are, and `research_queue`, which only adds to the web-research wo
 submits a page to the Wayback Machine with the archive.org keys, which stay in the backend (D341),
 and asks too (D345); `fetch_data` writes nothing either, returns a public address's response as sent
 (through the research fetcher's public-host and redirect checks, in parts, a 429 or 503 retried) for
-querying open-data APIs that WebFetch would summarize, and asks per host, except in Web research,
-where it is pre-approved with WebSearch and WebFetch (D434). Each tool set is bound to the session's
+querying open-data APIs that WebFetch would summarize, and asks under the web rules of §14 (D434, D506). Each tool set is bound to the session's
 vault and takes no folder, project or outside file; the writers call the library function under
 the registry lock, refuse a vault without folder access, refuse a line break in any value written
 into a line of Markdown (`pipeline/inline_text`), and record a version (`{"kind": "session", "tool":
@@ -1216,10 +1214,9 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   the key), in the vault's usage files and `telemetry.db`.
 - **Record skills (D21).** Global: the package's `skills/records/` plus `~/.watchdog/skills/records/`
   (user skills override by name). Read directly, never copied into a vault.
-- **Claude Code commands.** `/watchdog-context`, `-entity`, `-query`, `-surface`, `-wiki`, `-health`,
-  `-request`, `-research`, copied into each vault by `projects-new`, `refresh-claude-setup` and
+- **Claude Code commands.** `/watchdog-query`, `-surface`, `-request`, `-entity`, `-context`, copied into each vault by `projects-new`, `refresh-claude-setup` and
   before every conversation (`vault.install_commands`, which also removes a `watchdog-*` command no
-  longer shipped, D354). `/watchdog-query` can call the
+  longer shipped, D354; one of the three retired in D506, typed or in an older chat, runs as a query). `/watchdog-query` can call the
   `search` tool as a semantic lane (D44, D299).
 
 **Data sent per call.** Chew makes none of these calls. A stage on the `local` backend sends the
@@ -1246,16 +1243,21 @@ same content to the user's own model server; every other backend sends it to tha
 
 ---
 
-## 14. Web research
+## 14. Web sources
 
-**Code:** `pipeline/research.py`, `pipeline/capture.py`, `ops/research.py`.
-**Skill:** `skills/watchdog-research.md`.
+**Code:** `gui/web_access.py`, `pipeline/research.py`, `pipeline/capture.py`, `ops/research.py`.
+**Skill:** `skills/watchdog-query.md`, "Going beyond the vault".
 
-Web research opens a Claude Code session on `/watchdog-research`, which proposes a mission,
-researches in rounds and adds kept sources to `.watchdog/research/queue.tsv` with the session
-tool `research_queue`. The reporter then
-downloads the queued URLs into `incoming/` (the `research-fetch` operation); adding them remains
-the journalist's step (I5).
+Any Ask Claude conversation can look on the web (D506). It keeps web findings apart in its answer and
+offers the sources it relied on with the session tool `research_queue`, which adds them to
+`.watchdog/research/queue.tsv`. The strip above the conversation (`WebSources.tsx`) downloads the
+ones the reporter keeps into `incoming/` (the `research-fetch` operation); adding them remains the
+journalist's step (I5).
+
+- **When it asks (D506).** `web_access` sorts every WebSearch, WebFetch and `fetch_data` call. One
+  yes covers searching, and opening an address the conversation was given: typed by the reporter or
+  returned by a search. An address Claude composed asks once per site, since its text can carry a
+  detail out. A no stands until the reporter's next message. Nothing on the web is pre-approved.
 
 - **The skill curates; Python fetches.** `research.py` validates each URL before connecting
   (http/https, no private or loopback addresses, re-checked on every redirect), caps the body at
@@ -1276,11 +1278,10 @@ the journalist's step (I5).
   `credentials.json`'s `secrets`, encrypted like an API key, and handed only to the `research-fetch`
   and `fetch-links` jobs, which make no model call and so get no provider's key.
 - **`fetch-links`** downloads a given list of links through the same path, without a session.
-- Round summaries go to `briefings/research-<date>-<slug>.md`, never `context.md`. The skill's effort
-  tiers are advisory (they are not settings, D398); only the egress checks are enforced. Web tools are granted by the skill's own
-  `allowed-tools`, not the vault-wide permissions.
+- A long look saves its findings as a page in `queries/` (`save_page`), never `context.md`. Memos the
+  separate Web research screen wrote stay in `briefings/research-*.md`, and Reports still lists them.
 
-See D45–D48.
+See D45–D48, D506.
 
 ---
 
@@ -1410,7 +1411,7 @@ See D45–D48.
   `ops.sample.answers` (the canned model in place of `model_client.acomplete_json`, $0, no auth,
   keys or acknowledgement), pre-processing reads the waiting files from their kept text, a queued
   file without an answer is refused before any call, and only an Ask Claude session opens: the
-  reporter's own question goes to Claude (D426); Web research and setting the context are refused. `sample.tour`
+  reporter's own question goes to Claude (D426); setting the context is refused. `sample.tour`
   reads the sample's registries for what each tour step opens. The tour itself is renderer-only (`gui/src/renderer/src/tour/`): steps are a route plus a
   CSS selector to ring, kept in local storage per viewer; it adds no pipeline behaviour.
 - **Release and updates (D269, D297, D316).** `electron-builder.config.cjs` and `app-release.yml`

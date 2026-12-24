@@ -12,6 +12,7 @@ import {
   Hammer,
   LifeBuoy,
   Link2,
+  ListChecks,
   Network,
   Play,
   RefreshCcw,
@@ -25,7 +26,7 @@ import {
 } from 'lucide-react'
 import { LucideIcon } from 'lucide-react'
 import { ReactNode, useState } from 'react'
-import type { CitationReport, Effort, Estimate, OpName, OpParams, RunOptions } from '@shared/api'
+import type { CitationReport, Effort, Estimate, OpName, OpParams, RecordsReport, RunOptions } from '@shared/api'
 import { Badge, Button, Callout, Field, Modal, Segmented, Skeleton, Switch } from '@renderer/components/ui'
 import { ModelPicker } from '@renderer/components/ModelPicker'
 import { call, errorMessage, invalidate, useRpc } from '@renderer/lib/rpc'
@@ -658,6 +659,53 @@ function CitationsCard() {
   )
 }
 
+// The integrity check (watchdog/health.py), which used to need a conversation to run (D506).
+function RecordsCard() {
+  const vault = useApp((s) => s.project?.path) ?? ''
+  const [report, setReport] = useState<RecordsReport | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    try {
+      setReport(await call('vault.checkRecords', { vault }))
+    } catch (e) {
+      toast({ kind: 'error', title: 'Could not check the records', body: errorMessage(e) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const n = report?.problems.length ?? 0
+  return (
+    <MCard
+      icon={ListChecks}
+      title="Check the records"
+      note={report ? <Badge tone={n ? 'warning' : undefined}>{n ? plural(n, 'kind of problem', 'kinds of problem') : 'Nothing damaged'}</Badge> : undefined}
+      footer={
+        <div className="act-cite-foot">
+          <Button size="sm" loading={busy} onClick={() => void run()}>Check now</Button>
+          {report && (
+            <div className="act-cite-result">
+              <div>
+                Checked {plural(report.checked.documents, 'document')}, {plural(report.checked.entities, 'entity', 'entities')} and {plural(report.checked.saved_pages, 'saved page')}.
+              </div>
+              {report.problems.map((p) => (
+                <div key={p.kind}>
+                  <div style={{ fontWeight: 600 }}>{p.title} ({p.count})</div>
+                  <div className="muted">{p.fix}</div>
+                  {p.examples.map((x) => <div key={x} className="faint selectable" style={{ overflowWrap: 'anywhere' }}>{x}</div>)}
+                  {p.count > p.examples.length && <div className="faint">and {p.count - p.examples.length} more</div>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      }
+    >
+      Compares every record, note and link in the investigation: notes that are missing or that nothing accounts for, links that lead nowhere, and lists that disagree with the records. Nothing is changed, and no model is used.
+    </MCard>
+  )
+}
+
 function RecheckCard() {
   const [open, setOpen] = useState(false)
   return (
@@ -769,6 +817,7 @@ export default function MaintenancePanel() {
           }}
         />
         </Gated>
+        <RecordsCard />
         <CitationsCard />
         <Gated>
           <RecheckCard />

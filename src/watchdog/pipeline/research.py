@@ -1,6 +1,6 @@
-"""Web research capture — the deterministic egress gate for /watchdog-research (D45, I5).
+"""Web source capture — the deterministic egress gate for sources kept in a conversation (D45, D506, I5).
 
-The research skill curates URLs; this module turns each into a sanitized file under `incoming/`,
+A conversation proposes URLs and the reporter keeps them; this module turns each into a sanitized file under `incoming/`,
 so web findings go through chew and dig like any other document.
 
 - **URLs are validated before any connection**: http/https only, and no host that resolves to
@@ -456,7 +456,7 @@ def read_queue_text(vault: Path) -> str | None:
 
 def pending_count(vault: Path) -> int:
     """Count queued URLs not yet tried, the ones the Overview offers to download. A URL whose
-    download failed stays queued for a retry but is not counted (D346): Web research lists it."""
+    download failed stays queued for a retry but is not counted (D346): Ask Claude lists it."""
     text = read_queue_text(vault)
     if not text:
         return 0
@@ -545,7 +545,7 @@ def remove_queued(vault: Path, urls) -> int:
 
 
 # Why a queued URL failed to download, kept beside the queue (D346): `{url: {"error", "attempts",
-# "last"}}`. The queue itself stays a plain TSV; this only lets Web research
+# "last"}}`. The queue itself stays a plain TSV; this only lets the app
 # tell a source never tried from one that failed, so a failure isn't shown as "queued" forever.
 FAILURES_REL = Path(".watchdog") / "research" / "failed.json"
 
