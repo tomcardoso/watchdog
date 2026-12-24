@@ -1503,9 +1503,10 @@ def add_documents(vault: Path, paths: list[str] = (), opts: RunOptions | None = 
     if copied:
         say(f"Copied {copied} file{'s' if copied != 1 else ''} into incoming/; the originals stay "
             f"where they are.")
+    from watchdog.pipeline import originals
     from watchdog.pipeline.preprocess_batch import find_files
     incoming = incoming_dir(vault)
-    if incoming.is_dir() and find_files([incoming]):
+    if incoming.is_dir() and (find_files([incoming]) or originals.stranded(vault)):
         if overlap and can_overlap(vault, opts):
             return _add_while_reading(vault, opts, chew_workers=chew_workers,
                                       chunk_workers=chunk_workers)
