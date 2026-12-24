@@ -19,7 +19,7 @@ ALLOWED_KEYS = {
 }
 MAX_VALUE_LEN = 2000
 # The fields a reporter sets in the app's Edit details form (D381), in the form's order. Every
-# other allowed key is written by Watchdog itself (Web research, Fetch Links) and left as it is.
+# other allowed key is written by Watchdog itself (kept web sources, Fetch Links) and left as it is.
 EDITABLE_KEYS = ("source", "obtained", "notes", "skill", "language")
 
 

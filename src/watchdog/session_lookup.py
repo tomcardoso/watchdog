@@ -6,6 +6,7 @@ source text (`read_page`), and checking an excerpt the session shows the reporte
 
 from __future__ import annotations
 
+import datetime
 import json
 import re
 from pathlib import Path
@@ -188,6 +189,52 @@ def _pages(rows: list, start: int | None, limit: int | None, what: str) -> dict:
     return result
 
 
+# `find_documents`: a listing of more documents than this cuts each summary to `SUMMARY_CHARS`.
+SUMMARY_ROWS = 12
+SUMMARY_CHARS = 400
+
+
+def local_day(stamp) -> str | None:
+    """The day, on this computer, of a UTC time as the records keep it."""
+    try:
+        when = datetime.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (when.astimezone() if when.tzinfo else when).date().isoformat()
+
+
+def briefing_documents(vault: Path, name: str) -> set[str]:
+    """The documents the batch behind a run briefing added (D507): the ones its page lists, or, when
+    it lists none or not all, those added since the briefing before it."""
+    from watchdog.overview import run_briefings
+    stem = Path(str(name).strip().removesuffix(".md")).name
+    runs = run_briefings(vault)
+    at = next((i for i, p in enumerate(runs) if p.stem == stem), None)
+    if at is None:
+        raise LookupError_(f"There is no briefing {name}. Name one as `briefings/<date and time>`.")
+    docs = documents(vault)
+    by_note = {str(r.get("document_note")): sha for sha, r in docs.items() if r.get("document_note")}
+    _, _, listed = runs[at].read_text(encoding="utf-8").partition("\n## Documents added\n")
+    listed = listed.partition("\n## ")[0]
+    heads = re.findall(r"^> \[!summary\]- \[\[([^|\]]+)", listed, flags=re.M)
+    found = {by_note[n] for n in heads if n in by_note}
+    if found and not re.search(r"^And \d+ more", listed, flags=re.M):
+        return found
+
+    def written(p: Path) -> datetime.datetime:
+        return datetime.datetime.strptime(p.stem[:16], "%Y-%m-%d-%H-%M").astimezone()
+    until = written(runs[at]) + datetime.timedelta(minutes=1)
+    since = written(runs[at + 1]) if at + 1 < len(runs) else None
+    for sha, r in docs.items():
+        try:
+            when = datetime.datetime.fromisoformat(str(r.get("ingested_at")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if when.tzinfo and when <= until and (since is None or when > since):
+            found.add(sha)
+    return found
+
+
 def _name_hit(want: str, names: list) -> bool:
     return any(isinstance(n, str) and want in fold(n) for n in names)
 
@@ -267,16 +314,24 @@ def find_entities(vault: Path, name: str | None = None, entity_type: str | None 
 
 def find_documents(vault: Path, name: str | None = None, document_type: str | None = None,
                    date_from: str | None = None, date_to: str | None = None, entity_name: str | None = None,
-                   without_entities: bool = False, start: int | None = None, limit: int | None = None) -> dict:
+                   without_entities: bool = False, start: int | None = None, limit: int | None = None,
+                   added_from: str | None = None, added_to: str | None = None, briefing: str | None = None) -> dict:
     """The investigation's documents matching every filter, oldest first by their own date (undated
-    last): title, file name, type, date, pages, note and how many entities each names."""
+    last), or by when they were added when that is what is asked for: title, file name, type, date,
+    when it was added, pages, note, how many entities each names, and its summary (D507)."""
     from watchdog.pipeline.entity_facts import FactIndex
     index = FactIndex(vault)
     want = fold(name or "")
     kind = str(document_type or "").strip().casefold()
     about = set((index.entities.get(entity(vault, entity_name)) or {}).get("appears_in") or []) if entity_name else None
+    batch = briefing_documents(vault, briefing) if briefing else None
     rows, undated = [], 0
     for sha, rec in documents(vault).items():
+        if batch is not None and sha not in batch:
+            continue
+        added = local_day(rec.get("ingested_at"))
+        if (added_from or added_to) and not (added and _date_ok(added, added_from, added_to)):
+            continue
         if want and not _name_hit(want, _names(sha, rec)):
             continue
         if kind and kind not in str(rec.get("document_type") or "").casefold():
@@ -294,9 +349,15 @@ def find_documents(vault: Path, name: str | None = None, document_type: str | No
             if not _date_ok(date, date_from, date_to):
                 continue
         rows.append({"title": rec.get("title"), "filename": rec.get("filename"), "type": rec.get("document_type"),
-                     "date": date, "pages": rec.get("page_count"), "note": rec.get("document_note"),
-                     "entities": len(found)})
-    rows.sort(key=lambda r: (str(r["date"] or "9999"), str(r["title"] or r["filename"]).casefold()))
+                     "date": date, "added": added, "pages": rec.get("page_count"),
+                     "note": rec.get("document_note"), "entities": len(found),
+                     "summary": " ".join(((index.document(sha) or {}).get("summary") or "").split()) or None})
+    by_added = bool(added_from or added_to)
+    rows.sort(key=lambda r: (str((r["added"] if by_added else r["date"]) or "9999"), str(r["title"] or r["filename"]).casefold()))
+    if len(rows) > SUMMARY_ROWS:
+        for r in rows:
+            if r["summary"] and len(r["summary"]) > SUMMARY_CHARS:
+                r["summary"] = r["summary"][:SUMMARY_CHARS].rstrip() + "…"
     out = _pages(rows, start, limit, "documents")
     if undated:
         out["undated"] = f"{undated} matching document(s) have no date of their own, so the date range leaves them out."

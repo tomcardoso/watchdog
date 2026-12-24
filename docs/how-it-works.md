@@ -165,7 +165,7 @@ You can add your own skills as plain Markdown files, no code required. **Setting
 
 ## What leaves your computer
 
-Pre-processing (transcription included), search and the small local models never leave your computer and never cost anything; the only network use is downloading a model the first time it is needed. What goes to the AI provider you chose is the extracted text of each document during processing, with your investigation's brief, `context.md`, and during post-processing the facts, names and short quoted excerpts it works across, never the original file. That is why Watchdog must only be used on documents that are public or presumptively public.
+Pre-processing (transcription included), search and the small local models never leave your computer and never cost anything; the only network use is downloading a model the first time it is needed. What goes to the AI provider you chose is the extracted text of each document during processing, with your investigation's brief, `context.md`, and during post-processing the facts, names and short quoted excerpts it works across, never the original file. A question in **Ask Claude** sends Anthropic your question and what Claude reads in the investigation to answer it. If you let a conversation [look on the web](using-watchdog.md#looking-on-the-web), its searches go to Anthropic's search service and the addresses it opens go to those sites. That is why Watchdog must only be used on documents that are public or presumptively public.
 
 ---
 

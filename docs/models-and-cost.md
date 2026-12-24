@@ -16,17 +16,17 @@ Watchdog is built around Claude and uses it by default. It can reach Claude in t
 **Paid with** has a line for each kind of work:
 
 - **Adding documents**: one line per provider your steps use, naming the steps it pays for. A line for Claude offers your Claude subscription or any of your Anthropic keys; a line for another provider offers that provider's keys, and shows the key as plain text when you have only one. We recommend an **API key** for Claude here. With the default model it costs roughly US$1 per 1,000 pages, and it has no usage limit to run into.
-- **Ask Claude and Research**: questions and web research, which always run on Claude. Choose your Claude subscription or an Anthropic key; it can be a different key from the one adding documents uses. We recommend your **subscription** here, if you have one: a conversation costs nothing extra on it unless your Claude account has extra usage turned on, and its limit is rarely a problem for questions.
+- **Ask Claude**: questions, which always run on Claude. Choose your Claude subscription or an Anthropic key; it can be a different key from the one adding documents uses. We recommend your **subscription** here, if you have one: a conversation costs nothing extra on it unless your Claude account has extra usage turned on, and its limit is rarely a problem for questions.
 
 **Add a key…** in any menu takes you to **Keys**, with the form for that provider open. An investigation can bill a different key from its Overview. Until you choose, adding your first Anthropic key sets Claude to use it, and Ask Claude follows the steps' choice until you set it on its own.
 
 You can also put both on one or the other. A subscription alone suits trying Watchdog and small investigations. Its usage limit is shared with the rest of your Claude use, and a batch of large documents can reach it. When it does, the run stops and keeps every document it finished; switch on **Wait out rate limits** in the Add documents options to have it wait and carry on instead. A Max plan raises the limit.
 
-A run set to use your subscription runs on it or not at all. Before each call, Watchdog checks that Claude Code (the program Watchdog uses to reach Claude on a subscription) is signed in with your Claude account. If it is signed in with an Anthropic Console account, a sign-in token or an API key instead, or a setting on this computer would send calls somewhere else, the call stops before it runs: each of those is billed to another account, per token. Sign in again with your Claude account under **Settings → Models & keys**. If your subscription's limit is reached and Claude Code reports that [extra usage](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans) (paid for at API rates) is now covering calls, the run stops as well. In both cases the documents it has not finished stay queued. **Ask Claude** and **Web research** are held to the same rule: the conversation stops, and you start a new one once the problem is fixed or the limit resets. Claude Code says extra usage is paying only once a paid call has been accepted, so the calls already running at that moment may be charged for: up to three with the subscription's default of three documents at once, plus any Ask Claude turn under way; **Activity → Usage** lists each one, with its step, document and time, so you can match it against your Claude account. To be sure nothing is charged, also turn off extra usage in your Claude account's settings; Watchdog cannot turn it off for you. After a stop like that, Watchdog won't use your subscription in that investigation again until you open **Activity → Usage** and choose **I've checked this**, so a new run can't be charged the same way without you knowing.
+A run set to use your subscription runs on it or not at all. Before each call, Watchdog checks that Claude Code (the program Watchdog uses to reach Claude on a subscription) is signed in with your Claude account. If it is signed in with an Anthropic Console account, a sign-in token or an API key instead, or a setting on this computer would send calls somewhere else, the call stops before it runs: each of those is billed to another account, per token. Sign in again with your Claude account under **Settings → Models & keys**. If your subscription's limit is reached and Claude Code reports that [extra usage](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans) (paid for at API rates) is now covering calls, the run stops as well. In both cases the documents it has not finished stay queued. **Ask Claude** is held to the same rule: the conversation stops, and you start a new one once the problem is fixed or the limit resets. Claude Code says extra usage is paying only once a paid call has been accepted, so the calls already running at that moment may be charged for: up to three with the subscription's default of three documents at once, plus any Ask Claude turn under way; **Activity → Usage** lists each one, with its step, document and time, so you can match it against your Claude account. To be sure nothing is charged, also turn off extra usage in your Claude account's settings; Watchdog cannot turn it off for you. After a stop like that, Watchdog won't use your subscription in that investigation again until you open **Activity → Usage** and choose **I've checked this**, so a new run can't be charged the same way without you knowing.
 
 If you would rather finish a batch on extra usage than wait for your limit to reset, turn on **Allow extra usage** under **Settings → Claude subscription**. Runs and conversations then carry on past the limit, and extra usage pays for them at API rates. **Activity → Usage** marks those calls as charged, with the cost Claude Code reported, and in a processing run they count towards the investigation's [spending limit](#a-spending-limit-for-one-investigation). Your Claude account's own cap on extra usage still applies. While it is on, **Auto-approve** no longer skips the public-records pause, since the run may be charged.
 
-**Ask Claude** and **Web research** always run on Claude, so they need a Claude sign-in or key whatever the other steps use.
+**Ask Claude** always runs on Claude, so it needs a Claude sign-in or key whatever the other steps use.
 
 ## Choosing models
 
@@ -50,7 +50,7 @@ The finishing steps have two rows of their own. In testing, Claude Sonnet 5.6 on
 
 ## Other providers
 
-Any step except Ask Claude and Web research can run on another provider, with that provider's own key. Watchdog favours none of them.
+Any step except Ask Claude can run on another provider, with that provider's own key. Watchdog favours none of them.
 
 When you add your first key for a provider, any step still on its default that has no way to run (for example, a fresh install with no Claude sign-in or Anthropic key) switches to that provider's recommended model: GPT-6 Luna for OpenAI, Gemini Helium for Google Gemini, DeepSeek Flash for DeepSeek, Claude Haiku 5.5 for Anthropic. A step you chose yourself is never changed, and the app says when it moved one. A model field takes a Claude tier (`haiku` or `sonnet`, reached through your Claude billing mode) or a `provider:model` value. The picker lists each provider's current models, grouped by provider with their prices; you can also type a value and press Enter.
 
@@ -76,7 +76,7 @@ Effort levels vary by model. Every current Claude and OpenAI model takes all fiv
 
 A model on your own computer or network costs nothing per page, and the text of your documents is not sent to a provider while they are read.
 
-**It does not make Watchdog safe for confidential material.** **Ask Claude** and **Web research** always run on Claude, so a question about an investigation sends text from it to Anthropic, whichever model read the documents. The [public-records rule](getting-started.md) is the same with a local model.
+**It does not make Watchdog safe for confidential material.** **Ask Claude** always runs on Claude, so a question about an investigation sends text from it to Anthropic, whichever model read the documents. The [public-records rule](getting-started.md) is the same with a local model.
 
 `local` works with any server that speaks the OpenAI-compatible format: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server, [vLLM](https://github.com/vllm-project/vllm) and others. Set **Local model URL** (for example `http://localhost:11434/v1`, Ollama's default), choose a model such as `local:llama-3.3-70b` for a step, and set **Local context window** to the model's real figure, since Watchdog cannot work it out (left unset, it assumes a conservative 8,000 tokens). Most local servers need no key.
 
@@ -130,11 +130,11 @@ Watchdog works out each call's cost itself, from the token counts the provider r
 <a id="key-limits"></a>
 ### A spending limit for a key
 
-Each stored key can have its own spending limit, set from its **⋯** menu in **Settings → Models & keys**. It counts everything that key pays for in Watchdog on this computer, across every investigation and in Ask Claude and Web research, from when you set the limit or last chose **Reset the count**. The key's line shows what it has spent against its limit. Once it is reached, processing stops at its next check, the way an investigation's limit stops it, and Ask Claude refuses a new question on that key; raise the limit, reset the count, or have the investigation bill another key. Calls on your Claude subscription have nothing to count. Work on another computer, or outside Watchdog, isn't counted, so keep a limit with the provider too.
+Each stored key can have its own spending limit, set from its **⋯** menu in **Settings → Models & keys**. It counts everything that key pays for in Watchdog on this computer, across every investigation and in Ask Claude, from when you set the limit or last chose **Reset the count**. The key's line shows what it has spent against its limit. Once it is reached, processing stops at its next check, the way an investigation's limit stops it, and Ask Claude refuses a new question on that key; raise the limit, reset the count, or have the investigation bill another key. Calls on your Claude subscription have nothing to count. Work on another computer, or outside Watchdog, isn't counted, so keep a limit with the provider too.
 
 ### A spending limit for one conversation
 
-Each Ask Claude conversation can cost at most US$5, and each Web research conversation at most US$10, unless you change the limits under **Settings → Conversations**. The conversation's header shows what it has cost so far against its limit, and what the last answer cost. When a conversation reaches its limit, Watchdog stops it, in the middle of an answer if need be, and refuses further questions in it. To carry on, raise the limit and ask again, or start a new conversation. Set a limit to `0` for none.
+Each conversation can cost at most US$5, unless you change the limit under **Settings → Conversations**. The conversation's header shows what it has cost so far against its limit, and what the last answer cost. When a conversation reaches its limit, Watchdog stops it, in the middle of an answer if need be, and refuses further questions in it. To carry on, raise the limit and ask again, or start a new conversation. Set a limit to `0` for none.
 
 The count covers everything the conversation costs, as Claude Code reports it: every answer, any helpers it starts and web search fees. A conversation can pass its limit by a little, since the answer under way finishes the step it is on. On a Claude subscription the limit applies only while **Allow extra usage** is on, since that is the only way a conversation there is charged; it then counts every answer at published rates, whether or not extra usage paid for it. With **Allow extra usage** off, a conversation already stops when extra usage would start paying.
 
@@ -151,7 +151,7 @@ Before each document is sent to the model, between the sections of a long docume
 A few things to know:
 
 - **It can be passed slightly.** A call already under way when the limit is reached still finishes and is still charged, so the total can end up above the limit by what those calls cost. With several documents being read at once, or several calls of one finishing step sent together, that can be a few documents' worth.
-- **What counts.** Classifying, extracting, the finishing steps, **Re-check contradictions** and [bringing an investigation up to date](using-watchdog.md#bringing-an-investigation-up-to-date) count. Ask Claude and Research do not, since they can be billed separately (see [Claude: subscription or API key](#claude-subscription-or-api-key)). Calls on your Claude subscription do not count either: they are not charged per call, so on a subscription the limit has nothing to measure. A batch extraction's cost counts once its results are collected.
+- **What counts.** Classifying, extracting, the finishing steps, **Re-check contradictions** and [bringing an investigation up to date](using-watchdog.md#bringing-an-investigation-up-to-date) count. Ask Claude do not, since they can be billed separately (see [Claude: subscription or API key](#claude-subscription-or-api-key)). Calls on your Claude subscription do not count either: they are not charged per call, so on a subscription the limit has nothing to measure. A batch extraction's cost counts once its results are collected.
 - **Reset the count** starts counting again from now. The cost of earlier work stays in **Activity → Usage**; it just no longer counts towards the limit.
 - **Estimates are only a warning.** When the estimate in the Add documents dialog is more than is left under the limit, the dialog says so, but the run still asks the public-records question and still starts. It is the recorded cost that stops it.
 
@@ -282,7 +282,7 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 | Field | Default | What it controls |
 |---|---|---|
 | Tell websites Watchdog is downloading | off | Off, a site Watchdog downloads from sees an ordinary web browser. On, it sees Watchdog's name and a link to its project page. Either way the visit comes [from your own connection](using-watchdog.md#what-the-site-can-see). |
-| Save to the Wayback Machine | off | Also submits every source from Web research or **Fetch Links** to the Internet Archive's [Wayback Machine](https://web.archive.org), and records the snapshot's address, giving you a citable copy if the original changes. The copy is public and dated, so anyone can see that the page was saved. Best-effort; it never blocks a download. |
+| Save to the Wayback Machine | off | Also submits every web source you keep in Ask Claude or save with **Fetch Links** to the Internet Archive's [Wayback Machine](https://web.archive.org), and records the snapshot's address, giving you a citable copy if the original changes. The copy is public and dated, so anyone can see that the page was saved. Best-effort; it never blocks a download. |
 | Wayback access key / secret key | *(unset)* | A free pair from [archive.org/account/s3.php](https://archive.org/account/s3.php). Stored encrypted, like your API keys, and used only by Watchdog itself: when it downloads sources, and when you ask Claude to save a page to the Wayback Machine, which it does through Watchdog without ever seeing the keys. |
 
 ### Verification
@@ -296,7 +296,6 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 | Field | Default | What it controls |
 |---|---|---|
 | Ask Claude spending limit | `5` | The most one Ask Claude conversation may cost, in US dollars; `0` for no limit. See [A spending limit for one conversation](#a-spending-limit-for-one-conversation). |
-| Web research spending limit | `10` | The same, for one Web research conversation. |
 
 ### Privacy
 
@@ -312,7 +311,7 @@ Each step's model is chosen in the **Models** table under **Models & keys**, not
 
 ### App panels
 
-- **Models & keys.** The Models table (each step's model, and what pays for it); Billing: how adding documents and Ask Claude and Research pay for Claude; each provider's keys, with their spending limits; see [Claude: subscription or API key](#claude-subscription-or-api-key) and [Your keys](#your-keys).
+- **Models & keys.** The Models table (each step's model, and what pays for it); Billing: how adding documents and Ask Claude pay for Claude; each provider's keys, with their spending limits; see [Claude: subscription or API key](#claude-subscription-or-api-key) and [Your keys](#your-keys).
 - **Folder access.** The folders Watchdog may change; see [Folder access](using-watchdog.md#folder-access).
 - **Version history.** How much history the open investigation keeps, and **Clear history…**; see [History and your notes](using-watchdog.md#history-and-your-notes).
 - **Record skills.** Every skill, to read, and the folder for your own; see [Record skills](how-it-works.md#record-skills).
