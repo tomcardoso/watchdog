@@ -5,6 +5,7 @@ reconciliation and the finishing steps."""
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from watchdog import progress
@@ -157,6 +158,21 @@ class NotSaved(Exception):
     """One document could not be written; its message is the reason, for the reporter."""
 
 
+def _why(e: BaseException, vault: Path) -> str:
+    """The reason a document could not be written, for the reporter: "Permission denied
+    (documents/a.md)" rather than Python's "[Errno 13] Permission denied: '/Users/…'"."""
+    if isinstance(e, OSError) and e.strerror:
+        if not e.filename:
+            return e.strerror
+        path = Path(os.fsdecode(e.filename))
+        try:
+            path = path.relative_to(vault)
+        except ValueError:
+            pass
+        return f"{e.strerror} ({path.as_posix()})"
+    return str(e).removeprefix("Error: ") or type(e).__name__
+
+
 def _commit_extracted(vault: Path, sha: str, batch=None) -> dict | None:
     """Replay `write_vault.run` over one staged extraction. Returns `write_vault`'s
     `{"new_entities", "updated_entities"}`, or None if there is no artifact. Raises `NotSaved` when
@@ -176,7 +192,7 @@ def _commit_extracted(vault: Path, sha: str, batch=None) -> dict | None:
     except (SystemExit, Exception) as e:
         if batch is not None:
             batch.rollback()
-        raise NotSaved(str(e).removeprefix("Error: ") or type(e).__name__) from e
+        raise NotSaved(_why(e, vault)) from e
     # A thin extraction keeps its queue descriptor for Retry extraction (D367); one that is not
     # thin drops any copy an earlier, thin extraction of it left.
     from watchdog.pipeline.ingest_setup import keep_for_retry

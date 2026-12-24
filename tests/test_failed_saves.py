@@ -304,3 +304,13 @@ def test_a_staged_document_shows_why_it_was_not_saved(three, monkeypatch, tmp_pa
 
     assert _failure_reasons(vault, ["b.pdf"], "NOT SAVED") == {"b.pdf": "Permission denied"}
     assert _failure_reasons(vault, ["b.pdf"]) == {}
+
+
+def test_the_reason_names_the_file_without_python_s_error_codes(tmp_path):
+    inside = OSError(errno.EACCES, "Permission denied", str(tmp_path / "documents" / "a.md"))
+    outside = OSError(errno.EACCES, "Permission denied", "/elsewhere/a.md")
+    assert saving._why(inside, tmp_path) == "Permission denied (documents/a.md)"
+    assert saving._why(outside, tmp_path) == "Permission denied (/elsewhere/a.md)"
+    assert saving._why(OSError(errno.EIO, "Input/output error"), tmp_path) == "Input/output error"
+    assert saving._why(OSError("odd"), tmp_path) == "odd"
+    assert saving._why(SystemExit("Error: no title"), tmp_path) == "no title"

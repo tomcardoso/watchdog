@@ -74,7 +74,9 @@ App release → Run workflow, on a branch): it builds and signs as a release doe
 installers as the run's artifacts for five days, runs the installer check on them, and publishes
 nothing. That is the way to test a release candidate: every "Install and read" job green is a pass.
 **Installer check** can also be run by hand on a published release (`tag`) or on the installers
-another run kept (`run_id`). It does not take the
+another run kept (`run_id`). With **update_from** (`v1.3.0`), it installs and sets up that release
+first and puts the new one over it, which is how to check that people who already have Watchdog can
+update. Do that once per release, on the candidate's `run_id`. A test build does not take the
 screenshots, which follow only a stable release.
 To run only the end-to-end tests, without building installers, run Actions → End-to-end tests →
 Run workflow on the branch. **Platform** picks one (`linux`, `windows`, `macos-arm64` or
