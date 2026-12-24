@@ -8,6 +8,16 @@ vault/registry layout or an invariant updates this file in the same change (see
 
 ---
 
+## What Watchdog is for
+
+A journalist has a pile of public records and wants to know what is in it, whether there is a story,
+and what to do next, and to check any of it at the source. The uses, in Tom's order: keeping track of
+evolving matters (people, companies, proceedings, situations) and noticing when something is worth a
+story; finding stories in a document set; fact checking; mining documents for information; deciding
+what to do next. It is meant for medium to large sets that keep growing; plain Claude is better for a
+few files and one question. Weigh a new feature against these uses: the record of facts serves the
+reporter's understanding and is not the product in itself.
+
 ## 1. Design principles
 
 - **Local-first.** Chew (text extraction, OCR, near-duplicate detection) and the search indexes

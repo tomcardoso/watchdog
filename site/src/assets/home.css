@@ -391,6 +391,13 @@
   .stages::before { display: none; }
 }
 
+/* ── What it is for ───────────────────────────────────────────────────────────────────────── */
+
+.use-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px 40px; }
+.use-list li { border-top: 2px solid var(--border-strong); padding-top: 18px; }
+.use-list h3 { font-family: var(--font-read); font-size: 23px; font-weight: 600; letter-spacing: -0.012em; line-height: 1.2; margin: 0 0 8px; }
+.use-list p { margin: 0; color: var(--text-2); font-size: 16px; line-height: 1.6; }
+
 /* ── Story ────────────────────────────────────────────────────────────────────────────────── */
 
 .story { background: #18181b; color: #ececef; --text: #ececef; --text-2: #acacb4; --text-3: #85858e; --border: #2e2e33; --link-line: rgba(250, 204, 21, 0.6); --accent-soft: rgba(250, 204, 21, 0.14); }
