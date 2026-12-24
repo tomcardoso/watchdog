@@ -1,8 +1,8 @@
 """The content-free diagnostics report (`watchdog.ops.diagnostics`, D331): counts and shapes only,
 built from an allowlist, with nothing a reporter's material says anywhere in it."""
 
-from pathlib import Path
 import json
+from pathlib import Path
 
 import pytest
 

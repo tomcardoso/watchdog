@@ -83,7 +83,8 @@ def test_builds_the_labelled_sample_in_the_investigations_folder(built):
     assert json.loads((built["home"] / "config.json").read_text()) == {
         "projects_dir": str(built["root"] / "Investigations")}
     # Listed with Obsidian at its final path, like any investigation.
-    assert str(vault) in (built["root"] / "obsidian.json").read_text()
+    listed = json.loads((built["root"] / "obsidian.json").read_text())["vaults"].values()
+    assert str(vault) in [v["path"] for v in listed]
 
 
 def test_sample_costs_nothing_and_stays_out_of_the_usage_database(built):
