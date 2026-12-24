@@ -78,7 +78,7 @@ def recheck_contradictions(rep, vault: Path, *, ids: list[str] = (), all: bool =
     exit_code=lambda r: 1 if (r or {}).get("error") else 2 if (r or {}).get("spending_limit") else 0)
 def write_story(rep, vault: Path) -> dict:
     """Write the story so far (`story.md`) from the investigation's facts, with the finalizer's
-    writing model (D509)."""
+    writing model (D510)."""
     from watchdog.pipeline import story
     out = _written(vault, lambda **stage: story.run(vault, say=rep.log, **stage))
     if out["headline"]:
@@ -92,7 +92,7 @@ def write_story(rep, vault: Path) -> dict:
 @op("write-summary", engine="index", secrets=True,
     exit_code=lambda r: 1 if (r or {}).get("error") else 2 if (r or {}).get("spending_limit") else 0)
 def write_summary(rep, vault: Path, *, id: str) -> dict:
-    """Write one entity's summary from its facts, with the finalizer's writing model (D510)."""
+    """Write one entity's summary from its facts, with the finalizer's writing model (D511)."""
     from watchdog.pipeline import synthesis_bundle
     try:
         out = _written(vault, lambda **stage: synthesis_bundle.write_one(vault, id, say=rep.log, **stage))

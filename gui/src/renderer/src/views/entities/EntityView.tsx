@@ -298,7 +298,7 @@ function SummarySection({ e }: { e: EntityDetail }) {
   )
 }
 
-/** Write this entity's summary now, or write it again from the facts as they stand (D510). */
+/** Write this entity's summary now, or write it again from the facts as they stand (D511). */
 function WriteSummary({ e, update }: { e: EntityDetail; update: boolean }) {
   const vault = useVault()
   return (

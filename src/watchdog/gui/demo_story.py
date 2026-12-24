@@ -291,7 +291,7 @@ SYNTHESIS_LATER = {
 
 # Two briefings, one per ingest batch: the early run covers four documents from the City's side of
 # the story; the main run adds the registry, lobbying, audit and court records that connect them.
-# Each `account` part is (heading or None, text), as `schemas.BRIEFING` has it. `changes` (D508)
+# Each `account` part is (heading or None, text), as `schemas.BRIEFING` has it. `changes` (D509)
 # compares the new records with the first four, whose facts the prompt shows as KNOWN BEFORE.
 BRIEFINGS = {
     "early": {
@@ -388,7 +388,7 @@ BRIEFINGS = {
     },
 }
 
-# The story so far (D509), written once there is a second batch. `matters` parts are (heading, text);
+# The story so far (D510), written once there is a second batch. `matters` parts are (heading, text);
 # the last is added only once the sample's waiting files are in.
 STORY = {
     "headline": "One developer was behind both the land Port Calder bought above its appraised value and the Pier 9 contract",

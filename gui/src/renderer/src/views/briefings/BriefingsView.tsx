@@ -1,6 +1,6 @@
 // Reports: everything Watchdog and Claude write for the journalist, as a reading list (the route
 // and folder keep the older name, `briefings`). Two living pages are pinned at the top: the
-// story so far (D509; the session primer Claude starts each conversation with, D285, is one click
+// story so far (D510; the session primer Claude starts each conversation with, D285, is one click
 // away as "What Claude is given") and the processing history. Below them, the pages Ask Claude saves (`queries/`, `wiki/`), then
 // briefings and research memos by month.
 
