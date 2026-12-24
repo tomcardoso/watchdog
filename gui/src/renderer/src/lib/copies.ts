@@ -1,4 +1,4 @@
-// Documents that nearly match one another, listed as one with its copies (D494).
+// Documents that nearly match one another, listed as one with its copies (D496).
 import type { DocumentRow } from '@shared/api'
 
 type Copyable = Pick<DocumentRow, 'sha' | 'copy_of'>

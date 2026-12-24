@@ -331,7 +331,7 @@ copies the kept descriptor back into the queue and runs a forced extraction limi
 from the kept copy (`ingest_setup.reextract_queue`) without writing. A restored descriptor the run
 did not re-extract is taken back out. Nothing is retried automatically.
 
-**Large documents (D89, D196, D202, D370, D429).** A document over `section_token_threshold` is split into
+**Large documents (D89, D196, D202, D370, D429, D495).** A document over `section_token_threshold` is split into
 overlapping page-range sections, packed greedily by per-page token estimates, and merged
 (`merge.merge_extractions`), a fact that two sections read on their shared page and worded
 differently kept once (`merge._fold_overlap_repeats`, D486). The first section is extracted alone; every later one then runs at
@@ -340,12 +340,14 @@ document's own call slot plus as many of the run's slots as are free (`_run.sect
 run's semaphore and, on a subscription, the shared slots), workers waiting for a slot dropped once
 the document's own slot has taken the last section. Threshold and budget default to 0.6 and 0.3 of the extractor's context
 window, measured on the document text, then divided by the model's `tokenizer_ratio` (catalogue
-value, or the vault's own calibration, D180, D190, D198). On a model priced by prompt length
+value, or the vault's own calibration, D180, D190, D198). A model measured to miss facts in longer
+text has both capped by the catalogue's `section_text_tokens` (Haiku 5.5: 35,000 est tokens, D495). On a model priced by prompt length
 (`long_context_threshold`) the whole prompt is planned under the line, less 5% for estimate error
 (D370): `section.plan_calls` counts the fixed part rendered with the real prompt builders for the
 document's skill and brief (system prompt and schema included), each page's candidate-checklist
 line (regex half counted live, names from the stored harvest or a per-page reserve; GLiNER is not
-run to plan), and a carry-forward reserve on later sections. A document goes whole only if its
+run to plan), and a carry-forward reserve on later sections. Page text counts there by what it is
+made of, not chars/4, so endnotes and tables are not under-planned (`section._text_est`, D495). A document goes whole only if its
 whole prompt fits; otherwise each section's text and checklist fit the line less that overhead,
 evened out over the fewest sections. Only a single page too large for the line is planned over it,
 and logged. After every model call, a prompt the provider reports over the line that was planned
@@ -456,7 +458,7 @@ registry's `synthesis` with the model id, counts and the short-to-full citation 
 the note, linking each citation to its fact (§8.6). An entity the model omits keeps
 its synthesis. An optional `mixed` line says that some facts seem to be about someone else; it is
 stored in `synthesis.mixed` and Review lists the record under Merges (`review.mixed_records`,
-`mixed:<entity>`) until it is handled or the summary goes stale (D494). `/watchdog-entity` (`write_entity.py`) replaces only the summary, never the timeline (D461), and stores it the same way
+`mixed:<entity>`) until it is handled or the summary goes stale (D496). `/watchdog-entity` (`write_entity.py`) replaces only the summary, never the timeline (D461), and stores it the same way
 (`by: session`).
 
 ---
@@ -669,7 +671,7 @@ registry, keyed for idempotent replay (D67).
   The session primer (§12) carries the rest of what a session needs.
 - **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
   `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
-  Model-free sweeps find them; watchlist hits are also written to a dated briefing file, leads are not (D494);
+  Model-free sweeps find them; watchlist hits are also written to a dated briefing file, leads are not (D496);
   `resolutions.json` holds acknowledgments so handled items don't resurface (D68).
   The app's Review (`watchdog/review.py`) lists the open ones, plus near-duplicate documents
   (`documents.json` `near_duplicate_of`, stamped at extraction from chew's MinHash match), and
@@ -687,7 +689,7 @@ registry, keyed for idempotent replay (D67).
   possible duplicate is resolved with the label `copies` or `different`, and `different` hides the
   `near_duplicate_of` flag in the app at read time, the registry unchanged. `review.copy_roots` follows
   `near_duplicate_of` to the earliest document, so Documents lists near copies as one and Review
-  answers a group of them together (D494), again at read time. After the watchlist sweep, a run records the
+  answers a group of them together (D496), again at read time. After the watchlist sweep, a run records the
   open Review ids in its briefing's sidecar (`review.open`) and the ones the previous briefing's
   record lacked (`review.added`), which the Overview shows as what the batch added; Review's
   last-opened time, per investigation, is `.watchdog/review-seen.json`; the Overview shows one line

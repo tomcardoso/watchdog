@@ -69,7 +69,7 @@ function DupBadge({ copy }: { copy?: boolean }) {
 
 const NO_COPIES = new Map<string, number>()
 
-/** On a document standing for its near copies (D494). */
+/** On a document standing for its near copies (D496). */
 function CopiesBadge({ n }: { n: number }) {
   return (
     <span className="docs-card-dup" data-tip="Documents that nearly match this one are kept behind it. Choose Show copies to list them." data-tip-pos="bottom">
@@ -215,7 +215,7 @@ export default function DocumentsView() {
     return out.sort((a, b) => compare(a, b, sort, dir) || a.filename.localeCompare(b.filename))
   }, [docs, q, type, skill, fileType, dupOnly, bgOnly, sort, dir])
 
-  // Near copies are listed behind the earliest of them (D494), except while choosing documents or
+  // Near copies are listed behind the earliest of them (D496), except while choosing documents or
   // looking at the possible duplicates themselves.
   const folded = !showCopies && !picked && !dupOnly
   const fold = useMemo(() => foldCopies(matching), [matching])

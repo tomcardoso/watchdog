@@ -7,7 +7,7 @@ Six kinds:
   * alerts         — unresolved watchlist hits in `briefings/alerts-*.md`
   * duplicates     — documents pre-processing's MinHash matched to an earlier one
   * merges         — two entity records that may be the same, left unmerged (D279), and one record
-                     whose facts may be about two people or bodies (D494, no `pair`)
+                     whose facts may be about two people or bodies (D496, no `pair`)
   * gaps           — entities named but never profiled, or mentioned often but unconnected: what the
                      extraction left unfinished, tidy-up rather than judgement (D399)
 
@@ -173,7 +173,7 @@ def duplicates(vault: Path, resolved: frozenset[str], include_background: bool =
                          [f"Closely matches {other} — confirm whether they are the same document"],
                          d.get("document_note")))
         root = roots.get(sha)
-        if root:    # near copies of one document, answered together (D494)
+        if root:    # near copies of one document, answered together (D496)
             out[-1]["copy_of"] = {"sha": root, "title": docs[root].get("title") or docs[root].get("filename") or root[:12]}
     return out
 
@@ -216,7 +216,7 @@ _MIXED_FACTS = 4
 
 def mixed_records(vault: Path, resolved: frozenset[str], include_background: bool = False) -> list[dict]:
     """Records whose own summary was written with the warning that some of the facts seem to be
-    about someone else (D494): a merge to check. A summary out of date since a merge or an undo
+    about someone else (D496): a merge to check. A summary out of date since a merge or an undo
     says nothing about the record as it now is, so its warning is left out."""
     from watchdog.pipeline import background, citations, hidden, verification
     entities = _read_json_or(vault / ".watchdog" / "registry" / "entities.json", {})
@@ -293,7 +293,7 @@ def duplicate_verdicts(vault: Path) -> dict[str, str]:
 
 def copy_roots(docs: dict, verdicts: dict[str, str]) -> dict[str, str]:
     """`{sha: the earliest document it is a near copy of}` for every document pre-processing matched
-    to an earlier one (D494), following a copy of a copy to the first. A match the reporter called
+    to an earlier one (D496), following a copy of a copy to the first. A match the reporter called
     different documents (D328) joins nothing, and neither does one whose document is gone. Only
     `near_duplicate_of` is read, so nothing is stored."""
     by_note = {rec["document_note"].removesuffix(".md"): sha for sha, rec in docs.items()

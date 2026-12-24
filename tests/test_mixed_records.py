@@ -1,5 +1,5 @@
 """A summary that says its facts may be about two people or bodies puts the record in Review →
-Merges (D494)."""
+Merges (D496)."""
 import json
 
 from watchdog import review

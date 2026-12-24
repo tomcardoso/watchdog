@@ -476,7 +476,7 @@ MigrationEstimate = {
 
 ```
 ReviewItem = {kind: "contradictions"|"leads"|"alerts"|"duplicates"|"merges"|"gaps", rid, title, detail: string[], note|null,
-              pair?: SamePair}                     // pair on "merges" items, except a "mixed:" one: a record that may be two entities (D494)
+              pair?: SamePair}                     // pair on "merges" items, except a "mixed:" one: a record that may be two entities (D496)
               // "duplicates" items: copy_of?: {sha, title}, the earliest near copy
 SamePair   = {tier: "high"|"medium"|"low", rule, model_declined: bool,
               evidence: {surface, identifier: {scheme, value}|null, shared: [{relationship, target_id, target_name}]},

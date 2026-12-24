@@ -39,7 +39,8 @@ CLASSIFIER_EFFORT = "low"
 EXTRACT_CONCURRENCY = 20
 SUBSCRIPTION_CONCURRENCY = 3
 
-CLASSIFY_PAGES = 5
+# Measured on 57 documents (D494): 3 opening pages found the right type more often than 5.
+CLASSIFY_PAGES = 3
 
 
 def split_backend_model(raw: str) -> tuple[str | None, str]:

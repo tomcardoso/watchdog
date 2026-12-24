@@ -900,6 +900,18 @@ Three runs per setting, compared only with each other; judged items scored blind
 
 **What it does not show.** Wrong facts were not counted, one model judged once with no person checking, and the section result comes from sections forced small. GPT-6.1 Terra and Gemini Helium were not run.
 
+### Haiku 5.5 stays for post-processing and classifying; the classifier does better on three opening pages than five; a 398-page report (2026-12-23, #432, #531, #626)
+
+Three runs per setting, compared only with each other. Judged items graded by Claude Opus 5.6. Full tables in `2026-12-23-post-processing-long-document-classifier-results.md`.
+
+**Post-processing.** Same merges on Haiku 5.5 and Sonnet 5.6. Conflicts between two facts: 5 to 7 against 6 to 7 of 9. Sonnet also lists conflicts the extractor already wrote out inside one fact (6 to 7 of 7, Haiku 0 to 1); more effort or smaller calls do not make Haiku do so. Sonnet's summaries were preferred in 11 of 11 pairs. $1.11 to $1.15 a run against $0.06 to $0.07.
+
+**Classifier.** 57 documents, 31 types: Haiku with five opening pages 49 to 52 right, with three 55 to 56, Sonnet with two 55 to 56. Default now three (D494).
+
+**Long document.** A 398-page report, Haiku 5.5 `high`: in 12 sections it found 74 to 81 of 97 key items for $0.36 to $0.41; in the 7 the default gave, 63 to 66 for $0.69 to $0.79, two calls a run having crossed the long-prompt line. The two longest corpus-v1 documents gained the same way (48 to 50 of 59 facts with a figure, against 38 to 45). Haiku now gets at most 35,000 est tokens of text a call, and the line is planned by content (D495).
+
+**What it does not show.** One judge, one pass, no person checking; no homonyms in the post-processing set; one long document, one alternative size, wrong facts not counted.
+
 ## Corrections logged along the way
 
 - The original `bench-ex-sonnet-high`/`bench-ex-sonnet-med` vaults (run 2026-07-15, before #403's

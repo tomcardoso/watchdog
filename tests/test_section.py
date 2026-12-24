@@ -299,9 +299,14 @@ def test_model_defaults_clamped_below_a_long_context_pricing_tier():
     for model in _OPENAI_TIERED:
         threshold, budget = section.model_defaults(model, backend="openai")
         assert (threshold, budget) == (306_000, 306_000), model
-    # Haiku 5.5 carries its own, lower boundary (100,000) at its own 1.235 ratio. With its real 1M
-    # window (D370) both bind; `plan_calls` then holds the whole prompt under the line.
-    assert section.model_defaults("haiku") == (int(90_000 / 1.235), int(90_000 / 1.235))
+
+
+def test_haiku_reads_less_text_per_call_than_its_price_line_allows():
+    # D495: measured to find more facts at about 35,000 est tokens a call than at 47,000 or more,
+    # so both sizes are capped there, below the 100,000-token line's own clamp.
+    assert section.model_defaults("haiku") == (int(43_250 / 1.235), int(43_250 / 1.235))
+    # No such measurement for Sonnet: sized from its window as before.
+    assert section.model_defaults("sonnet") == (97_165, 48_582)
 
 
 def test_long_context_clamp_keeps_real_tokens_under_the_boundary():
@@ -322,7 +327,8 @@ def test_long_context_clamp_keeps_real_tokens_under_the_boundary():
             real = planned * ratio
             assert real < boundary, f"{model} plans {real:,.0f} real tokens against a {boundary:,} tier"
         real = max(threshold, budget) * ratio
-        assert real >= boundary * 0.85, f"{model} gave up more headroom than intended"
+        if backend:                     # Haiku is held lower still by its measured cap (D495)
+            assert real >= boundary * 0.85, f"{model} gave up more headroom than intended"
 
 
 def test_model_defaults_unclamped_for_flat_priced_models(flat_openai):
@@ -478,3 +484,42 @@ def test_overlap_setting_auto_scales_with_the_budget(monkeypatch):
                         lambda k, d: {"section_token_budget": 6000,
                                       "section_overlap_tokens": 0}.get(k, d))
     assert section.sizing("sonnet")["overlap"] == 0
+
+
+# ── figures and citations count for more than their length (D495) ────────────
+
+def _queue_doc(texts):
+    return {"page_count": len(texts), "file_metadata": {}, "processing": {},
+            "pages": [{"page": i, "markdown": t} for i, t in enumerate(texts, 1)]}
+
+
+_PROSE = "The commission heard that the operator had never tested the equipment before then. " * 40
+_NOTES = "14. 75 Fed. Reg. 29,397 (May 26, 2010); id. at 3-4, 17; BP-HZN-0012/45; see n.9, 11. " * 40
+
+
+def test_whole_prompt_plan_counts_dense_text_by_what_it_is_made_of():
+    # A report's endnotes, planned at chars/4 under Haiku 5.5's long-prompt line, were billed over
+    # it. The plain text size, which the window-sized rules use, stays chars/4.
+    prose, notes = (section.prompt_profile(_queue_doc([t] * 2), skill_text="", brief=None,
+                                           model="haiku") for t in (_PROSE, _NOTES))
+    assert notes.page_text[0] == est_tokens(_NOTES)
+    assert notes.page_text[0] + notes.page_extra[0] > 1.5 * est_tokens(_NOTES)
+    assert prose.page_text[0] + prose.page_extra[0] < 1.2 * est_tokens(_PROSE) + 150
+
+
+def test_dense_pages_get_smaller_sections_under_the_line():
+    sizes = {"threshold": 10**6, "budget": 10**6, "overlap": 0, "line": 40_000}
+    calls = [len(section.plan_calls(
+        section.prompt_profile(_queue_doc([t] * 60), skill_text="", brief=None, model="haiku"),
+        **sizes)["prompts"]) for t in (_PROSE, _NOTES)]
+    assert calls[1] > calls[0]
+
+
+def test_dense_text_without_pages_is_cut_into_smaller_windows_under_the_line():
+    rows = "2021-04-30,4417,-1203.55,0,18/4\n" * 9_000
+    plan = section.plan_calls(
+        section.prompt_profile(_queue_doc([rows]), skill_text="", brief=None, model="haiku"),
+        threshold=10**6, budget=10**6, overlap=0, line=60_000)
+    assert plan["sectioned"] and max(plan["prompts"]) <= 60_000
+    longest = max(e - s for s, e in plan["ranges"])
+    assert section._text_est(rows[:longest]) < 60_000

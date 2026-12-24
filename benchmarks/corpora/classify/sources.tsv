@@ -1,0 +1,58 @@
+file	sha256 of the whole file as downloaded 2026-12-23	source
+academic-ori.pdf	45fcedc5182ada019ce2b846f7b452a3b37374a51df174a7295bb5e4025f396e	https://public-inspection.federalregister.gov/2024-12167.pdf
+academic-ori2.pdf	f52ab7cf83775305b61ef5a8703bf50fefd688cded81fd66842787a28bc179db	https://www.govinfo.gov/content/pkg/FR-2018-12-06/pdf/2018-26379.pdf
+aircraft-c123.pdf	a677c60e935436698144fc10608be55e15b5f86ea9543a0f7b42beb4c555afa9	https://asn.flightsafety.org/reports/2010/20100801_C123_N709RR.pdf
+aircraft-2.pdf	72e7176caecfcf7f7a4dd8b7842fa03d3fa51d7b6d9bfd41a1d07ea851fea352	NTSB final accident report (address left out: it names a person)
+audit-colorado.pdf	73794a16146596be6445c752ec4f3c4d2e916f1b0c19a04969ac8e10f323acd2	https://content.leg.colorado.gov/sites/default/files/documents/audits/2401f_statewide_single_audit_fy_24.pdf
+audit-lla.pdf	2db00ea73ea521616ca46d98e73c21ad8b96606d3f0e74bbe74890c6e4dded11	https://lla.la.gov/publicreports.nsf/0/a3c2d00842bffb2186258b02006adb19/$file/000044ac.pdf
+audit-dhsoig.pdf	2aa1a369f0968604bfc3c9d69a54492e8b42f5791fc73f26730ced9bcc90d598	https://www.oig.dhs.gov/sites/default/files/assets/2024-06/OIG-24-27-Jun24-Redacted.pdf
+contract-flagstaff.pdf	5ca0b0049db16ba7f049135bba2a69696c68e2fb9a5a9e7e0476004e7a0859cf	https://public.destinyhosted.com/flagsdocs/2026/CCMTG/20260505_4660/9941_2026-203_JE_Fuller_On-Call_ALERT_Maintenance_Software_4.21.26.pdf
+corporate-ky1.pdf	dd7288b1f911235c0d283bf10379c62a6666f6380444c83f672c718803d8e41b	https://web.sos.ky.gov/corpscans/12/0723212-09-99999-20090211-ART-3368677-PU.PDF
+corporate-ky2.pdf	639f6950d57c8bb88df7f06fa8a537d06922a9cc1626f6517bf612d64c05b6ab	https://web.sos.ky.gov/corpscans/04/0726104-09-99999-20090323-ART-3416138-PU.PDF
+corrections-rjd.pdf	af4776c1806d706c2b6162ba907da32d0a2719a63e8d9a938de7d89567e2aa9e	https://www.oig.ca.gov/wp-content/uploads/2024/12/Richard-J.-Donovan-Correctional-Facility-Cycle-7-Medical-Inspection-Report.pdf
+corrections-csp.pdf	605ea70204f319d549f13e3753ddcfe09cdc9e0e14b2f74db89b744ab449d02d	https://www.oig.ca.gov/wp-content/uploads/2025/05/Folsom-State-Prison-Cycle-7-Medical-Inspection-Report.pdf
+court-metrolinx.pdf	8c3974b7b6acbc913fa29342da00b56fa48a05538d98a4eabb958139cd0897b2	https://naaevents.memberclicks.net/assets/Boston/Materials/Metrolinx%20v%20Amalgamated%20Transit%20Union%20Div.%20Ct.%20April%202%202024.pdf
+court-scotus.pdf	12f5ea075004886774c25e7831ea1608fd0f831f0113e83bb0e85811c0a4bb6e	https://www.supremecourt.gov/opinions/23pdf/22-451_7m58.pdf
+foi-reason.pdf	63d8a8ca0497387a49d2f6e1020bb41ceb0727384ae5ef69251be4d6adeb85d3	https://s3.documentcloud.org/documents/23685262/reason-complaint.pdf
+criminal-1.pdf	b10b92a8938c896964b14e953579024d65538c4dcf48ee8371326277f6d4589d	U.S. Department of Justice, indictment (address left out: it names a person)
+criminal-2.pdf	9799b4efe6c121a344e3d496ab605a69d6a830b1bc7c431d28ca859d09d60bab	U.S. Department of Justice, indictment (address left out: it names a person)
+dns-arin.txt	f213ef70bb9a256767a69c4af57b12ce435f11ef680e0b614e2e7f1729c17fe4	https://whois.arin.net/rest/net/NET-8-8-8-0-2.txt
+dns-rdap.txt	743603d814fa85e891865e1e39098846c4745f1b2db8c160ad88d37e2f11dabc	https://rdap.publicinterestregistry.org/rdap/domain/mozilla.org
+election-gac.pdf	391c7ae1080eb692bcf43f8ad2add2a71ecb838a42c023410055f18bd577f5bb	https://docquery.fec.gov/pdf/826/202407209661447826/202407209661447826.pdf
+election-rockpac.pdf	80ad02d8edd74515e0900465b693ed10c9f32d772c1ee0173803eed5ca9462e8	https://docquery.fec.gov/pdf/166/202407209661448166/202407209661448166.pdf
+environmental-cline.pdf	5c42cfd95802cfdd517d8b29a3c2d21de1fe2cc1f14288327fc872035011a2cb	https://www.epa.gov/sites/default/files/2020-07/documents/clineaveditchaoc-201703.pdf
+financial-lse.pdf	7d09217b702e1c3eaaec84e1e392f095900947d711eee7f73fe674f14988131a	https://www.berkshirehathaway.com/qtrly/3rdqtr24.pdf
+foi-dhs.pdf	33558f50517cca113135462e6872bec38b574233678528f44ffecca3a6fab3d3	https://wvpolicy.org/wp-content/uploads/2025/02/2025.02.14-DHS-FOIA-Response-re-Inspector-General-reports.pdf
+fomc-transcript.pdf	3f4c181b4f1a303fa3cf9e829f6043bb95d9f11f3ce92e51b54f9d8f6086f1bc	https://www.federalreserve.gov/mediacenter/files/FOMCpresconf20240918.pdf
+news-berkshire.pdf	4623389caa4e4a5b913ff553ab2f77a764f4cb7b48e67e983f704816f2bb4276	https://www.berkshirehathaway.com/news/nov0224.pdf
+news-fomc.pdf	415c291eb7e754b99349cd3a2b0c6561de8ef5258da9f037bbd0fc0564b22932	https://www.federalreserve.gov/monetarypolicy/files/monetary20240918a1.pdf
+news-avweb.html	4eaa0e97605a3331795d1cd453aca17527fabe38ed4842dd284111648dc0d621	https://avweb.com/aviation-news/ntsb-cites-fatigue-cracking-in-fatal-erau-crash/
+health-md1.pdf	3020ee2692551f4ad26327d0a9fc04d2f545667ece0c85ef8f120e3ecc250ca1	https://www.mbp.state.md.us/BPQAPP/Orders/D004741606.086.pdf
+health-md2.pdf	87e6b2bbe08c2f05bde74b4cfbe6d8f294a56432059e70d5cb209c13f2f39e08	https://www.mbp.state.md.us/BPQAPP/orders/D9163711.013.pdf
+immigration-bia.pdf	32f4671124547af1868a5c57775b110c4afe0cd79939a500a8a35de581714577	https://www.justice.gov/d9/2023-12/4069.pdf
+immigration-bia2.pdf	3045d8d73767655f433a440360031178461468e5734efc494d607ea2d75bffd1	https://www.justice.gov/d9/2023-12/4068.pdf
+insurance-steadpoint.pdf	83409291488acb41615e8963157a7022f627edc69f9d8fdd88cbd57dac456746	https://www.tn.gov/content/dam/tn/commerce/documents/insurance/companyexam/SteadPointInsuranceCoExamReport_20260629.pdf
+labour-1.pdf	b7fea24d3cc2764b609571732fb1da74c1c396da94448b39fd1e53cc6b5e319d	City of Philadelphia, discharge arbitration award (address left out: it names a person)
+labour-2.pdf	a689d7001a25859d115da0f801af2c97797517d9cc1e56fe03e22449054e7ce9	City of Philadelphia, discharge arbitration award (address left out: it names a person)
+legislation-hr.pdf	942563c4668c361034e0f9a2d883f016ee41a145dda7b0d1d09641c2c074b686	https://www.govinfo.gov/content/pkg/BILLS-118hr7521eh/pdf/BILLS-118hr7521eh.pdf
+legislation-statute.pdf	1bdb080816ea7a0129121d2767bf124d9e5eb15c51bb95870669e9cf25e23cf1	https://www.govinfo.gov/content/pkg/PLAW-116publ92/pdf/PLAW-116publ92.pdf
+legislation-oic.html	1d88b8c7ecfd7f16529c977089f523f59082e58cea71edad97bded68992a4dbc	https://www.ontario.ca/orders-in-council/oc-8172024
+legislature-crec.pdf	723b10b307b8f96a3f34bd078af88672b03876768114b7cb87a4b839e9528265	https://www.govinfo.gov/content/pkg/CREC-2023-03-15/pdf/CREC-2023-03-15-senate.pdf
+legislature-ourcommons.pdf	e01c0ec79ebe0ac0524e48be2921e41a4804126d7b10948f8bc61be5f2953a55	https://www.ourcommons.ca/Content/House/441/Debates/200/HAN200-E.PDF
+lobbying-clorox.pdf	baf4d66c43d6bca8e18dc711a49514c9ec2c07c8342e76ffd2a0a480db5f3179	https://www.thecloroxcompany.com/wp-content/uploads/2023/08/Federal-Disclosure-FY20_ALL.pdf
+municipal-escalante.pdf	871520e9775e6a7026ab38164fc3a679cdc13a442dc5f092141d14efd0989579	https://www.utah.gov/pmn/files/1262307.pdf
+municipal-whitehorse.pdf	5eb20c66241b081da2c31bf00ba73355e2f59bf69914ada3fae9f0c8e4376605	https://www.whitehorse.ca/wp-content/uploads/2024/04/05-March-11-2024.pdf
+police-cpoa.pdf	640e24b0e3116ab9a436c54e8d09156ee8f671daf5c9dd4a414af7992e5a1404	https://cabq.gov/cpoa/documents/cpoa-semi-annual-report-january-june-2024.pdf
+police-phoenix.pdf	38b625245f9dc17141d9f22e6243129b72e666036a2cdee77c1572348b8a409c	https://www.phoenix.gov/content/dam/phoenix/accountabilitysite/documents/review-reports/incident-OAT-24-067_revised.pdf
+professional-bcfsa.html	eb914a85b56963604f3744c3fe7bfda4e49c907ceaccd86faa644f966d553b83	https://www.bcfsa.ca/node/999
+professional-oaciq.html	f925fc9e41e5e68ee7fbac04a70d3cbc7367679fba004b3b579d13650bd6f93b	https://oaciq.com/en/suspension-notices/33-23-2478
+realestate-portland1.pdf	5447156f8789b3eb18f6cb421971482ef5d75249246b7d8aeaf7274b1530eb9a	https://efiles.portlandoregon.gov/record/9291463/file/document
+realestate-portland2.pdf	d6073adacca87718da9a279dbb65267b22246f84ae87c5c808fdf4824c6add46	https://efiles.portlandoregon.gov/Record/14911596/File/Document
+regulatory-silicon.pdf	438cce70d76b9827aa1d4cb0e62db254bd1281cc5a34378dc35bee85943122be	https://sedar-filings-primary.thecse.com/00052341/2501101125574847.pdf
+tax-reid.pdf	4fb972e36eed7c012f1d0554fa239819795e879172468a8d1a417c5baa8ba5b1	https://in.gov/health/cshcr/files/2023-Reid-Health-IRS990H.pdf
+tax-uky.pdf	48beb1ceb7faf96efb74bc3ea258d654fc8fc8a5e04b1e14285a59f15ca06074	https://research.uky.edu/sites/default/files/7a_ukrf-2024-form-990.pdf
+tribunal-olt-oro.pdf	12dc2a171bc2fa10e17fc22ff3c8a5fd0e6521c310b1c0d6018c4e66cc8f7c9b	https://simcoe.ca/wp-content/uploads/2024/05/Oro-OP-Appeal-OLT-24-000037-MAY-09-2024-OLT-Decision.pdf
+tribunal-olt-niagara.pdf	3311b059795f810c3b133d4c5c1fbeed5ed6aac4a1ff794895bf6f978f2568f4	https://preservedstories.com/wp-content/uploads/2025/07/OLT-22-003603-OCT-11-2024-1.pdf
+tribunal-novad.pdf	089fb24b6b2b5b434a1eb5f5b2896f95fe56a815f7d8246770c3dc5a5836cb26	https://files.consumerfinance.gov/f/documents/cfpb_novad-management-stipulation_2024-06.pdf
+govreport-gpo.pdf	17227065c766e2e72d9dfdba62c135c3bbee14c0cd5674d51ac02614344778b2	https://www.govinfo.gov/content/pkg/CRPT-118hrpt301/pdf/CRPT-118hrpt301.pdf
+website-ntsb.html	a1ca856b2a7fd3ec4dec1dbfd18c1b4eaa83319a92c12bd0cdc970234108b5a7	https://www.ntsb.gov/about/Pages/default.aspx
