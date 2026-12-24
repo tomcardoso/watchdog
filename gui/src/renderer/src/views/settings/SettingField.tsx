@@ -93,7 +93,7 @@ export function SettingField({ setting, models, efforts }: { setting: SettingKey
         const opts = setting.choices ?? (kind === 'effort' ? efforts : [])
         const cur = saved || asText(setting.default)
         return (
-          <select className="select" value={cur} disabled={busy} onChange={(e) => void save(e.target.value)}>
+          <select className="select" aria-label={humanize(key)} value={cur} disabled={busy} onChange={(e) => void save(e.target.value)}>
             {opts.map((o) => (
               <option key={o} value={o}>
                 {o}
@@ -112,6 +112,7 @@ export function SettingField({ setting, models, efforts }: { setting: SettingKey
             <input
               className="input"
               type={inputType}
+              aria-label={humanize(key)}
               autoComplete="off"
               value={draft}
               inputMode={kind === 'int' || kind === 'float' ? 'decimal' : undefined}
