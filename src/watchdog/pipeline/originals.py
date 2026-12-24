@@ -15,6 +15,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+from watchdog.pipeline.file_names import fit
 from watchdog.pipeline.json_io import _read_json_or
 from watchdog.vault_paths import incoming_dir
 
@@ -153,7 +154,7 @@ def recover(vault: Path) -> tuple[list[str], list[str]]:
                     n = 1
                     while target.exists():
                         n += 1
-                        target = target.with_name(f"{f.stem}-{n}{f.suffix}")
+                        target = target.with_name(fit(f.stem, f"-{n}{f.suffix}"))
                     shutil.move(str(f), str(target))
                     returned.append(target.name)
             (staging_dir(vault) / sha).rmdir()

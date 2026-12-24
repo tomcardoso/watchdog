@@ -23,7 +23,9 @@ function Brief({ api }: { api: WorkspaceApi }) {
   const [theirs, setTheirs] = useState<string | null>(null) // the brief as something else left it meanwhile
   const [saving, setSaving] = useState(false)
   const text = file.data?.text ?? ''
-  const body = stripFrontmatter(text).trim()
+  // The blank form on its own is not a brief: it is neither shown as one nor sent (`watchdog.brief`).
+  const summary = useRpc('vault.summary', { vault })
+  const body = summary.data?.context_missing ? '' : stripFrontmatter(text).trim()
 
   const save = async (over = base) => {
     setSaving(true)
@@ -40,8 +42,12 @@ function Brief({ api }: { api: WorkspaceApi }) {
       setSaving(false)
     }
   }
-  const edit = () => {
-    setDraft(text)
+  const edit = async () => {
+    try {
+      setDraft(body ? text : (await call('vault.briefForm', { vault })).text)
+    } catch (e) {
+      return toast({ kind: 'error', title: 'Could not open the brief', body: errorMessage(e) })
+    }
     setBase(text)
     setTheirs(null)
     setEditing(true)
@@ -55,7 +61,7 @@ function Brief({ api }: { api: WorkspaceApi }) {
         {!editing && body && (
           <>
             <Button size="sm" icon={MessageCircle} onClick={() => void api.begin('', 'context')} loading={api.busy}>Update with Claude</Button>
-            <Button size="sm" icon={Pencil} onClick={edit}>Edit</Button>
+            <Button size="sm" icon={Pencil} onClick={() => void edit()}>Edit</Button>
             <NoteActions path="context.md" />
           </>
         )}
@@ -85,7 +91,7 @@ function Brief({ api }: { api: WorkspaceApi }) {
           <p>No brief yet. Claude can build one with you: it reads the background material below, then asks you what you are looking for. Or write it yourself.</p>
           <div className="row" style={{ gap: 8 }}>
             <Button variant="primary" icon={MessageCircle} onClick={() => void api.begin('', 'context')} loading={api.busy}>Build it with Claude</Button>
-            <Button icon={Pencil} onClick={edit}>Write it yourself</Button>
+            <Button icon={Pencil} onClick={() => void edit()}>Write it yourself</Button>
           </div>
         </div>
       )}

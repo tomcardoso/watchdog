@@ -139,23 +139,34 @@ function useTriage(vault: string) {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [undoStack, setUndoStack] = useState<{ rids: string[]; label: string }[]>([])
 
-  // `verdict` is a possible duplicate's answer, recorded with its resolution (D328).
+  // Marks still being written. Undo waits for them: sent side by side, it could arrive first and
+  // leave the item handled.
+  const writing = useRef<Promise<unknown>>(Promise.resolve())
+
+  // `verdict` is a possible duplicate's answer, recorded with its resolution (D328). `after` is a
+  // card's closing animation; the mark can be undone from the start of it.
   const resolve = useCallback(
-    async (rids: string[], label: string, verdict?: 'copies' | 'different') => {
-      setHidden((h) => new Set([...h, ...rids]))
+    (rids: string[], label: string, verdict?: 'copies' | 'different', after?: Promise<void>) => {
       setUndoStack((s) => [...s, { rids, label }])
-      try {
-        await call('review.resolve', verdict ? { vault, rids, label: verdict } : { vault, rids })
-        invalidate('review.', 'vault.summary', 'vault.requests', 'vault.entity')
-      } catch (e) {
-        setHidden((h) => {
-          const n = new Set(h)
-          rids.forEach((r) => n.delete(r))
-          return n
-        })
-        setUndoStack((s) => s.filter((x) => x.rids !== rids))
-        toast({ kind: 'error', title: 'Could not mark handled', body: errorMessage(e) })
+      const write = async () => {
+        await after
+        setHidden((h) => new Set([...h, ...rids]))
+        try {
+          await call('review.resolve', verdict ? { vault, rids, label: verdict } : { vault, rids })
+          invalidate('review.', 'vault.summary', 'vault.requests', 'vault.entity')
+        } catch (e) {
+          setHidden((h) => {
+            const n = new Set(h)
+            rids.forEach((r) => n.delete(r))
+            return n
+          })
+          setUndoStack((s) => s.filter((x) => x.rids !== rids))
+          toast({ kind: 'error', title: 'Could not mark handled', body: errorMessage(e) })
+        }
       }
+      const done = write()
+      writing.current = Promise.all([writing.current, done])
+      return done
     },
     [vault]
   )
@@ -164,6 +175,7 @@ function useTriage(vault: string) {
     const last = undoStack[undoStack.length - 1]
     if (!last) return null
     setUndoStack((s) => s.slice(0, -1))
+    await writing.current
     try {
       await call('review.unresolve', { vault, rids: last.rids })
       setHidden((h) => {
@@ -516,14 +528,15 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
     setHandledHere((n) => n + rids.length)
     say(rids.length === 1 ? 'Marked handled' : `${plural(rids.length, 'item')} marked handled`, true)
     // Let the card finish collapsing, then drop it from the list and write the resolution.
-    setTimeout(() => {
-      void triage.resolve(rids, kind)
+    const closed = new Promise<void>((r) => setTimeout(r, 170))
+    void triage.resolve(rids, kind, undefined, closed)
+    void closed.then(() =>
       setLeaving((l) => {
         const n = new Set(l)
         rids.forEach((r) => n.delete(r))
         return n
       })
-    }, 170)
+    )
   }
 
   const place = async (it: QItem) => {
