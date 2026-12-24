@@ -17,8 +17,11 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import os
+import re
 import socket
 import ssl
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -56,7 +59,36 @@ _ALLOWED_SCHEMES = {"http", "https"}
 _MAX_BYTES_DEFAULT = 20 * 1024 * 1024  # 20 MiB — caps both the network read and the deposited file
 _MAX_REDIRECTS = 5
 _TIMEOUT = 30
-_USER_AGENT = "watchdog-research/1.0 (+https://github.com/tomcardoso/watchdog)"
+
+# What a website is told about who is asking (D501). By default an ordinary browser: a site being
+# looked into keeps a log, and a name of Watchdog's own there says an investigation is under way.
+# The reporter can choose to be named instead (`identify_downloads`).
+_NAMED_AGENT = "watchdog-research/1.0 (+https://github.com/tomcardoso/watchdog)"
+# The Internet Archive is a service the reporter signs in to, not a site being looked into.
+_ARCHIVE_AGENT = "watchdog-research/1.0"
+# Chrome's main version when the app doesn't say (it passes its own Chromium's, which is current).
+_BROWSER_VERSION = "152"
+_PLATFORMS = {"darwin": "Macintosh; Intel Mac OS X 10_15_7", "win32": "Windows NT 10.0; Win64; x64"}
+
+
+def user_agent() -> str:
+    """The `User-Agent` for downloads and data queries: Chrome's on this system, or Watchdog's own
+    name when the reporter chose `identify_downloads`."""
+    from watchdog import config
+    if config.get("identify_downloads") is True:
+        return _NAMED_AGENT
+    version = os.environ.get("WATCHDOG_BROWSER_VERSION", "")
+    system = _PLATFORMS.get(sys.platform, "X11; Linux x86_64")
+    return (f"Mozilla/5.0 ({system}) AppleWebKit/537.36 (KHTML, like Gecko) "
+            f"Chrome/{version if version.isdigit() else _BROWSER_VERSION}.0.0.0 Safari/537.36")
+
+
+def _headers() -> dict[str, str]:
+    """The headers of a plain download. A browser always sends the last two, and some sites turn
+    away a request without them."""
+    return {"User-Agent": user_agent(), "Accept-Language": "en-US,en;q=0.9",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+
 
 _SUPPORTED_SUFFIXES = DIRECT_TEXT_SUFFIXES | DOCLING_SUFFIXES | MEDIA_SUFFIXES
 _HTML_EXTS = {".html", ".htm", ".xhtml"}
@@ -154,7 +186,7 @@ def fetch(url: str, *, max_bytes: int = _MAX_BYTES_DEFAULT, timeout: int = _TIME
     """
     current = validate_url(url)
     for _ in range(max_redirects + 1):
-        req = urllib.request.Request(current, headers={"User-Agent": _USER_AGENT})
+        req = urllib.request.Request(current, headers=_headers())
         try:
             resp = _opener.open(req, timeout=timeout)
         except urllib.error.HTTPError as e:
@@ -192,8 +224,11 @@ def sanitize_html(text: str) -> str:
     with nh3 (a Rust `ammonia` binding), while keeping document structure — headings, tables,
     links — intact for Docling. This is the fallback path's sanitizer (#200); a rendered capture
     (`pipeline/capture.py`) is already script-stripped and asset-inlined by the DOM rewrite that
-    produces it, so it never reaches this function."""
-    return nh3.clean(text)
+    produces it, so it never reaches this function.
+
+    The address of every image goes too, or opening the saved page would ask the site for it and
+    show its owner that someone is looking again (D501)."""
+    return nh3.clean(text, attribute_filter=lambda tag, attr, value: None if attr == "src" else value)
 
 
 def _has_content(body: bytes, ext: str) -> bool:
@@ -212,8 +247,20 @@ def neutralize(value: str) -> str:
     The sidecar reaches the extractor as `notes` context, and some values (the URL, the page
     title) are attacker-influenced. `yaml.safe_dump` already quotes YAML-special characters, so
     this is belt-and-suspenders: break `[[ ]]` so a crafted title can't forge a wikilink, and
-    collapse whitespace so a value can't introduce a stray `---` frontmatter break."""
-    return " ".join(value.replace("[[", "[ [").replace("]]", "] ]").split())
+    collapse whitespace so a value can't introduce a stray `---` frontmatter break. An image is
+    broken up too (`no_images`)."""
+    return " ".join(no_images(value).replace("[[", "[ [").replace("]]", "] ]").split())
+
+
+_IMAGE_TAG = re.compile(r"<(?=/?(?:img|image|picture|source|svg|iframe|embed|object|video|audio|link|style|input)\b)",
+                        re.IGNORECASE)
+
+
+def no_images(text: str) -> str:
+    """`text` with Markdown images turned into plain links and HTML that loads something broken up.
+    Watchdog's own screens show no outside image, but Obsidian loads one as soon as a note is open:
+    a document could plant an address in a summary that reports back when it is read (D501)."""
+    return _IMAGE_TAG.sub("< ", text.replace("![", "["))
 
 
 def build_sidecar(*, source: str, title: str, source_type: str, relevance: str,
@@ -265,7 +312,7 @@ def save_to_wayback(url: str, access_key: str, secret_key: str, *,
             headers={
                 "Accept": "application/json",
                 "Authorization": f"LOW {access_key}:{secret_key}",
-                "User-Agent": _USER_AGENT,
+                "User-Agent": _ARCHIVE_AGENT,
             },
         )
         with opener(req, timeout=timeout) as resp:

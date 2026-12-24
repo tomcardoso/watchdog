@@ -45,5 +45,9 @@ export function childEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.Proces
   const out: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(source)) if (v !== undefined && allowed(k)) out[k] = v
   out[APP_MARKER] = '1'
+  // The browser version downloads give a website (`research.user_agent`, D501): this app's own
+  // Chromium, so it stays current with the app.
+  const chrome = process.versions.chrome?.split('.')[0]
+  if (chrome) out.WATCHDOG_BROWSER_VERSION = chrome
   return out
 }

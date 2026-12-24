@@ -577,3 +577,34 @@ def test_deposit_one_survives_failed_archiving(tmp_path, monkeypatch):
     assert path.exists()
     sidecar = yaml.safe_load((path.parent / f"{path.name}.yml").read_text())
     assert "archived" not in sidecar
+
+
+# ── what a site is told, and what a saved page or summary can load (D501) ─────────────────────
+
+def test_downloads_look_like_a_browser_unless_the_reporter_chooses_to_be_named(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr("watchdog.config.HOME", home)
+    monkeypatch.setenv("WATCHDOG_BROWSER_VERSION", "144")
+    seen = research._headers()
+    assert "Chrome/144.0.0.0" in seen["User-Agent"]
+    assert "watchdog" not in str(seen).lower() and "github" not in str(seen).lower()
+    monkeypatch.setenv("WATCHDOG_BROWSER_VERSION", "1\r\nX-Evil: 1")
+    assert f"Chrome/{research._BROWSER_VERSION}.0.0.0" in research.user_agent()
+    (home / "config.json").write_text('{"identify_downloads": true}')
+    assert research.user_agent().startswith("watchdog-research/")
+
+
+def test_a_plain_capture_keeps_no_address_a_browser_would_load():
+    html = research.sanitize_html('<p>Text <img src="https://site.example/pixel.gif" alt="A chart"></p>'
+                                  '<a href="https://site.example/next">next</a>')
+    assert "pixel.gif" not in html and 'alt="A chart"' in html
+    assert "https://site.example/next" in html
+
+
+def test_ai_text_written_to_a_note_carries_no_image():
+    from watchdog.pipeline.write_vault import _defang, _defang_links
+    text = "See ![x](https://site.example/a.png) and <img src='https://site.example/b.png'>; 3 < 4, a <b>c</b>."
+    for out in (_defang(text), _defang_links(text)):
+        assert "![" not in out and "<img" not in out
+        assert "[x](https://site.example/a.png)" in out and "3 < 4, a <b>c</b>" in out
