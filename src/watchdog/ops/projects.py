@@ -13,7 +13,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from watchdog import obsidian, projects, traces
+from watchdog import brief, obsidian, projects, traces
 from watchdog.ops import op
 from watchdog.pipeline.json_io import _read_json_or
 from watchdog.pipeline.write_vault import slugify
@@ -31,7 +31,8 @@ def _entry(slug: str) -> dict:
 
 @op("projects-new", vault=False, kind="action")
 def new(rep, *, name: str, description: str = "", dir: str | None = None) -> dict:
-    """Create an investigation folder and list it."""
+    """Create an investigation folder and list it. `description`, what the reporter wants to find
+    out, is also its first brief."""
     vault = create(name, description=description, parent=Path(dir).expanduser().resolve() if dir else None)
     rep.log(f"Created {vault}")
     return _entry(slugify(name.strip()))
@@ -40,13 +41,13 @@ def new(rep, *, name: str, description: str = "", dir: str | None = None) -> dic
 def create(name: str, *, description: str = "", parent: Path | None = None) -> Path:
     """Create a new investigation's folder under `parent` (default: the `projects_dir` setting)
     and add it to the list. Returns the folder."""
-    name, description = name.strip(), (description or "").strip()
+    name, question = name.strip(), (description or "").strip()
+    description = " ".join(question.split())     # shown on one line; the brief keeps the paragraphs
     slug = slugify(name)
     if not slug:
         sys.exit("Error: the name is not usable; use letters or numbers.")
-    # Most filesystems cap a single path component at 255 bytes. Check bytes, not characters:
-    # slugify keeps non-ASCII word characters, which can be several bytes each in UTF-8.
-    if len(slug.encode("utf-8")) > 255:
+    # The folder's name is cut to fit (D504); a name this long is still a mistake, such as a paste.
+    if len(name.encode("utf-8")) > 255:
         sys.exit("Error: the name is too long; shorten it.")
     vault = (parent or projects.projects_dir()) / slug
     if vault.exists():
@@ -109,6 +110,7 @@ def create(name: str, *, description: str = "", parent: Path | None = None) -> P
     # Claude's instructions live in .claude/ to keep the vault root clean (Claude Code loads
     # ./.claude/CLAUDE.md the same as ./CLAUDE.md). README.md is for anyone who opens the folder.
     (vault / ".claude" / "CLAUDE.md").write_text(render_template("CLAUDE.md", name=name))
+    brief.start(vault, name, question)
     (vault / "README.md").write_text(render_template("README.md", name=name, version=pkg_version()))
     (vault / "watchlist.md").write_text(WATCHLIST_TEMPLATE)
     install_commands(vault / ".claude" / "commands")
