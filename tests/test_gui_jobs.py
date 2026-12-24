@@ -73,7 +73,8 @@ def test_job_streams_log_and_progress(sink, fake_cli, tmp_path):
         "sys.exit(0)",
     ])
     started = _run(script, vault=None, label="demo run", kind="dig")
-    assert started["state"] == "running" and started["label"] == "demo run" and started["kind"] == "dig"
+    # Not its state: on a busy computer a job this short can finish before `start` answers.
+    assert started["label"] == "demo run" and started["kind"] == "dig"
     job = _wait(started["id"])
     assert job.state == "done" and job.exit_code == 0
     got = api.get(started["id"])
@@ -93,6 +94,7 @@ def test_job_streams_log_and_progress(sink, fake_cli, tmp_path):
     events = mine()
     names = [e["event"] for e in events]
     assert names[0] == "job.started" and names[-1] == "job.finished"
+    assert events[0]["data"]["job"]["state"] == "running"
     assert events[0]["data"]["job"]["op"] == "script" and "args" not in events[0]["data"]["job"]
     assert names.count("job.progress") == 3
     logged = [ln for e in events if e["event"] == "job.log" for ln in e["data"]["lines"]]

@@ -8,7 +8,9 @@ name: Installer check
 #
 # App release runs it on the installers it has just built, and publishes nothing unless it passes
 # (D523). By hand (Actions → Installer check → Run workflow) it checks a published release, or the
-# installers a test build of App release kept: give that run's number.
+# installers a test build of App release kept: give that run's number. With "update from", it first
+# installs and sets up that earlier release, then puts the new one over it, as an update does, and
+# checks that the engine the old one left behind is brought up to date.
 
 on:
   workflow_call:
@@ -22,6 +24,10 @@ on:
         description: Or an App release run whose installers to check (the number in its address)
         type: string
         default: ""
+      update_from:
+        description: Earlier release to install first, to check updating from it (v1.3.0, say)
+        type: string
+        default: ""
 
 jobs:
   install:
@@ -29,13 +35,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac (Apple silicon), os: macos-latest, artifact: app-macOS-arm64, file: "Watchdog-*-arm64.dmg" }
+          - { name: Mac (Apple silicon), os: macos-26, artifact: app-macOS-arm64, file: "Watchdog-*-arm64.dmg" }
           - { name: Mac (Intel), os: macos-15-intel, artifact: app-macOS-x64, file: "Watchdog-*-x64.dmg" }
           - { name: Windows, os: windows-latest, artifact: app-Windows, file: "Watchdog-Setup-*.exe" }
           - { name: Linux, os: ubuntu-latest, artifact: app-Linux, file: "Watchdog-*.AppImage" }
     name: Install and read on ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ inputs.update_from && 100 || 60 }}
     permissions:
       contents: read
       actions: read
@@ -72,6 +78,39 @@ jobs:
             gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name '${{ matrix.artifact }}' --dir "$RUNNER_TEMP/installer"
           fi
           ls -l "$RUNNER_TEMP/installer"
+
+      - name: Install and set up the earlier release first
+        # Its own setup may have problems (the new version is what is being checked), so they are
+        # shown and don't fail the job. What it leaves behind is what a reporter would update from.
+        if: inputs.update_from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.update_from }}
+        run: |
+          old="$RUNNER_TEMP/earlier" && mkdir -p "$old"
+          gh release download "$FROM" --repo "$GITHUB_REPOSITORY" --pattern '${{ matrix.file }}' --dir "$old"
+          case "$RUNNER_OS" in
+            macOS)
+              hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/old-dmg" "$(ls "$old"/*.dmg | head -1)"
+              cp -R "$RUNNER_TEMP/old-dmg/Watchdog.app" /Applications/
+              hdiutil detach "$RUNNER_TEMP/old-dmg" || true
+              exe=/Applications/Watchdog.app/Contents/MacOS/Watchdog ;;
+            Windows)
+              pwsh -Command '$s = Get-ChildItem "$env:RUNNER_TEMP\earlier\Watchdog-Setup-*.exe" | Select-Object -First 1; Start-Process -FilePath $s.FullName -ArgumentList "/S" -Wait'
+              exe="$LOCALAPPDATA\\Programs\\Watchdog\\Watchdog.exe" ;;
+            Linux)
+              chmod +x "$old"/*.AppImage
+              (cd "$old" && ./*.AppImage --appimage-extract >/dev/null)
+              name=$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "$old"/squashfs-root/*.desktop | head -1)
+              [ -x "$old/squashfs-root/$name" ] || name=$(cd "$old/squashfs-root" && find . -maxdepth 1 -type f -perm -u+x ! -name AppRun ! -name 'chrome*' ! -name '*.so*' -size +50M | head -1)
+              exe="$old/squashfs-root/$name"
+              export WATCHDOG_ARGS=--no-sandbox ;;
+          esac
+          cd gui
+          run=(node scripts/check-installed.mjs "$exe" "$RUNNER_TEMP/check/earlier" 40)
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${run[@]}" || bad=1; else "${run[@]}" || bad=1; fi
+          [ -z "${bad:-}" ] || echo "::warning::$FROM did not set itself up cleanly on ${{ matrix.name }}; updating from what it left"
+          [ "$RUNNER_OS" != macOS ] || rm -rf /Applications/Watchdog.app
 
       - name: Install it (Mac)
         if: runner.os == 'macOS'

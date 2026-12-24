@@ -59,6 +59,26 @@ for (const theme of ['light', 'dark'] as const) {
         }
         await expect.poll(themed, { timeout: 2000 }).toBe(theme)
       }).toPass({ timeout: 20_000 })
+      // On a slow computer the earlier switches can still be arriving, so a screen read while the
+      // colours change would show some text in one theme on the other's background. Wait until
+      // the theme has held for a second of drawn frames, and read again if it moved meanwhile.
+      const settled = () => page.evaluate((theme) => new Promise<void>((done) => {
+        const w = window as any
+        if (!w.themeWatch) {
+          w.themeChanges = 0
+          w.themeWatch = new MutationObserver(() => (w.themeChanges += 1))
+          w.themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+        }
+        let since = performance.now()
+        const frame = (now: number) => {
+          if (document.documentElement.dataset.theme !== theme) since = now
+          if (now - since > 1000) done()
+          else requestAnimationFrame(frame)
+        }
+        requestAnimationFrame(frame)
+      }), theme)
+      const changes = () => page.evaluate(() => (window as any).themeChanges as number)
+      await settled()
       const docs = await rpc<{ sha: string; filename: string }[]>('vault.documents', { vault })
       const pdf = docs.find((d) => d.filename.endsWith('.pdf'))!
       const all: string[] = []
@@ -66,7 +86,14 @@ for (const theme of ['light', 'dark'] as const) {
         await go(route)
         await page.waitForTimeout(700)
         expect(await themed()).toBe(theme)
-        for (const f of await findings(page)) all.push(`${route.view}${route.kind ?? route.tab ?? ''} ${f}`)
+        let found: string[] = []
+        for (let i = 0; i < 3; i++) {
+          const before = await changes()
+          found = await findings(page)
+          if ((await changes()) === before) break
+          await settled()
+        }
+        for (const f of found) all.push(`${route.view}${route.kind ?? route.tab ?? ''} ${f}`)
       }
       if (process.env.WD_AXE) console.log([...new Set(all)].join('\n'))
       expect([...new Set(all)]).toEqual([])
