@@ -29,6 +29,16 @@ def close(session) -> dict:
     return chat.MANAGER.close(session)
 
 
+@method("chat.leave")
+def leave(session: str):
+    return chat.MANAGER.leave(session)
+
+
+@method("chat.working")
+def working():
+    return chat.MANAGER.working()
+
+
 @method("chat.closeVault")
 def close_vault(vault) -> dict:
     """Close the investigation's open chats before its folder is renamed or moved. The folder is

@@ -256,7 +256,7 @@ export default function TimelineView() {
         </div>
 
         {years.length > 1 && (
-          <div className="tl-density" role="list" aria-label="Events per year">
+          <div className="tl-density" role="group" aria-label="Events per year">
             {years.map((y, i) => (
               <button key={y.year} className="tl-bar" data-current={y.year === currentYear} data-empty={y.n === 0} onClick={() => jump(y.year)} data-tip={`${y.year}: ${plural(y.n, 'event')}`} aria-label={`${y.year}, ${plural(y.n, 'event')}`}>
                 <i style={{ height: `${y.n ? 10 + (y.n / maxN) * 90 : 3}%` }} />
