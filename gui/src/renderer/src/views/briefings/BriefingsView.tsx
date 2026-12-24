@@ -4,7 +4,7 @@
 // away as "What Claude is given") and the processing history. Below them, the pages Ask Claude saves (`queries/`, `wiki/`), then
 // briefings and research memos by month.
 
-import { ArrowLeft, BookOpen, Bot, FileText, History, MessageSquareQuote, Network, Search, Send } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bot, FileText, History, MessageSquare, MessageSquareQuote, Network, Search, Send } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { BriefingRow } from '@shared/api'
@@ -193,6 +193,9 @@ function Reader({ path, row, note }: { path: string; row?: BriefingRow; note?: {
           <Button size="sm" variant="ghost" icon={asClaude ? ArrowLeft : Bot} aria-pressed={asClaude} onClick={() => setAsClaude(!asClaude)}>
             {asClaude ? 'Back to the story' : 'What Claude is given'}
           </Button>
+        )}
+        {row && path.startsWith('briefings/') && !!q.data?.exists && (
+          <Button size="sm" icon={MessageSquare} onClick={() => navigate({ view: 'ask', about: { title: row.title ?? row.name, ref: path.replace(/\.md$/, '') } })}>Ask about this</Button>
         )}
         {!asClaude && !!q.data?.exists && <NoteActions path={path} />}
       </div>

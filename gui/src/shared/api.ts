@@ -1209,7 +1209,6 @@ export interface Methods {
   'vault.notes': [{ vault: string }, { path: string; kind: 'query' | 'request' | 'wiki'; title: string; modified: string; newer: number }[]]
   'vault.readFile': [{ vault: string; path: string }, { text: string; exists: boolean }]
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
-  'vault.currentState': [{ vault: string }, { text: string }]
   'vault.startBrief': [{ vault: string; question: string }, { ok: true }]
   'vault.briefForm': [{ vault: string }, { text: string }]
   'vault.writeFile': [{ vault: string; path: string; text: string; base?: string }, { ok: boolean }]

@@ -465,7 +465,7 @@ SETTINGS = {
         "help": (
             "Overrides finalizer_model for every finishing call that matches, checks or tidies\n"
             "  rather than writes: merging duplicate entities and flagging contradictions, matching\n"
-            "  fact tags and relationship targets, grouping relationship labels and request sources,\n"
+            "  fact tags and relationship targets, grouping request sources,\n"
             "  folding timeline collisions, settling dates code could not read, and the\n"
             "  contradiction re-check. Short judgement calls, where a cheaper model is often enough.\n"
             "  Leave unset to use finalizer_model.\n"
