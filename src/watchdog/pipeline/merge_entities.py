@@ -257,6 +257,8 @@ def _run_unlocked(vault_path: Path, keep_id: str, merge_id: str, log_entry: dict
         log_entry = _reporter_log_entry(vault_path, entities_reg[keep_id], entities_reg[merge_id])
     undo = log_entry.setdefault("undo", {})
     undo["entry"] = undo_snapshot(entities_reg[merge_id])
+    from watchdog.pipeline.timeline import events_naming
+    undo["events"] = events_naming(vault_path, merge_id, keep_id)
     undo.setdefault("version", merge_log.UNDO_VERSION)
     undo.setdefault("changes", [])        # stored extractions keep the merged id (D280)
 

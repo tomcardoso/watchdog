@@ -147,7 +147,7 @@ process (§14.5); there is no command line (D300). A failed document is set asid
   descriptor is written first and names that place relative to the investigation, so a Stop
   between the two leaves the file in `incoming/`, and the next reading only finishes the move.
   `pipeline/originals.py` finds an original at commit, wherever the folder has been moved or
-  copied since, and each reading first returns any staged original no record leads to (D500).
+  copied since, and each reading first returns any staged original no record leads to (D501).
 - **OCR text positions (D289, `pipeline/text_positions.py`).** For pages read by a full-page OCR
   pass and for images, the Docling conversion keeps its parsed pages (`generate_parsed_pages`)
   and each OCR'd line's box (`textline_cells` with `from_ocr`, top-left origin, page units) is
@@ -1078,7 +1078,8 @@ occurrence, not an entry. It is written only in the finalize commit (`RegistryBa
 idempotently) or by `merge_entities.run`, under the registry lock, and regenerates `merges.md`. Each
 entry's `undo` keeps the merged record's extracted id, documents and fact ids, its registry
 snapshot and the backup path; the staged extraction keeps each moved entity's `extracted_id` and
-each fact's `extracted_entities`. Since D280, `undo.version` 2 adds `changes`: per document, the
+each fact's `extracted_entities`. Since D500, `events` keeps which timeline events
+named the merged record. Since D280, `undo.version` 2 adds `changes`: per document, the
 entity records, facts (with their tags then) and roles that carried the merged id just before the
 fold (`merge_log.carried_items`); a recurring decision accumulates them. A same-document section
 fold (`merge.py`, D282) is logged with rule `same-document-section` and `undo.available: false`.
@@ -1572,4 +1573,4 @@ noted as such.
   once and never replaced. Text the reporter typed anywhere in a generated note below its
   frontmatter survives a rewrite, and the app never saves over a change it has not shown them.
   An original waiting to be saved always has a record that leads to it, and no path outside the
-  investigation is followed to one. *History: D241, D451, D452, D453, D454, D500.* Guarded by `tests/test_file_safety.py` and `tests/test_originals.py`.
+  investigation is followed to one. *History: D241, D451, D452, D453, D454, D501.* Guarded by `tests/test_file_safety.py` and `tests/test_originals.py`.

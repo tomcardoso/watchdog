@@ -11,6 +11,7 @@ File naming convention in .watchdog/timeline/:
 Canonical files have no underscore in the stem (dates use hyphens only).
 """
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -54,6 +55,31 @@ def event_end(ev: dict) -> str:
     """A timeline record's range end, or "" for a single date."""
     end = ev.get("date_end")
     return end.strip() if isinstance(end, str) else ""
+
+
+def line_key(rec: dict) -> str:
+    """A short key for one event line, by its document, date and wording."""
+    text = " ".join((rec.get("event") or "").split()).lower()
+    raw = f"{rec.get('source_sha256')}|{(rec.get('date') or '').strip()}|{text}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def events_naming(vault: Path, eid: str, other: str) -> dict[str, bool]:
+    """`line_key` of every event naming `eid`, and whether it names `other` too. A merge keeps this
+    for its undo: an event can name someone its own fact does not, when a vaguer restatement was
+    folded into it (`apply_precision_matches`), so the facts alone can't give it back (D500)."""
+    td = Path(vault) / ".watchdog" / "timeline"
+    out: dict[str, bool] = {}
+    for f in sorted(td.glob("*.ndjson")) if td.exists() else ():
+        for line in _read_ndjson_lines(f):
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ids = rec.get("entity_ids")
+            if isinstance(ids, list) and eid in ids:
+                out[line_key(rec)] = other in ids
+    return out
 
 
 def remap_entity_ids(vault: Path, mapping: dict[str, str], sha: str | None = None) -> int:

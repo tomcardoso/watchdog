@@ -958,7 +958,7 @@ _DISK_FULL = {errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)}
 
 def _queue_document(vault: Path, path: Path, result: dict, index: "NearDupIndex | None") -> list[str]:
     """Queue one file that was read, then move its original to the staging folder; returns notes
-    for the run's output. The descriptor is written first (D500): stopped at any point, the file
+    for the run's output. The descriptor is written first (D501): stopped at any point, the file
     is either still in `incoming/` or beside a descriptor that names it."""
     sha256 = result.get("sha256", "")
     if not sha256:

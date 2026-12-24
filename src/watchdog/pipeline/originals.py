@@ -1,4 +1,4 @@
-"""Where a document's original is between being read and being saved (D500).
+"""Where a document's original is between being read and being saved (D501).
 
 Pre-processing moves an original from `incoming/` to `.watchdog/staging/<sha256>/`, and saving moves
 it on to `morgue/`. The queue descriptor is written before the first move, so a Stop, a crash or a
