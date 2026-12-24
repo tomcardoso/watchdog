@@ -982,7 +982,7 @@ excerpt is checked against the page's stored text and drawn by the app from the 
 which say what a reply leaves out and where to go on: `next_start` for more matching facts or the
 rest of a page too long for one reply, `facts_more` for facts not listed (D462),
 `find_entities` and `find_documents`, which list the records by name, type, relationship or date a
-part at a time so no command reads the registry files (D464), `check_vault` (the integrity check of
+part at a time so no command reads the registry files (D464; `find_documents` also by a briefing's batch or the day added, with summaries, D502), `check_vault` (the integrity check of
 `watchdog/health.py`, D463),
 `leads`, `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are

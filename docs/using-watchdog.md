@@ -345,6 +345,10 @@ The documents Claude reads are treated as untrusted, since any of them could con
 
 With the Wayback Machine keys set up (see [the Settings reference](models-and-cost.md#settings-reference)), you can also ask Claude to save a web page to the Wayback Machine. It asks first, and Watchdog sends the page with your keys, so Claude only ever sees the archive link.
 
+A document's and an entity's page have a button that opens a conversation about that page: the box names it, and you type the question. In [Requests](#requests), **Draft a request** starts the letter for one request, or one letter for everything a source holds.
+
+Claude can tell when each document was added, so you can ask what is in the last batch, or what came in this week.
+
 Start from a question in plain language or one of the shortcuts below, shown as cards on an empty conversation. Typing `/` in the box lists them too:
 
 - **Answer a question** answers a question with a source for every claim, and saves substantive answers to [Reports](#reports).

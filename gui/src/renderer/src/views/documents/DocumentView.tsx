@@ -184,7 +184,7 @@ export default function DocumentView() {
             >
               Open in Obsidian
             </Button>
-            <Button size="sm" icon={MessageSquare} onClick={() => navigate({ view: 'ask', prompt: `/watchdog-query What does ${title} show?` })}>Ask Claude</Button>
+            <Button size="sm" icon={MessageSquare} disabled={!d.note} onClick={() => d.note && navigate({ view: 'ask', about: { title, ref: d.note } })}>Ask about this</Button>
             <Button size="sm" icon={Archive} onClick={() => void markBackground([d.sha], !d.background)}>
               {d.background ? 'Not background' : 'Keep as background'}
             </Button>

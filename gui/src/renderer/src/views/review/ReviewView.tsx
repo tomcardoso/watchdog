@@ -18,6 +18,7 @@ import {
   GitCompare,
   GitMerge,
   Lightbulb,
+  FilePen,
   ListChecks,
   MessageCircle,
   RefreshCw,
@@ -37,7 +38,7 @@ import { fmtRelative, plural } from '@renderer/lib/format'
 import { StartHereList, WORTH_LABEL } from '@renderer/components/StartHere'
 import { SetAsideTab } from './SetAsideTab'
 import { VerificationTab } from './VerificationTab'
-import { Key, TidyTab, copyLeads, leadPrompt, startLeadSweep, type TidyKind } from './TidyTab'
+import { Key, TidyTab, copyLeads, leadPrompt, requestPrompt, startLeadSweep, type TidyKind } from './TidyTab'
 import { focusRow, inList, rowKey, useRowFocus } from './rowKeys'
 import '../documents/documents.css'
 import './review.css'
@@ -834,6 +835,11 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
                 Open <Kbd>O</Kbd>
               </Button>
             )}
+            {item.request && (
+              <Button size="sm" icon={FilePen} onClick={() => navigate({ view: 'ask', prompt: requestPrompt([item.request!.what]) })}>
+                Draft a request
+              </Button>
+            )}
             {showAsk && (
               <Button
                 size="sm"
@@ -844,7 +850,7 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
                     view: 'ask',
                     prompt:
                       item.request
-                        ? `This investigation does not hold this document: ${item.request.what}. What do the documents say about it, who is likely to hold it, and how would I ask for it?`
+                        ? `This investigation does not hold this document: ${item.request.what}. What do the documents say about it, and who is likely to hold it?`
                         : item.kind === 'contradictions'
                         ? `Look into the contradiction recorded for ${nameFromTitle(listed ? item.detail[0] ?? item.title : item.title)}: ${(listed ? item.detail.slice(1) : item.detail).join('; ') || item.title}. Which documents say what, and which is more reliable?`
                         : leadPrompt(listed ? { ...item, title: item.detail[0] ?? item.title, detail: item.detail.slice(1) } : item)

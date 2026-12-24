@@ -94,7 +94,7 @@ def test_ask_builds_the_cli_prompt_and_streams(env):
     vault, events = env
     FakeClient.scripts = [[_delta("The "), _delta("answer"),
                            _assistant(TextBlock("The answer is 42.")), _result(cost=0.05)]]
-    sid = api.start(str(vault), "ask", model="sonnet", prompt="  who owns   Acme?  ")["session"]
+    sid = api.start(str(vault), "ask", model="sonnet", prompt="  who owns Acme?  ")["session"]
     _wait_state(events)
     client = FakeClient.instances[0]
     assert client.prompts == ["/watchdog-query who owns Acme?"]          # ask.prompt_for, verbatim
@@ -640,7 +640,7 @@ def test_a_session_outside_an_investigation_gets_no_primer(env, tmp_path):
 @pytest.mark.parametrize("question, expected", [
     (None, None), ("", None), ("   ", None),
     ("who signed it?", "/watchdog-query who signed it?"),
-    ("who\nsigned  it?", "/watchdog-query who signed it?"),
+    ("Which are here?\n\n- Pike\n-\tRoss \n", "/watchdog-query Which are here?\n\n- Pike\n-\tRoss"),
 ])
 def test_first_prompt_asks_through_the_query_skill(tmp_path, question, expected):
     (tmp_path / ".claude" / "commands").mkdir(parents=True)
@@ -1083,3 +1083,21 @@ def test_a_conversation_cut_off_before_its_first_answer_can_carry_on(env, monkey
     prompt = FakeClient.instances[-1].prompts[0]
     assert prompt.startswith("/watchdog-query ") and "who signed it?" in prompt and prompt.endswith("now: and when?")
     assert api.get(sid)["messages"][1]["text"] == "and when?"
+
+
+@pytest.mark.parametrize("text, title", [
+    ("About “Lease of Pier 9” (documents/lease): who signed?", "who signed?"),
+    ("/watchdog-request One request to City Clerk for:\n- the lease", "Records request: One request to City Clerk for: - the lease"),
+    ("/watchdog-surface", "Find connections"),
+    ("/watchdog-query who?", "who?"),
+])
+def test_a_conversation_is_named_for_its_question(text, title):
+    assert chat._title("ask", text) == title
+
+
+def test_a_conversation_opened_on_a_command_takes_its_name(env):
+    vault, events = env
+    sid = api.start(str(vault), "ask")["session"]
+    api.send(sid, "/watchdog-surface")
+    _wait_state(events, count=2)
+    assert api.get(sid)["title"] == "Find connections"
