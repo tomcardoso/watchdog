@@ -987,7 +987,7 @@ excerpt is checked against the page's stored text and drawn by the app from the 
 which say what a reply leaves out and where to go on: `next_start` for more matching facts or the
 rest of a page too long for one reply, `facts_more` for facts not listed (D462),
 `find_entities` and `find_documents`, which list the records by name, type, relationship or date a
-part at a time so no command reads the registry files (D464; `find_documents` also by a briefing's batch or the day added, with summaries, D504), `check_vault` (the integrity check of
+part at a time so no command reads the registry files (D464; `find_documents` also by a briefing's batch or the day added, with summaries, D505), `check_vault` (the integrity check of
 `watchdog/health.py`, D463),
 `leads`, `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are
@@ -1023,7 +1023,7 @@ Closing one mid-turn interrupts it first, so its cost is reported and recorded. 
 every working conversation in `lib/chats.ts`, whichever screen is open, for the sidebar's marks and
 the toasts; quitting asks first (`chat.working`, `quitGuard.ts`).
 
-**Saved pages (D505).** `saved_pages.py` lists `queries/` and `wiki/` for the primer and for
+**Saved pages (D506).** `saved_pages.py` lists `queries/` and `wiki/` for the primer and for
 Reports, with `newer`: how many documents naming a page's subjects were added since it was written.
 Each search calls `refresh_index`, which compares the pages' times and sizes with
 `.fulltext/saved-pages.json` and indexes only what changed, so an edit made in Obsidian is found and
