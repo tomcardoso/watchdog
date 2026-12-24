@@ -426,7 +426,7 @@ def _install_capture() -> str | None:
     if capture.render_available():
         return "already installed"
     env = {**_node_env(), "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
-    # At the version and fingerprints this release lists (gui/scripts/lock-engine.mjs, D501).
+    # At the version and fingerprints this release lists (gui/scripts/lock-engine.mjs, D503).
     _run_quietly([sys.executable, "-m", "pip", "install", "--require-hashes", "--only-binary", ":all:",
                   "-r", str(Path(__file__).with_name("capture-requirements.txt"))], env)
     importlib.invalidate_caches()   # this process looks for the package it has just been given
@@ -479,7 +479,7 @@ _RUNNERS: dict[str, Callable[[], str | None]] = {
 
 # The library each step stands on, imported before the step: one that doesn't load (a release of
 # another library it no longer works with, a file the computer blocks) is told apart from a model
-# that didn't download, and is noticed even when the model is already on disk (D501).
+# that didn't download, and is noticed even when the model is already on disk (D503).
 _LIBRARIES = {"docling": "docling.document_converter", "gliner": "gliner", "embedding": "fastembed",
               "reranker": "fastembed", "transcription": "faster_whisper"}
 

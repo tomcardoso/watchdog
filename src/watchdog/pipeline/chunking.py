@@ -54,7 +54,7 @@ def prompt_budget_chars(model: str | None, backend: str | None = None,
 # above what a live run's provider counts implied once the model's tokenizer ratio is taken out
 # (chars/2.7 to 2.9, D394). Erring high costs a few more calls; erring low crosses the long-prompt
 # line, which on Claude Haiku 5.5 bills the whole call at five times the rate. Fitted by judgement
-# against those counts, not against a tokenizer; see the standing follow-up in CLAUDE.md.
+# against those counts, not against a tokenizer; see FOLLOW-UPS.md.
 _LETTERS_PER_EST_TOKEN = 4
 _PIECES = re.compile(r"[^\W\d_]+|\S")
 
