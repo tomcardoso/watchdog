@@ -987,6 +987,8 @@ export interface ModelChoice {
   notes: string | null
 }
 export interface AuthStatus {
+  /** Something the reader should know about the change just made, such as a key saved unchecked. */
+  warning?: string | null
   claude: {
     mode: string
     logged_in: boolean
@@ -1261,7 +1263,7 @@ export interface Methods {
   'setup.check': [Record<string, never>, SetupCheck]
   'setup.models': [Record<string, never>, SetupModels]
   'setup.downloadModel': [{ model: 'transcription' | 'capture' }, Job]
-  'setup.complete': [{ projects_dir?: string; auto_approve?: boolean }, { projects_dir: string; ocr_engine: string | null; auto_approve: boolean }]
+  'setup.complete': [{ projects_dir?: string }, { projects_dir: string; ocr_engine: string | null }]
   'auth.routeIngestion': [{ provider: string; model: string }, AuthStatus]
 
   'usage.runs': [{ vault: string }, { runs: UsageRunRow[]; corpus: { documents: number; pages: number } | null }]
