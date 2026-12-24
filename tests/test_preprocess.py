@@ -986,6 +986,22 @@ def test_ocr_render_scale_without_docling(monkeypatch):
     assert preprocess._ocr_render_scale(_format_option(object), 3.0) == {}
 
 
+def test_pdfs_are_read_with_pypdfium2_only_where_docling_parse_is_missing(monkeypatch):
+    import importlib.util
+    import types
+    real = importlib.util.find_spec
+    for name in ("docling", "docling.backend"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    module = types.ModuleType("docling.backend.pypdfium2_backend")
+    module.PyPdfiumDocumentBackend = object
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    there = {"docling_parse": True}
+    monkeypatch.setattr(importlib.util, "find_spec", lambda n, *a: there[n] if n in there else real(n, *a))
+    assert preprocess._pdf_backend() == {}
+    there["docling_parse"] = None
+    assert preprocess._pdf_backend() == {"backend": object}
+
+
 # ── OCR at the image's own resolution (D364) ──────────────────────────────────
 
 def _scan_pdf(path, dpi, size_in=(8.5, 11)):
