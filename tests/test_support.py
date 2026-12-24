@@ -30,6 +30,12 @@ def test_rounding_and_simple_sums_are_allowed():
     assert "check:" in check("About $710,000 was owed [f:bbbb].", facts)
 
 
+def test_a_figure_printed_in_thousands_is_the_same_amount():
+    facts = [{"fact": "The loan rose from $25,000 thousand to $35,000 thousand."}]
+    assert support.unsupported("The loan was raised to $35 million.", facts) == []
+    assert support.unsupported("The loan was raised to $45 million.", facts) == ["45 million"]
+
+
 def test_dates_are_checked_against_the_fact_and_its_document():
     facts = {"aaaa": fact("Council approved the sale.", date="2022-02-08", doc_date="2022-03-01")}
     for ok in ("Council approved it on February 8, 2022 [f:aaaa].", "It was approved in February 2022 [f:aaaa].",

@@ -27,6 +27,11 @@ def test_figures_normalize_across_spellings():
     assert tokens("$48,600,000")["#48600000"] is True        # a figure is a strong signal
 
 
+def test_an_amount_in_thousands_matches_the_table_and_the_prose():
+    figures = passages._figure_tokens("a loan of $35,000 thousand")[0]
+    assert {"35000000", "35000"} <= figures and "35000000" in passages._figure_tokens("$35 million")[0]
+
+
 def test_dates_normalize_to_iso_and_keep_their_month():
     for text in ("on February 8, 2022", "on 8 February 2022", "dated 2022-02-08", "the 8th day of February, 2022"):
         t = tokens(text)

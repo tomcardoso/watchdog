@@ -82,7 +82,7 @@ def _figures(text: str) -> tuple[list[tuple[str, Decimal, str]], set[str], set[s
     figures, years = [], set()
     taken: list[tuple[int, int]] = []
     for m in passages._SCALE_RE.finditer(rest):
-        value = _decimal(m[1])
+        value = _decimal(m[1].replace(",", ""))
         if value is not None:
             figures.append((m[0], value.scaleb(passages._SCALE[m[2].lower()]), rest[:m.start()]))
             taken.append(m.span())

@@ -2517,7 +2517,7 @@ def _briefing_review_lines(neardup_alerts: list, n_new_requests: int) -> list[st
                      + names([a.get("filename") for a in neardup_alerts]))
     if n_new_requests:
         lines.append(f"{n_new_requests} document{'s' if n_new_requests != 1 else ''} mentioned that "
-                     "you could ask for: see [[requests|requests.md]]")
+                     "you could ask for: see [[requests|the list of requests]]")
     return lines
 
 
