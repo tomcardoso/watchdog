@@ -81,6 +81,23 @@ def short_refs_in(text: str) -> list[str]:
     return [m.group(0).lower() for m in _ONE_RE.finditer(text or "")]
 
 
+def cited_blocks(vault: Path, entities: dict) -> set[str]:
+    """The block ids of every fact an entity's written summary or a briefing cites (D497)."""
+    out: set[str] = set()
+    for rec in entities.values():
+        syn = (rec or {}).get("synthesis") or {}
+        refs = {str(k).lower(): v for k, v in (syn.get("fact_refs") or {}).items()}
+        for field in ("summary", "analysis"):
+            out.update(block_id(refs[r]) for r in short_refs_in(syn.get(field) or "") if r in refs)
+    for page in sorted((Path(vault) / "briefings").glob("*.md")):
+        try:
+            text = page.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        out.update(m.group(2) for m in FACT_LINK_RE.finditer(text))
+    return out
+
+
 def strip_short(text: str) -> str:
     """The prose without its citations, for a plain line."""
     return SHORT_RUN_RE.sub("", text or "").strip()

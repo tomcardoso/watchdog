@@ -4039,3 +4039,11 @@ Tradeoff: a document between about 35,000 and 70,000 est tokens makes one more c
 No migration: grouping reads what is stored, and `mixed` can only come from a model reading a record's facts again, which the next summary does. Rewriting every summary for it would cost more than it finds.
 
 Tradeoff: a near copy that matters (the same form sent to a different person) is one click further away in Documents, and a wrong `mixed` answer is one more item to dismiss. The prompt is unmeasured (standing follow-ups).
+
+### D497 — Facts are lines that open, and the Timeline opens on what the briefings and summaries cite
+
+*2026-12-24.* The document, entity and timeline screens showed everything they held at once, and the reporter had stopped reading them. A fact is now two lines at most, with its page and every warning or mark on it always in view; its passage, its entities and the check buttons are inside. An entity's page lists 10 facts (5 a document when grouped) and always any the reporter marked, and one with no summary shows its roles in place of an empty box. The Timeline opens on Key events, revising D489, which left it on Everything. A **cited** event is key: one whose fact a briefing or an entity's written summary cites, read from the citations in the text, since `fact_refs` lists every fact the model was shown. Two main names in one event (D489) counts only while no event in the investigation is cited: in one live investigation about a single person it kept nearly as many events as citations did, chosen for who they name and not for what happened.
+
+No migration: all of it is read from what is stored.
+
+Tradeoff: on that investigation 326 of 997 dated events are key, so an event no summary thought to cite is folded by default. The month line says how many are, the reporter's choice of Everything is remembered, and an entity's own timeline opens on Everything.

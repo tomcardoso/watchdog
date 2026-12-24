@@ -94,7 +94,7 @@ The sidebar lists the screens for the open investigation.
 
 - **Documents** shows every document as a thumbnail or a list. Open one to read the original beside the facts taken from it; each fact's page number scrolls the original to that page.
 - **Entities** lists every person, organization, place and so on, with the number of documents each appears in. An entity's page shows its summary, its relationships and the documents it appears in.
-- **Timeline** lays out every dated event, with links to the page each came from.
+- **Timeline** lays out the dated events, with links to the page each came from. It opens on the key ones; **Everything** shows them all.
 - **Network** draws entities and their relationships as a graph. Entities that appear in many documents, or connect to many others, stand out.
 - **Search** finds exact words, passages ranked by meaning, and notes. Press Ctrl+K (⌘K on a Mac) anywhere to jump to something by name.
 

@@ -676,9 +676,10 @@ def timeline_event(ev: dict, docs: dict, ents: dict, index=None) -> dict:
 
 def timeline_events(vault: Path, docs: dict | None = None, ents: dict | None = None) -> list[dict]:
     """Every global-timeline event, earliest first, each with `key`: why it is one of the
-    Timeline's key events, or None (D489)."""
+    Timeline's key events, or None (D489). What the briefings and summaries cite decides it;
+    ties between main entities stand in while no event is cited (D497)."""
     from watchdog import triage
-    from watchdog.pipeline import background, hidden, watchlist
+    from watchdog.pipeline import background, citations, hidden, watchlist
     docs = load_documents(vault) if docs is None else docs
     ents = load_entities(vault) if ents is None else ents
     raw = raw_timeline_events(vault, docs)
@@ -689,21 +690,17 @@ def timeline_events(vault: Path, docs: dict | None = None, ents: dict | None = N
     names, degree, subjects = triage.graph_inputs(ents, docs, removed)
     connected, main_subjects = triage.central_entities(degree, subjects, removed)
     terms, aside = watchlist.load_terms(vault), background.shas(vault)
-    checked = {m.get("sha256") for m in index.marks.values() if m.get("status") == "verified"}
-
-    def verified(e: dict) -> bool:
-        sha = e.get("source_sha256")
-        if sha not in checked:
-            return False
-        fact = index.matching(sha, e.get("event") or "", e.get("page")) or {}
-        return (fact.get("mark") or {}).get("status") == "verified"
+    cited = citations.cited_blocks(vault, ents)
+    facts = [index.matching(e.get("source_sha256"), e.get("event") or "", e.get("page")) or {} for e in raw]
+    is_cited = [bool(f) and citations.block_id(f["id"]) in cited for f in facts]
+    main = set() if any(is_cited) else connected | main_subjects
 
     out = []
-    for e in raw:
+    for e, fact, mentioned in zip(raw, facts, is_cited):
         ev = timeline_event(e, docs, ents, index)
         ev["key"] = triage.key_event(
             ev["text"], [x["id"] for x in ev["entities"]], names=names, terms=terms,
-            main=connected | main_subjects, background=ev["sha"] in aside,
-            verified=verified(e))
+            main=main, background=ev["sha"] in aside, cited=mentioned,
+            verified=(fact.get("mark") or {}).get("status") == "verified")
         out.append(ev)
     return out

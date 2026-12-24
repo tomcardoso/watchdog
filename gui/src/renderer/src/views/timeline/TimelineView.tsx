@@ -53,7 +53,10 @@ export default function TimelineView() {
   const dt = useDebounced(text, 150).trim().toLowerCase()
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [detail, setDetail] = useState<Detail>('all')
+  // Opens on the key events (D497), or on what the reporter last chose; on everything for one
+  // entity, whose own events are what was asked for.
+  const [chosen, setChosen] = useState<Detail | null>(null)
+  const [saved, setSaved] = useState<Detail>('key')
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const [pickOpen, setPickOpen] = useState(false)
   const [rebuildOpen, setRebuildOpen] = useState(false)
@@ -65,7 +68,13 @@ export default function TimelineView() {
     if (route.view === 'timeline') setEntity(route.entity ?? null)
   }, [route])
 
+  useEffect(() => {
+    window.watchdog.prefs.get<Detail>('timelineDetail').then((v) => (v === 'all' || v === 'key') && setSaved(v)).catch(() => undefined)
+  }, [])
+
   const events = useMemo(() => q.data?.events ?? [], [q.data])
+  const hasKey = useMemo(() => events.some((e) => e.key), [events])
+  const detail: Detail = chosen ?? (entity || !hasKey ? 'all' : saved)
 
   // Entities that appear on the timeline, for the picker.
   const people = useMemo(() => {
@@ -188,7 +197,14 @@ export default function TimelineView() {
   const maxN = Math.max(1, ...years.map((y) => y.n))
   const filtering = !!(entity || type || dt || from || to)
   const toggle = (id: string) => setOpened((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
-  const pickDetail = (d: Detail) => { setDetail(d); setOpened(new Set()) }
+  const pickDetail = (d: Detail) => {
+    setChosen(d)
+    setOpened(new Set())
+    if (!entity) {
+      setSaved(d)
+      void window.watchdog.prefs.set('timelineDetail', d)
+    }
+  }
   const clear = () => { setEntity(null); setType(''); setText(''); setFrom(''); setTo(''); if (route.view === 'timeline' && route.entity) navigate({ view: 'timeline' }, { replace: true }) }
 
   return (
@@ -232,8 +248,8 @@ export default function TimelineView() {
             value={detail}
             onChange={pickDetail}
             options={[
-              { value: 'all', label: 'Everything' },
-              { value: 'key', label: 'Key events', tip: 'Events that connect two of the main names, match your watchlist, or rest on a fact you verified' }
+              { value: 'key', label: 'Key events', tip: 'Events a briefing or a summary cites, that match your watchlist, or that rest on a fact you verified' },
+              { value: 'all', label: 'Everything' }
             ]}
           />
           {filtering && <Button variant="ghost" size="sm" onClick={clear}>Clear filters</Button>}
