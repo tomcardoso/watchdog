@@ -1,4 +1,4 @@
-"""Whether model prose is supported by the facts it rests on, checked by code (D506).
+"""Whether model prose is supported by the facts it rests on, checked by code (D507).
 
 A citation used to show only that a fact exists. Two checks here say more, with no model call:
 

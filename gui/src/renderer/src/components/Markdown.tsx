@@ -138,7 +138,7 @@ function MarkdownImpl({ text, className, onWikilink, compact, command }: { text:
         </a>
       )
     },
-    // What code found when it held a sentence against the facts it cites (D506).
+    // What code found when it held a sentence against the facts it cites (D507).
     em: ({ children }) =>
       typeof children === 'string' && children.startsWith('(check: ') ? (
         <span className="md-check" data-tip="Watchdog compared this sentence with the facts it cites. Read the page before relying on it.">{children.slice(1, -1)}</span>

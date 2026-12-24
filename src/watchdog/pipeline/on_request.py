@@ -1,5 +1,5 @@
-"""One piece of writing the reporter asks for between runs: the story so far (D509) or an entity's
-summary (D510). It takes the processing lock as a run does, so nothing is added underneath it, keeps
+"""One piece of writing the reporter asks for between runs: the story so far (D510) or an entity's
+summary (D511). It takes the processing lock as a run does, so nothing is added underneath it, keeps
 its own usage file, and stops at the spending limit before the call."""
 
 from __future__ import annotations
