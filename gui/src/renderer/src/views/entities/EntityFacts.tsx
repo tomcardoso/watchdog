@@ -6,7 +6,7 @@ import { FileText, Info, ListChecks } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { FILTER_NOTE, MarkKeys } from '@renderer/components/FactCheck'
 import { Badge, Button, Empty, Segmented } from '@renderer/components/ui'
-import { fmtDate, fmtNum } from '@renderer/lib/format'
+import { docKind, fmtDate, fmtNum } from '@renderer/lib/format'
 import { navigate } from '@renderer/lib/store'
 import type { EntityFact } from '@shared/api'
 import { FactLine, useFactLines } from '../documents/FactLine'
@@ -75,7 +75,7 @@ export function EntityFacts({ facts }: { facts: EntityFact[] }) {
       source={
         <button className="fact-page ent-fact-src" onClick={() => navigate({ view: 'document', sha: f.sha, page: f.page ?? undefined })} data-tip={`Open ${docLabel(f)}${f.page ? ` at page ${f.page}` : ''}`}>
           <FileText />
-          <span className="truncate">{withSource ? docLabel(f) : 'Open'}{f.page ? ` · p. ${f.page}` : ''}</span>
+          <span className="truncate">{withSource ? `${docKind(f.document_type, f.title) ? `${docKind(f.document_type, f.title)}: ` : ''}${docLabel(f)}` : 'Open'}{f.page ? ` · p. ${f.page}` : ''}</span>
         </button>
       }
       badges={f.link_inferred && <Badge tone="info" icon={Info} tip="The document named this entity by a label it did not define; an AI model matched the label to this entity. Check the page.">link inferred</Badge>}

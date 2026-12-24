@@ -264,3 +264,16 @@
 .md details.md-callout[open] > summary {
   margin-bottom: 8px;
 }
+
+/* A sentence its cited facts do not bear out (D516). */
+.md .md-check {
+  font-family: var(--font-ui);
+  font-size: 0.74em;
+  font-weight: 600;
+  padding: 1px 6px;
+  border: 1px dashed color-mix(in srgb, var(--warning) 60%, transparent);
+  border-radius: var(--r-sm);
+  background: var(--warning-soft);
+  color: var(--text);
+  cursor: help;
+}

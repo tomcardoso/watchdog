@@ -391,7 +391,7 @@ def test_briefing_inputs_cap_key_facts_first():
     budget = int(chunking.json_size(_results(20, facts=5)) / 0.75) + 10
     fitted, _, condensed = orchestrate._fit_briefing_inputs(results, [], budget)
     assert all(len(r["key_facts"]) == 5 for r in fitted)
-    assert "first 5 key facts" in condensed["level"]
+    assert "5 key facts" in condensed["level"]
     assert chunking.json_size(fitted) <= budget
 
 

@@ -473,30 +473,26 @@ class CannedModel:
         canned = demo_story.BRIEFINGS[which]
         rows = json.loads(text.split("RESULTS:\n", 1)[1].split("\n\nEARLIER DOCUMENTS:", 1)[0])
         lines = [ln for r in rows for ln in r.get("key_facts") or [] if isinstance(ln, str)]
+        known = text.split("KNOWN BEFORE:\n", 1)[1].split("\n\nEARLIER BRIEFINGS:", 1)[0]
+        if known.startswith("["):
+            lines += [ln for e in json.loads(known) for ln in e["facts"]]
         return {"headline": canned["headline"],
                 "account": [{"heading": h, "text": cite(t, lines)} for h, t in canned["account"]],
+                "changes": [cite(x, lines) for x in canned.get("changes", [])],
+                "story_ideas": [cite(x, lines) for x in canned.get("story_ideas", [])],
                 "not_shown": [cite(x, lines) for x in canned["not_shown"]],
                 "next_steps": canned["next_steps"]}
 
-    def relationship_labels(self, text: str) -> dict:
+    def story(self, text: str) -> dict:
         from watchdog.gui import demo_story
-        body = text.split("\nPairs:\n", 1)[1]
-        out = []
-        for block in re.split(r"\n(?=P\d+: )", body.strip()):
-            head = re.match(r"P(\d+): ", block)
-            if not head:
-                continue
-            labels = {m.group(2).lower(): int(m.group(1))
-                      for m in re.finditer(r'^  (\d+)\. "(.*)" \(', block, re.M)}
-            groups = []
-            for words in demo_story.RELATIONSHIP_GROUPS:
-                nums = [labels[w] for w in words if w in labels]
-                if len(nums) > 1:
-                    groups.append({"labels": nums, "canonical": nums[0],
-                                   "reason": "Both describe the same lawyer acting for the same client."})
-            if groups:
-                out.append({"pair": int(head.group(1)), "groups": groups})
-        return {"pairs": out}
+        canned = demo_story.STORY
+        lines = [ln for d in json.loads(text.split("\nDOCUMENTS:\n", 1)[1]) for ln in d["facts"]]
+        matters = list(canned["matters"])
+        if any("asked that its next invoice" in ln for ln in lines):
+            matters.append(canned["waiting"])
+        return {"headline": canned["headline"], "summary": cite(canned["summary"], lines),
+                "matters": [{"heading": h, "text": cite(t, lines)} for h, t in matters],
+                **{k: [cite(x, lines) for x in canned[k]] for k in ("disputed", "missing", "story_ideas")}}
 
     def request_sources(self, text: str) -> dict:
         from watchdog.gui import demo_story
@@ -535,7 +531,9 @@ class CannedModel:
                     "reconcile": self.reconcile,
                     "entity-synthesis": self.synthesis, "timeline-dedup": self.timeline_dedup,
                     "timeline-precision": self.timeline_precision, "request-dedup": self.request_dedup,
-                    "briefing": self.briefing, "relationship-labels": self.relationship_labels,
+                    "briefing": self.briefing, "story": self.story,
+                    # What the sample's briefings call missing is missing from all of its documents.
+                    "gap-check": lambda text: {"answers": []},
                     "date-resolve": lambda text: {"answers": []},
                     "role-targets": self.role_targets,
                     # Every fact in the sample tags an entity its document defines (`check_story`).

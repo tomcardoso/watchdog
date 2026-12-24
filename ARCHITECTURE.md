@@ -35,8 +35,7 @@ reporter's understanding and is not the product in itself.
 - **Two runtimes.** The document pipeline (`chew`, `dig`, `bark`) is Python run by the app's
   worker process; its single-shot, schema-bound calls go through a provider-agnostic `model_client`, so each stage can
   run on Claude, OpenAI, DeepSeek, Gemini, OpenRouter or a local model (D37, D94, D139). The
-  investigation layer (`/watchdog-query`, `-surface`, `-wiki`, `-entity`, `-context`, `-health`,
-  `-request`, `-research`) runs inside Claude Code as interactive sessions and is not portable: Claude Code is
+  investigation layer (`/watchdog-query`, `-surface`, `-request`, `-entity`, `-context`) runs inside Claude Code as interactive sessions and is not portable: Claude Code is
   a hard requirement. "Make it backend-portable" applies to pipeline steps only (D18).
 
 ---
@@ -432,7 +431,7 @@ except the journalist's Notes is the only copy of anything.
 | Section | Source | Written by |
 |---|---|---|
 | `## Summary` | registry entry's `synthesis` (summary, analysis, model, date, facts shown/total, citation map, citation counts) | synthesis (§8) or a `/watchdog-entity` session; citations rendered as checked links (§8.6); no byline (D284), never a fact |
-| `## Facts` | every `key_facts` entry in the committed documents' stored extractions whose tags resolve to the entity | deterministic render: date order (fact date, else document date), document and page link, flags, quote or matched passage, reporter's mark, `^f-<hash>` block id; past 40 facts grouped by document (5 each plus every marked fact; the 40 most recent documents in full, earlier ones one line each) |
+| `## Facts` | every `key_facts` entry in the committed documents' stored extractions whose tags resolve to the entity | deterministic render: date order (fact date, else document date), document and page link, flags, quote or closest passage, reporter's mark, `^f-<hash>` block id; past 40 facts grouped by document (5 each plus every marked fact; the 40 most recent documents in full, earlier ones one line each) |
 | `## Contradictions` | registry ledger, minus handled callouts | reconciliation (§8.5) |
 | `## Relationships` | registry roles + stored extractions' roles, grouped by `relationships.View` | deterministic render: one line per counterpart, direction and meaning (canonical label, every source document and page, the documents' wordings when they differ, D291) |
 | `## Notes` | the note on disk | the journalist; never touched |
@@ -459,9 +458,15 @@ the same way.
 
 **Code:** `pipeline/synthesis_bundle.py`, `pipeline/finalize_entity.py`.
 
-An entity earns a synthesized summary once its `appears_in` reaches 2 documents, counted across the
-whole vault (D26). Only entities named in this batch are candidates; the batch is the run's
-`result_*.json` set, so a resumed run still re-synthesizes it (D129). An entity whose `synthesis`
+A run writes a summary for the entities that matter to the investigation (`chosen`, D520), not for
+every one that recurs: at most 25 of those named in this batch, first any the reporter asked for
+(`synthesis.requested`, or written in a session), then those the brief names or the watchlist
+matches, those a document is mainly about, and people and bodies named in a tenth of the documents
+(four at least). Apart from the first kind, an entity must be in two documents. The batch is the run's
+`result_*.json` set, so a resumed run still re-synthesizes it (D129). Any other is written on request
+(`write_one`, the `write-summary` operation, `entity.summaryEstimate`). An existing summary the batch
+bears on but the run did not rewrite is marked with the documents it leaves out (`mark_behind`,
+`synthesis.behind`), and its note and app page say so. An entity whose `synthesis`
 is marked `stale` (written before a merge into it, or an undo of one) is a candidate at every run
 until rewritten, even with one document left, and its note and app page carry an "Out of date"
 warning until then (`entity_notes.STALE_NOTICES`, D285). `build_bundle` gives the model
@@ -596,6 +601,16 @@ Code makes and checks every one; no model ever writes a link a reader sees unche
   them all. A session's `search` tool gives each passage and corpus hit the facts on its page with
   their `cite` link, so a session cites what it found.
 
+**Does the fact support the sentence?** (`pipeline/support.py`, D516, code only.) `check_claims`
+runs on a summary or briefing as its citations are rendered: a cited sentence with a figure, date
+or name that none of its cited facts hold gets `*(check: …)*` after it, and so does one whose every
+citation was dropped. Where one other fact the model was shown plainly holds the missing figure,
+its citation is added instead. Rounding and a sum or difference of two cited figures pass.
+`source_summary` links a document's own summary, written without citations, to that document's
+facts; it is computed when the page is read, never stored. `citations.warnings` is the one list of
+what to be careful of in a fact (inferred, figure or quote not on the page), used by the citation
+card, the Timeline, the fact look-up tool and `facts.csv`; a citation link also says `, inferred`.
+
 Uncited sentences are never flagged: AI-written text may frame and connect what the cited facts
 say (the owner's call).
 
@@ -665,7 +680,7 @@ registry, keyed for idempotent replay (D67).
 
 **Post-ingest:**
 
-- **Contradictions** (§8.5), then **relationship wordings** (§12, D291), then **entity synthesis** (§8).
+- **Contradictions** (§8.5), then **entity synthesis** (§8).
 - **Timeline.** Each document stages raw `{date}_{sha7}.ndjson` files; `timeline.collisions`
   promotes uncontested dates and returns dates with events from several documents (including
   several from one batch, D240). `timeline_dedup.plan` picks the events worth asking about, those
@@ -680,18 +695,35 @@ registry, keyed for idempotent replay (D67).
   with its printed wording. The app's Timeline reads the NDJSON itself; its Key events view is code's
   (`triage.key_event`, computed on read by `vaultio.timeline_events`, D489): the facts a briefing or a
   summary cites (`citations.cited_blocks`, D497), and it is the view the Timeline opens on.
-- **Briefing.** One call over per-document rows (`_briefing_rows`: title, type, date, stored summary,
-  entity names, key facts), the titles already in the vault (`_earlier_documents`), near-dup alerts,
-  contradiction flags and the scratchpads, condensed in steps when the batch is large
-  (D238). The key facts are read from the stored extractions as citable lines
+- **Briefing** (`_briefing_stage`; its inputs in `pipeline/briefing_input.py`, D518). One call over
+  per-document rows (`_briefing_rows`: title, type, date, stored summary,
+  entity names, key facts), what earlier documents recorded about the entities the batch shares with
+  them (`known_before`: facts, never earlier prose, ranked by closeness to the new facts, citation and
+  mark), the last two briefings' headlines and open gaps, the titles already in the vault
+  (`_earlier_documents`), near-dup alerts, contradiction flags with both claims and the scratchpads.
+  A batch that does not fit is read first in groups of related documents, one `briefing-group` call
+  each (`_read_in_groups`), and the briefing is written from their notes; what still does not fit is
+  condensed in steps, a document's facts thinned evenly (D238). Before the page is written, a
+  `gap-check` call reads the pages full-text and semantic search find for each thing the briefing
+  calls missing (`_check_gaps`); an answered one is taken out and its answer given, with the page. The key facts are read from the stored extractions as citable lines
   (`_briefing_cited_facts`: a short ref unique across the batch, date, page, warnings and the
   reporter's mark, Disputed labelled, D283). `_write_briefing` renders the model's `[f:…]`
   citations as links (§8.6) and writes `briefings/<ts>.md` (a counter suffix on collision): the
-  model's headline, account, what the documents don't say and up to three next steps, then, from
-  code, what the run put on Worth your time (D492), a line per other kind of Review item and each document folded on its summary (D485). It also writes
+  model's headline, account, what the documents change, story ideas, what was not found and up to
+  three next steps, then, from code, any answers the gap check found, a line at the top when the view
+  was partial or pages were hard to read, what the run put on Worth your time (D492), a line per other kind of Review item and each document folded on its summary (D485). It also writes
   a `log.md` entry and
-  `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
+  `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count, what it leaves open (`open`) and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
+- **The story so far** (`pipeline/story.py`, D519): `story.md`, one standing account of the whole
+  investigation. The last stage of a run that wrote a briefing and whose investigation held earlier
+  documents; also on request (`write-story`, `story.estimate`). One call over facts code chooses
+  (`choose_facts`: cited, verified, about well-connected entities, sharing words with the brief,
+  matching the watchlist, new; each further fact from one document counts for less; 80,000 characters
+  at most), the open items on Worth your time, the titles of other documents, and the last version's
+  headings and open questions, never its prose. Citations are linked and checked as a briefing's are
+  (`support.renderer`) and what it calls missing goes through the gap check. A failure leaves the last
+  version, which counts the documents it is behind, and never holds the batch back.
 - **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
   `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
   Model-free sweeps find them; watchlist hits are also written to a dated briefing file, leads are not (D496);
@@ -741,7 +773,9 @@ registry, keyed for idempotent replay (D67).
   asked again only when its fingerprint changes (an entity's inferred claims, a request's similar
   documents). One on the list leaves it only when handled, moved by the reporter
   (`review.place`, whose placing no run changes), or found to be a document since added; `remap`
-  carries a place through request folds and entity merges. State: `registry/review_worth.json`,
+  carries a place through request folds and entity merges. What the model noted while reading a
+  document (`document.reading_notes`, D517) is judged with them, one item a document, `worth` or
+  `other`; it is in no queue or count. State: `registry/review_worth.json`,
   rebuildable, under its own lock. Nothing is resolved or deleted by it. `triage.worth_your_time`
   orders the list by the Start here signals, and `triage.set_aside` keeps those items out of the
   counts and queues. Until something has been judged, the app shows **Start here** instead.
@@ -837,6 +871,7 @@ documents/<slug>.md          document notes (slug gains -<sha6> when another doc
 morgue/<entity>/<type>/…     originals + a <name>.md full-text sibling (D26), <name>-text.md when that name is taken (D451; `text_path` in documents.json, read through `vault_paths.full_text_path`); same -<sha6> rule
 morgue/_no-subject/<type>/…  originals whose extraction named no primary subject (D393); never an entity id
 timeline.md                  rendered global timeline
+story.md                     the story so far (D519); rewritten whole, never edited
 briefings/                   briefings, alerts, research memos
 requests.md                  open document requests
 verification.md              generated list of the facts a reporter has marked (D271); never hand-edited
@@ -853,12 +888,13 @@ queries/ wiki/               session-written findings and threads
   reasoning/<run>/NNNN-<task>.json  each model call's saved reasoning, stop reason and tokens, when `save_reasoning` is on or a benchmark runs (D368); named by the usage record's `reasoning_file`
   staging/<sha>/             chewed originals
   pending-contradictions.json  conflicts found before a commit, until they are applied after it (D506)
-  extracted/<sha>.json       staged, validated extractions; kept, and the source every entity note is rendered from (D280)
+  extracted/<sha>.json       staged, validated extractions, with the reading notes (D517); kept, and the source every entity note is rendered from (D280)
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
   timeline-months.json       a mark per month already compared, so an unchanged one is not again (D521)
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
   briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), its headline as `status` (D285, D485), word count and the open Review ids with those its batch added (D327)
+  story.json                 the story's record: headings, open questions, parts drawing on the latest batch, the documents it covers (first 12 characters of each hash) and its short-ref → D271 id map (D519)
   research/                  research worklist (§14)
   backups/<ts>-<op>/         pre-mutation snapshots (merge-entities, undo-merge, a fresh run's wipe of leftovers)
   damaged/<ts>/              record files that could not be read, kept when repair-records replaced them (D452)
@@ -876,7 +912,7 @@ queries/ wiki/               session-written findings and threads
     resolutions.json requests.json batch-pending.json
     verification.json        the reporter's marks on facts (D271); source of truth for verification.md
     merges.json              the merge log and "possible same" candidates (D279); source of merges.md
-    relationships.json       relationship-wording groups, split marks and compared wordings (D291)
+    relationships.json       relationship-wording groups from earlier versions, and split marks (D291, D520)
     request_sources.json     groups of request sources named in several ways, split marks and keys already compared (D334); Review's grouping reads it
     review_worth.json        where each open Review item belongs: Worth your time, set aside and why, or its queue (D492)
     hidden.json              entities the reporter removed from the investigation, with who, when, name and type (D326); a view overlay
@@ -884,7 +920,7 @@ queries/ wiki/               session-written findings and threads
     notes-stale.json         entities (and `doc:<sha>` document notes, D285) whose notes a mark could not refresh, rendered by the next commit flush (D280)
     processing.log           per-document START/OK/WARN/FAILED lines
     usage/usage-<ts>.json    per-call token/cost/latency records (D50, D86, D132)
-    usage/sessions/usage-<started>-<id>.json  one Ask Claude or Web research session's turns, task `ask`/`research` (D296); never read by the cost estimates
+    usage/sessions/usage-<started>-<id>.json  one Ask Claude session's turns, task `ask` (`research` from versions before D509; D296); never read by the cost estimates
     .processing-lock .write-lock .verification-lock .notes-lock .worth-lock
 ```
 
@@ -970,9 +1006,15 @@ only. Every usage record carries the call's own `stop_reason` whatever the setti
 into a folder the reporter chose; `reasoning-clear` deletes the folder. The troubleshooting copy
 leaves it out.
 
-A processing run started with an estimate keeps it (D404): as the `estimate` key of its usage file, and as a `run_estimates` row in the telemetry store under the run's id, with the registry's entity and document counts at the time, so forecast and billed cost can be compared per stage. Every model call, and every Ask Claude or Web research turn (run id `session-<id>`, D296), is also recorded in `~/.watchdog/telemetry.db` (D193): vault path and name,
+A processing run started with an estimate keeps it (D404): as the `estimate` key of its usage file, and as a `run_estimates` row in the telemetry store under the run's id, with the registry's entity and document counts at the time, so forecast and billed cost can be compared per stage. Every model call, and every Ask Claude turn (run id `session-<id>`, D296), is also recorded in `~/.watchdog/telemetry.db` (D193): vault path and name,
 filename, model, tokens, cost. Each file pre-processing finishes adds a `reads` row (D436, `telemetry_db.record_read`, from `preprocess_batch._chew_files`; not the sample's files): outcome, pages, size, wall time, the per-step `timings` as JSON, Docling's device, the OCR engine and platform, the worker counts, and a `chew_id` grouping one reading; never page text. Off with the `telemetry` setting; deleting an investigation with its folder removes its rows
 (D247).
+
+**The reporter's own notes (D513).** `watchdog/private_notes.py` keeps the `## Notes` sections and the
+notes on marked facts out of a session unless `claude_reads_notes` is on: a hook before each Read
+stops a page at the line before the heading and refuses `verification.md` and `.watchdog/`, Write
+and Edit are refused on `queries/` and `wiki/` pages (`save_page` writes them), and `search` and
+`find_text` cut the section from what they return.
 
 **Session boundaries (D245, D299, D304).** An app session takes its rules from the app, not from
 the vault: `build_options` passes `vault.session_settings()` on the command line (Claude Code ranks
@@ -981,23 +1023,23 @@ project MCP server (`strict_mcp_config`, `enableAllProjectMcpServers: false`), e
 only for the session's own pages (`queries/`, `wiki/`, `briefings/`, `context.md`;
 `vault.SESSION_WRITABLE`), `~/.watchdog` denied and reads confined to the
 vault. `setting_sources=["project"]` stays only so the vault's `CLAUDE.md` and `/watchdog-*`
-commands load. The built-in tools are an allowlist (`chat.SESSION_TOOLS`: Read, Glob, Grep, Write,
+commands load. The built-in tools are an allowlist (`chat.SESSION_TOOLS`: Read, Glob, Write,
 Edit, NotebookEdit, WebFetch, WebSearch, TodoWrite, Skill) behind a denylist of everything that
 runs a command, starts agents, schedules prompts, runs workflows or changes folder
 (`DISALLOWED_TOOLS`); `permission_mode` is `default`, so a call not pre-approved reaches the app's
 permission card, never Claude Code's own judge. What it needs from Watchdog is a tool of the
 in-process MCP server `watchdog` (`watchdog/session_tools.py`): `search` (filters by document, type
 and date; an `exact` lane run only for short or quoted wording; a result trimmed to fit one reply,
-D414), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
+D414), `find_text` (the lines of the vault's pages holding a word, in place of Grep, D513), `facts`, `read_page`, `view_page` (one page of the original as an image, drawn by `watchdog/page_image.py`
 in a subprocess, D416; `read_page` points to it with `view` on a page whose text lost something,
 `session_lookup.pages_to_view`, D491) and `show_excerpt` (the look-ups in `watchdog/session_lookup.py`; the
 excerpt is checked against the page's stored text and drawn by the app from the original, D415),
 which say what a reply leaves out and where to go on: `next_start` for more matching facts or the
 rest of a page too long for one reply, `facts_more` for facts not listed (D462),
 `find_entities` and `find_documents`, which list the records by name, type, relationship or date a
-part at a time so no command reads the registry files (D464), `check_vault` (the integrity check of
+part at a time so no command reads the registry files (D464; `find_documents` also by a briefing's batch or the day added, with summaries, D507), `check_vault` (the integrity check of
 `watchdog/health.py`, D463),
-`leads`, `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
+`leads`, `connections` (shared addresses, people in several organizations and organizations alike, counted by `pipeline/connections.py`, D510), `record_advice` (a record skill's two sections written for people, also shown on a document's Summary tab), `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are
 pre-approved; so is `save_page`, which writes only `queries/` and `wiki/` pages (a `title`
 required, the reporter's Notes kept under the page-notes lock, citations checked, D415), as Write
@@ -1006,8 +1048,7 @@ and Edit there are, and `research_queue`, which only adds to the web-research wo
 submits a page to the Wayback Machine with the archive.org keys, which stay in the backend (D341),
 and asks too (D345); `fetch_data` writes nothing either, returns a public address's response as sent
 (through the research fetcher's public-host and redirect checks, in parts, a 429 or 503 retried) for
-querying open-data APIs that WebFetch would summarize, and asks per host, except in Web research,
-where it is pre-approved with WebSearch and WebFetch (D434). Each tool set is bound to the session's
+querying open-data APIs that WebFetch would summarize, and asks under the web rules of §14 (D434, D509). Each tool set is bound to the session's
 vault and takes no folder, project or outside file; the writers call the library function under
 the registry lock, refuse a vault without folder access, refuse a line break in any value written
 into a line of Markdown (`pipeline/inline_text`), and record a version (`{"kind": "session", "tool":
@@ -1031,6 +1072,12 @@ Closing one mid-turn interrupts it first, so its cost is reported and recorded. 
 every working conversation in `lib/chats.ts`, whichever screen is open, for the sidebar's marks and
 the toasts; quitting asks first (`chat.working`, `quitGuard.ts`).
 
+**Saved pages (D508).** `saved_pages.py` lists `queries/` and `wiki/` for the primer and for
+Reports, with `newer`: how many documents naming a page's subjects were added since it was written.
+Each search calls `refresh_index`, which compares the pages' times and sizes with
+`.fulltext/saved-pages.json` and indexes only what changed, so an edit made in Obsidian is found and
+older investigations need no migration.
+
 **Session primer (D285).** The app appends `primer.session_text(vault)` (`build`, never
 raising) to a session's system prompt when it connects, at the start and on every resume (D299);
 the system prompt survives compaction. It holds the questions
@@ -1038,11 +1085,10 @@ in `context.md`, counts and verification progress, the most-mentioned entities w
 open contradictions, leads, gaps in the record, document requests, possible same entities and disputed facts (with
 citation links), the last three briefings with their status lines, and how to cite. It is read from
 the registry, the ledger, the merge log and the requests ledger with no model call, built fresh for
-every session, and budgeted (`BUDGET_CHARS`, 6,000 characters; lists shrink from five items to
-none until it fits). It never fails a session's start, and is not rebuilt after a compaction. The app's Briefings → Current state renders the same
-`primer.gather` data for the reporter, without the citing instructions or budget
-(`gui/current_state.py`, `vault.currentState`); the primer itself, verbatim, is its secondary
-"What Claude is given" view (`vault.sessionPrimer`).
+every session, and budgeted (`BUDGET_CHARS`, 6,400 characters; lists shrink from five items to
+none until it fits). It never fails a session's start, and is not rebuilt after a compaction. It points to `story.md` when
+there is one. The app shows it, verbatim, as "What Claude is given" on the story's page in Reports
+(`vault.sessionPrimer`).
 
 **Saved-page notes (D296).** The reporter's `## Notes` on a page in `queries/` or `wiki/` is guarded
 by `pipeline/page_notes.py` under `.notes-lock`: the app's `vault.saveNotes` writes it with a
@@ -1110,14 +1156,9 @@ active groups of `registry/relationships.json` (`schema_version` 1: `groups` wit
 `status` active/superseded/split; `evaluated`, per ordered pair, the keys already put to the model).
 Ids follow the merge log. The graph (`vault.graph`: one edge per unordered pair listing every
 row), entity notes, the entity page and the `export` operation (canonical type plus `wording`) read it.
-Post-processing step 0b (`orchestrate._relationship_labels`, task `relationship-labels`, finalizer
-model) asks about ordered pairs a batch document touched with two or more keys not all `evaluated`,
-batched at 120 wordings per call; `apply` checks each proposed group (two or more of that pair's
-wordings, canonical a member, nothing the reporter split), supersedes the model's earlier groups on
-that pair, records it under the registry lock and refreshes the two notes. A failed call leaves its
-pairs unevaluated for the next run that touches them. `split` (the app's **Show wordings
-separately**, `vault.relationshipSplit`) marks a group `split`, recorded as a history version; a
-later group joining two of its keys is refused.
+Groups come from earlier versions, whose finalizer proposed them after each run; no step adds one now (D520), so wordings that differ by a
+word are listed apart, and `evaluated` is no longer read. `split` (the app's **Show wordings
+separately**, `vault.relationshipSplit`) marks a group `split`, recorded as a history version.
 
 **Undo merge (D281).** `pipeline/merge_undo.py` (the app's job `jobs.undoMerge`) re-tags the
 recorded items to the split record (the merged id when free), marks the entry `undone`, rebuilds
@@ -1218,10 +1259,9 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   the key), in the vault's usage files and `telemetry.db`.
 - **Record skills (D21).** Global: the package's `skills/records/` plus `~/.watchdog/skills/records/`
   (user skills override by name). Read directly, never copied into a vault.
-- **Claude Code commands.** `/watchdog-context`, `-entity`, `-query`, `-surface`, `-wiki`, `-health`,
-  `-request`, `-research`, copied into each vault by `projects-new`, `refresh-claude-setup` and
+- **Claude Code commands.** `/watchdog-query`, `-surface`, `-request`, `-entity`, `-context`, copied into each vault by `projects-new`, `refresh-claude-setup` and
   before every conversation (`vault.install_commands`, which also removes a `watchdog-*` command no
-  longer shipped, D354). `/watchdog-query` can call the
+  longer shipped, D354; one of the three retired in D509, typed or in an older chat, runs as a query). `/watchdog-query` can call the
   `search` tool as a semantic lane (D44, D299).
 
 **Data sent per call.** Chew makes none of these calls. A stage on the `local` backend sends the
@@ -1234,7 +1274,7 @@ same content to the user's own model server; every other backend sends it to tha
 | verify | once per document or section, when enabled | the extraction prompt plus its facts | vault data |
 | digest | once per sectioned document | filename, title, type, page count, merged facts, skill, brief, sidecar | raw text |
 | reconcile | once per run (chunked when large), plus up to two rounds for large same-name groups | candidate pairs; same-name groups of at most 30 members; each recurring entity's attributed claims and roles | raw text |
-| entity-synthesis | per 25 recurring entities touched this run | each entity's facts with short citation refs, warnings and marks (not its earlier prose, D280) | timeline, relationships, contradictions |
+| entity-synthesis | per 25 of the entities chosen for a summary, and on request for one | each entity's facts with short citation refs, warnings and marks (not its earlier prose, D280) | timeline, relationships, contradictions |
 | fact-tags | when a staged fact carries a tag its document does not define, after post-flight's near-miss step (≤40 per call) | the tag, up to three facts carrying it, the document's entities (the ≤60 nearest each of its tags, listed once per document, D359): ids, names, types, aliases | other documents; raw text; everything else |
 | role-targets | when a staged relationship names a target id no entity has and code found no exact match (≤40 per call) | the id, the naming entities and wordings, the document's entities (the ≤60 nearest each of its targets, listed once per document, D359) and up to 8 similarly named registry entities: ids, names, types, aliases | facts; raw text; everything else |
 | date-resolve | when staged facts carry a date code could not settle (≤80 per call) | the printed date, the fact's text, the document's date, the two readings of an ambiguous one | everything else |
@@ -1244,20 +1284,28 @@ same content to the user's own model server; every other backend sends it to tha
 | request-sources | when an open request's likely source was never compared (≤150 per call) | each source's name as Review groups it, up to three wordings, its number of requests | the requests' text; everything else |
 | review-worth | when Review holds an item never judged, or changed since (≤60 per call) | brief, titles on the list, each item's own words, the documents it comes from by title, type and date, and up to four similar held documents' titles | raw text; everything else |
 | review-shortlist | when proposals and the list together pass 12 (≤80 per call) | brief, titles on the list, each proposal's title and reason | everything else |
-| briefing | once per run | brief, per-document rows (summary, citable fact lines), earlier documents' titles, alerts, contradiction flags, scratchpads | raw text; full notes |
+| briefing | once per run | brief, per-document rows (summary, citable fact lines), up to 80 earlier facts about the same entities, the last two briefings' headlines and gaps, earlier documents' titles, alerts, contradictions with both claims, scratchpads or group notes | raw text; full notes; earlier prose |
+| briefing-group | per group of related documents, when a batch is too large for one briefing call | brief, those documents' rows with every fact and reading notes | the other groups |
+| story | once per run after the first, and on request | brief, up to 80,000 characters of chosen facts by document, other documents' titles, up to 15 open items, the last version's headings and open questions | the last version's text; briefings; summaries |
+| gap-check | once per briefing or story that calls something missing or proposes a step | each such statement and up to five pages' passages of 700 characters found by search | everything else |
 
 ---
 
-## 14. Web research
+## 14. Web sources
 
-**Code:** `pipeline/research.py`, `pipeline/capture.py`, `ops/research.py`.
-**Skill:** `skills/watchdog-research.md`.
+**Code:** `gui/web_access.py`, `pipeline/research.py`, `pipeline/capture.py`, `ops/research.py`.
+**Skill:** `skills/watchdog-query.md`, "Going beyond the vault".
 
-Web research opens a Claude Code session on `/watchdog-research`, which proposes a mission,
-researches in rounds and adds kept sources to `.watchdog/research/queue.tsv` with the session
-tool `research_queue`. The reporter then
-downloads the queued URLs into `incoming/` (the `research-fetch` operation); adding them remains
-the journalist's step (I5).
+Any Ask Claude conversation can look on the web (D509). It keeps web findings apart in its answer and
+offers the sources it relied on with the session tool `research_queue`, which adds them to
+`.watchdog/research/queue.tsv`. The strip above the conversation (`WebSources.tsx`) downloads the
+ones the reporter keeps into `incoming/` (the `research-fetch` operation); adding them remains the
+journalist's step (I5).
+
+- **When it asks (D509).** `web_access` sorts every WebSearch, WebFetch and `fetch_data` call. One
+  yes covers searching, and opening an address the conversation was given: typed by the reporter or
+  returned by a search. An address Claude composed asks once per site, since its text can carry a
+  detail out. A no stands until the reporter's next message. Nothing on the web is pre-approved.
 
 - **The skill curates; Python fetches.** `research.py` validates each URL before connecting
   (http/https, no private or loopback addresses, re-checked on every redirect), caps the body at
@@ -1266,7 +1314,8 @@ the journalist's step (I5).
 - **Rendered capture (D61).** With the optional `[web]` extra, HTML is rendered in headless
   Chromium with the same address check on every subresource, then saved as one self-contained file
   with scripts stripped, assets inlined and a `default-src 'none'` CSP. Without it, the plain fetch
-  is sanitized with `nh3`.
+  is sanitized with `nh3`, image addresses included. Sites see an ordinary browser, or Watchdog's
+  name with `identify_downloads` (`research.user_agent`, D512).
 - **Durability.** The worklist survives a crashed session; processing runs warn when URLs are
   queued but not downloaded, and `research-fetch` finishes the download. Failed rows are
   retained. The worklist is shared by every session, so no session writes the file: `research_queue`,
@@ -1278,11 +1327,10 @@ the journalist's step (I5).
   `credentials.json`'s `secrets`, encrypted like an API key, and handed only to the `research-fetch`
   and `fetch-links` jobs, which make no model call and so get no provider's key.
 - **`fetch-links`** downloads a given list of links through the same path, without a session.
-- Round summaries go to `briefings/research-<date>-<slug>.md`, never `context.md`. The skill's effort
-  tiers are advisory (they are not settings, D398); only the egress checks are enforced. Web tools are granted by the skill's own
-  `allowed-tools`, not the vault-wide permissions.
+- A long look saves its findings as a page in `queries/` (`save_page`), never `context.md`. Memos the
+  separate Web research screen wrote stay in `briefings/research-*.md`, and Reports still lists them.
 
-See D45–D48.
+See D45–D48, D509.
 
 ---
 
@@ -1322,7 +1370,7 @@ See D45–D48.
   `skip_warning`; without it the operation declines the gate and sends nothing.
 - **Claude sessions** (`chat.*`) use the Claude Agent SDK with `cwd` set to the vault, the project
   source loaded for the vault's `CLAUDE.md` and `/watchdog-*` commands, and the app's own settings
-  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/`. Each
+  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/` (owner-only; Claude Code keeps its own copy, which goes when the chat is deleted, D511). Each
   session gets the in-process MCP server `watchdog` (`create_sdk_mcp_server`, its read-only tools
   pre-approved through `allowed_tools`, the writers asked), the primer in its system prompt, its
   hooks as Python callbacks, an allowlist of built-in tools and no shell (D299, D304). A tool runs
@@ -1334,6 +1382,10 @@ See D45–D48.
   to registered vault folders, and which answers byte-range requests (206) so a recording can
   seek. Thumbnails are cached in the app's user-data folder. A recording opens in a player above
   its transcript; its citations read as time ranges (D273).
+  Each comes with a policy under which a saved page loads nothing from the internet, and the
+  window's own session has no route out (`main/protocol.ts`, D512).
+  `shell.openPath` opens only folders and document kinds Watchdog reads, inside an allowed folder,
+  and shows anything else in its folder (`openable.ts`, D515).
 - **Engine (D267).** The app installs its own Python: a bundled `uv` creates a Python 3.12
   environment under the app's user-data folder (`engine/`) and installs the bundled wheel of the
   same version, then downloads the local models (`gui/src/main/engine.ts`,
@@ -1345,7 +1397,9 @@ See D45–D48.
   `requirements.lock`; a platform without one (macOS 13 on Apple silicon) resolves its own with `uv
   pip compile`. A release whose list differs updates the libraries with the wheel. The model step
   loads each library as well as fetching its files, and reports one that is there but won't load as
-  `broken`. Until it finishes the sidecar runs with `WATCHDOG_ENGINE_PENDING=1` and
+  `broken`. The search reranker comes last, and nothing waits for it:
+  once the other steps have run (`Engine.reading`) documents can be added, and search keeps its fused
+  order (`WATCHDOG_RANKING_PENDING`). Until then the sidecar runs with `WATCHDOG_ENGINE_PENDING=1` and
   `jobs.start`/`action.run` refuse document-adding operations (`engine_not_ready`);
   `engine.setReady` lifts it without a restart (an operation's `engine` flag, `add` or `index`, says
   which are refused). `engine.json` is versioned (`schema`, finished
@@ -1417,7 +1471,7 @@ See D45–D48.
   `ops.sample.answers` (the canned model in place of `model_client.acomplete_json`, $0, no auth,
   keys or acknowledgement), pre-processing reads the waiting files from their kept text, a queued
   file without an answer is refused before any call, and only an Ask Claude session opens: the
-  reporter's own question goes to Claude (D426); Web research and setting the context are refused. `sample.tour`
+  reporter's own question goes to Claude (D426); setting the context is refused. `sample.tour`
   reads the sample's registries for what each tour step opens. The tour itself is renderer-only (`gui/src/renderer/src/tour/`): steps are a route plus a
   CSS selector to ring, kept in local storage per viewer; it adds no pipeline behaviour.
 - **Release and updates (D269, D297, D316).** `electron-builder.config.cjs` and `app-release.yml`
@@ -1437,9 +1491,8 @@ noted as such.
   (identity, provenance, slugs, role targets, timeline fan-out) is stamped in code, and the model
   is not asked to restate as prose what it emitted structurally. Exception: `document.summary`, a
   bounded digest grounded in `key_facts` — a prompt instruction, not a checked postcondition.
-  A document's own wording is never rewritten: a relationship's canonical label is a model
-  proposal that code checks and records beside it (D291), and so is a date the model settles,
-  which keeps its printed wording and is marked inferred (D330).
+  A document's own wording is never rewritten: a date the model settles
+  keeps its printed wording and is marked inferred (D330).
   *History: D2, D18, D24–D26, D29–D31, D33, D34, D75, D77, D78, D170, D270, D291, D330.*
 - **I2 — Local-first preprocessing.** Source documents never leave the machine during chew, and
   chew costs no API tokens. This bounds source-document egress; web research is allowed (§14).
@@ -1458,7 +1511,8 @@ noted as such.
   vault: each session tool is bound to it and takes no folder, project or file outside it; a file
   tool may change only the session's own pages; a tool that changes the records asks the reporter;
   an app session has no shell and runs nothing a vault's own settings declare (hooks, MCP servers);
-  and its sessions are denied `~/.watchdog`. *History: D78, D110, D154, D241, D257, D299, D304.*
+  its sessions are denied `~/.watchdog`; and the reporter's own notes reach it only when they allow
+  that. *History: D78, D110, D154, D241, D257, D299, D304, D513.*
 - **I7 — The vault mutates only at the finalize commit.** Extraction stages
   `.watchdog/extracted/<sha>.json` and touches no committed state. Every vault write happens in the
   serial, sha-sorted commit pass, after the pre-commit fold and merges — so a reconcile failure
@@ -1514,9 +1568,10 @@ noted as such.
   the app renders — code has resolved it to a fact that exists now; one that does not resolve is
   dropped (generated text) or shown as "source not found" (a page a session wrote, never rewritten).
   A short ref resolves only through the map stored with the text that cited it, and a contradiction
-  side only within its named document. Uncited sentences are allowed and never flagged; a Disputed
-  fact is cited and labelled, never hidden. *History: D271, D280, D283.* Guarded by
-  `tests/test_citations.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
+  side only within its named document. A cited sentence whose figure, date or name its facts do not
+  hold is marked, never silently kept or removed (D516). Uncited sentences are allowed and never flagged; a Disputed
+  fact is cited and labelled, never hidden. *History: D271, D280, D283, D516.* Guarded by
+  `tests/test_citations.py`, `tests/test_support.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
 - **I15 — A disputed fact is labelled wherever a fact is shown, and never dropped.** A fact the
   reporter marked Disputed stays in every list, note, timeline, export, search result and session
   primer that would hold it, carrying the label "disputed"; no step filters it out. The synthesis,
@@ -1599,3 +1654,9 @@ noted as such.
   saved is reported as failed, with its extraction kept, and what reconciliation found is on disk
   until it is applied (D506). *History: D241, D451, D452, D453, D454, D503, D504, D506.* Guarded by
   `tests/test_file_safety.py`, `tests/test_originals.py` and `tests/test_failed_saves.py`.
+- **I24 — Deleting an investigation removes everything Watchdog keeps about it on this computer.**
+  Whatever is stored outside the folder and names an investigation or holds its text (chats, job
+  output, telemetry rows, page pictures, Claude Code's transcripts) is removed by
+  `watchdog/traces.py`, `telemetry_db.purge_vault` or the app's `forgetThumbs`; a new store outside
+  the folder is added there in the same change. A model call that is never resumed leaves no
+  transcript at all. *History: D261, D511.* Guarded by `tests/test_traces.py`.

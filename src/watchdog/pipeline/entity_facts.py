@@ -218,6 +218,7 @@ class FactIndex:
             "id": fid, "page": page, "sha": sha, "index": i,
             "doc_date": doc.get("date") or rec.get("date_of_document"),
             "title": rec.get("title") or rec.get("filename") or sha[:12],
+            "document_type": rec.get("document_type"),
             "note": rec.get("document_note"), "morgue": rec.get("morgue_path"),
             "entities": current,
             # Entities the fact reached through a tag the model matched (D333), as current ids.
@@ -300,6 +301,19 @@ class FactIndex:
         return None
 
 
+    def facts_by_id(self, fids) -> dict[str, dict]:
+        """The current facts among these D271 ids, each document read once."""
+        from watchdog.pipeline.verification import sha_prefix
+        want = set(fids)
+        prefixes = {p for p in map(sha_prefix, want) if p}
+        lengths = {len(p) for p in prefixes}
+        out = {}
+        for sha in self.documents:
+            if any(sha[:n] in prefixes for n in lengths):
+                out.update((row["id"], row) for row in self.document_facts(sha) if row["id"] in want)
+        return out
+
+
 def chronological(facts: list[dict]) -> list[dict]:
     """Facts in the order a reporter reads an entity's story: by the fact's own date, or its
     document's date when it has none; undated facts from undated documents last. Ties keep a
@@ -320,12 +334,20 @@ def short_refs(facts: list[dict]) -> dict[str, str]:
         h = bits[3] if len(bits) > 3 else fid
         dup = f":{bits[4]}" if len(bits) > 4 else ""
         return h, dup
-    hashes = {fid: parts(fid) for fid in (f["id"] for f in facts)}
+    # In sorted order the hash sharing the longest start with another is next to it, so each is
+    # compared with its neighbours only: a large batch has tens of thousands of facts.
+    by_dup: dict[str, list[tuple[str, str]]] = {}
+    for fid in dict.fromkeys(f["id"] for f in facts):
+        h, dup = parts(fid)
+        by_dup.setdefault(dup, []).append((h, fid))
     out: dict[str, str] = {}
-    for fid, (h, dup) in hashes.items():
-        n = 4
-        while n < len(h) and any(o != fid and oh[:n] == h[:n] and od == dup
-                                 for o, (oh, od) in hashes.items()):
-            n += 1
-        out[fid] = f"f:{h[:n]}{dup}"
-    return out
+    for dup, group in by_dup.items():
+        group.sort()
+        for i, (h, fid) in enumerate(group):
+            n = 4
+            for j in (i - 1, i + 1):
+                if 0 <= j < len(group):
+                    same = len(os.path.commonprefix([h, group[j][0]]))
+                    n = max(n, same + 1)
+            out[fid] = f"f:{h[:n]}{dup}"
+    return {f["id"]: out[f["id"]] for f in facts}

@@ -94,6 +94,49 @@ def test_find_documents_filters(vault):
     assert json.loads(tools.find_documents(without_entities=True))["matched"] == 0
 
 
+def test_find_documents_by_batch_and_by_when_they_were_added(vault):
+    """D507: what a briefing's batch brought in, or what is new since a day, with summaries."""
+    from watchdog import session_lookup as lk
+    from watchdog.overview import run_briefings
+    tools = SessionTools(vault)
+    newest, first = run_briefings(vault)
+    batches = [lk.briefing_documents(vault, f"briefings/{b.stem}.md") for b in (first, newest)]
+    docs = lk.documents(vault)
+    assert all(batches) and not batches[0] & batches[1] and batches[0] | batches[1] == set(docs)
+    out = json.loads(tools.find_documents(briefing=f"briefings/{newest.stem}"))
+    assert out["matched"] == len(batches[1]) and all(d["summary"] and d["added"] for d in out["documents"])
+    # Without a list on the page, or with one cut short, the days they were added decide.
+    registry = vault / ".watchdog" / "registry" / "documents.json"
+    records = json.loads(registry.read_text())
+    for sha in batches[0]:                       # the demo adds both batches within one minute
+        records[sha]["ingested_at"] = "2020-01-01T12:00:00Z"
+    registry.write_text(json.dumps(records))
+    first.rename(first.with_name("2020-01-02-12-00.md"))
+    text = newest.read_text(encoding="utf-8")
+    newest.write_text(text.replace("## Documents added", "## Elsewhere"), encoding="utf-8")
+    assert lk.briefing_documents(vault, newest.stem) == batches[1]
+    everything = json.loads(tools.find_documents())["documents"]
+    assert max(len(d["summary"] or "") for d in everything) <= lk.SUMMARY_CHARS + 1
+    day = max(d["added"] for d in everything)
+    since = json.loads(tools.find_documents(added_from=day))["documents"]
+    assert since and {d["added"] for d in since} == {day}
+    with pytest.raises(Exception, match="no briefing"):
+        tools.find_documents(briefing="briefings/1999-01-01-00-00")
+
+
+def test_leads_leave_out_what_review_set_aside(vault):
+    from watchdog.pipeline import worth
+    tools = SessionTools(vault)
+    before = json.loads(tools.leads("contradictions"))
+    rid = before["contradictions"][0]["callouts"][0]["rid"]
+    path = vault / ".watchdog" / "registry" / worth.STATE_FILE
+    state = worth.load(vault)
+    state["items"][rid] = {"place": sorted(worth.SET_ASIDE)[0], "title": "x"}
+    path.write_text(json.dumps(state))
+    after = json.loads(raw := tools.leads("contradictions"))
+    assert rid not in raw and "1 contradiction(s) are left out" in after["set_aside"]
+
+
 @pytest.fixture
 def large(vault):
     """The demo with 2,000 more entities, each naming one never profiled, and 500 more documents."""
@@ -165,3 +208,16 @@ def test_no_command_tells_a_session_to_read_the_registry_files():
         text = f.read_text(encoding="utf-8")
         assert ".watchdog/registry/entities.json" not in text and ".watchdog/registry/manifest.json" not in text, f.name
         assert ".watchdog/registry/documents.json" not in text, f.name
+
+
+def test_the_app_shows_only_what_is_damaged_in_plain_words(demo_build, tmp_path):
+    from tests.demo_support import copy_demo
+    vault, _home = copy_demo(demo_build[0], tmp_path / "copy")
+    before = {p["kind"] for p in health.for_reporter(vault)["problems"]}
+    note = next((vault / "documents").glob("*.md"))
+    note.unlink()
+    report = health.for_reporter(vault)
+    missing = next(p for p in report["problems"] if p["kind"] == "missing_notes")
+    assert "missing_notes" not in before and missing["count"] == 1
+    assert note.stem in missing["examples"][0] and "Rebuild notes" in missing["fix"]
+    assert report["checked"]["documents"] > 0

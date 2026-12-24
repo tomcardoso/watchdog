@@ -2,6 +2,7 @@
 
 import { BrowserWindow, Notification, app, dialog, ipcMain, shell } from 'electron'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getPref, setPref } from './prefs'
 import { PythonBackend, RpcError } from './python'
@@ -11,7 +12,8 @@ import { ClaudeSignIn } from './claude'
 import { setAllowedRoots } from './protocol'
 import { addGrant, coveringGrant, isGranted, listGrants, requestGrant, revokeGrant } from './access'
 import { isSetAsideFolder, trashSetAside } from './setAside'
-import { getThumb, putThumb } from './thumbs'
+import { forgetThumbs, getThumb, pruneThumbs, putThumb } from './thumbs'
+import { openDecision } from './openable'
 import { prepareRequest } from './secrets'
 import { childEnv } from './childEnv'
 import { ensureListed, obsidianNeedsRestart } from './obsidian'
@@ -113,7 +115,14 @@ export function registerIpc(backend: PythonBackend, engine: Engine, claude: Clau
     return r.response === 0
   })
 
-  ipcMain.handle('shell:openPath', (_e, p: string) => shell.openPath(p))
+  ipcMain.handle('shell:openPath', (_e, p: unknown) => {
+    const roots = [...listGrants().map((g) => g.path), join(homedir(), '.watchdog', 'skills')]
+    const what = openDecision(p, roots)
+    if (what === 'open') return shell.openPath(p as string)
+    if (what === 'missing') return 'It is no longer there.'
+    shell.showItemInFolder(p as string)
+    return ''
+  })
   // Only in an investigation the user has allowed Watchdog to change (I11), and only what the
   // investigation set aside: the renderer names the investigation and which of the two folders,
   // never a file.
@@ -156,8 +165,10 @@ export function registerIpc(backend: PythonBackend, engine: Engine, claude: Clau
     }
   })
 
+  pruneThumbs()
   ipcMain.handle('thumbs:get', (_e, key: string) => getThumb(key))
   ipcMain.handle('thumbs:put', (_e, key: string, dataUrl: string) => putThumb(key, dataUrl))
+  ipcMain.handle('thumbs:forget', (_e, shas: string[]) => forgetThumbs(shas))
   ipcMain.on('app:version', (e) => {
     e.returnValue = app.getVersion()
   })
@@ -174,7 +185,8 @@ export function registerIpc(backend: PythonBackend, engine: Engine, claude: Clau
  * Install, repair or finish the managed engine (engine.ts). Progress arrives as 'engine.progress'
  * events; this resolves with the final status. The backend is stopped only when phase 1 has work
  * to do (the files it runs from are replaced), and started again as soon as phase 1 is in place,
- * so the app is usable while phase 2 continues. When phase 2 finishes the running backend is told
+ * so the app is usable while phase 2 continues. When only the search reranker is left, and
+ * again when phase 2 finishes, the running backend is told
  * (`engine.setReady`) rather than restarted, so an open Ask Claude conversation is not cut off.
  */
 export async function runInstall(backend: PythonBackend, engine: Engine, fresh: boolean): Promise<EngineStatus> {
@@ -189,7 +201,8 @@ export async function runInstall(backend: PythonBackend, engine: Engine, fresh: 
       if (!coreWork) return
       await backend.start()
       void loadRoots(backend)
-    }
+    },
+    onReading: () => backend.engineReady(false)
   })
   if (state === 'done') await backend.engineReady()
   return engine.status()

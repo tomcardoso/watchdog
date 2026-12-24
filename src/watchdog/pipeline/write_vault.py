@@ -227,9 +227,10 @@ def _defang(text: str) -> str:
 def _defang_links(text: str) -> str:
     """`_defang` without its whitespace collapse — for multi-line bodies (a document summary)
     whose paragraph breaks must survive. Breaks `[[`/`]]` so model- or document-supplied text can
-    never forge a wikilink. A line reading "## Notes" is demoted: everything after the first one in
+    never forge a wikilink, and an image, which Obsidian would load from the web (D512). A line reading "## Notes" is demoted: everything after the first one in
     a note is taken for the journalist's own section and kept."""
-    text = (text or "").replace("[[", "[ [").replace("]]", "] ]")
+    from watchdog.pipeline.research import no_images
+    text = no_images(text or "").replace("[[", "[ [").replace("]]", "] ]")
     return re.sub(r"^## (Notes[ \t]*)$", r"### \1", text, flags=re.MULTILINE)
 
 
@@ -962,10 +963,11 @@ def _index_corpus_passages(vault_path: Path, doc: dict, entity_entries: list[dic
     context = f"{title} — {dtype}."
     if names:
         context += " Mentions: " + ", ".join(names) + "."
-    from watchdog.pipeline.embed import add_document
-    add_document(vault_path, doc["filename"], pages, context=context, sha256=sha256)
+    # Full text first: it needs no model, so a search model that fails to load can't cost it.
     from watchdog.pipeline.fulltext import add_document as fts_add_document
     fts_add_document(vault_path, doc["filename"], sha256, pages, morgue_path=morgue_path)
+    from watchdog.pipeline.embed import add_document
+    add_document(vault_path, doc["filename"], pages, context=context, sha256=sha256)
 
 
 def _quote_verification_note(f: dict) -> str:

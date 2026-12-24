@@ -55,7 +55,9 @@ _ADMISSION_MAX_WAIT_S = 300.0
 # Every call a standalone post-processing (`bark`) makes has one of these task names;
 # `ingest_setup.finalize_cost_estimate` uses this to find finalize-only usage files.
 FINALIZE_TASKS = {"reconcile", "entity-synthesis", "timeline-dedup", "timeline-precision", "briefing",
-                  "relationship-labels", "date-resolve", "role-targets",
+                  "briefing-group", "gap-check", "story",
+                  "relationship-labels",      # no longer run (D520); past runs hold it
+                  "date-resolve", "role-targets",
                   "fact-tags", "request-sources", "review-worth", "review-shortlist"}
 
 
@@ -800,32 +802,23 @@ def _briefing_facts(doc: dict) -> list[dict]:
     return out
 
 
-def _briefing_cited_facts(vault: Path, results: list) -> tuple[list, dict]:
+def _briefing_cited_facts(vault: Path, results: list, extra: list[dict] = (), index=None) -> tuple[list, dict]:
     """Copies of the batch's result rows whose `key_facts` are the documents' stored facts as
     citable lines (D283): a short ref unique across the batch, the fact, its date and page, and
     any warning or reporter's mark (`inferred`, a figure warning, `verified`, `disputed by the
     reporter`). Returns the rows and the map from each short ref to its D271 id, which is stored
-    with the briefing so its citations can be linked. A document with no stored extraction keeps
+    with the briefing so its citations can be linked. `extra` are facts of earlier documents shown
+    in the same prompt (D518), whose refs share the map. A document with no stored extraction keeps
     the row it had, uncitable."""
-    from watchdog.pipeline import entity_facts
-    from watchdog.pipeline.synthesis_bundle import fact_flags
-    from watchdog.pipeline.write_vault import _defang
-    index = entity_facts.FactIndex(vault)
+    from watchdog.pipeline import briefing_input, entity_facts
+    index = index or entity_facts.FactIndex(vault)
     per = {r["sha256"]: index.document_facts(r["sha256"]) for r in results if r.get("sha256")}
-    refs = entity_facts.short_refs([f for facts in per.values() for f in facts])
+    refs = entity_facts.short_refs([f for facts in per.values() for f in facts] + list(extra))
     rows = []
     for r in results:
         facts = per.get(r.get("sha256"))
-        if not facts:
-            rows.append(r)
-            continue
-        lines = []
-        for f in facts:
-            line = f"[{refs[f['id']]}] " + (f"({f['date']}) " if f.get("date") else "")
-            line += _defang(f.get("fact") or "") + (f" (p. {f['page']})" if f.get("page") else "")
-            flags = fact_flags(f)
-            lines.append(line + (f" [{'; '.join(flags)}]" if flags else ""))
-        rows.append({**r, "key_facts": lines})
+        rows.append({**r, "key_facts": [briefing_input.fact_line(f, refs[f["id"]]) for f in facts]}
+                    if facts else r)
     return rows, {ref: fid for fid, ref in refs.items()}
 
 
@@ -902,6 +895,17 @@ def _compact_result(sha: str, filename: str, extraction: dict, near_dup: dict, c
     if est_input_tokens is not None:
         result["est_input_tokens"] = est_input_tokens
     return result
+
+
+def _keep_notes(extraction: dict, notes) -> str:
+    """Store what the model jotted while reading (leads, open questions) with the document, as
+    `document.reading_notes`, and return it. The briefing reads it once from the run's temporary
+    files; kept here, it is on the document's page, in Ask Claude's reach and among the things
+    Worth your time chooses from (D517)."""
+    text = notes.strip() if isinstance(notes, str) else ""
+    if text:
+        extraction.setdefault("document", {})["reading_notes"] = text
+    return text
 
 
 def _write_postflight(vault: Path, sha: str, extraction: dict) -> tuple[bool, list[str], list[str]]:
@@ -1041,7 +1045,7 @@ async def _simple_extract(vault, sha, pf, skill_text, brief, model, skill_label,
             return extraction, scratchpad, cost, False, [f"extraction returned no valid JSON ({e})"], []
         cost += r.cost_usd or 0.0
         extraction = r.parsed
-        scratchpad = extraction.pop("scratchpad", "")
+        scratchpad = _keep_notes(extraction, extraction.pop("scratchpad", ""))
         _stamp_document(extraction, sha=sha, pf=pf, skill_label=skill_label,
                         skill_text=skill_text, extract_model=model, extract_effort=effort)
         if verify_pass:
@@ -1177,7 +1181,7 @@ async def _merge_sectioned(parts, pf, sha, skill_label, skill_text, model, effor
     """Merge + whole-document digest + stamping — the steps between having every section's raw
     output and being ready for post-flight."""
     extraction = merge.merge_extractions(parts, sha=sha)
-    scratchpad = "\n".join(p["observations"] for p in parts if p.get("observations"))
+    scratchpad = _keep_notes(extraction, "\n".join(p["observations"] for p in parts if p.get("observations")))
     doc = extraction.setdefault("document", {})
     page_count = pf.get("page_count") or len(pf.get("pages", []))
     doc["summary"], digest_cost = await _compose_digest(
@@ -1787,7 +1791,7 @@ async def _finish_batch_item(vault: Path, sha: str, item: dict | None, skill_tex
         extraction = r.parsed
         cost += r.cost_usd or 0.0
 
-    scratchpad = extraction.pop("scratchpad", "") if isinstance(extraction, dict) else ""
+    scratchpad = _keep_notes(extraction, extraction.pop("scratchpad", "")) if isinstance(extraction, dict) else ""
     _stamp_document(extraction, sha=sha, pf=pf, skill_label=skill_label,
                     skill_text=skill_text, extract_model=model, extract_effort=effort)
     ok, errors, warnings = _write_postflight(vault, sha, extraction)
@@ -2305,16 +2309,18 @@ def _fit_briefing_inputs(results: list, scratchpads: list, budget: int
                          ) -> tuple[list, list, dict | None]:
     """Shrink the briefing's input until it fits one call of `budget` characters (#696).
 
-    The briefing is one narrative over the whole batch, so unlike reconciliation or synthesis it
-    cannot be split into independent calls. Instead its input degrades in steps, stopping at the
-    first that fits: every document's key facts, then the first five per document, three, two, one, then
-    none; past that, the per-document rows are replaced by a tally by document type and date range
+    A batch too large for one call is first read in groups (`_read_in_groups`, D518); this is for
+    what is left when a group could not be read, or when the rows alone are too many. The input
+    then degrades in steps, stopping at the
+    first that fits: every document's key facts, then five per document, taken from across it (D518),
+    three, two, one, then none; past that, the per-document rows are replaced by a tally by document type and date range
     plus as many rows as still fit. Scratchpads take whatever room the results leave, whole and in
     order. Nothing here is lost from the vault — every fact is still in its document and entity
     notes — only from the briefing's view of the batch.
 
     Returns ``(results, scratchpads, condensed)``, where `condensed` is None when nothing had to
     give, else a description the prompt passes to the model so it summarizes rather than lists."""
+    from watchdog.pipeline.briefing_input import spread
     size = chunking.json_size
     pads_size = sum(len(p) for p in scratchpads)
     if size(results) + pads_size <= budget:
@@ -2322,14 +2328,14 @@ def _fit_briefing_inputs(results: list, scratchpads: list, budget: int
 
     fitted, level = None, ""
     for cap in _BRIEFING_FACT_LEVELS[1:]:
-        trimmed = [{**r, "key_facts": r.get("key_facts", [])[:cap]} for r in results]
+        trimmed = [{**r, "key_facts": spread(r.get("key_facts", []), cap)} for r in results]
         if cap == 0:
             trimmed = [{k: v for k, v in r.items() if k not in ("key_facts", "new_entities",
                                                                 "updated_entities")}
                        | {"new_entity_count": len(r.get("new_entities") or [])} for r in trimmed]
         if size(trimmed) <= budget * 0.75:
             fitted = trimmed
-            level = (f"first {cap} key fact{'s' if cap != 1 else ''} per document" if cap
+            level = (f"{cap} key fact{'s' if cap != 1 else ''} per document" if cap
                      else "no key facts, one row per document")
             break
     if fitted is None:
@@ -2384,6 +2390,26 @@ def _briefing_documents(index, results: list) -> str:
     return "## Documents added\n\n" + "\n\n".join(items) + "\n" if items else ""
 
 
+def _briefing_coverage(index, documents: int, partial: int, hard_to_read: list[str]) -> str:
+    """One line on what this briefing may have missed, or "" (D518)."""
+    from watchdog.pipeline.write_vault import _defang
+    said = []
+    if partial:
+        said.append("This briefing was written from a shortened view of "
+                    + (f"{partial} of the {documents} documents" if partial < documents else "the documents")
+                    + ", because there was too much to read at once")
+    if hard_to_read:
+        links = []
+        for sha in hard_to_read[:3]:
+            rec = index.documents.get(sha) or {}
+            title = _defang(rec.get("title") or rec.get("filename") or "").replace("|", "-")
+            links.append(f"[[{rec['document_note']}|{title}]]" if rec.get("document_note") else title)
+        more = f" and {len(hard_to_read) - 3} more" if len(hard_to_read) > 3 else ""
+        said.append("Watchdog may have missed things in " + ", ".join(x for x in links if x) + more
+                    + ": some pages were hard to read, or few facts were found")
+    return "".join(f"{s}. " for s in said).strip()
+
+
 def _briefing_review_lines(neardup_alerts: list, n_new_requests: int) -> list[str]:
     """One line per kind of thing this batch left to look at, counted by code (D485). Where
     documents disagree is not here: most of that is noise, and what is not is under Worth your
@@ -2398,29 +2424,30 @@ def _briefing_review_lines(neardup_alerts: list, n_new_requests: int) -> list[st
                      + names([a.get("filename") for a in neardup_alerts]))
     if n_new_requests:
         lines.append(f"{n_new_requests} document{'s' if n_new_requests != 1 else ''} mentioned that "
-                     "you could ask for: see [[requests|requests.md]]")
+                     "you could ask for: see [[requests|the list of requests]]")
     return lines
 
 
 def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
                     contradiction_flags: list, n_new_requests: int = 0,
-                    fact_refs: dict | None = None) -> str:
+                    fact_refs: dict | None = None, found: list[str] = (), partial: int = 0,
+                    hard_to_read: list[str] = ()) -> str:
     """Write the briefing's page, its sidecar and the run's `log.md` entry from the model's answer
-    `b` (`schemas.BRIEFING`). The model writes the headline, the account, what the documents leave
-    out and at most three next steps; the lines about Review and the documents' summaries are
-    added here."""
-    from watchdog.pipeline import citations, entity_facts
-    from watchdog.pipeline.write_vault import _defang, _defang_links, _frontmatter
+    `b` (`schemas.BRIEFING`). The model writes the headline, the account, what the new documents
+    change, what they leave out and at most three next steps; the lines about Review and the
+    documents' summaries are added here, as are `found` (answers the gap check turned up) and a
+    line at the top when `partial` documents were not read in full or some were `hard_to_read`."""
+    from watchdog.pipeline import citations, entity_facts, support
+    from watchdog.pipeline.write_vault import _defang, _frontmatter
     # Citations (D283): each `[f:3a9c]` the model wrote becomes a link to the fact's line in its
     # document note, through the map of the short refs the prompt showed. One the map does not
     # hold, or whose fact is gone, is left out and counted; uncited sentences stay as written.
     index = entity_facts.FactIndex(vault)
     cite_stats = citations.new_stats()
 
-    def cited(text) -> str:
-        return citations.render_short(_defang_links(text), fact_refs or {}, index.fact,
-                                      cite_stats)[0].strip() \
-            if isinstance(text, str) else ""
+    # Each fact is looked up once: `FactIndex.fact` searches the whole investigation.
+    refs = fact_refs or {}
+    cited = support.renderer(refs, index.facts_by_id(refs.values()), index.entities, cite_stats)
 
     def items(key: str) -> list[str]:
         return [x for x in map(cited, b.get(key) or []) if x]
@@ -2440,13 +2467,23 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
     n_new = len({e for r in results for e in r.get("new_entities") or []})
 
     parts = []
+    if note := _briefing_coverage(index, len(results), partial, hard_to_read):
+        parts.append(f"*{note}*\n")
+    lead = len(parts)
     for part in b.get("account") or []:
         text = cited(part.get("text"))
         heading = _defang(citations.SHORT_RUN_RE.sub("", part.get("heading") or "")).strip("# ")
         if text:
             parts.append(f"## {heading}\n\n{text}\n" if heading else f"{text}\n")
+    if changes := items("changes")[:5]:
+        # Straight after the opening: with an investigation under way, it is what the reader wants.
+        parts.insert(lead + 1, f"## What this changes\n\n{_lines(changes)}\n")
+    if stories := items("story_ideas")[:2]:
+        parts.append(f"## Could be a story\n\n{_lines(stories)}\n")
     if not_shown := items("not_shown"):
-        parts.append(f"## What the documents don't say\n\n{_lines(not_shown)}\n")
+        parts.append(f"## Looked for and not found\n\n{_lines(not_shown)}\n")
+    if found:
+        parts.append(f"## Answered elsewhere in the documents\n\n{_lines(list(found))}\n")
     if next_steps := items("next_steps")[:3]:
         parts.append("## What to do next\n\n"
                      + "\n".join(f"{i}. {x}" for i, x in enumerate(next_steps, 1)) + "\n")
@@ -2468,6 +2505,8 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
                        {"version": 1, "briefing": f"briefings/{slug}.md",
                         # What the Overview and a session's primer show for this briefing.
                         "status": headline, "words": words,
+                        # What it leaves open, for the next briefing to answer (D518).
+                        "open": [citations.strip_short(x) for x in b.get("not_shown") or [] if isinstance(x, str)][:5],
                         "fact_refs": dict(sorted((fact_refs or {}).items())),
                         "citations": cite_stats})
     _fts_add_note_safe(vault, f"briefings/{slug}", "briefing", headline, body)
@@ -2529,59 +2568,6 @@ def _apply_request_dedup(vault: Path, open_: list[dict], groups) -> int:
         if dup_rids:
             folded += requests.merge_duplicates(vault, open_[ki]["rid"], dup_rids)
     return folded
-
-
-async def _relationship_labels(vault: Path, batch_shas: list[str], model: str,
-                               backend: str | None, effort: str | None) -> int:
-    """Group the wordings of each pair this batch touched (D291). Returns the number of new
-    groups. A failed call leaves its pairs unevaluated, so the next run that touches them asks
-    again; the notes and graph show every wording apart meanwhile."""
-    from watchdog.pipeline import entity_notes, relationships
-    if not batch_shas:
-        return 0
-    view = relationships.View(vault)
-    items = view.pending(batch_shas)
-    if not items:
-        return 0
-    _say(f"→  comparing relationship wordings for {len(items)} "
-         f"pair{'s' if len(items) != 1 else ''}…")
-    answers: dict[int, dict] = {}
-    model_id = None
-    for window in relationships.chunks(items):
-        try:
-            r = await _call_model(
-                task="relationship-labels", model=model, backend=backend,
-                schema=schemas.RELATIONSHIP_LABELS, effort=effort, vault=vault,
-                prompt=prompts.build_relationship_labels_prompt([items[i] for i in window],
-                                                                view.entities))
-        except model_client.CALL_FAILURES as e:
-            _log(vault, f"WARN relationship labels: {len(window)} pair(s) not compared — {e}")
-            if isinstance(e, (model_client.RateLimitError, model_client.ProviderAuthError)):
-                break
-            continue
-        model_id = r.model
-        for i in window:
-            answers[i] = {}
-        for p in r.parsed.get("pairs") or []:
-            n = p.get("pair") if isinstance(p, dict) else None
-            if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= len(window):
-                answers[window[n - 1]] = p
-    if not answers:
-        return 0
-    try:
-        res = relationships.apply(vault, items, answers, model=model_id, run=_run.run_id)
-    except OSError as e:
-        _log(vault, f"WARN relationship labels not saved: {e}")
-        return 0
-    if res["dropped"]:
-        _log(vault, f"WARN relationship labels: {res['dropped']} proposed group(s) failed the checks "
-                    "and were kept apart")
-    if res["entities"]:
-        entity_notes.refresh(vault, res["entities"])
-    if res["grouped"]:
-        n = len(res["grouped"])
-        _say(f"   grouped the wordings of {n} relationship{'s' if n != 1 else ''}")
-    return len(res["grouped"])
 
 
 async def _date_pass(vault: Path, shas: list[str], finalizer_overrides: dict | None,
@@ -2745,7 +2731,8 @@ async def _request_source_pass(vault: Path, out: dict, model: str, backend: str 
 
 async def _worth_pass(vault: Path, out: dict, brief: str | None, model: str, backend: str | None,
                       effort: str | None) -> None:
-    """Put each new open contradiction, inferred link and document request in its place (D492,
+    """Put each new open contradiction, inferred link, document request and document's reading notes
+    in its place (D492, D517,
     `worth.chore`, on the request-dedup model): worth the reporter's time, set aside with a reason,
     or left where it is. When that proposes more than a short list holds, a second call chooses
     which join (`worth.shortlist_chore`); if it fails, all of them do. No call when nothing is new;
@@ -2926,6 +2913,179 @@ async def _timeline_dedup_pass(vault: Path, out: dict, model: str, backend: str 
         _log(vault, f"WARN timeline: {what} not compared: {failures[0]}")
 
 
+async def _read_in_groups(vault: Path, rows: list, results: list, pads: dict[str, str], index, brief: str | None,
+                          model: str, backend: str | None, effort: str | None, budget: int
+                          ) -> tuple[list, list, list[int]]:
+    """Read a batch too large for one briefing call a group at a time (D518): related documents
+    together, each with all its facts, one call a group, side by side. Returns the notes each
+    group's call wrote (``[{"documents", "notes"}]``), the rows the briefing is then given (a
+    document whose group was read has no facts of its own, its notes stand for them), and the
+    positions of the documents not read in full. A group whose call fails keeps its facts, for
+    `_fit_briefing_inputs` to thin. With one group there is nothing to divide: its thinned row
+    goes to the briefing itself."""
+    from watchdog.pipeline import briefing_input
+    shas = [r.get("sha256") or "" for r in results]
+    full = [{**row, **({"reading_notes": pads[sha]} if pads.get(sha) else {})} for row, sha in zip(rows, shas)]
+    fitted = [briefing_input.fit_row(row, budget) for row in full]
+    thinned = [i for i, (_row, cut) in enumerate(fitted) if cut]
+    groups = briefing_input.reading_groups([row for row, _cut in fitted], shas, index, budget)
+    if len(groups) < 2:
+        return [], [row for row, _cut in fitted], thinned
+    _say(f"   large batch — reading {len(rows)} documents in {len(groups)} groups…")
+    names = _load_entity_names(vault)
+    finished = 0
+
+    async def _read(i: int, group: list[int]) -> list[str]:
+        nonlocal finished
+        try:
+            r = await _call_model(
+                task="briefing-group", model=model, backend=backend, schema=schemas.BRIEFING_GROUP,
+                prompt=prompts.build_briefing_group_prompt(
+                    brief, _with_entity_names([fitted[k][0] for k in group], names)),
+                effort=effort, detail=f"group {i + 1} of {len(groups)}", vault=vault)
+        except (model_client.RateLimitError, model_client.ProviderAuthError):
+            raise
+        except model_client.ModelError as e:
+            _log(vault, f"WARN briefing: group {i + 1} of {len(groups)} not read — {e}")
+            return []
+        finally:
+            finished += 1
+            progress.emit("stage", stage="briefing", done=finished, total=len(groups) + 1)
+        return [n.strip() for n in r.parsed.get("notes") or [] if isinstance(n, str) and n.strip()]
+
+    got = await _side_by_side(groups, _read, _post_call_limit(backend))
+    notes, out, part = [], list(rows), set(thinned)
+    for group, said in zip(groups, got):
+        if said:
+            notes.append({"documents": [rows[k]["title"] for k in group], "notes": said})
+            for k in group:
+                out[k] = {x: v for x, v in rows[k].items() if x not in ("key_facts", "new_entities", "updated_entities")}
+        else:
+            part.update(group)
+    return notes, out, sorted(part)
+
+
+async def _check_gaps(vault: Path, b: dict, index, model: str, backend: str | None, effort: str | None,
+                      keys: tuple[str, ...] = ("not_shown", "next_steps")) -> list[str]:
+    """Look in the full text for what a briefing, or the story so far, says is missing, before
+    saying so (D518). `keys` are the lists of `b` it is in. The
+    model writes gaps from extracted facts, which leave some of a document out. Each one, and each
+    next step, is searched for across every document; one call says which the pages found there do
+    answer. Those are taken out of `b` and returned as lines giving the answer with its page. A
+    failed search or call leaves the briefing as written."""
+    from watchdog.pipeline import briefing_input
+    items = [{"key": key, "text": x} for key in keys
+             for x in b.get(key) or [] if isinstance(x, str) and x.strip()]
+    if not items:
+        return []
+    try:
+        for it in items:
+            it["passages"] = await asyncio.to_thread(briefing_input.gap_passages, vault, it["text"], index)
+        items = [it for it in items if it["passages"]]
+        if not items:
+            return []
+        r = await _call_model(task="gap-check", model=model, backend=backend, schema=schemas.GAP_CHECK,
+                              prompt=prompts.build_gap_check_prompt(briefing_input.gap_prompt_items(items, index)),
+                              effort=effort, vault=vault)
+    except model_client.CALL_FAILURES as e:
+        _log(vault, f"WARN briefing: gaps not checked against the full text — {e}")
+        return []
+    except Exception as e:        # a damaged index must not cost the briefing already written
+        _log(vault, f"WARN briefing: gaps not checked against the full text — {type(e).__name__}: {e}")
+        return []
+    settled, lines = briefing_input.gap_answers(items, r.parsed.get("answers"), index)
+    for key in keys:
+        answered = {items[i]["text"] for i in settled if items[i]["key"] == key}
+        if answered:
+            b[key] = [x for x in b.get(key) or [] if x not in answered]
+    return lines
+
+
+async def _briefing_stage(vault: Path, out: dict, ok: list, brief: str | None, model: str,
+                          backend: str | None, effort: str | None) -> None:
+    """Write the run's briefing: what the new documents show and, from what was already recorded
+    about the same people and companies, what they change (D518)."""
+    from watchdog.pipeline import briefing_input, entity_facts, hidden
+    progress.emit("stage", stage="briefing", done=None, total=None)
+    _say("→  writing briefing…")
+    shas = [r["sha256"] for r in ok]
+    batch = set(shas)
+    tmp = vault / ".watchdog" / "tmp"
+    pads = {sha: p.read_text(encoding="utf-8") for sha in sorted(batch)
+            if (p := tmp / f"notes_{sha}.md").exists()}
+    # A non-zero similarity is only ever recorded for a match at or above chew's own
+    # `dup_threshold`, so every one is an alert — re-applying a fixed 0.85 here silently
+    # dropped the matches a lowered threshold was configured to catch.
+    neardup_alerts = [{"filename": r["filename"], "similarity": r["near_dup_similarity"]}
+                      for r in ok if r.get("near_dup_similarity", 0) > 0]
+    # Counted, never shown to the model (D111): requests this run's documents added.
+    n_new_requests = sum(1 for r in requests.open_requests(vault)
+                         if any(s.get("sha256") in batch for s in r.get("sources") or []))
+    index = entity_facts.FactIndex(vault)
+    known = briefing_input.known_before(index, batch, hidden.hidden_ids(vault))
+    # Contradictions come from the reconciliation pass (#381/D118), the only stage that can see one.
+    behind = briefing_input.conflict_facts(index, out["contradictions"])
+    earlier_facts = [f for e in known for f in e["facts"]]
+    extra = list({f["id"]: f for f in [*earlier_facts, *behind.values()]}.values())
+    cited, fact_refs = _briefing_cited_facts(vault, ok, extra, index)
+    ref = {fid: r for r, fid in fact_refs.items()}
+    known = [{"about": e["name"], "type": e["type"], "earlier_documents": e["documents"],
+              "facts": [briefing_input.fact_line(f, ref[f["id"]], source=True) for f in e["facts"]]} for e in known]
+    flags = briefing_input.conflict_flags(out["contradictions"], behind, ref)
+    before = briefing_input.earlier_briefings(vault)
+    # The summaries and titles go with every condensation step but the last (#696).
+    rows = [{**row, "key_facts": c.get("key_facts") or []}
+            for row, c in zip(_briefing_rows(vault, ok), cited)]
+
+    whole = chunking.prompt_budget_chars(model, backend, vault)
+    brief_dups, brief_flags, budget = _fit_briefing_alerts(neardup_alerts, flags, whole)
+    earlier = _earlier_documents(vault, batch, budget // 8)
+    if chunking.json_size(known) > budget // 4:
+        known = (chunking.pack(known, budget // 4) or [[]])[0]
+    budget -= chunking.json_size(earlier) + chunking.json_size(known) + chunking.json_size(before)
+    notes: list = []
+    part: list[int] = []
+    try:
+        brief_pads = list(pads.values())
+        if chunking.json_size(rows) + sum(len(p) for p in brief_pads) > budget:
+            notes, rows, part = await _read_in_groups(vault, rows, ok, pads, index, brief, model, backend, effort, budget)
+            brief_pads = []
+        rows, brief_pads, condensed = _fit_briefing_inputs(rows, brief_pads, budget - chunking.json_size(notes))
+        if condensed:
+            _say(f"   large batch — briefing input condensed ({condensed['level']})")
+        r = await _call_model(
+            task="briefing", model=model, backend=backend, schema=schemas.BRIEFING,
+            prompt=prompts.build_briefing_prompt(
+                brief=brief, results=_with_entity_names(rows, _load_entity_names(vault)),
+                scratchpads=brief_pads, neardup_alerts=brief_dups, contradiction_flags=brief_flags,
+                earlier_documents=earlier, documents=len(ok), condensed=condensed,
+                known=known, earlier_briefings=before, group_notes=notes),
+            effort=effort, vault=vault)
+        found = await _check_gaps(vault, r.parsed, index, model, backend, effort)
+        out["briefing"] = _write_briefing(
+            vault, r.parsed, ok, neardup_alerts, out["contradictions"], n_new_requests, fact_refs=fact_refs,
+            found=found, partial=len(ok) if condensed else len(part),
+            hard_to_read=briefing_input.read_with_gaps(vault, shas))
+    except (model_client.RateLimitError, model_client.ProviderAuthError) as e:
+        out["briefing_error"] = str(e)
+        if isinstance(e, model_client.ProviderAuthError):
+            out["auth_error"] = str(e)
+        _say(f"briefing skipped — {e}")
+    except model_client.ModelError as e:
+        # Everything else (per-doc facts, entity notes, timeline) is already on disk; only the
+        # briefing is lost, and the batch stays pending so post-processing (`bark`) retries it. A
+        # truncation is deterministic — the same input hits the same output cap (#296) — so it
+        # gets the real remedy; reading in groups makes that the backstop, not the expected
+        # outcome of a large batch.
+        out["briefing_error"] = str(e)
+        if e.truncated:
+            _say("briefing not written — the model's output limit was "
+                 "exceeded (this batch is too large to summarize in one pass). Finalize it in "
+                 "smaller batches; everything else was written.")
+        else:
+            _say(f"briefing not written — {e}")
+
+
 async def _post_ingest(vault: Path, results: list, brief: str | None, post_model: str,
                        post_effort: str | None = None, post_backend: str | None = None,
                        rec_result: dict | None = None, skip_briefing: bool = False,
@@ -2970,16 +3130,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
 
     batch_shas = [r["sha256"] for r in results if r.get("status") == "ok"]
 
-    # 0b. Relationship labels (D291): for each pair of entities this batch stated a relationship
-    # on that now holds two or more wordings not yet compared, the model proposes which name the
-    # same relationship; code checks and records each group, and the notes show the canonical
-    # label. Most runs make one call, many make none.
-    progress.emit("stage", stage="relationships", done=None, total=None)
-    out["relationship_groups"] = 0 if _stage_stop(vault, out) else await _relationship_labels(
-        vault, batch_shas, fo.get("relationship_model", post_model),
-        fo.get("relationship_backend", post_backend), post_effort)
-
-    # 1. Entity synthesis for multi-mention entities (Python builds + applies; model reconciles).
+    # 1. A summary for each entity the batch names that matters to the investigation (D520).
     bundle = synthesis_bundle.build_bundle(vault, batch_shas)
     progress.emit("stage", stage="synthesis", done=0, total=len(bundle.get("entities") or []))
     if bundle.get("entities") and not _stage_stop(vault, out):
@@ -2992,8 +3143,8 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
         budget = chunking.prompt_budget_chars(synthesis_model, synthesis_backend, vault)
         chunks = chunking.pack(bundle["entities"], budget, max_items=_SYNTHESIS_MAX_ENTITIES)
         part = f" across {len(chunks)} calls" if len(chunks) > 1 else ""
-        _say(f"→  synthesizing {n_ents} multi-mention "
-             f"entit{'ies' if n_ents != 1 else 'y'}{part}…")
+        _say(f"→  writing {n_ents} entity "
+             f"summar{'ies' if n_ents != 1 else 'y'}{part}…")
         failed = 0
         answered = False
         finished = 0
@@ -3051,6 +3202,11 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
                 _say(f"synthesis not saved — {e}")
         if failed:
             _log(vault, f"WARN synthesis: {failed} of {n_ents} entities not synthesized this run")
+    # Every other summary the batch bears on says that documents came in after it.
+    try:
+        synthesis_bundle.mark_behind(vault, batch_shas)
+    except OSError as e:
+        _log(vault, f"WARN summaries not marked as behind: {e}")
 
     # 2. Timeline: promote pending, fold events that restate each other, rebuild timeline.md.
     progress.emit("stage", stage="timeline", done=None, total=None)
@@ -3077,72 +3233,7 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
     elif _stage_stop(vault, out):
         pass   # no briefing this run; `error` keeps the batch pending for the next one
     else:
-        progress.emit("stage", stage="briefing", done=None, total=None)
-        _say("→  writing briefing…")
-        scratchpads = [p.read_text(encoding="utf-8")
-                       for p in sorted((vault / ".watchdog" / "tmp").glob("notes_*.md"))]
-        # A non-zero similarity is only ever recorded for a match at or above chew's own
-        # `dup_threshold`, so every one is an alert — re-applying a fixed 0.85 here silently
-        # dropped the matches a lowered threshold was configured to catch.
-        neardup_alerts = [{"filename": r["filename"], "similarity": r["near_dup_similarity"]}
-                          for r in ok if r.get("near_dup_similarity", 0) > 0]
-        # Fed by the reconciliation pass (#381/D118), which is the only stage that can see a
-        # conflict at all. This used to be scraped off the per-document extraction results, so
-        # the count could only ever include conflicts the extractor happened to be positioned to
-        # notice.
-        # `sources` names the two documents (title, else filename).
-        contradiction_flags = [{"entity": c["entity_name"], "label": c["label"],
-                                "sources": c.get("sources", [])}
-                               for c in out["contradictions"]]
-        # Deterministic pointer, not a model input (D111): count this run's open document
-        # requests (recorded per-document into the ledger by write_vault, at extraction time) so
-        # the briefing can point at requests.md without the requests themselves ever entering a
-        # prompt.
-        n_new_requests = len([
-            r for r in requests.open_requests(vault)
-            if any(s.get("sha256") in ok_shas for s in r.get("sources") or [])
-        ])
-        budget = chunking.prompt_budget_chars(briefing_model, briefing_backend, vault)
-        brief_dups, brief_flags, budget = _fit_briefing_alerts(neardup_alerts, contradiction_flags,
-                                                               budget)
-        earlier = _earlier_documents(vault, ok_shas, budget // 8)
-        budget -= chunking.json_size(earlier)
-        cited, fact_refs = _briefing_cited_facts(vault, ok)
-        # The summaries and titles go with every condensation step but the last (#696).
-        cited = [{**row, "key_facts": c.get("key_facts") or []}
-                 for row, c in zip(_briefing_rows(vault, ok), cited)]
-        brief_results, brief_pads, condensed = _fit_briefing_inputs(cited, scratchpads, budget)
-        if condensed:
-            _say(f"   large batch — briefing input condensed ({condensed['level']})")
-        try:
-            r = await _call_model(
-                task="briefing", model=briefing_model, backend=briefing_backend, schema=schemas.BRIEFING,
-                prompt=prompts.build_briefing_prompt(
-                    brief=brief, results=_with_entity_names(brief_results, _load_entity_names(vault)),
-                    scratchpads=brief_pads,
-                    neardup_alerts=brief_dups, contradiction_flags=brief_flags,
-                    earlier_documents=earlier, documents=len(ok), condensed=condensed),
-                effort=post_effort, vault=vault)
-            out["briefing"] = _write_briefing(vault, r.parsed, ok, neardup_alerts, contradiction_flags,
-                                              n_new_requests, fact_refs=fact_refs)
-        except (model_client.RateLimitError, model_client.ProviderAuthError) as e:
-            out["briefing_error"] = str(e)
-            if isinstance(e, model_client.ProviderAuthError):
-                out["auth_error"] = str(e)
-            _say(f"briefing skipped — {e}")
-        except model_client.ModelError as e:
-            # Everything else (per-doc facts, entity notes, timeline) is already on disk; only the
-            # briefing is lost, and the batch stays pending so post-processing (`bark`) retries it. A
-            # truncation is deterministic — the same input hits the same output cap (#296) — so it
-            # gets the real remedy; `_fit_briefing_inputs` (#696) makes that the backstop, not the
-            # expected outcome of a large batch.
-            out["briefing_error"] = str(e)
-            if e.truncated:
-                _say("briefing not written — the model's output limit was "
-                     "exceeded (this batch is too large to summarize in one pass). Finalize it in "
-                     "smaller batches; everything else was written.")
-            else:
-                _say(f"briefing not written — {e}")
+        await _briefing_stage(vault, out, ok, brief, briefing_model, briefing_backend, post_effort)
 
     # 4. Watch-word scan (deterministic, no model; #165). Scans this run's documents against
     # the vault-root watchlist.md and writes briefings/alerts-<date>.md. No-op if the list is empty.
@@ -3221,7 +3312,33 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
     # 7. What in Review is worth the reporter's time (D492). Last, over everything above.
     if not out.get("spending_limit"):
         await _worth_pass(vault, out, brief, request_dedup_model, request_dedup_backend, post_effort)
+
+    # 8. The story so far (D519): where the whole investigation stands, once there is more to it
+    # than this batch. A failure leaves the last one, which says how many documents it is behind.
+    if out.get("briefing") and not out.get("spending_limit"):
+        await _story_stage(vault, out, brief, set(batch_shas), fo.get("story_model", post_model),
+                           fo.get("story_backend", post_backend), post_effort)
     return out
+
+
+async def _story_stage(vault: Path, out: dict, brief: str | None, batch: set[str], model: str,
+                       backend: str | None, effort: str | None) -> None:
+    from watchdog.pipeline import story
+    documents = _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {})
+    if not any(sha not in batch for sha in documents):
+        return        # a first batch: its briefing is the whole account
+    msg = _spending_stop()
+    if msg:           # the batch itself is finished, so this does not hold it back
+        _say(f"the story so far was not updated — {msg}")
+        return
+    progress.emit("stage", stage="story", done=None, total=None)
+    _say("→  writing the story so far…")
+    try:
+        out["story"] = await story.write(vault, brief, batch, model, backend, effort)
+    except model_client.CALL_FAILURES as e:
+        out["story_error"] = str(e)
+        _say(f"the story so far was not updated — {e}")
+        _log(vault, f"WARN story so far not updated — {e}")
 
 
 async def _reconcile_pre_commit(vault: Path, shas: list[str], post_model: str,
@@ -3461,8 +3578,8 @@ def _history_cause(vault: Path, shas: list[str]) -> dict:
 # steps: a stage that has nothing to do emits nothing and is simply passed. Keep it in step with
 # the code below; tests/test_progress.py checks every emitted stage against it.
 POST_STAGES = ("fact-tags", "fold", "reconcile", "role-targets", "dates", "commit",
-               "contradictions", "relationships", "synthesis", "timeline",
-               "briefing", "request-sources", "requests", "review-worth")
+               "contradictions", "synthesis", "timeline",
+               "briefing", "request-sources", "requests", "review-worth", "story")
 
 
 def _not_saved(vault: Path, reasons: dict[str, str]) -> list[dict]:
@@ -3485,7 +3602,7 @@ async def _finalize(vault: Path, *, post_model: str, brief: str | None, results:
     not_saved = unreadable(vault, _pending_commits(vault))
     shas = [s for s in _pending_commits(vault) if s not in not_saved]
     _restore_missing_results(vault, shas)
-    progress.emit("plan", stages=[s for s in POST_STAGES if not (skip_briefing and s == "briefing")])
+    progress.emit("plan", stages=[s for s in POST_STAGES if not (skip_briefing and s in ("briefing", "story"))])
     rec_result: dict = {"merged": [], "remap": {}, "contradictions": [], "error": None}
     # The spending limit before the first finishing stage (D324). Reconciliation must come before
     # the commit (I7), so a stop here commits nothing and the whole batch stays pending.
