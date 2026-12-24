@@ -396,13 +396,16 @@ def build_gap_check_prompt(items: str) -> str:
     return f"{_text('gap_check')}\n\nSTATEMENTS:\n\n{items}"
 
 
-def build_timeline_dedup_prompt(date: str, events: list[dict]) -> str:
-    # Present each event by index with just the text it needs to judge duplication (the date
-    # is constant). page/basis/source_sha256 stay in Python — the model returns indices.
-    listed = "\n".join(
-        f"[{i}] {e.get('event', '')}" + (f"  (p.{e['page']})" if e.get("page") else "")
-        for i, e in enumerate(events))
-    return f"{_render('timeline_dedup', date=date)}\n\nEvents:\n{listed}"
+def build_timeline_dedup_prompt(dates: list[tuple[str, list[dict]]]) -> str:
+    # Present each event by number with just the text it needs to judge duplication, under its
+    # date. page/basis/source_sha256 stay in Python — the model returns numbers.
+    lines, n = [], 0
+    for date, events in dates:
+        lines.append(f"\n{date}")
+        for e in events:
+            lines.append(f"[{n}] {e.get('event', '')}" + (f"  (p.{e['page']})" if e.get("page") else ""))
+            n += 1
+    return f"{_text('timeline_dedup')}\n\nEvents:\n" + "\n".join(lines)
 
 
 def build_timeline_precision_prompt(month: str, coarse: list[dict], precise: list[dict]) -> str:

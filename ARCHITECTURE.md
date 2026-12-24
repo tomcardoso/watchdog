@@ -681,11 +681,13 @@ registry, keyed for idempotent replay (D67).
 - **Contradictions** (§8.5), then **entity synthesis** (§8).
 - **Timeline.** Each document stages raw `{date}_{sha7}.ndjson` files; `timeline.collisions`
   promotes uncontested dates and returns dates with events from several documents (including
-  several from one batch, D240). Each colliding date gets one dedup call (five dates at a time, at
-  most 200 events per call, D248); `_select_kept` keeps the originals and unions entity ids onto
-  each survivor (D59). A failed call leaves the date untouched for the next run (D65). Months
-  mixing month- and day-precision events get a precision pass that can only fold a coarse event
-  into a day (D63). A range (`date_end`, D330) is filed under its start; two events fold only when
+  several from one batch, D240). `timeline_dedup.plan` picks the events worth asking about, those
+  of different documents sharing an entity, a name or a figure, and puts many dates in a call (D521;
+  a crowded date gets its own calls, at most 200 events each, D248). A date with none is merged
+  without a call. `select_kept` keeps the originals and unions entity ids onto each survivor (D59).
+  A failed call is reported and leaves its dates untouched for the next run (D65). Months mixing
+  month- and day-precision events get a precision pass that can only fold a coarse event into a day
+  (D63), again only when their events have changed since it last looked (`timeline-months.json`). A range (`date_end`, D330) is filed under its start; two events fold only when
   both ends match, and a range never enters the precision pass. `timeline.rebuild_timeline` is the
   single renderer of `timeline.md`, which shows a range as "Apr–Jun 2024" and a model-settled date
   with its printed wording. The app's Timeline reads the NDJSON itself; its Key events view is code's
@@ -887,6 +889,7 @@ queries/ wiki/               session-written findings and threads
   extracted/<sha>.json       staged, validated extractions, with the reading notes (D517); kept, and the source every entity note is rendered from (D280)
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
+  timeline-months.json       a mark per month already compared, so an unchanged one is not again (D521)
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
   briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), its headline as `status` (D285, D485), word count and the open Review ids with those its batch added (D327)
   story.json                 the story's record: headings, open questions, parts drawing on the latest batch, the documents it covers (first 12 characters of each hash) and its short-ref → D271 id map (D519)
@@ -1273,7 +1276,7 @@ same content to the user's own model server; every other backend sends it to tha
 | fact-tags | when a staged fact carries a tag its document does not define, after post-flight's near-miss step (≤40 per call) | the tag, up to three facts carrying it, the document's entities (the ≤60 nearest each of its tags, listed once per document, D359): ids, names, types, aliases | other documents; raw text; everything else |
 | role-targets | when a staged relationship names a target id no entity has and code found no exact match (≤40 per call) | the id, the naming entities and wordings, the document's entities (the ≤60 nearest each of its targets, listed once per document, D359) and up to 8 similarly named registry entities: ids, names, types, aliases | facts; raw text; everything else |
 | date-resolve | when staged facts carry a date code could not settle (≤80 per call) | the printed date, the fact's text, the document's date, the two readings of an ambiguous one | everything else |
-| timeline-dedup | per colliding date (≤200 events per call) | event text and page | other dates; entity histories |
+| timeline-dedup | per ~100 events that share a date and a name or figure, many dates to a call (D521) | dates, event text and page | events with nothing in common; entity histories |
 | timeline-precision | per month mixing precisions | that month's events | other months |
 | request-dedup | when a run adds a request (≤200 per call) | open request type, wording, likely source | everything else |
 | request-sources | when an open request's likely source was never compared (≤150 per call) | each source's name as Review groups it, up to three wordings, its number of requests | the requests' text; everything else |
