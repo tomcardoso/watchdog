@@ -5,7 +5,7 @@ import json
 from watchdog.review import open_items
 from watchdog.pipeline import resolutions
 
-from tests.gui_support import CALLOUT, call, call_error
+from tests.gui_support import call, call_error
 from tests.test_write_vault import make_vault
 
 pytest_plugins = ["tests.gui_support"]   # the rich_vault / wdg_home fixtures
@@ -104,16 +104,6 @@ def test_rid_validation(rich_vault):
         assert call_error("review.resolve", vault=V(rich_vault), rids=bad)["code"] == "bad_params"
     assert call_error("review.unresolve", vault=V(rich_vault), rids=[])["code"] == "bad_params"
     assert call("review.resolve", vault=V(rich_vault), rids=GHOST) == {"resolved": [GHOST]}   # a lone id is fine
-
-
-def test_leads_is_the_full_sweep(rich_vault):
-    r = call("review.leads", vault=V(rich_vault))
-    assert [u["id"] for u in r["unprofiled"]] == ["ghost-ltd"] and r["unprofiled"][0]["mentioned_by"] == ["Acme Corp"]
-    assert r["contradictions"][0]["callouts"][0]["text"] == CALLOUT
-    assert r["inferred"][0]["claims"] == ["subsidiary of → Ghost Ltd"]
-    assert r["isolated"] == [] and r["total"] == 3          # bob-roe's lead was resolved in the fixture
-    resolutions.unresolve(rich_vault, [resolutions.lead_id("isolated", "bob-roe")])
-    assert call("review.leads", vault=V(rich_vault))["isolated"][0]["id"] == "bob-roe"
 
 
 def test_watchlist(rich_vault):

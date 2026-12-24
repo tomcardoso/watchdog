@@ -1112,18 +1112,11 @@ def _run(args) -> int:
                 restore()
 
     from watchdog.ops.ingest import _caffeinate
-    from watchdog import fixture_capture
     # Stamped now, not at report time: a sweep runs for tens of minutes and the working
     # tree can change under it, so this records the code the run actually started against.
     provenance = bench_report_provenance()
     total = len(plan)
     print(f"\nRunning {total} arm(s)…\n")
-    # Auto-captures real responses that hit truncation/malformed-JSON/schema-drift/pagination
-    # conditions (#352) — a curated subset gets hand-promoted into tests/fixtures/model_responses/
-    # later. Safe here specifically because corpus-v1 is public court filings, not a real
-    # investigation vault; this must never be enabled from production ingest code (see
-    # fixture_capture.py's module docstring and DECISIONS.md D164).
-    fixture_capture.enable(HERE / ".fixture-capture")
     # Only `result.cancelled` (SIGINT trapped inside async extraction, see orchestrate.py) is the
     # *designed* early-stop path — it breaks the loop normally and falls straight through to
     # scoring/write_run below. Anything else that interrupts the loop (a Ctrl+C outside that
@@ -1165,8 +1158,6 @@ def _run(args) -> int:
         interrupted = e
         print(f"\n\n{type(e).__name__}: {e}\n{len(results)} of {total} arm(s) completed. "
               f"Writing a report for what finished…")
-    finally:
-        fixture_capture.disable()
 
     import bench_report
     # An arm whose own run extracted nothing is not scored (#656): its vault holds only files some

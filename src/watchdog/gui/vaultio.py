@@ -77,8 +77,7 @@ def split_sections(body: str) -> dict[str, str]:
     """`{lowercased ## heading: raw markdown}` for a note body, in order.
 
     Headings inside code fences don't split. Everything from `## Notes` to the end of the file
-    belongs to `notes` — the same rule `write_vault._extract_notes_section` applies when it
-    preserves the journalist's annotations — so a `## ` heading typed inside the notes stays
+    belongs to `notes`, as when a note is rewritten around the journalist's annotations, so a `## ` heading typed inside the notes stays
     part of them. A repeated heading keeps its first occurrence."""
     sections: dict[str, str] = {}
     current: str | None = None

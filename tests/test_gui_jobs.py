@@ -263,8 +263,8 @@ def test_action_run_runs_a_real_operation(tmp_path, monkeypatch):
     assert out["code"] == 1 and "already exists" in out["error"] and out["result"] is None
 
 
-def test_jobs_ops_lists_every_operation_with_typed_parameters():
-    schema = api.list_ops()
+def test_every_operation_is_listed_with_typed_parameters():
+    schema = ops.schema()
     assert {"add", "chew", "dig", "bark", "reindex", "merge-entities", "undo-merge", "requeue",
             "unreadable-retry", "recheck-contradictions", "export", "projects-rename"} <= set(schema)
     assert schema["add"]["params"]["paths"]["type"] == "list[str]"

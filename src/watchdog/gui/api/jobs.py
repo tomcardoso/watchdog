@@ -6,7 +6,6 @@ ones, followed in the job dock, and `action.run` for the quick ones, run to comp
 
 from __future__ import annotations
 
-from watchdog import ops
 from watchdog.gui import jobs
 from watchdog.gui.rpc import SHUTDOWN_HOOKS, RpcError, method
 from watchdog.gui.vaultio import require_vault
@@ -22,12 +21,6 @@ def _op(op) -> str:
 
 def _vault(vault):
     return require_vault(vault) if vault is not None else None
-
-
-@method("jobs.ops")
-def list_ops() -> dict:
-    """Every operation the app can run, with its parameters (name → type, required, default)."""
-    return ops.schema()
 
 
 @method("jobs.start")

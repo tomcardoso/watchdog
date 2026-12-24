@@ -9,11 +9,6 @@ import sys
 from watchdog.gui.rpc import method
 
 
-@method("app.ping")
-def ping() -> dict:
-    return {"ok": True}
-
-
 @method("app.info")
 def info() -> dict:
     from watchdog import config, obsidian

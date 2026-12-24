@@ -24,7 +24,7 @@ shapes lives in `gui/src/shared/api.ts`; keep the two in step.
 - **Folder access (D268).** When the app starts the server with `WATCHDOG_ENFORCE_ACCESS=1`, any
   call naming a vault outside the folders in `~/.watchdog/access.json`, and any `jobs.start` or
   `action.run` there, fails with `RpcError(code="not_granted", data={"path"})`. The server only
-  reads that file (`access.list`); grants are made by the main process (`window.watchdog.access`).
+  reads that file; grants are made by the main process (`window.watchdog.access`).
 - **Engine setup (D272).** While the app's engine is still installing its background phase, the
   main process starts the server with `WATCHDOG_ENGINE_PENDING=1`. `jobs.start` and `action.run`
   then refuse every operation whose `engine` is `add` (`add`, `chew`, `dig`, `bark`,
@@ -40,7 +40,6 @@ shapes lives in `gui/src/shared/api.ts`; keep the two in step.
 
 | Method | Params | Result |
 |---|---|---|
-| `app.ping` | — | `{ok: true}` |
 | `app.info` | — | `{version, python, python_version, platform, watchdog_home, config_file, setup_complete, projects_dir, claude_code: {installed, logged_in}, obsidian_installed, engine_ready}` |
 | `engine.ready` | — | `{ready}`: false while the engine's background phase is unfinished (D272) |
 | `engine.setReady` | — | `{ready: true}`. Called by the main process when the background phase finishes: clears `WATCHDOG_ENGINE_PENDING` for the server and the jobs it starts, and drops the import caches so the new packages load |
@@ -49,7 +48,6 @@ shapes lives in `gui/src/shared/api.ts`; keep the two in step.
 
 | Method | Params | Result |
 |---|---|---|
-| `access.list` | — | `{enforced: bool, file, folders: [{path, label, granted}]}` — read-only |
 
 ## projects
 
@@ -68,8 +66,6 @@ Project = {
 |---|---|---|
 | `projects.list` | `{all?: bool}` | `Project[]` (archived only when `all`) |
 | `projects.get` | `{slug}` | `Project` — the exact slug only, never a prefix (a stale slug must not reach another investigation); error `not_found` |
-| `projects.forPath` | `{path}` | `Project \| null` — the registered project at that folder |
-| `projects.status` | `{slug}` | `{project: Project, by_type: {[entityType]: n}, documents_by_type: {[docType]: n}, locks: {chew: RunLock\|null, ingest: RunLock\|null}, stopped_run: string\|null, pending_finalization: {...}\|null, size_bytes}` — `RunLock` is `{where: "here"\|"elsewhere"\|"unknown", host, started_at}`. Reading it clears a lock whose run has died (`locks.clear_abandoned`, I10), so a lock reported here is a run in progress (D293) |
 | `projects.log` | `{slug, lines?: int}` | `{lines: string[]}` — the last `lines` (default 500) of `.watchdog/registry/processing.log` |
 | `projects.doctor` | — | `{issues: [{kind: "missing"\|"corrupt_registry"\|"damaged_records", slug, name, path, problem, suggestion}]}` |
 
@@ -333,7 +329,7 @@ the operation doesn't take (`limit` on `bark`, say) and refuses any other unknow
 ## operations
 
 Every change the app makes is one operation (`watchdog.ops`, D298), named by `op` with its
-parameters as `params`. `jobs.ops` lists them with their schema; the TypeScript mirror is
+parameters as `params`; the TypeScript mirror is
 `OpParams` in `api.ts`. Parameters are checked against the schema before anything starts: an
 unknown operation or key, a missing required one or a value of the wrong type is `bad_params`;
 `null` or `""` means "not set" (inside a `dict[str, str]` parameter, `""` is kept as a value). "In vault" operations run in the investigation named by `vault`
@@ -392,7 +388,6 @@ last line on stderr), 64 (a request it could not read) or 130.
 
 | Method | Params | Result |
 |---|---|---|
-| `jobs.ops` | — | `{[op]: OpSpec}` — `OpSpec = {params: {[name]: {type, required, default, nullable}}, vault, engine, kind}` |
 | `jobs.start` | `{vault\|null, op, params?, label, kind?}` | `Job` |
 | `jobs.cancel` | `{id}` | `{ok}` — SIGINT (Ctrl+C), so the pipeline's graceful stop runs and finished documents are kept; a second cancel kills |
 | `jobs.list` | — | `Job[]` (running and the last 50 finished, kept across restarts in `~/.watchdog/jobs/`, D360) |
@@ -504,7 +499,6 @@ afterwards. Merging it is the existing `merge-entities` job (I10), which closes 
 | `review.resolve` | `{vault, rids, label?}` | `{resolved: string[]}` — `resolutions.resolve(label=…)`, "review" by default; a possible duplicate takes "copies" or "different" (D328); report files are not edited (D294) |
 | `review.unresolve` | `{vault, rids}` | `{unresolved: string[]}` |
 | `review.resolved` | `{vault}` | `{items: [{rid, label, resolved_at, kind}]}` — the items marked handled |
-| `review.leads` | `{vault}` | the full lead sweep, `leads.scan` made JSON-safe, plus `total` |
 | `review.watchlist` | `{vault}` | `{terms: [{term, regex, hits, shared}]}` — `hits` is the open watchlist-hit items for the term; `shared` marks one watched in every investigation (`~/.watchdog/watchlist.md`, D490) |
 | `review.watchlistAdd` | `{vault, term, shared?}` | `{added}` — refuses a blank, multi-line, `#`-leading, invalid `/regex/` or duplicate term (`bad_params`); appends to `watchlist.md`, recorded as a version of the file's history, or with `shared` to the list for every investigation, which has none |
 | `review.watchlistRemove` | `{vault, term, shared?}` | `{removed}` — drops the matching line only, keeping comments and other terms; `not_found` if absent; recorded in history |

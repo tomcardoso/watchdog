@@ -8,7 +8,6 @@ import sys
 import pytest
 
 from watchdog.pipeline import resolutions
-from watchdog.pipeline.write_vault import _extract_notes_section
 
 from tests.gui_support import CALLOUT, SHA1, SHA2, SHA3, call, call_error, register
 from tests.test_golden_vault import _run_fixture_ingest
@@ -753,7 +752,7 @@ def test_real_pipeline_vault(tmp_path, monkeypatch):
     assert call("vault.resolveLink", vault=v, target=alpha["note"])["sha"] == alpha["sha"]
     # Annotating through the app survives the pipeline's own rewrite of the note.
     call("vault.saveNotes", vault=v, path=ent["note"], text="Checked the filing.")
-    assert _extract_notes_section(vault / f"{ent['note']}.md").strip().endswith("Checked the filing.")
+    assert (vault / f"{ent['note']}.md").read_text(encoding="utf-8").partition("## Notes")[2].strip() == "Checked the filing."
     assert call("vault.pipeline", vault=v)["queued"] == []
     assert os.path.isdir(vault)
 

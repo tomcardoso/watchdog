@@ -411,16 +411,6 @@ def _extract_section(content: str, section_name: str) -> str:
     return body.strip()
 
 
-def _extract_notes_section(note_path: Path) -> str:
-    """Return the ## Notes section and everything after it, or a default stub."""
-    default = "\n## Notes\n\n<!-- Journalist annotations — never overwritten by ingestion. -->\n"
-    if not note_path.exists():
-        return default
-    content = note_path.read_text(encoding="utf-8")
-    idx = content.find("## Notes")
-    return "\n" + content[idx:] if idx != -1 else default
-
-
 # ── Timeline helpers ──────────────────────────────────────────────────────────
 
 def _date_sort_key(date_str: str) -> str:
