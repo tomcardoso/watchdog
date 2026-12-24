@@ -302,7 +302,7 @@ function ProviderStep({ next, back, finishing, finishError }: { next: () => void
   }
   const saveSubscription = () => wrap(async () => void (await call('auth.setAnthropicMode', { mode: 'subscription' })))
   const saveKey = () => wrap(() => call('auth.setAnthropicMode', { mode: 'api-key', key: key.trim() }))
-  // The recommended split (D318): documents on the key, Ask Claude and Research on the subscription.
+  // The recommended split (D318): documents on the key, Ask Claude on the subscription.
   const askOnSubscription = async () => {
     setClaudeIn(true)
     await call('auth.setSessionMode', { mode: 'subscription' }).catch((e) => setError(errorMessage(e)))
@@ -343,7 +343,7 @@ function ProviderStep({ next, back, finishing, finishError }: { next: () => void
             {connected && note && <Callout tone="warning">{note}</Callout>}
             {connected && (
               <Callout tone="info" title="Ask Claude on your subscription">
-                If you have a Claude Pro or Max plan, sign in and Ask Claude and Research will run on it, with no charge per question. Without it, they bill
+                If you have a Claude Pro or Max plan, sign in and Ask Claude will run on it, with no charge per question. Without it, they bill
                 your API key too. You can change this later in Settings.
                 <div style={{ marginTop: 8 }}>
                   {claudeIn ? <div className="onb-ok"><CheckCircle2 /> Ask Claude will use your subscription</div> : <ClaudeSignIn label="Sign in to Claude (optional)" onSignedIn={() => void askOnSubscription()} />}

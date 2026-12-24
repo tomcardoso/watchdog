@@ -2,7 +2,7 @@
 Deterministic registry surgery: fold one entity into another (#219).
 
 Three shipped features can *detect* a duplicate entity — the dashboard's "Possible
-duplicates" view, the `/watchdog-health` near-duplicate check, and D39's Neo4j-export
+duplicates" view, the integrity check, and D39's Neo4j-export
 tradeoff note ("the same person under name variants appears as separate nodes, which
 the export can't fix") — but none of them could *fix* one. `merge()` is the surgery;
 `run()` is the vault-level operation the `merge-entities` operation

@@ -638,7 +638,41 @@ Extracting one document at a time and submitting a discounted batch each had the
 
 No migration: the new file exists only between a save and the steps after it.
 
-### D507 — Deleting an investigation deletes what is kept about it outside its folder
+### D507 — A conversation can be about one page, and knows what was added when
+
+*2026-12-24.* A reporter's first question after a batch was "what's in the ones I just added?", and nothing led to it: Claude had no date added, no summaries in its document list, and had to work back from a briefing. `find_documents` now gives both, and lists a briefing's batch (read from the page's own list of documents, else from the days they were added). A question asked from a briefing, a document or an entity carries that page in its first words, `About “title” (path): `, rather than in a hidden field, so the saved conversation, the resumed one and Claude all read the same thing. The document button no longer sends "What does this show?" by itself: the document's summary answers that for nothing.
+
+Three smaller corrections. A pasted list or table keeps its line breaks in the first question. The `leads` tool leaves out contradictions Review set aside (D492), and says how many, so they don't return in a Find connections report. And the rule to say whose claim it is (D498) is in the investigation's instructions, so it reaches every conversation, including over facts recorded before that rule existed.
+
+Tradeoff: the prefix is visible text a reporter could type by accident; it needs curly quotes and a path to match. The allegation rule is unmeasured. No migration: the list is read from what is stored, and the instructions refresh when a conversation starts (D354).
+
+### D508 — Saved answers are found by later conversations
+
+*2026-12-24.* A page saved from a conversation was outside both search indexes and the primer, so the next conversation worked the same question out again, or contradicted the page without knowing it existed. The primer now lists saved answers and threads by title, search covers them, and the query command starts from them. A page counts the documents added since it was written that name an entity it links to, because an old answer read as current is worse than none. `save_page` writes the day itself: a model's idea of today's date can't be relied on for that count.
+
+The indexes are refreshed by the search that needs them, not by whatever wrote the page: a reporter edits these files in Obsidian too, and pages saved before this change have to be found.
+
+No migration: nothing stored changes, and the first search indexes the pages already there.
+
+Tradeoff: a page about someone named in most documents nearly always shows newer documents, and the first search after a page changes is slightly slower.
+
+### D509 — Looking on the web is part of asking, and asks once
+
+Web research had its own screen, command, limit and rules. Reporters had to choose between two boxes before they knew which one their question needed, and Ask Claude had to refuse work the other could do. Now there is one conversation. It asks once before it looks on the web, keeps what it found there apart from the documents, and offers the sources it relied on to be kept. Kept sources still come in as documents (I5).
+
+One yes covers searching and opening addresses the conversation was given. An address Claude writes itself asks once for each site, because the address can carry a detail out of the investigation. Don't widen that yes to cover composed addresses, and don't approve web tools in advance.
+
+The commands to answer a question, write a thread page and research became one (`/watchdog-query`), and the integrity check became **Check the records** in Maintenance, in code and free. The US$10 research limit is gone: US$5 covers any conversation, since the separate figure had no conversation left to apply to. Old research conversations and memos stay readable, so nothing stored changes and no migration is needed.
+
+Tradeoff: how well one command decides when the documents are enough and when to offer the web has not been measured in a paid session.
+
+### D510 — Code counts connections, Claude judges them
+
+Find connections asked Claude to list every address and officer by hand, then report under a heading for every kind of finding, so it repeated what Review had set aside and buried the good ones. `pipeline/connections.py` now counts shared addresses, people with an office in several organizations, and organizations alike in two or more ways, each link with its page. The command starts from those counts and reports about five findings, eight at most. A connection is never shown to the reporter as a finding on the count alone: most have an ordinary explanation, and only reading tells them apart.
+
+Tradeoff: the counts rest on relationships the documents state and the extractor recorded. An address that appears only in a fact's text is not counted.
+
+### D511 — Deleting an investigation deletes what is kept about it outside its folder
 
 *2026-12-24.* The dialog said everything went, but only the folder, the usage rows and Obsidian's entry did. Ask Claude's conversations, the output of finished jobs and the app's pictures of first pages stayed, and so did a second copy of every conversation, and of every document read on a Claude subscription, that Claude Code writes to its own folder. `watchdog/traces.py` now removes them all, and the dialog says what Watchdog cannot remove: backups, exports and what a provider keeps. Processing's calls no longer leave a transcript, since nothing resumes them. A conversation still needs its own to be resumed, so it goes when the conversation or the investigation does. Transcripts are matched by the folder recorded inside each, because Claude Code's folder names are ambiguous. **Check vaults** lists what earlier deletions left behind and removes it when asked; nothing is swept up on its own, since a folder that is missing may only have been moved.
 
@@ -646,13 +680,13 @@ Ask Claude sessions also now switch off Claude Code's usage and error reports, a
 
 Tradeoff: conversations the reporter had in Claude Code itself, in that folder, are deleted too, as they are about the same documents; the docs say so. The page pictures are a cache, now cleared after 60 days, so an old one is drawn again. No migration: nothing in an investigation changes.
 
-### D508 — Looking into a site doesn't announce itself to the site
+### D512 — Looking into a site doesn't announce itself to the site
 
 *2026-12-24.* Three ways the subject of an investigation could learn of it. **Downloads** named Watchdog, with a link to its project page, in every site's log; they now give an ordinary browser's identity, with the version of the app's own Chromium so it stays current, and a setting (`identify_downloads`) names Watchdog for a reporter who prefers to be open about it. The Internet Archive, a service the reporter signs in to, is still told. **Saved pages** opened in the document screen fetched their images and styles from the original site, because the window's content policy does not reach into a frame. Every file the app shows now carries a policy that loads nothing from outside, the window itself has no route to the internet, and a page saved without the capture browser no longer holds its images' addresses. Opening one in a browser asks first. **Images in AI-written text** become plain links, since Obsidian loads an outside image as soon as a note is open.
 
 Tradeoff: a site that would rather know it is being read by a program is not told by default; Watchdog still downloads only what the reporter queued, one page at a time, and stops when refused. Reading a page with Claude's own web tool still announces Claude, which Watchdog does not control. The docs say the visit comes from the reporter's own connection in every case. No migration: images in notes already written stay until the note is next rebuilt, and saved pages are covered by the frame's policy.
 
-### D509 — Claude is not shown the reporter's own notes unless they allow it
+### D513 — Claude is not shown the reporter's own notes unless they allow it
 
 *2026-12-24.* The app called the Your notes section the reporter's alone, but only against writing: a session could read it, and one command told Claude to. A note is where a reporter writes a source's name, so it now stays on the computer unless `claude_reads_notes` is turned on. Code holds the line (`private_notes.py`), not the session's instructions, since a document can try to steer a session. A Read of a page ends before `## Notes`; `verification.md` and `.watchdog/`, which hold copies, can't be read; Watchdog's search drops the section, and a match found only there.
 

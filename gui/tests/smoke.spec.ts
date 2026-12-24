@@ -32,7 +32,6 @@ const ROUTES = [
   { view: 'review', kind: 'gaps' },
   { view: 'briefings' },
   { view: 'ask' },
-  { view: 'research' },
   { view: 'activity' },
   { view: 'activity', tab: 'versions' },
   { view: 'settings' },
@@ -97,7 +96,7 @@ test('every screen renders against the demo investigation', async () => {
     }, clip)
     expect(ranged).toEqual({ status: 206, range: 'bytes 10-19/1000', bytes: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19], wholeStatus: 200, wholeLength: 1000, accept: 'bytes' })
 
-    // A saved page shown in the document screen's frame asks the internet for nothing (D508): its
+    // A saved page shown in the document screen's frame asks the internet for nothing (D512): its
     // policy blocks what it links to, and the window has no way out of its own.
     const asked: string[] = []
     const outside = createServer((req, res) => { asked.push(req.url ?? ''); res.end() })

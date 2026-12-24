@@ -66,7 +66,7 @@ def test_access_list_reads_but_never_writes(tmp_path, enforced):
 @pytest.mark.parametrize("tool,inp,allowed", [
     ("Write", {"file_path": "briefings/memo.md"}, True),
     ("Edit", {"file_path": "{vault}/briefings/memo.md"}, True),
-    # Saved pages hold the reporter's notes and are saved with `save_page` (D509).
+    # Saved pages hold the reporter's notes and are saved with `save_page` (D513).
     ("Write", {"file_path": "queries/answer.md"}, False),
     ("Edit", {"file_path": "{vault}/wiki/thread.md"}, False),
     ("Write", {"file_path": "../elsewhere/x.md"}, False),
