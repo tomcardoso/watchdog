@@ -23,7 +23,7 @@ type Item =
   | { k: 'year'; year: string; count: number }
   | { k: 'month'; label: string }
   | { k: 'event'; ev: TimelineEvent }
-  | { k: 'fold'; id: string; count: number; open: boolean; none: boolean }
+  | { k: 'fold'; id: string; count: number; open: boolean; none: boolean; years?: string[]; span?: string }
 
 type Detail = 'all' | 'key'
 
@@ -126,7 +126,7 @@ export default function TimelineView() {
   const keyCount = useMemo(() => filtered.filter((e) => e.key).length, [filtered])
 
   // Years, then months, then events. With Key events chosen, a month's other events are folded
-  // into one line that opens them in place, and a year without a key event is one such line.
+  // into one line that opens them in place, and so are the years without a key event.
   const items = useMemo(() => {
     const out: Item[] = []
     const byYear = groupBy(filtered, (ev) => yearOf(ev.date))
@@ -134,9 +134,24 @@ export default function TimelineView() {
       out.push({ k: 'fold', id, count: evs.length, open: opened.has(id), none })
       return opened.has(id)
     }
-    for (const [y, evs] of byYear) {
+    // Neighbouring years with no key event share one line, so the page opens on what matters.
+    const quiet = (evs: TimelineEvent[]) => detail === 'key' && !evs.some((e) => e.key)
+    const all = [...byYear]
+    const openRun = new Set<string>()
+    for (let i = 0; i < all.length; i++) {
+      const [y, evs] = all[i]
+      if (quiet(evs) && !openRun.has(y)) {
+        const run = [all[i]]
+        while (y && i + run.length < all.length && all[i + run.length][0] && quiet(all[i + run.length][1])) run.push(all[i + run.length])
+        const last = run[run.length - 1][0]
+        out.push({ k: 'fold', id: y, count: run.reduce((n, [, e]) => n + e.length, 0), open: opened.has(y), none: true, years: run.map(([r]) => r), span: !y ? 'Undated' : last === y ? y : `${y} to ${last}` })
+        if (!opened.has(y)) {
+          i += run.length - 1
+          continue
+        }
+        for (const [r] of run) openRun.add(r)
+      }
       out.push({ k: 'year', year: y || 'Undated', count: evs.length })
-      if (detail === 'key' && !evs.some((e) => e.key) && !fold(y, evs, true)) continue
       const folding = detail === 'key' && evs.some((e) => e.key)
       for (const [m, month] of groupBy(evs, (ev) => monthOf(ev.date))) {
         if (m > 0) out.push({ k: 'month', label: MONTHS[m - 1] })
@@ -153,7 +168,10 @@ export default function TimelineView() {
 
   const yearIndex = useMemo(() => {
     const m = new Map<string, number>()
-    items.forEach((it, i) => it.k === 'year' && m.set(it.year, i))
+    items.forEach((it, i) => {
+      if (it.k === 'year') m.set(it.year, i)
+      else if (it.k === 'fold' && !it.open) it.years?.forEach((y) => m.set(y, i))
+    })
     return m
   }, [items])
 
@@ -171,6 +189,7 @@ export default function TimelineView() {
     for (let i = firstIdx; i >= 0; i--) {
       const it = items[i]
       if (it?.k === 'year') return setCurrentYear(it.year)
+      if (it?.k === 'fold' && it.years) return setCurrentYear(it.years[0] || 'Undated')
       if (it?.k === 'event') {
         const y = yearOf(it.ev.date)
         if (y) return setCurrentYear(y)
@@ -299,7 +318,7 @@ export default function TimelineView() {
                     ) : it.k === 'fold' ? (
                       <button className="tl-fold" aria-expanded={it.open} onClick={() => toggle(it.id)}>
                         {it.open ? <ChevronDown /> : <ChevronRight />}
-                        {it.open ? `Hide ${plural(it.count, 'other event')}` : it.none ? (it.count === 1 ? '1 event, not a key one' : `${fmtNum(it.count)} events, none of them key`) : `${plural(it.count, 'more event')}`}
+                        {it.span && it.open ? `Hide ${it.span}` : it.span ? `${it.span}: ${plural(it.count, 'event')}, ${it.count === 1 ? 'not a key one' : 'none of them key'}` : it.open ? `Hide ${plural(it.count, 'other event')}` : it.none ? (it.count === 1 ? '1 event, not a key one' : `${fmtNum(it.count)} events, none of them key`) : `${plural(it.count, 'more event')}`}
                       </button>
                     ) : (
                       <EventRow ev={it.ev} />
