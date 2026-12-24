@@ -673,7 +673,7 @@ def timeline_event(ev: dict, docs: dict, ents: dict, index=None, fact: dict | No
         "page": page if isinstance(page, int) else None,
         "note": doc_note_stem(rec) if rec else None,
         "disputed": event_disputed(ev, index),
-        # The warnings the fact behind the event carries everywhere else (D503).
+        # The warnings the fact behind the event carries everywhere else (D504).
         "document_type": (rec or {}).get("document_type"),
         "warnings": [w for w in citations.warnings(fact or {}) if w != citations.DISPUTED],
     }

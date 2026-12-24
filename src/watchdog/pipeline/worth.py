@@ -18,7 +18,7 @@ deleted, so the model can hide nothing for good. An item on the list stays on it
 marked handled or the reporter moves it: a later run never takes one off, except to say the
 document asked for has since arrived.
 
-What the model jotted while reading a document (`reading_notes`, D504) is an item too, one a
+What the model jotted while reading a document (`reading_notes`, D505) is an item too, one a
 document. It is only ever `worth` or `other`: it is in no queue and no count, so notes with nothing
 chosen from them stay on the document's page.
 
@@ -216,7 +216,7 @@ def candidates(vault: Path, include_background: bool = False) -> list[dict]:
     return out
 
 
-# ── what the model jotted while reading (D504) ───────────────────────────────────────────
+# ── what the model jotted while reading (D505) ───────────────────────────────────────────
 
 def note_id(sha: str) -> str:
     return f"note:{sha[:12]}"
