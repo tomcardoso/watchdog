@@ -8,6 +8,8 @@ per-document skill pin, the morgue copy write_vault re-materializes — reads th
 text, never the filesystem. This bounds a hand-edited or research-authored sidecar to a known,
 reviewed field set before it can reach a model prompt or a permanent vault write (D121)."""
 
+from pathlib import Path
+
 import yaml
 
 ALLOWED_KEYS = {
@@ -21,13 +23,33 @@ MAX_VALUE_LEN = 2000
 EDITABLE_KEYS = ("source", "obtained", "notes", "skill", "language")
 
 
+def beside(path: Path) -> Path:
+    """The sidecar of the file at `path`, whether or not there is one."""
+    return path.with_name(path.name + ".yml")
+
+
+def read(path: Path) -> str | None:
+    """A sidecar's text in the encoding it was saved in (D473), or None when there is none or it
+    can't be opened. Never raises: a note's problem must not stop the document it describes."""
+    from watchdog.pipeline.text_encoding import decode
+    try:
+        return decode(Path(path).read_bytes())[0]
+    except OSError:
+        return None
+
+
+# What `yaml.safe_load` raises on text a person can type: its own errors, ValueError for a date
+# not on the calendar (`obtained: 2026-02-30`), and RecursionError for brackets nested too deep.
+_YAML_ERRORS = (yaml.YAMLError, ValueError, RecursionError)
+
+
 def parse(raw_text: str | None) -> dict:
     """Parse raw sidecar YAML into a dict — {} if absent, malformed, or not a mapping."""
     if not raw_text:
         return {}
     try:
         data = yaml.safe_load(raw_text)
-    except yaml.YAMLError:
+    except _YAML_ERRORS:
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -76,7 +98,7 @@ def edit(raw_text: str | None, values: dict) -> str | None:
     if raw_text and raw_text.strip():
         try:
             data = yaml.safe_load(raw_text)
-        except yaml.YAMLError:
+        except _YAML_ERRORS:
             data = False
         if data is None:
             data = {}

@@ -7,6 +7,7 @@ and prints a Claude Code handoff message when done.
 """
 
 import collections
+import errno
 import json
 import queue as _queue
 import subprocess
@@ -18,7 +19,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from watchdog import progress
-from watchdog.pipeline import harvest, sidecar, text_positions, transcribe
+from watchdog.pipeline import harvest, originals, sidecar, text_positions, transcribe
 from watchdog.pipeline.language import name as language_name
 from watchdog.pipeline.json_io import _read_json_or, write_json_atomic
 from watchdog.pipeline.preprocess import _perf_cpu_count, pdf_page_count, sha256_file
@@ -678,7 +679,7 @@ def _set_aside(f: Path, folder: Path) -> str:
     while dest.exists() and not _same_bytes(f, dest):
         n += 1
         dest = folder / f"{f.stem}-{n}{f.suffix}"
-    side = f.with_name(f.name + ".yml")
+    side = sidecar.beside(f)
     try:
         f.replace(dest)
     except OSError:
@@ -703,7 +704,8 @@ def _filter_already_seen(files: list, vault: Path, incoming: Path, queue: Path,
     check at ingest.) Each match is added to `set_aside` (see `run_ingest`).
     """
     docs_path = vault / ".watchdog" / "registry" / "documents.json"
-    ingested = set(_read_json_or(docs_path, []))
+    documents = _read_json_or(docs_path, {})
+    ingested = documents if isinstance(documents, dict) else {}
     queued = {p.stem for p in queue.glob("*.json")}
 
     keep, seen = [], set()
@@ -712,6 +714,11 @@ def _filter_already_seen(files: list, vault: Path, incoming: Path, queue: Path,
             sha = sha256_file(f)
         except OSError:
             keep.append(f)
+            continue
+        if sha in queued and sha not in ingested and _finish_move(vault, f, sha):
+            continue
+        if sha in ingested and originals.put_back(vault, ingested[sha], f):
+            print(f"  Put the original of {f.name} back: its saved document had lost it.")
             continue
         reason = ("already ingested" if sha in ingested
                   else "already queued" if sha in queued
@@ -783,9 +790,9 @@ def _reread(vault: Path, questions: list[dict], done: list[dict]) -> None:
     for q in questions:
         qf = vault / ".watchdog" / "queue" / f"{q['sha']}.json"
         result = json.loads(qf.read_text(encoding="utf-8"))
-        source = Path(result.get("source_path") or "")
+        source = originals.locate(vault, q["sha"], result.get("source_path"), result.get("filename"))
         info = result["metadata"]["language"]
-        if not source.is_file():
+        if source is None:
             info.setdefault("notes", []).append(
                 "Its original file was no longer there to read again, so its pages keep their first reading.")
             info.pop("ask", None)
@@ -833,9 +840,7 @@ def run_ingest(
     app tells the reporter about these and not about ones set aside before (D450)."""
     incoming = incoming_dir(vault)
     queue    = vault / ".watchdog" / "queue"
-    staging  = vault / ".watchdog" / "staging"
     queue.mkdir(parents=True, exist_ok=True)
-    staging.mkdir(parents=True, exist_ok=True)
 
     # Acquire the chew lock atomically (#257). Previously the lock was written unconditionally,
     # so two pre-processing runs (the folder watcher and a manual one) could run concurrently
@@ -856,7 +861,7 @@ def run_ingest(
     try:
         # OCR over thousands of pages routinely outlasts the 30-minute staleness window (#696).
         with heartbeat(lock_file):
-            _run_ingest_inner(vault, incoming, queue, staging, workers, chunk_workers, files,
+            _run_ingest_inner(vault, incoming, queue, workers, chunk_workers, files,
                               stop, set_aside)
     finally:
         _locks.release_lock(lock_file)
@@ -867,7 +872,6 @@ def _run_ingest_inner(
     vault: Path,
     incoming: Path,
     queue: Path,
-    staging: Path,
     workers: int | None,
     chunk_workers: int | None,
     files: list | None,
@@ -875,6 +879,7 @@ def _run_ingest_inner(
     set_aside: list | None = None,
 ) -> None:
     set_aside = [] if set_aside is None else set_aside
+    _recover_originals(vault)
     if files is None:
         files = find_files([incoming])
     files = _filter_already_seen(files, vault, incoming, queue, set_aside)
@@ -894,7 +899,7 @@ def _run_ingest_inner(
     try:
         with machine_lock.hold(machine_lock.PREPROCESSING, about=vault,
                                on_wait=_waiting_for_preprocessing, stop=stop):
-            _chew_files(vault, incoming, queue, staging, workers, chunk_workers, files, stop,
+            _chew_files(vault, incoming, workers, chunk_workers, files, stop,
                         set_aside)
     except machine_lock.WaitCancelled:
         print("\n  Cancelled before pre-processing started. The files remain in incoming/.\n")
@@ -948,11 +953,85 @@ def _docling_on_gpu() -> bool:
         return False
 
 
+_DISK_FULL = {errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)}
+
+
+def _queue_document(vault: Path, path: Path, result: dict, index: "NearDupIndex | None") -> list[str]:
+    """Queue one file that was read, then move its original to the staging folder; returns notes
+    for the run's output. The descriptor is written first (D503): stopped at any point, the file
+    is either still in `incoming/` or beside a descriptor that names it."""
+    sha256 = result.get("sha256", "")
+    if not sha256:
+        return []
+    notes = []
+    result["source_path"] = originals.staged_path(sha256, path.name)
+    result["near_dup"] = _compute_near_dup(result, vault, index=index)
+    result["document_type"] = None
+    # Filter to the allowlisted fields, embed the clean copy in the queue JSON, and drop the
+    # original: nothing reads a sidecar off disk past this point (D121). A dropped
+    # (non-allowlisted) key is worth a note; it silently never reaches a model prompt or a
+    # permanent vault write otherwise.
+    side = sidecar.beside(path)
+    raw = sidecar.read(side)
+    result["sidecar"], dropped = sidecar.filter_and_render(raw)
+    if dropped:
+        notes.append(f"sidecar field(s) not recognized, dropped: {', '.join(dropped)}")
+    readable = not (raw or "").strip() or bool(sidecar.parse(raw))
+    if not readable:
+        notes.append(f"{side.name} could not be read as details, so the document has none. The "
+                     f"file stays in incoming/.")
+    # OCR'd lines' positions go to their own file, kept past the commit, never into the queue
+    # descriptor the model's input is read from (D289).
+    text_positions.write(vault, sha256, result.pop("text_positions", None))
+    # Written whole or not at all: a descriptor cut off mid-write would be unreadable to every
+    # later step.
+    write_json_atomic(vault / ".watchdog" / "queue" / f"{sha256}.json", result)
+    try:
+        originals.stage(vault, sha256, path)
+    except OSError as e:
+        # Queued all the same: saving finds the original in incoming/, and the next reading
+        # moves it.
+        notes.append(f"{path.name} could not be moved out of incoming/ yet: {e}")
+    if readable and side.exists():
+        try:
+            side.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return notes
+
+
+def _finish_move(vault: Path, path: Path, sha256: str) -> bool:
+    """For a waiting file that is already queued: when its original never reached the staging
+    folder (a Stop between the two), move it there and return True."""
+    if originals.staged(vault, sha256):
+        return False
+    try:
+        originals.stage(vault, sha256, path)
+    except OSError:
+        return True   # not a duplicate: it stays where it is, and saving finds it there
+    side = sidecar.beside(path)
+    queued = _read_json_or(vault / ".watchdog" / "queue" / f"{sha256}.json", {})
+    if side.exists() and sidecar.filter_and_render(sidecar.read(side))[0] == queued.get("sidecar"):
+        side.unlink(missing_ok=True)
+    return True
+
+
+def _recover_originals(vault: Path) -> None:
+    """Bring back originals an earlier, interrupted reading left in the staging folder with no
+    record, and say so."""
+    filed, returned = originals.recover(vault)
+    if returned:
+        print(f"\n  Found {len(returned)} file{'s' if len(returned) != 1 else ''} an interrupted "
+              f"reading had left behind, now back in incoming/: {', '.join(returned)}")
+    if filed:
+        print(f"\n  Filed {len(filed)} original{'s' if len(filed) != 1 else ''} missing from "
+              f"{'their' if len(filed) != 1 else 'its'} saved "
+              f"document{'s' if len(filed) != 1 else ''}: {', '.join(filed)}")
+
+
 def _chew_files(
     vault: Path,
     incoming: Path,
-    queue: Path,
-    staging: Path,
     workers: int | None,
     chunk_workers: int | None,
     files: list,
@@ -999,11 +1078,7 @@ def _chew_files(
                 return preprocess_one(path, timeout=transcribe.media_timeout(path, DEFAULT_FILE_TIMEOUT),
                                       chunk_workers=chunk_workers)
         # A sidecar's `language:` replaces detection (D383); it sits beside the file until staged.
-        side = path.with_name(path.name + ".yml")
-        try:
-            declared = sidecar.language(side.read_text(encoding="utf-8")) if side.exists() else None
-        except OSError:
-            declared = None
+        declared = sidecar.language(sidecar.read(sidecar.beside(path)))
         return preprocess_one(path, timeout=file_timeout(path), chunk_workers=chunk_workers,
                               language=declared, workers=workers)
 
@@ -1045,10 +1120,14 @@ def _chew_files(
     futures = {pool.submit(_chew, f): f for f in files}
     done = 0
     skipped = 0
+    unrecorded = 0
     try:
         for future in _finished(futures, stop):
             path   = futures[future]
-            result = future.result()
+            try:
+                result = future.result()
+            except Exception as e:  # noqa: BLE001 — one file's surprise never stops the others
+                result = _finish_result({"error": f"{type(e).__name__}: {e}"}, path, 0.0)
             results[str(path)] = result
             done += 1
             if done % 50 == 0:
@@ -1082,11 +1161,6 @@ def _chew_files(
             for note in ((result.get("metadata") or {}).get("language") or {}).get("notes") or []:
                 live.note(f"       ⚠  {note}")
 
-            # A sidecar sits beside `path` under the original filename, whatever `path`'s own
-            # outcome — read here, while it still does, before `path` (and possibly the sidecar)
-            # moves out from under this name (D121).
-            sidecar_path = path.with_name(path.name + ".yml")
-
             if is_err:
                 name = _set_aside(path, incoming_failed_dir(vault))
                 if not path.exists():
@@ -1099,37 +1173,15 @@ def _chew_files(
                 set_aside.append({"name": name, "reason": None, "failed": False})
                 live.note("       → incoming/skipped/  no text content extracted")
             else:
-                sha256 = result.get("sha256", "")
-                if sha256:
-                    dest_dir = staging / sha256
-                    dest_dir.mkdir(parents=True, exist_ok=True)
-                    dest = dest_dir / path.name
-                    try:
-                        path.rename(dest)
-                        result["source_path"] = str(dest)
-                    except OSError:
-                        pass
-                    result["near_dup"] = _compute_near_dup(result, vault, index=neardup_index)
-                    result["document_type"] = None
-                    # Filter to the allowlisted fields, embed the clean copy in the queue JSON,
-                    # and drop the original — nothing reads a sidecar off disk past this point
-                    # (D121). A dropped (non-allowlisted) key is worth a note; it silently never
-                    # reaches a model prompt or a permanent vault write otherwise.
-                    clean_sidecar, dropped = sidecar.filter_and_render(
-                        sidecar_path.read_text(encoding="utf-8") if sidecar_path.exists() else None
-                    )
-                    result["sidecar"] = clean_sidecar
-                    if dropped:
-                        live.note(f"       ⚠  sidecar field(s) not recognized, dropped: "
-                                  f"{', '.join(dropped)}")
-                    sidecar_path.unlink(missing_ok=True)
-                    # OCR'd lines' positions go to their own file, kept past the commit, never
-                    # into the queue descriptor the model's input is read from (D289).
-                    text_positions.write(vault, sha256, result.pop("text_positions", None))
-                    # Written whole or not at all: a descriptor cut off mid-write would be
-                    # unreadable to every later step.
-                    write_json_atomic(queue / f"{sha256}.json", result)
-
+                try:
+                    for note in _queue_document(vault, path, result, neardup_index):
+                        live.note(f"       ⚠  {note}")
+                except OSError as e:
+                    if e.errno in _DISK_FULL:   # every file after it would fail the same way
+                        raise
+                    unrecorded += 1
+                    live.note(f"       ⚠  {rel} was read but could not be queued, and stays in "
+                              f"incoming/: {e}")
 
     except KeyboardInterrupt:
         _cancel_event.set()
@@ -1149,7 +1201,7 @@ def _chew_files(
     _prune_empty_dirs(incoming)
 
     errs = sum(1 for r in results.values() if "error" in r)
-    ok   = total - errs - skipped
+    ok   = total - errs - skipped - unrecorded
     elapsed_total = round(time.time() - batch_start, 1)
     progress.emit("chew", state="end", ok=ok, skipped=skipped, failed=errs)
 
@@ -1158,6 +1210,8 @@ def _chew_files(
         parts.append(f"{skipped} skipped")
     if errs:
         parts.append(f"{errs} failed")
+    if unrecorded:
+        parts.append(f"{unrecorded} left in incoming/")
     parts.append(f"{elapsed_total}s")
 
     print()

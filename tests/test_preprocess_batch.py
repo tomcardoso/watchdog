@@ -462,7 +462,7 @@ def test_empty_doc_moves_to_skipped(tmp_path, monkeypatch):
         "sha256": "abc123", "pages": [], "char_count": 0, "source_path": str(path)
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     assert (incoming / "skipped" / "photo.jpg").exists()
     assert not f.exists()
@@ -482,7 +482,7 @@ def test_a_long_pdf_is_given_time_for_its_pages(tmp_path, monkeypatch):
     monkeypatch.setattr(ppb, "preprocess_one", lambda path, *a, timeout, **kw: given.append(timeout) or {
         "sha256": "abc123", "pages": [], "char_count": 0, "source_path": str(path)
     })
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
     assert given == [398 * ppb.PAGE_TIMEOUT]
 
 
@@ -495,7 +495,7 @@ def test_empty_doc_not_written_to_queue(tmp_path, monkeypatch):
         "sha256": "deadbeef", "pages": [], "char_count": 0, "source_path": str(path)
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     assert not (queue / "deadbeef.json").exists()
 
@@ -510,7 +510,7 @@ def test_nonempty_doc_still_queued(tmp_path, monkeypatch):
         "source_path": str(path)
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     assert (queue / "aabbcc.json").exists()
     assert not (incoming / "skipped").exists()
@@ -525,7 +525,7 @@ def test_summary_includes_skipped_count(tmp_path, monkeypatch, capsys):
         "sha256": "abc", "pages": [], "char_count": 0, "source_path": str(path)
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     out = capsys.readouterr().out
     assert "skipped" in out
@@ -542,7 +542,7 @@ def test_garbled_doc_shows_annotation(tmp_path, monkeypatch, capsys):
         "metadata": {"garbled_detected": True},
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     out = capsys.readouterr().out
     assert "garbled" in out
@@ -562,7 +562,7 @@ def test_page_scoped_ocr_row_names_the_page_count(tmp_path, monkeypatch, capsys)
         "metadata": {"garbled_detected": True, "ocr_used": True, "ocr_pages": [101, 102]},
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     out = capsys.readouterr().out
     assert "2 of 202 pages" in out
@@ -582,7 +582,7 @@ def test_ocr_row_without_garble_reports_scope_not_garble(tmp_path, monkeypatch, 
                      "ocr_pages": [25, 26, 27, 28, 29, 30, 31]},
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     out = capsys.readouterr().out
     assert "OCR on 7 of 34 pages" in out
@@ -600,7 +600,7 @@ def test_garbled_doc_still_queued(tmp_path, monkeypatch, capsys):
         "metadata": {"garbled_detected": True},
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     assert (queue / "gg00.json").exists()
     assert not (incoming / "skipped").exists()
@@ -621,7 +621,7 @@ def test_sidecar_filtered_and_embedded_in_queue_json(tmp_path, monkeypatch):
         "source_path": str(path)
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     entry = json.loads((queue / "aabbcc.json").read_text())
     assert "source: https://sedar.com/x" in entry["sidecar"]
@@ -638,7 +638,7 @@ def test_sidecar_absent_leaves_queue_field_none(tmp_path, monkeypatch):
         "source_path": str(path)
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     entry = json.loads((queue / "aabbcc.json").read_text())
     assert entry["sidecar"] is None
@@ -656,7 +656,7 @@ def test_sidecar_unknown_field_dropped_and_warned(tmp_path, monkeypatch, capsys)
         "source_path": str(path)
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     entry = json.loads((queue / "aabbcc.json").read_text())
     assert "weird_field" not in entry["sidecar"]
@@ -674,7 +674,7 @@ def test_sidecar_moved_to_failed_alongside_source(tmp_path, monkeypatch):
         "error": "boom", "source_path": str(path)
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     assert (incoming / "failed" / "broken.pdf.yml").exists()
     assert not (incoming / "broken.pdf.yml").exists()
@@ -690,7 +690,7 @@ def test_sidecar_moved_to_skipped_alongside_source(tmp_path, monkeypatch):
         "sha256": "deadbeef", "pages": [], "char_count": 0, "source_path": str(path)
     })
 
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
 
     assert (incoming / "skipped" / "blank.jpg.yml").exists()
     assert not (incoming / "blank.jpg.yml").exists()
@@ -791,7 +791,7 @@ def test_a_run_prints_one_line_per_finished_file(tmp_path, monkeypatch, capsys):
         "sha256": "feed01", "pages": [{"markdown": "hi"}], "char_count": 2,
         "page_count": 1, "source_path": str(path),
     })
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
     out = capsys.readouterr().out
     assert "report.pdf" in out and "\x1b[" not in out
     assert (queue / "feed01.json").exists()
@@ -868,7 +868,7 @@ def test_sidecar_language_reaches_the_reader(tmp_path, monkeypatch):
                 "source_path": str(path)}
 
     monkeypatch.setattr(ppb, "preprocess_one", fake_one)
-    _run_ingest_inner(vault, incoming, queue, staging, workers=1, chunk_workers=None, files=[f])
+    _run_ingest_inner(vault, incoming, queue, workers=1, chunk_workers=None, files=[f])
     assert seen["language"] == "fr"
     assert "language: French" in json.loads((queue / "aabbcc.json").read_text())["sidecar"]
 
