@@ -232,7 +232,7 @@ def write_text_atomic(path: Path, text: str) -> None:
     """Write `text` to `path` through a temp file in the same folder and `os.replace`, so a
     crash or a concurrent reader never sees a half-written note."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    fd, tmp = tempfile.mkstemp(prefix=".", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
             f.write(text)

@@ -400,10 +400,10 @@ def test_new_description_stored_in_registry(configured, wdg_home):
     assert listed["my-story"]["description"] == "Tracking shell companies linked to city contracts"
 
 
-def test_new_description_no_context_file_created(configured):
-    # context.md is written at ingest/context time, not at vault creation
+def test_new_saves_the_question_as_the_brief(configured):
     _new("My Story", configured, description="Tracking shell companies linked to city contracts")
-    assert not (configured / "my-story" / "context.md").exists()
+    text = (configured / "my-story" / "context.md").read_text(encoding="utf-8")
+    assert text.startswith("# My Story — context") and "Tracking shell companies" in text
 
 
 def test_new_no_description_no_context_file(configured):

@@ -12,6 +12,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from watchdog import brief as investigation_brief
 from watchdog import defaults
 from watchdog.pipeline.json_io import _read_json, _read_json_or
 from watchdog.pipeline import locks as _locks
@@ -299,8 +300,7 @@ def planned_prompts(queue_files: list[dict], model: str | None, backend: str | N
     from watchdog.pipeline import preflight, section
     registry = preflight.registry_context(vault)
     skill_text = section.largest_skill_text()
-    brief_path = vault / "context.md"
-    brief = brief_path.read_text(encoding="utf-8") if brief_path.exists() else None
+    brief = investigation_brief.read(vault)
     out = []
     for f in queue_files:
         pf = preflight.run(vault, f.get("sha256") or "", registry)
