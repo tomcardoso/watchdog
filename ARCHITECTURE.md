@@ -592,7 +592,7 @@ Code makes and checks every one; no model ever writes a link a reader sees unche
   them all. A session's `search` tool gives each passage and corpus hit the facts on its page with
   their `cite` link, so a session cites what it found.
 
-**Does the fact support the sentence?** (`pipeline/support.py`, D505, code only.) `check_claims`
+**Does the fact support the sentence?** (`pipeline/support.py`, D506, code only.) `check_claims`
 runs on a summary or briefing as its citations are rendered: a cited sentence with a figure, date
 or name that none of its cited facts hold gets `*(check: …)*` after it, and so does one whose every
 citation was dropped. Where one other fact the model was shown plainly holds the missing figure,
@@ -1512,8 +1512,8 @@ noted as such.
   dropped (generated text) or shown as "source not found" (a page a session wrote, never rewritten).
   A short ref resolves only through the map stored with the text that cited it, and a contradiction
   side only within its named document. A cited sentence whose figure, date or name its facts do not
-  hold is marked, never silently kept or removed (D505). Uncited sentences are allowed and never flagged; a Disputed
-  fact is cited and labelled, never hidden. *History: D271, D280, D283, D505.* Guarded by
+  hold is marked, never silently kept or removed (D506). Uncited sentences are allowed and never flagged; a Disputed
+  fact is cited and labelled, never hidden. *History: D271, D280, D283, D506.* Guarded by
   `tests/test_citations.py`, `tests/test_support.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
 - **I15 — A disputed fact is labelled wherever a fact is shown, and never dropped.** A fact the
   reporter marked Disputed stays in every list, note, timeline, export, search result and session
