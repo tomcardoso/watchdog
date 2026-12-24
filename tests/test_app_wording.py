@@ -155,7 +155,7 @@ def test_pending_research_warning(tmp_path, monkeypatch):
     rep = CollectingReporter()
     with using(rep):
         ingest._warn_pending_research(tmp_path)
-    assert "3 research links" in rep.text and "Web research" in rep.text
+    assert "3 web sources" in rep.text and "Ask Claude" in rep.text
     assert not APP_BAD.search(rep.text)
 
 

@@ -188,6 +188,14 @@ def doctor() -> dict:
     return {"issues": issues}
 
 
+@method("projects.leftovers")
+def leftovers() -> list[str]:
+    """The folders of investigations deleted earlier whose conversations or job output are still
+    on this computer (`watchdog.traces`, D511)."""
+    from watchdog import traces
+    return traces.leftovers()
+
+
 def _access_granted(vault) -> bool:
     from watchdog import access
     return not access.enforced() or access.is_granted(vault)

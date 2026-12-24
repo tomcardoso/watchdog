@@ -192,12 +192,11 @@ def test_only_in_the_sample_and_only_known_conversations(played, tmp_path):
         marker.write_bytes(saved)
 
 
-def test_web_research_and_the_context_are_still_refused_in_the_sample(played):
+def test_setting_the_context_is_still_refused_in_the_sample(played):
     """Only Ask Claude opens a real session in the sample (#839)."""
     from watchdog.ops import sample
-    for mode in ("research", "context"):
-        err = call_error("chat.start", vault=str(played["vault"]), mode=mode, prompt="Who is Pike?")
-        assert err["code"] == "sample" and err["message"] == sample.CHAT_REFUSAL
+    err = call_error("chat.start", vault=str(played["vault"]), mode="context", prompt="Who is Pike?")
+    assert err["code"] == "sample" and err["message"] == sample.CHAT_REFUSAL
 
 
 def test_a_missing_fact_is_reported_not_shown(played, monkeypatch):

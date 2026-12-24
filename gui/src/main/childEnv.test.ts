@@ -24,3 +24,7 @@ test('Windows names pass whatever their case; look-alike names do not', () => {
   assert.ok(!allowed('HF_TOKEN') && !allowed('WATCHDOG_SRC') && !allowed('LC'))
   assert.ok(!allowed('ANTHROPIC_API_KEY') && !allowed('Anthropic_Base_Url') && !allowed('CLAUDE_CONFIG_DIR'))
 })
+
+test('downloads are given the version of this app\'s own browser, never one set in a shell', () => {
+  assert.equal(childEnv({ WATCHDOG_BROWSER_VERSION: '1; evil' }).WATCHDOG_BROWSER_VERSION, process.versions.chrome?.split('.')[0])
+})

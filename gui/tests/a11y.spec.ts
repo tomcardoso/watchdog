@@ -47,9 +47,17 @@ for (const theme of ['light', 'dark'] as const) {
     await withSample(async ({ page, go, rpc, vault }) => {
       // The app follows the computer's theme until told otherwise, so this holds however far its
       // start-up has got; setting the theme by hand could be undone by the saved one loading.
+      // On a busy computer the window can miss a change made while it is first drawn, so a try that
+      // didn't take switches away and back, as a second change of the computer's theme would.
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme })
       const themed = () => page.evaluate(() => document.documentElement.dataset.theme)
-      await expect.poll(themed).toBe(theme)
+      await expect(async () => {
+        if ((await themed()) !== theme) {
+          await page.emulateMedia({ colorScheme: theme === 'dark' ? 'light' : 'dark' })
+          await page.emulateMedia({ colorScheme: theme })
+        }
+        await expect.poll(themed, { timeout: 2000 }).toBe(theme)
+      }).toPass({ timeout: 20_000 })
       const docs = await rpc<{ sha: string; filename: string }[]>('vault.documents', { vault })
       const pdf = docs.find((d) => d.filename.endsWith('.pdf'))!
       const all: string[] = []
