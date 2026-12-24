@@ -907,7 +907,7 @@ def _keep_notes(extraction: dict, notes) -> str:
     """Store what the model jotted while reading (leads, open questions) with the document, as
     `document.reading_notes`, and return it. The briefing reads it once from the run's temporary
     files; kept here, it is on the document's page, in Ask Claude's reach and among the things
-    Worth your time chooses from (D508)."""
+    Worth your time chooses from (D517)."""
     text = notes.strip() if isinstance(notes, str) else ""
     if text:
         extraction.setdefault("document", {})["reading_notes"] = text
@@ -2805,7 +2805,7 @@ async def _request_source_pass(vault: Path, out: dict, model: str, backend: str 
 async def _worth_pass(vault: Path, out: dict, brief: str | None, model: str, backend: str | None,
                       effort: str | None) -> None:
     """Put each new open contradiction, inferred link, document request and document's reading notes
-    in its place (D492, D508,
+    in its place (D492, D517,
     `worth.chore`, on the request-dedup model): worth the reporter's time, set aside with a reason,
     or left where it is. When that proposes more than a short list holds, a second call chooses
     which join (`worth.shortlist_chore`); if it fails, all of them do. No call when nothing is new;

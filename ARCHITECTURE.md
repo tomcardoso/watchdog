@@ -594,7 +594,7 @@ Code makes and checks every one; no model ever writes a link a reader sees unche
   them all. A session's `search` tool gives each passage and corpus hit the facts on its page with
   their `cite` link, so a session cites what it found.
 
-**Does the fact support the sentence?** (`pipeline/support.py`, D507, code only.) `check_claims`
+**Does the fact support the sentence?** (`pipeline/support.py`, D516, code only.) `check_claims`
 runs on a summary or briefing as its citations are rendered: a cited sentence with a figure, date
 or name that none of its cited facts hold gets `*(check: …)*` after it, and so does one whose every
 citation was dropped. Where one other fact the model was shown plainly holds the missing figure,
@@ -748,7 +748,7 @@ registry, keyed for idempotent replay (D67).
   documents). One on the list leaves it only when handled, moved by the reporter
   (`review.place`, whose placing no run changes), or found to be a document since added; `remap`
   carries a place through request folds and entity merges. What the model noted while reading a
-  document (`document.reading_notes`, D508) is judged with them, one item a document, `worth` or
+  document (`document.reading_notes`, D517) is judged with them, one item a document, `worth` or
   `other`; it is in no queue or count. State: `registry/review_worth.json`,
   rebuildable, under its own lock. Nothing is resolved or deleted by it. `triage.worth_your_time`
   orders the list by the Start here signals, and `triage.set_aside` keeps those items out of the
@@ -861,7 +861,7 @@ queries/ wiki/               session-written findings and threads
   reasoning/<run>/NNNN-<task>.json  each model call's saved reasoning, stop reason and tokens, when `save_reasoning` is on or a benchmark runs (D368); named by the usage record's `reasoning_file`
   staging/<sha>/             chewed originals
   pending-contradictions.json  conflicts found before a commit, until they are applied after it (D506)
-  extracted/<sha>.json       staged, validated extractions, with the reading notes (D508); kept, and the source every entity note is rendered from (D280)
+  extracted/<sha>.json       staged, validated extractions, with the reading notes (D517); kept, and the source every entity note is rendered from (D280)
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
@@ -1522,8 +1522,8 @@ noted as such.
   dropped (generated text) or shown as "source not found" (a page a session wrote, never rewritten).
   A short ref resolves only through the map stored with the text that cited it, and a contradiction
   side only within its named document. A cited sentence whose figure, date or name its facts do not
-  hold is marked, never silently kept or removed (D507). Uncited sentences are allowed and never flagged; a Disputed
-  fact is cited and labelled, never hidden. *History: D271, D280, D283, D507.* Guarded by
+  hold is marked, never silently kept or removed (D516). Uncited sentences are allowed and never flagged; a Disputed
+  fact is cited and labelled, never hidden. *History: D271, D280, D283, D516.* Guarded by
   `tests/test_citations.py`, `tests/test_support.py` and `tests/test_gui_demo.py::test_demo_summaries_cite_facts_and_every_citation_resolves`.
 - **I15 — A disputed fact is labelled wherever a fact is shown, and never dropped.** A fact the
   reporter marked Disputed stays in every list, note, timeline, export, search result and session
