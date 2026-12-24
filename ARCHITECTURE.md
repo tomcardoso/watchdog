@@ -1333,7 +1333,7 @@ See D45–D48.
   the light libraries from `engine_setup core-requirements`) is what first-run setup waits for;
   phase 2 (the rest of the libraries, then the models) runs in the background and
   resumes at launch. The libraries come from the version list the installer carries for its
-  platform (`gui/engine-versions/`, exact versions with hashes, `--require-hashes`, D504), copied to
+  platform (`gui/engine-versions/`, exact versions with hashes, `--require-hashes`, D505), copied to
   `requirements.lock`; a platform without one (macOS 13 on Apple silicon) resolves its own with `uv
   pip compile`. A release whose list differs updates the libraries with the wheel. The model step
   loads each library as well as fetching its files, and reports one that is there but won't load as

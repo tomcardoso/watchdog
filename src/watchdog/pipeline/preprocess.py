@@ -822,7 +822,7 @@ def build_converter(force_ocr: bool, *, load_models: bool = True, ocr_scale: flo
             _orient_rapidocr_by_page()
         else:  # tesseract, or auto without RapidOCR
             ocr_opts = _make_tesseract_opts(force_ocr, required=engine == "tesseract")
-    # A Docling without the option (the last one an Intel Mac can run, D504) always reads at 3x.
+    # A Docling without the option (the last one an Intel Mac can run, D505) always reads at 3x.
     has_scale = "scale" in type(ocr_opts).model_fields
     if force_ocr and ocr_scale and has_scale:
         ocr_opts.scale = ocr_scale

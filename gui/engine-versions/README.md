@@ -1,6 +1,6 @@
 # The engine's version lists
 
-Every Python library the app installs on a reporter's computer, at one exact version with the fingerprints (hashes) of its files, for each platform a release ships for. The installer carries its platform's list and installs from that alone (`src/main/engine.ts`, D504). A new version of a library reaches nobody until it is in here and the Reading check has read a PDF, a scan, a Word file and a recording with it.
+Every Python library the app installs on a reporter's computer, at one exact version with the fingerprints (hashes) of its files, for each platform a release ships for. The installer carries its platform's list and installs from that alone (`src/main/engine.ts`, D505). A new version of a library reaches nobody until it is in here and the Reading check has read a PDF, a scan, a Word file and a recording with it.
 
 `<platform>/requirements.txt` and `src/watchdog/gui/capture-requirements.txt` (the optional capture browser) are written by `scripts/lock-engine.mjs`. Don't edit them by hand.
 
