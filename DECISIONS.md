@@ -593,7 +593,13 @@ Tradeoff: a long document costs about half as much again to extract on Haiku and
 
 No migration: the names a merge already replaced can't be recovered. Undoing a merge made earlier works as it did.
 
-### D501 — Follow-ups and decisions are kept short on purpose
+### D501 — Claude finishes an answer when the reporter leaves the screen
+
+*2026-12-24.* Leaving Ask Claude closed the conversation, on the reasoning that an open session costs money. An idle one sends nothing; what closing did was throw away a paid answer whenever the reporter opened a document or followed a citation while waiting, and a first question cut off that way could not be reopened. A turn now runs to its end whichever screen is open, the sidebar marks a conversation that is working, has answered or waits on a permission card, and an idle one nobody is looking at closes after ten minutes, since each holds a Claude Code process. "Allow for this conversation" therefore lasts until then. Closing a conversation mid-turn (End session, deleting it, a rename, quitting) interrupts it and waits a few seconds, because Watchdog learns what a turn cost only from its result; before, that spending was never recorded.
+
+Tradeoff: a question the reporter walked away from is paid for in full, up to the conversation's limit, unless they press Stop. No migration: saved conversations are read as before.
+
+### D502 — Follow-ups and decisions are kept short on purpose
 
 *2026-12-24.* The follow-up list had 64 entries and took up most of `CLAUDE.md`, which every coding session loads; benchmarks met the trigger for at least 13 and none was closed. The decision log was 161,000 words with a hand-kept index that had stopped at D402. The list is now a dozen questions in `FOLLOW-UPS.md`, limited to what could cause a wrong claim, a surprise bill or lost work, and the rest are closed as accepted. Decisions before D400 are in `DECISIONS-ARCHIVE.md`, split by number so that a citation in the code always says which file to open. The index is gone, since the headings are searchable.
 

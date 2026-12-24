@@ -8,7 +8,7 @@ Keep this list to about a dozen. Add an entry only when being wrong would cost a
 those three things; otherwise ship it and revisit if someone complains. Delete an entry in the change
 that settles it, and have a benchmark write-up name the entries it answers.
 
-On 2026-12-24 the list was cut from 64 entries (D501). The ones left out were closed as accepted, not
+On 2026-12-24 the list was cut from 64 entries (D502). The ones left out were closed as accepted, not
 settled. The full wording is in git: `git show 2ae9e0a2:CLAUDE.md`.
 
 ## Wrong claims
