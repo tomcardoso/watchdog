@@ -1,0 +1,3 @@
+# What the engine installs besides pyproject.toml's dependencies.
+# pip installs the optional capture browser (engine_setup._install_capture).
+pip
