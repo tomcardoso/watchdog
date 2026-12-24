@@ -680,7 +680,7 @@ export interface Estimate {
   spending_warning?: string | null
   /** How long extracting and writing up may take, in seconds, from this computer's earlier runs
    * with the same model (issue 842); null when none has been timed. Also a line of `text`. */
-  time?: { low_s: number; high_s: number; runs: number; source: string } | null
+  time?: { low_s: number; high_s: number; span: string; runs: number; source: string } | null
 }
 
 /** `contradictions.estimate`: what a contradiction re-check would send and cost (D287). */
@@ -1186,6 +1186,7 @@ export interface Methods {
   'vault.readFile': [{ vault: string; path: string }, { text: string; exists: boolean }]
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
   'vault.currentState': [{ vault: string }, { text: string }]
+  'vault.briefForm': [{ vault: string }, { text: string }]
   'vault.writeFile': [{ vault: string; path: string; text: string; base?: string }, { ok: boolean }]
   'vault.requests': [{ vault: string; include_background?: boolean }, { open: DocumentRequest[]; groups: RequestGroup[]; resolved_count: number }]
   'vault.contextFiles': [{ vault: string }, { name: string; size: number; modified: string }[]]

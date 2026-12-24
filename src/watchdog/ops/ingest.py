@@ -22,6 +22,7 @@ from watchdog import config as config_mod
 from watchdog import defaults
 from watchdog.model_catalog import _MODEL_IDS
 from watchdog.ops import op, require_vault, say
+from watchdog.pipeline.file_names import fit
 from watchdog.vault import count_failed, count_queued, render_template
 from watchdog.vault_paths import incoming_dir, incoming_failed_dir, is_vault, processing_lock, processing_state
 
@@ -310,7 +311,7 @@ def _into_incoming(vault: Path, f: Path, quiet: bool = False) -> Path:
     n = 1
     while dest.exists():
         n += 1
-        dest = incoming / f"{f.stem}-{n}{f.suffix}"
+        dest = incoming / fit(f.stem, f"-{n}{f.suffix}")
     shutil.copy2(f, dest)
     sidecar = f.with_name(f"{f.name}.yml")
     if sidecar.exists():
