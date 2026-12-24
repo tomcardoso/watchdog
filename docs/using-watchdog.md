@@ -340,7 +340,7 @@ To watch for a name in all your work, turn on **Every investigation** before you
 
 ## Ask Claude
 
-**Ask Claude** is a conversation with Claude about the investigation, working from its documents and citing the page for each claim. When the documents can't settle a question, it can [look on the web](#looking-on-the-web), asking you first. Each conversation starts with a short account of where the whole investigation stands, which Watchdog builds from its records, so Claude knows the state of things without re-reading everything. It also lists the answers and threads saved from earlier conversations, so Claude can build on them instead of starting over. Start a new conversation for each new line of inquiry. **Reports → Current state** shows that account, and **What Claude is given** shows exactly what Claude receives.
+**Ask Claude** is a conversation with Claude about the investigation, working from its documents and citing the page for each claim. When the documents can't settle a question, it can [look on the web](#looking-on-the-web), asking you first. Each conversation starts with a short account of where the whole investigation stands, which Watchdog builds from its records, so Claude knows the state of things without re-reading everything. It also lists the answers and threads saved from earlier conversations, so Claude can build on them instead of starting over. Start a new conversation for each new line of inquiry. **What Claude is given**, on [the story so far](#story-so-far), shows exactly what Claude receives.
 
 ![An Ask Claude conversation: a question, the searches Claude ran, and an answer with a page citation for each claim.](images/app-ask.png)
 
