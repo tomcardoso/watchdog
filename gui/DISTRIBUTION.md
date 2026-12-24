@@ -11,7 +11,7 @@ How the desktop app is built, signed, released and updated. Adapted from Sourcer
   passed (D412). It then builds the app on macOS (Apple silicon and Intel, in separate jobs so
   their notarizations overlap), Windows and Linux with the tag's version. Then it installs each
   installer on a fresh computer of its kind, lets setup finish, and reads a PDF, a scan, a Word file
-  and a recording with it (`.github/workflows/installer-check.yml`, D504). Any warning during setup
+  and a recording with it (`.github/workflows/installer-check.yml`, D505). Any warning during setup
   or any file not read fails it, and nothing is published. Once every installer passes, it
   publishes:
   1. a stable release as the repository's **latest release**, titled "Watchdog 1.0.5". It is the
@@ -39,7 +39,7 @@ How the desktop app is built, signed, released and updated. Adapted from Sourcer
 0. Update the engine's version lists (`engine-versions/README.md`) and merge them.
 1. Bump `version` in `pyproject.toml` to the new version (for a stable release) and, in the same
    pull request, write `release-notes/<version>.md`: a short account of what changed, then the list
-   (`release-notes/README.md`, D505). The tests and the release both stop without it. Merge it to
+   (`release-notes/README.md`, D506). The tests and the release both stop without it. Merge it to
    `main`, and make sure the commit you release is pushed.
 2. Tag it and push the tag: `git tag v1.0.5 && git push origin v1.0.5`. For a beta, use
    `v1.1.0-beta.1`, with a higher beta number each time (`-beta.2`, `-beta.3`); the updater only

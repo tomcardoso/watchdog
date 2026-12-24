@@ -7,7 +7,7 @@ name: Installer check
 # warning and every file was read. It calls no AI service.
 #
 # App release runs it on the installers it has just built, and publishes nothing unless it passes
-# (D504). By hand (Actions → Installer check → Run workflow) it checks a published release, or the
+# (D505). By hand (Actions → Installer check → Run workflow) it checks a published release, or the
 # installers a test build of App release kept: give that run's number.
 
 on:
