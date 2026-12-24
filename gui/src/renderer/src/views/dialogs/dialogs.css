@@ -186,6 +186,11 @@
 .add-docs .ds.idle {
   color: var(--text-3);
 }
+.add-unsaved {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
 .add-log {
   margin-top: 8px;
   max-height: 220px;
