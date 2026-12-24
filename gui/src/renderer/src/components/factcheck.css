@@ -177,3 +177,9 @@
 .facts-bar .segmented button {
   white-space: nowrap;
 }
+
+.facts-note {
+  margin: 0 0 10px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
