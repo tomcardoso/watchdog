@@ -204,7 +204,7 @@ def local_day(stamp) -> str | None:
 
 
 def briefing_documents(vault: Path, name: str) -> set[str]:
-    """The documents the batch behind a run briefing added (D506): the ones its page lists, or, when
+    """The documents the batch behind a run briefing added (D507): the ones its page lists, or, when
     it lists none or not all, those added since the briefing before it."""
     from watchdog.overview import run_briefings
     stem = Path(str(name).strip().removesuffix(".md")).name
@@ -318,7 +318,7 @@ def find_documents(vault: Path, name: str | None = None, document_type: str | No
                    added_from: str | None = None, added_to: str | None = None, briefing: str | None = None) -> dict:
     """The investigation's documents matching every filter, oldest first by their own date (undated
     last), or by when they were added when that is what is asked for: title, file name, type, date,
-    when it was added, pages, note, how many entities each names, and its summary (D506)."""
+    when it was added, pages, note, how many entities each names, and its summary (D507)."""
     from watchdog.pipeline.entity_facts import FactIndex
     index = FactIndex(vault)
     want = fold(name or "")
