@@ -191,7 +191,7 @@ export interface StartHereItem { rid: string; rids: string[]; kind: ReviewKind; 
 
 /** Worth your time (D492): the open items that could change what the reporter believes or does next.
  * `title` and `reason` are the model's, or the item's own title when the reporter added it. */
-export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests'; title: string; reason: string; note: string | null; name: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
+export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests' | 'notes'; title: string; reason: string; note: string | null; name: string | null; sha: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
 export interface WorthList { judged: boolean; items: WorthItem[] }
 /** Why an item was set aside under Housekeeping (D492). */
 export type SetAside = 'sides' | 'slip' | 'repeat' | 'have'
@@ -247,6 +247,8 @@ export interface DocumentDetail extends DocumentRow {
   facts: Fact[]
   /** `summary` with each sentence linked to the document's facts it restates (D503). */
   summary_md: string | null
+  /** Leads and open questions the model noted while reading it (D504), one a line; [] for none. */
+  reading_notes: string[]
   entities: (EntityRef & { role: string | null })[]
   pages: { page: number; text: string }[]
   file_metadata: Record<string, unknown>

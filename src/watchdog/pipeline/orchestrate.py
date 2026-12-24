@@ -997,6 +997,17 @@ def _compact_result(sha: str, filename: str, extraction: dict, near_dup: dict, c
     return result
 
 
+def _keep_notes(extraction: dict, notes) -> str:
+    """Store what the model jotted while reading (leads, open questions) with the document, as
+    `document.reading_notes`, and return it. The briefing reads it once from the run's temporary
+    files; kept here, it is on the document's page, in Ask Claude's reach and among the things
+    Worth your time chooses from (D504)."""
+    text = notes.strip() if isinstance(notes, str) else ""
+    if text:
+        extraction.setdefault("document", {})["reading_notes"] = text
+    return text
+
+
 def _write_postflight(vault: Path, sha: str, extraction: dict) -> tuple[bool, list[str], list[str]]:
     """Returns (ok, errors, warnings). Warnings are collected rather than printed here —
     the caller only knows once the document has actually finished (not discarded for a repair
@@ -1134,7 +1145,7 @@ async def _simple_extract(vault, sha, pf, skill_text, brief, model, skill_label,
             return extraction, scratchpad, cost, False, [f"extraction returned no valid JSON ({e})"], []
         cost += r.cost_usd or 0.0
         extraction = r.parsed
-        scratchpad = extraction.pop("scratchpad", "")
+        scratchpad = _keep_notes(extraction, extraction.pop("scratchpad", ""))
         _stamp_document(extraction, sha=sha, pf=pf, skill_label=skill_label,
                         skill_text=skill_text, extract_model=model, extract_effort=effort)
         if verify_pass:
@@ -1270,7 +1281,7 @@ async def _merge_sectioned(parts, pf, sha, skill_label, skill_text, model, effor
     """Merge + whole-document digest + stamping — the steps between having every section's raw
     output and being ready for post-flight."""
     extraction = merge.merge_extractions(parts, sha=sha)
-    scratchpad = "\n".join(p["observations"] for p in parts if p.get("observations"))
+    scratchpad = _keep_notes(extraction, "\n".join(p["observations"] for p in parts if p.get("observations")))
     doc = extraction.setdefault("document", {})
     page_count = pf.get("page_count") or len(pf.get("pages", []))
     doc["summary"], digest_cost = await _compose_digest(
@@ -1904,7 +1915,7 @@ async def _finish_batch_item(vault: Path, sha: str, item: dict | None, skill_tex
         extraction = r.parsed
         cost += r.cost_usd or 0.0
 
-    scratchpad = extraction.pop("scratchpad", "") if isinstance(extraction, dict) else ""
+    scratchpad = _keep_notes(extraction, extraction.pop("scratchpad", "")) if isinstance(extraction, dict) else ""
     _stamp_document(extraction, sha=sha, pf=pf, skill_label=skill_label,
                     skill_text=skill_text, extract_model=model, extract_effort=effort)
     ok, errors, warnings = _write_postflight(vault, sha, extraction)
@@ -2884,7 +2895,8 @@ async def _request_source_pass(vault: Path, out: dict, model: str, backend: str 
 
 async def _worth_pass(vault: Path, out: dict, brief: str | None, model: str, backend: str | None,
                       effort: str | None) -> None:
-    """Put each new open contradiction, inferred link and document request in its place (D492,
+    """Put each new open contradiction, inferred link, document request and document's reading notes
+    in its place (D492, D504,
     `worth.chore`, on the request-dedup model): worth the reporter's time, set aside with a reason,
     or left where it is. When that proposes more than a short list holds, a second call chooses
     which join (`worth.shortlist_chore`); if it fails, all of them do. No call when nothing is new;

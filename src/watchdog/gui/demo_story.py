@@ -427,4 +427,7 @@ REVIEW_PLACES: list[tuple] = [
     (("document:", "behind the august 15, 2022 payment"), "worth",
      "Get the approval behind the City's $1,640,000 payment to Northgate's subcontractor",
      "A direct payment to a subcontractor needs an explanation, and the memo would name who approved it."),
+    (("notes: written while reading", "ask whether the city appealed"), "worth",
+     "Did the City appeal the ruling that set the Pier 9 award aside",
+     "It decides whether the ruling is the last word. The deadline to appeal was December 2023."),
 ]

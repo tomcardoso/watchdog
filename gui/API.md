@@ -184,6 +184,7 @@ EntityRow = {
 DocumentDetail = DocumentRow & {
   frontmatter: object, body: string,            // the document note
   summary_md: string|null,                      // the summary with each sentence linked to the facts it restates, checked by code (D503); show this
+  reading_notes: string[],                      // leads and open questions the model noted while reading it (D504); not facts
   facts: [{id, fact, page|null, basis: "stated"|"inferred", date|null, quote|null,
            entities: [{id, name, type}], figure_note|null, quote_note|null, added_by|null,
            passage|null, passage_page|null, passage_method: "quote"|"matched"|"unlocated"|null,
@@ -501,7 +502,7 @@ afterwards. Merging it is the existing `merge-entities` job (I10), which closes 
 | Method | Params | Result |
 |---|---|---|
 | `review.items` | `{vault, kinds?: string[], since?, include_background?}` | `{items: ReviewItem[], counts: {[kind]: n}, set_aside: n, start_here: StartHereItem[], worth: WorthList}` (`set_aside`: items and requests resting only on background documents, D488) — `review.open_items`, plus the ranked Start here slice (`triage.rank`, D327); with `since`, an item a batch added after that time carries `new: true`; an item's own `set_aside` is `"sides"`, `"slip"`, `"repeat"` or null, and an item set aside is not in `counts` (D492) |
-| `review.place` | `{vault, rids, where: "worth"\|"other"}` | `{placed: string[]}` — puts contradictions, inferred links or requests on Worth your time, or takes them off it or back from set aside (D492); recorded in history; no later run changes it |
+| `review.place` | `{vault, rids, where: "worth"\|"other"}` | `{placed: string[]}` — puts contradictions, inferred links, requests or a document's reading notes on Worth your time, or takes them off it or back from set aside (D492); recorded in history; no later run changes it |
 | `review.opened` | `{vault}` | `{opened_at, previous}` — records that Review was opened now in `.watchdog/review-seen.json` (D327); `previous` is the time to pass as `since` |
 | `review.resolve` | `{vault, rids, label?}` | `{resolved: string[]}` — `resolutions.resolve(label=…)`, "review" by default; a possible duplicate takes "copies" or "different" (D328); report files are not edited (D294) |
 | `review.unresolve` | `{vault, rids}` | `{unresolved: string[]}` |

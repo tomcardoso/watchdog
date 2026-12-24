@@ -1453,3 +1453,16 @@ mark.find-hit.current {
   box-shadow: var(--shadow-lg);
   font-size: var(--fs-sm);
 }
+
+/* What the model noted while reading, under the summary (D504): set apart, since it is not fact. */
+.docv-leads {
+  margin: 0 0 18px;
+}
+.docv-leads h4 {
+  margin: 0 0 2px;
+  font-size: var(--fs-md);
+}
+.docv-leads p.faint {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+}

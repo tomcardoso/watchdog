@@ -31,6 +31,13 @@ export function SummaryTab({ d }: { d: DocumentDetail }) {
   return (
     <>
       {d.summary && <Markdown text={d.summary_md ?? d.summary} className="docv-summary" />}
+      {d.reading_notes.length > 0 && (
+        <section className="docv-leads">
+          <h4>Worth following up</h4>
+          <p className="faint">Leads and questions the model noted as it read this document. They are suggestions, not facts.</p>
+          <Markdown text={d.reading_notes.map((l) => `- ${l}`).join('\n')} />
+        </section>
+      )}
       {body ? <Markdown text={body} /> : !d.summary && <Empty icon={FileText} title="No summary yet">This document has no summary or note body.</Empty>}
     </>
   )

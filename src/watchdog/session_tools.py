@@ -998,7 +998,9 @@ SCHEMAS: dict[str, tuple[str, dict]] = {
     "find_documents": (
         "List this investigation's documents, oldest first by their own date, by any mix of filters (none "
         "lists them all). Returns JSON: each with `title`, `filename`, `type`, `date`, `pages`, `note` "
-        "(its note's path, without .md) and how many entities it names. `next_start` says where to go on "
+        "(its note's path, without .md) and how many entities it names. A list of ten or fewer adds "
+        "`reading_notes`: leads and open questions the model noted as it read the document, which are "
+        "suggestions to check, never facts to cite. `next_start` says where to go on "
         "when more match.",
         {"type": "object", "properties": {
             "name": {**_STR, "description": "Part of a document's title, file name or note."},

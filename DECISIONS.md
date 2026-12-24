@@ -612,3 +612,11 @@ Tradeoff: about 50 unmeasured choices are no longer tracked anywhere but git, so
 No migration: summaries are checked each time a note is written or read, and briefings already written are the reporter's record of that run and stay as they are.
 
 Tradeoff: the check sees figures, dates and names only. A sentence can pass and still misstate what a figure means, and the docs say so. Some notes will be false alarms, on a name written two ways or a total of three figures.
+
+### D504 — What the model noted while reading a document is kept with it
+
+*2026-12-24.* Extraction has always asked for leads and open questions as well as facts, and the record skills lean on it ("log a lead to…"). Those notes went to a temporary file, passed through the briefing once and were deleted. The briefing has room for three next steps, so in a large batch nearly all of them vanished, though the model that read the whole document with its record skill is the one best placed to leave them. They are now stored as `document.reading_notes`, shown under the document's summary, returned to Ask Claude with a short list of documents, and offered to the pass behind Worth your time as one item a document. They are in no queue and no count: a list of every lead from every document is what reporters had stopped reading (D492). They are labelled as suggestions, never cited, and never an input to a summary.
+
+No migration: notes from documents already processed were deleted, and only reading a document again would bring them back.
+
+Tradeoff: the sorting pass reads up to 1,500 characters more for each new document, and it can pick one lead from a document's notes, not two.

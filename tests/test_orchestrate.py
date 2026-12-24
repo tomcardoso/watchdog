@@ -1034,6 +1034,7 @@ def test_simple_extract_repairs_empty_key_facts_on_substantive_document(tmp_path
         parsed = {
             "classify": {"skill": "general-records.md"},
             "entity-synthesis": {"entity_syntheses": []},
+            "review-worth": {"answers": []},
             "timeline-dedup": {"groups": []},
             "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
                          "not_shown": [], "next_steps": []},

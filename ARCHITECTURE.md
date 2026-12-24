@@ -741,7 +741,9 @@ registry, keyed for idempotent replay (D67).
   asked again only when its fingerprint changes (an entity's inferred claims, a request's similar
   documents). One on the list leaves it only when handled, moved by the reporter
   (`review.place`, whose placing no run changes), or found to be a document since added; `remap`
-  carries a place through request folds and entity merges. State: `registry/review_worth.json`,
+  carries a place through request folds and entity merges. What the model noted while reading a
+  document (`document.reading_notes`, D504) is judged with them, one item a document, `worth` or
+  `other`; it is in no queue or count. State: `registry/review_worth.json`,
   rebuildable, under its own lock. Nothing is resolved or deleted by it. `triage.worth_your_time`
   orders the list by the Start here signals, and `triage.set_aside` keeps those items out of the
   counts and queues. Until something has been judged, the app shows **Start here** instead.
@@ -852,7 +854,7 @@ queries/ wiki/               session-written findings and threads
   queue/_kept/<sha>.json     a committed thin extraction's descriptor, for Retry extraction (D367)
   reasoning/<run>/NNNN-<task>.json  each model call's saved reasoning, stop reason and tokens, when `save_reasoning` is on or a benchmark runs (D368); named by the usage record's `reasoning_file`
   staging/<sha>/             chewed originals
-  extracted/<sha>.json       staged, validated extractions; kept, and the source every entity note is rendered from (D280)
+  extracted/<sha>.json       staged, validated extractions, with the reading notes (D504); kept, and the source every entity note is rendered from (D280)
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
