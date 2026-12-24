@@ -1,7 +1,8 @@
 # Watchdog — Architecture
 
 How the pipeline is built, and the rules that govern it (§15). This file describes the current
-state; the dated rationale for each decision is in [DECISIONS.md](DECISIONS.md), cited here as
+state; the dated rationale for each decision is in [DECISIONS.md](DECISIONS.md) (D1 to D399 in
+[DECISIONS-ARCHIVE.md](DECISIONS-ARCHIVE.md)), cited here as
 `Dn`. Keep it current: a change to the pipeline's structure, the code/model split, the
 vault/registry layout or an invariant updates this file in the same change (see
 [CLAUDE.md](CLAUDE.md)).
