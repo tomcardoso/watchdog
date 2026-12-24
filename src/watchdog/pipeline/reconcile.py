@@ -503,7 +503,7 @@ class _FactLedger:
     def blocks(self, eid: str, all_new: bool = False) -> tuple[str, str]:
         """(new facts, stored facts) for `eid`: this batch's documents' facts, and the earlier
         documents', each in date order. Of a long record, the stored facts closest to the new ones
-        (`related_facts`, D507). `all_new` puts every fact in the first (a merged survivor,
+        (`related_facts`, D508). `all_new` puts every fact in the first (a merged survivor,
         whose two records' facts were never compared)."""
         from watchdog.pipeline import entity_facts
         facts = list(self.index.facts_for(eid))

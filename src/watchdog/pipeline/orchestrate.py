@@ -2854,7 +2854,7 @@ async def _timeline_dedup_pass(vault: Path, out: dict, model: str, backend: str 
                                effort: str | None) -> None:
     """Fold timeline events that restate each other: those several documents date to one day, then
     those dated only to a month that a day of it already holds (#239, D63). Only events sharing a
-    name or a figure are sent, several dates to a call (`timeline_dedup`, D506). Enrichment: a
+    name or a figure are sent, several dates to a call (`timeline_dedup`, D507). Enrichment: a
     failed call leaves its dates and months as they stand for the next run, and is reported."""
     limit = _post_call_limit(backend)
     cols = timeline.collisions(vault)
@@ -3481,7 +3481,7 @@ async def _finalize(vault: Path, *, post_model: str, brief: str | None, results:
                            "finalizer_overrides": finalizer_overrides}
         _begin_usage_run(vault, benchmark_arm_id=benchmark_arm_id, config_snapshot=config_snapshot)
 
-    # One stored extraction that can't be read must not stop the others (D505).
+    # One stored extraction that can't be read must not stop the others (D506).
     not_saved = unreadable(vault, _pending_commits(vault))
     shas = [s for s in _pending_commits(vault) if s not in not_saved]
     _restore_missing_results(vault, shas)
@@ -3524,7 +3524,7 @@ async def _finalize(vault: Path, *, post_model: str, brief: str | None, results:
     # on the staged extractions so the commit writes them.
     await _role_target_pass(vault, shas, finalizer_overrides, post_model, post_backend, post_effort)
     await _date_pass(vault, shas, finalizer_overrides, post_model, post_backend, post_effort)
-    # Found before saving and applied after it, so they are kept on disk in between (D505): facts
+    # Found before saving and applied after it, so they are kept on disk in between (D506): facts
     # already saved are never compared with each other again.
     remap = rec_result.get("remap") or {}
     rec_result["contradictions"] = pending_contradictions(vault, remap) + (rec_result.get("contradictions") or [])
@@ -3648,7 +3648,7 @@ async def run(vault: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
                                      classify_backend, backend=extract_backend, force=force,
                                      classify_effort=classify_effort, wait=wait)
         results = batch_out["results"]
-        # Why it stopped before anything was submitted, if it did: the same rule as below (D505).
+        # Why it stopped before anything was submitted, if it did: the same rule as below (D506).
         cancelled_flag = bool(batch_out.get("stopped"))
         rate_limit_msg = batch_out.get("rate_limit")
         rate_limit_resets_at = batch_out.get("resets_at")
