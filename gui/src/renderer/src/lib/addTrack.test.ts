@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { buildTrack, stepList, type RunProgress, type TrackInput } from './addTrack.ts'
 
 const PLAN = ['fact-tags', 'fold', 'reconcile', 'role-targets', 'dates', 'commit', 'contradictions',
-  'relationships', 'synthesis', 'timeline', 'briefing', 'leads', 'request-sources', 'requests', 'review-worth']
+  'relationships', 'synthesis', 'timeline', 'briefing', 'request-sources', 'requests', 'review-worth']
 
 const base: TrackInput = { phase: 'choose', read: null, confirm: null, run: null, runEnded: null, nothingToExtract: false }
 const run = (p: Partial<RunProgress>): RunProgress => ({ stage: null, done: null, total: null, docs: {}, ...p })
@@ -53,9 +53,9 @@ test('write-up counts steps from the plan, passing steps that had nothing to do'
 
 test('the brief section follows write-up, and a skipped briefing is not counted', () => {
   const plan = PLAN.filter((s) => s !== 'briefing')
-  const t = buildTrack({ ...base, phase: 'running', confirm: 'asked', run: run({ stage: 'leads', plan, seen: ['leads'] }) })
+  const t = buildTrack({ ...base, phase: 'running', confirm: 'asked', run: run({ stage: 'requests', plan, seen: ['requests'] }) })
   assert.equal(states(t), 'done done done done now')
-  assert.equal(t.sections[4].where, 'Step 1 of 4')
+  assert.equal(t.sections[4].where, 'Step 2 of 3')
 })
 
 test('a finished run is full, and a stopped one marks where it stopped', () => {

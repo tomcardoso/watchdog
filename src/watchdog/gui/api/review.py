@@ -14,7 +14,8 @@ from watchdog.gui.rpc import RpcError, method
 from watchdog.gui.vaultio import require_vault
 
 _RID_KINDS = {"lead": "leads", "contradiction": "contradictions", "alert": "alerts",
-              "duplicate": "duplicates", "request": "requests", "same": "merges", "merge": "merges"}
+              "duplicate": "duplicates", "request": "requests", "same": "merges", "merge": "merges",
+              "mixed": "merges"}
 
 
 def _rid_kind(rid: str) -> str:

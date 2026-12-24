@@ -193,6 +193,9 @@ def _apply_bundle_unlocked(result_path: Path, vault_path: Path, meta: dict | Non
             continue
         analysis = (item.get("analysis") or "").strip()
         info = {**((meta or {}).get(eid) or {}), "by": "model", "model": item.get("model")}
+        mixed = item.get("mixed")
+        if isinstance(mixed, str) and mixed.strip():
+            info["mixed"] = mixed.strip()       # listed in Review → Merges (D496)
         if apply_one(eid, summary, analysis, vault_path, entities_reg, documents_reg, meta=info):
             applied.append(eid)
         else:

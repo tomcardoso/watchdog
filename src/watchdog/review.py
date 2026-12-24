@@ -6,7 +6,8 @@ Six kinds:
   * leads          — entities with inferred relationships to verify
   * alerts         — unresolved watchlist hits in `briefings/alerts-*.md`
   * duplicates     — documents pre-processing's MinHash matched to an earlier one
-  * merges         — two entity records that may be the same, left unmerged (D279)
+  * merges         — two entity records that may be the same, left unmerged (D279), and one record
+                     whose facts may be about two people or bodies (D496, no `pair`)
   * gaps           — entities named but never profiled, or mentioned often but unconnected: what the
                      extraction left unfinished, tidy-up rather than judgement (D399)
 
@@ -159,6 +160,7 @@ def duplicates(vault: Path, resolved: frozenset[str], include_background: bool =
     from watchdog.pipeline import background
     marked = frozenset() if include_background else background.shas(vault)
     docs = _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {})
+    roots = copy_roots(docs, duplicate_verdicts(vault))
     out = []
     for sha, d in sorted(docs.items(), key=lambda kv: kv[1].get("filename") or ""):
         match = d.get("near_duplicate_of")
@@ -170,6 +172,9 @@ def duplicates(vault: Path, resolved: frozenset[str], include_background: bool =
         out.append(_item("duplicates", rid, d.get("filename") or sha[:12],
                          [f"Closely matches {other} — confirm whether they are the same document"],
                          d.get("document_note")))
+        root = roots.get(sha)
+        if root:    # near copies of one document, answered together (D496)
+            out[-1]["copy_of"] = {"sha": root, "title": docs[root].get("title") or docs[root].get("filename") or root[:12]}
     return out
 
 
@@ -206,6 +211,42 @@ def same_entities(vault: Path, resolved: frozenset[str], include_background: boo
     return out
 
 
+_MIXED_FACTS = 4
+
+
+def mixed_records(vault: Path, resolved: frozenset[str], include_background: bool = False) -> list[dict]:
+    """Records whose own summary was written with the warning that some of the facts seem to be
+    about someone else (D496): a merge to check. A summary out of date since a merge or an undo
+    says nothing about the record as it now is, so its warning is left out."""
+    from watchdog.pipeline import background, citations, hidden, verification
+    entities = _read_json_or(vault / ".watchdog" / "registry" / "entities.json", {})
+    marked = frozenset() if include_background else background.shas(vault)
+    out_of_sight = hidden.hidden_ids(vault)
+    out, facts = [], None
+    for eid, rec in sorted(entities.items(), key=lambda kv: str((kv[1] or {}).get("name") or "")):
+        if eid in out_of_sight or not isinstance(rec, dict):
+            continue
+        syn = rec.get("synthesis") if isinstance(rec.get("synthesis"), dict) else {}
+        why, rid = syn.get("mixed"), resolutions.mixed_id(eid)
+        if not isinstance(why, str) or not why.strip() or syn.get("stale") or rid in resolved:
+            continue
+        docs = rec.get("appears_in") or []
+        if background.rests_on_background(docs, marked):
+            continue
+        if facts is None:
+            facts = verification.all_facts(vault)
+        ids = [(syn.get("fact_refs") or {}).get(r) for r in citations.short_refs_in(why)]
+        named = [facts[i] for i in dict.fromkeys(ids) if i in facts]
+        item = _item("merges", rid, f"{rec.get('name') or eid} — may be more than one {_SAME_WORD.get(rec.get('type'), 'entity')}",
+                     [citations.strip_short(why)] + [
+                         f"{f['fact']} ({f['title']}{', p. ' + str(f['page']) if f.get('page') else ''})"
+                         for f in named[:_MIXED_FACTS]],
+                     rec.get("note_path"))
+        item.update(entity=eid, doc_count=len(docs))
+        out.append(item)
+    return out
+
+
 def open_items(vault: Path, kinds=KINDS, include_background: bool = False) -> list[dict]:
     """Every unresolved item of the given kinds, in `KINDS` order. One that rests only on
     documents kept as background is left out unless `include_background` (D488); a watchlist alert
@@ -225,6 +266,7 @@ def open_items(vault: Path, kinds=KINDS, include_background: bool = False) -> li
         elif kind == "alerts":
             out += _alerts(vault, resolved)
         elif kind == "merges":
+            out += mixed_records(vault, resolved, include_background)
             out += same_entities(vault, resolved, include_background)
         else:
             out += duplicates(vault, resolved, include_background)
@@ -249,11 +291,53 @@ def duplicate_verdicts(vault: Path) -> dict[str, str]:
     return out
 
 
+def copy_roots(docs: dict, verdicts: dict[str, str]) -> dict[str, str]:
+    """`{sha: the earliest document it is a near copy of}` for every document pre-processing matched
+    to an earlier one (D496), following a copy of a copy to the first. A match the reporter called
+    different documents (D328) joins nothing, and neither does one whose document is gone. Only
+    `near_duplicate_of` is read, so nothing is stored."""
+    by_note = {rec["document_note"].removesuffix(".md"): sha for sha, rec in docs.items()
+               if isinstance(rec, dict) and isinstance(rec.get("document_note"), str)}
+    by_name: dict[str, list[str]] = {}
+    for sha, rec in docs.items():
+        if isinstance(rec, dict) and rec.get("filename"):
+            by_name.setdefault(rec["filename"], []).append(sha)
+
+    def parent(sha: str) -> str | None:
+        link = docs[sha].get("near_duplicate_of")
+        if not link or verdicts.get(sha[:12]) == DIFFERENT:
+            return None
+        linked = WIKILINK.match(link)
+        if linked:
+            found = by_note.get(linked.group("target").removesuffix(".md"))
+        else:       # matched inside its own batch, before the other had a note: only its name is known
+            named = [s for s in by_name.get(link, []) if s != sha]
+            found = named[0] if len(named) == 1 else None
+        return found if found != sha else None
+
+    out = {}
+    for sha, rec in docs.items():
+        if not isinstance(rec, dict):
+            continue
+        root, seen = sha, [sha]
+        while (up := parent(root)) and up not in seen:
+            seen.append(up)
+            root = up
+        if up:      # two documents that name each other: the first by hash stands for both
+            root = min(seen[seen.index(up):])
+        if root != sha:
+            out[sha] = root
+    return out
+
+
 def count_open_duplicates(vault: Path) -> int:
     return len(duplicates(vault, resolutions.resolved_ids(vault)))
 
 
 def count_open_same_entities(vault: Path, resolved: frozenset[str] | None = None) -> int:
+    """The Merges tab's count: possible-same pairs, and records that may mix two entities."""
     from watchdog.pipeline import merge_log
-    return len(merge_log.open_candidates(vault, resolved=resolved))
+    if resolved is None:
+        resolved = resolutions.resolved_ids(vault)
+    return len(merge_log.open_candidates(vault, resolved=resolved)) + len(mixed_records(vault, resolved))
 

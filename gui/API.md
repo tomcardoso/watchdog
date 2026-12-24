@@ -126,7 +126,7 @@ DocumentRow = {
   page_count|null, record_skill|null, ingested_at|null,
   near_duplicate_of|null,            // display text of the matched document; null once called different documents in Review (D328)
   background: bool,                  // kept as background: Review sets aside what rests on such documents alone (D488)
-  duplicate_verdict: "copies"|null,  // the reporter confirmed the match in Review (D328)
+  duplicate_verdict: "copies"|null,  copy_of|null,  // the reporter confirmed the match in Review (D328)
   media_kind: "audio"|"video"|null, duration_seconds|null,   // recordings (D273)
   note: "documents/<slug>"|null,     // registry document_note
   original: "morgue/…/file.pdf"|null,// registry morgue_path, vault-relative
@@ -476,7 +476,8 @@ MigrationEstimate = {
 
 ```
 ReviewItem = {kind: "contradictions"|"leads"|"alerts"|"duplicates"|"merges"|"gaps", rid, title, detail: string[], note|null,
-              pair?: SamePair}                     // pair only on "merges" items
+              pair?: SamePair}                     // pair on "merges" items, except a "mixed:" one: a record that may be two entities (D496)
+              // "duplicates" items: copy_of?: {sha, title}, the earliest near copy
 SamePair   = {tier: "high"|"medium"|"low", rule, model_declined: bool,
               evidence: {surface, identifier: {scheme, value}|null, shared: [{relationship, target_id, target_name}]},
               a: SameSide, b: SameSide}

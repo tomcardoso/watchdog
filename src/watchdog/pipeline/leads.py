@@ -9,10 +9,9 @@ Four signals, read from `.watchdog/registry/entities.json`:
     a figure `figure_verify` couldn't find in the source (D215), is listed in Review →
     Verification under "Worth checking" instead (D322).
 
-`scan` returns the four lists; `write_leads` writes them to `briefings/leads-<date>.md`,
-overwriting (current state, not a log). See D40."""
+`scan` returns the four lists, which Review shows. Nothing is written: the `briefings/leads-<date>.md`
+file each run used to leave repeated Review and is no longer made (D496). See D40."""
 
-import datetime
 import re
 from pathlib import Path
 
@@ -183,61 +182,3 @@ def scan(vault: Path, include_background: bool = False) -> dict:
                 notes[note.removesuffix(".md")] = sha
     return find_leads(_load_json(reg / "entities.json"), resolutions.resolved_ids(vault),
                       hidden.hidden_ids(vault), marked, notes)
-
-
-def _format(leads: dict, now: datetime.datetime) -> str:
-    lines = [f"# Investigative leads — {now:%Y-%m-%d}\n",
-             "*Deterministic whole-vault sweep of the entity registry — no model, "
-             "regenerated on each ingest.*\n",
-             "*Handled in Watchdog under Review: the first two sections in Gaps, the others in "
-             "Contradictions and Leads. This file is a read-only summary.*\n"]
-
-    if leads["unprofiled"]:
-        lines.append("\n## Named but never profiled\n")
-        lines.append("Relationship targets with page-cited mentions but no entity note of their own.\n")
-        for u in leads["unprofiled"]:
-            by = ", ".join(u["mentioned_by"])
-            docs = f"{u['doc_count']} document{'s' if u['doc_count'] != 1 else ''}"
-            lines.append(f"- **{u['name']}** — named by {by} · {docs} <!--wid:{u['rid']}-->")
-
-    if leads["isolated"]:
-        lines.append("\n## Mentioned often but unconnected\n")
-        lines.append("Entities recurring across documents with no extracted relationships.\n")
-        for i in leads["isolated"]:
-            lines.append(f"- **{i['name']}** — appears in {i['doc_count']} documents · "
-                         f"no relationships <!--wid:{i['rid']}-->")
-
-    if leads["contradictions"]:
-        lines.append("\n## Unresolved contradictions\n")
-        lines.append("Entities carrying contradiction flags recorded at ingest.\n")
-        for c in leads["contradictions"]:
-            link = f"[[{c['note_path']}|{c['name']}]]" if c["note_path"] else f"**{c['name']}**"
-            n = c["count"]
-            lines.append(f"- {link} — {n} flagged conflict{'s' if n != 1 else ''}")
-            for callout in c["callouts"]:
-                lines.append(f"  - {callout['summary']} <!--wid:{callout['rid']}-->")
-
-    if leads["inferred"]:
-        lines.append("\n## Inferred relationships to verify\n")
-        lines.append("Relationships the extractor flagged `basis: inferred` — "
-                     "a lead to verify, not a finding.\n")
-        for i in leads["inferred"]:
-            link = f"[[{i['note_path']}|{i['name']}]]" if i["note_path"] else f"**{i['name']}**"
-            lines.append(f"- {link} <!--wid:{i['rid']}-->")
-            for claim in i["claims"]:
-                lines.append(f"  - {claim}")
-
-    return "\n".join(lines) + "\n"
-
-
-def write_leads(vault: Path, leads: dict) -> str | None:
-    """Snapshot the leads to ``briefings/leads-<date>.md`` (overwrite). Returns the relpath,
-    or ``None`` when there are no leads (no file written)."""
-    if not total(leads):
-        return None
-    now = datetime.datetime.now()
-    relpath = f"briefings/leads-{now:%Y-%m-%d}.md"
-    path = vault / relpath
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(_format(leads, now), encoding="utf-8")
-    return relpath

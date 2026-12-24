@@ -100,7 +100,8 @@ def test_timeline_briefings_and_review_queues(demo_vault):
     assert "1 possible duplicate of an earlier document" in text
     # Every document added is listed with its stored summary, folded (D485).
     assert text.count("> [!summary]- [[documents/") == 14 and "No summary was written" not in text
-    assert list((vault / "briefings").glob("alerts-*.md")) and list((vault / "briefings").glob("leads-*.md"))
+    assert list((vault / "briefings").glob("alerts-*.md"))
+    assert not list((vault / "briefings").glob("leads-*.md"))      # Review lists them (D496)
     documents = _registry(vault, "documents.json")
     assert sum(1 for d in documents.values() if d.get("near_duplicate_of")) == 1
     requests_md = (vault / "requests.md").read_text(encoding="utf-8")

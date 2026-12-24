@@ -456,7 +456,9 @@ entities (D238). The model returns a summary and an optional analysis, asked to 
 a sentence rests on a fact (uncited framing is allowed). `apply_bundle` stores them in the
 registry's `synthesis` with the model id, counts and the short-to-full citation map, then renders
 the note, linking each citation to its fact (§8.6). An entity the model omits keeps
-its synthesis. `/watchdog-entity` (`write_entity.py`) replaces only the summary, never the timeline (D461), and stores it the same way
+its synthesis. An optional `mixed` line says that some facts seem to be about someone else; it is
+stored in `synthesis.mixed` and Review lists the record under Merges (`review.mixed_records`,
+`mixed:<entity>`) until it is handled or the summary goes stale (D496). `/watchdog-entity` (`write_entity.py`) replaces only the summary, never the timeline (D461), and stores it the same way
 (`by: session`).
 
 ---
@@ -669,7 +671,7 @@ registry, keyed for idempotent replay (D67).
   The session primer (§12) carries the rest of what a session needs.
 - **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
   `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
-  Model-free sweeps write dated briefing files;
+  Model-free sweeps find them; watchlist hits are also written to a dated briefing file, leads are not (D496);
   `resolutions.json` holds acknowledgments so handled items don't resurface (D68).
   The app's Review (`watchdog/review.py`) lists the open ones, plus near-duplicate documents
   (`documents.json` `near_duplicate_of`, stamped at extraction from chew's MinHash match), and
@@ -685,7 +687,9 @@ registry, keyed for idempotent replay (D67).
   term's alerts are one Start here item. The tidy-up queues are tables worked in bulk (D328): ticked
   possible same entities are merged by `merge-entity-pairs`, one `merge-entities` merge per pair; a
   possible duplicate is resolved with the label `copies` or `different`, and `different` hides the
-  `near_duplicate_of` flag in the app at read time, the registry unchanged. After the lead sweep, a run records the
+  `near_duplicate_of` flag in the app at read time, the registry unchanged. `review.copy_roots` follows
+  `near_duplicate_of` to the earliest document, so Documents lists near copies as one and Review
+  answers a group of them together (D496), again at read time. After the watchlist sweep, a run records the
   open Review ids in its briefing's sidecar (`review.open`) and the ones the previous briefing's
   record lacked (`review.added`), which the Overview shows as what the batch added; Review's
   last-opened time, per investigation, is `.watchdog/review-seen.json`; the Overview shows one line
@@ -810,7 +814,7 @@ documents/<slug>.md          document notes (slug gains -<sha6> when another doc
 morgue/<entity>/<type>/…     originals + a <name>.md full-text sibling (D26), <name>-text.md when that name is taken (D451; `text_path` in documents.json, read through `vault_paths.full_text_path`); same -<sha6> rule
 morgue/_no-subject/<type>/…  originals whose extraction named no primary subject (D393); never an entity id
 timeline.md                  rendered global timeline
-briefings/                   briefings, leads, alerts, research memos
+briefings/                   briefings, alerts, research memos
 requests.md                  open document requests
 verification.md              generated list of the facts a reporter has marked (D271); never hand-edited
 merges.md                    generated record of every entity merge and open "possible same" pair (D279)
@@ -1095,7 +1099,7 @@ undone entries, a survivor merged away later, a merged id now taken, or a reproc
 lock, as one history version. An item every one of whose documents is on the list
 (`rests_on_background`) is left out of `leads.find_leads`, `merge_log.open_candidates`,
 `review.duplicates`, `requests.review_requests` and Verification's Worth checking, and so of the
-Overview counts, Start here, `leads-*.md`, `requests.md` and `merges.md`; `include_background`
+Overview counts, Start here, `requests.md` and `merges.md`; `include_background`
 brings them back in Review. Watchlist alerts are never set aside, nor is an item whose documents
 cannot all be told. Model inputs, Search and every other view ignore the list
 (`requests.open_requests`, which the request passes read, is unfiltered).

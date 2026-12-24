@@ -76,6 +76,16 @@ def new_stats() -> dict:
     return {"cited": 0, "linked": 0, "unknown": 0, "missing": 0, "disputed": 0}
 
 
+def short_refs_in(text: str) -> list[str]:
+    """The short refs a piece of model prose cites, in order."""
+    return [m.group(0).lower() for m in _ONE_RE.finditer(text or "")]
+
+
+def strip_short(text: str) -> str:
+    """The prose without its citations, for a plain line."""
+    return SHORT_RUN_RE.sub("", text or "").strip()
+
+
 def render_short(text: str, refs: dict, lookup, stats: dict | None = None) -> tuple[str, dict]:
     """Replace each run of short citations in `text` with links to the facts. `refs` maps a short
     ref (`f:3a9c`) to a D271 id; `lookup(fid)` returns the current fact or None. A run renders as
