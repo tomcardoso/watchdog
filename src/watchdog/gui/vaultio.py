@@ -24,7 +24,7 @@ from typing import Any
 import yaml
 
 from watchdog.gui.rpc import RpcError
-from watchdog.pipeline.json_io import _read_json_or
+from watchdog.pipeline.json_io import _read_json_or, replace
 from watchdog.vault_paths import full_text_path, is_vault
 
 # ── small text helpers ───────────────────────────────────────────────────────────
@@ -240,7 +240,7 @@ def write_text_atomic(path: Path, text: str) -> None:
             os.chmod(tmp, path.stat().st_mode & 0o777)
         except OSError:
             pass
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

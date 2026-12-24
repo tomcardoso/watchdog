@@ -21,7 +21,7 @@ import re
 from pathlib import Path
 
 from watchdog.pipeline import sidecar
-from watchdog.pipeline.json_io import _read_json_or, write_text_atomic
+from watchdog.pipeline.json_io import _read_json_or, replace, write_text_atomic
 
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -193,7 +193,7 @@ def read_document(vault: Path, sha: str) -> dict:
 def _write_json(path: Path, data: dict) -> None:
     tmp = path.with_name(f".{path.name}.part")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    replace(tmp, path)
 
 
 def set_document(vault: Path, sha: str, values: dict) -> dict:

@@ -32,7 +32,7 @@ import nh3
 import yaml
 
 from watchdog.pipeline import sidecar
-from watchdog.pipeline.json_io import _read_json
+from watchdog.pipeline.json_io import _read_json, replace
 from watchdog.pipeline.preprocess import DIRECT_TEXT_SUFFIXES, DOCLING_SUFFIXES, MEDIA_SUFFIXES
 from watchdog.pipeline.write_vault import slugify
 from watchdog.vault_paths import incoming_dir
@@ -574,7 +574,7 @@ def record_attempts(vault: Path, results: list) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-        tmp.replace(path)
+        replace(tmp, path)
     else:
         path.unlink(missing_ok=True)
 

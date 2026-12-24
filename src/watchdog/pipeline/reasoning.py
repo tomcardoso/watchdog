@@ -20,6 +20,7 @@ import zipfile
 from pathlib import Path
 
 from watchdog import config as user_config
+from watchdog.pipeline.json_io import replace
 
 SETTING = "save_reasoning"
 FORMAT = 1
@@ -183,7 +184,7 @@ def export(vault: Path, run_id: str, output: Path) -> Path:
                 z.write(usage, f"usage/{usage.name}")
             z.writestr("processing.log", "\n".join(log) + ("\n" if log else ""))
             z.writestr("README.txt", _README.format(run=run_id, calls=len(files)))
-        part.replace(target)
+        replace(part, target)
     except BaseException:
         part.unlink(missing_ok=True)
         raise

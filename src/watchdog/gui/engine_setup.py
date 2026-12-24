@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Callable
 
 from watchdog import progress
+from watchdog.pipeline.json_io import replace
 from watchdog.tls import os_trust_store
 
 # (id, label shown in the app). The order is the download order.
@@ -311,7 +312,7 @@ def _record(step: str, fingerprint: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps({**_recorded(), step: fingerprint}, indent=2))
-        tmp.replace(path)
+        replace(tmp, path)
     except OSError:
         pass  # the next run downloads again; nothing else depends on the record
 

@@ -24,6 +24,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from watchdog.pipeline.json_io import replace
+
 TASKS = ("ask", "research")
 LABELS = {"ask": "Ask Claude", "research": "Web research"}
 BACKEND = "claude-agent-sdk"
@@ -109,7 +111,7 @@ def _write_atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

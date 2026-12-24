@@ -14,7 +14,7 @@ from pathlib import Path
 
 from watchdog import brief as investigation_brief
 from watchdog import defaults
-from watchdog.pipeline.json_io import _read_json, _read_json_or
+from watchdog.pipeline.json_io import _read_json, _read_json_or, replace
 from watchdog.pipeline import locks as _locks
 from watchdog.pipeline.locks import acquire_or_take_stale
 from watchdog.vault_paths import processing_lock, processing_state
@@ -132,7 +132,7 @@ def restore_for_reextract(vault: Path, shas) -> tuple[list[str], list[str]]:
         queue_dir.mkdir(parents=True, exist_ok=True)
         tmp = target.with_name(f".{sha}.json.part")
         tmp.write_bytes(kept.read_bytes())
-        tmp.replace(target)
+        replace(tmp, target)
         restored.append(sha)
     return restored, missing
 

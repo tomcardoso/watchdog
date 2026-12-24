@@ -26,6 +26,7 @@ from collections import Counter
 from pathlib import Path
 
 from watchdog.ops import op, require_vault
+from watchdog.pipeline.json_io import replace
 
 FORMAT_VERSION = 1
 
@@ -568,7 +569,7 @@ def diagnostics_report(rep, vault: Path, *, output: str) -> dict:
     part = target.with_name(target.name + ".part")
     try:
         part.write_text(body, encoding="utf-8")
-        part.replace(target)
+        replace(part, target)
     except BaseException:
         part.unlink(missing_ok=True)
         raise

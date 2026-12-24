@@ -53,6 +53,8 @@ import zlib
 from contextlib import contextmanager
 from pathlib import Path
 
+from watchdog.pipeline.json_io import replace
+
 SCHEMA_VERSION = 1
 
 HISTORY_DIR = (".watchdog", "history")
@@ -191,7 +193,7 @@ def _put_blob(hdir: Path, data: bytes) -> int:
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(packed)
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -209,7 +211,7 @@ def _write_json_atomic(path: Path, data) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -810,7 +812,7 @@ def _write_text_atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
             f.write(text)
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -1023,7 +1025,7 @@ def remove(vault: Path, version: int, path: str | None = None, older: bool = Fal
                              + "\n").encode("utf-8"))
                 f.flush()
                 os.fsync(f.fileno())
-            _retry(lambda: os.replace(tmp, log))
+            replace(tmp, log)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
@@ -1042,7 +1044,7 @@ def remove(vault: Path, version: int, path: str | None = None, older: bool = Fal
 
 
 def _retry(fn, attempts: int = 10):
-    """Windows refuses to replace or delete a file another reader has open for a moment."""
+    """Windows refuses to delete a file another reader has open for a moment."""
     import time
     for i in range(attempts):
         try:

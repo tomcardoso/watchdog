@@ -26,6 +26,7 @@ from pathlib import Path
 
 from watchdog.gui import rpc
 from watchdog.gui.rpc import RpcError
+from watchdog.pipeline.json_io import replace
 
 MODES = ("ask", "context", "research")
 # The models a conversation can run on (D313). Always named, never left to Claude Code, whose own
@@ -69,7 +70,7 @@ def relocate_saved(old: Path, new: Path) -> int:
         data["vault"] = str(new)
         tmp = d / f".{path.stem}.tmp"
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, path)
+        replace(tmp, path)
         changed += 1
     return changed
 
@@ -707,7 +708,7 @@ class ChatManager:
             d.mkdir(parents=True, exist_ok=True)
             tmp = d / f".{s.id}.tmp"
             tmp.write_text(json.dumps(s.record(), ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, d / f"{s.id}.json")
+            replace(tmp, d / f"{s.id}.json")
         except OSError:
             pass
 
