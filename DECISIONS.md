@@ -605,7 +605,7 @@ Tradeoff: a question the reporter walked away from is paid for in full, up to th
 
 Tradeoff: about 50 unmeasured choices are no longer tracked anywhere but git, so a problem with one will show up as a complaint and not as a reminder.
 
-### D503 — A release carries the exact library versions it was tested with
+### D504 — A release carries the exact library versions it was tested with
 
 *2026-12-24.* The app used to work out library versions on each reporter's computer, so a new install got whatever was newest that day. On 17 December PyTorch 2.16 removed a function GLiNER needs, and every install lost name detection without saying so, until a new GLiNER on 24 December happened to fix it. Each installer now carries a list for its platform with one version of every library and the hashes of its files (`gui/engine-versions/`), and installs nothing else; the Reading check builds that engine on all four platforms and reads a PDF, a scan, a Word file and a recording before the list is merged. The lists skip versions less than a week old, except Anthropic's libraries and PyTorch. Setup also loads each library, not only its files, and says which one is broken.
 

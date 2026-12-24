@@ -41,7 +41,7 @@ A journalist never opens a terminal. On first run the app installs Watchdog itse
    `UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR` and `UV_PYTHON_BIN_DIR` all point inside it, so nothing
    lands in the user's home).
 2. Phase 1 (D272), what setup waits for: the platform's version list
-   (`engine-versions/<platform>/requirements.txt`, D503) is copied to `engine/requirements.lock`; the
+   (`engine-versions/<platform>/requirements.txt`, D504) is copied to `engine/requirements.lock`; the
    wheel goes in with `--no-deps`; then the light libraries from
    `python -m watchdog.gui.engine_setup core-requirements`, at the list's versions. Every install
    checks the list's hashes and takes ready-made builds only. How the lists are made and updated is

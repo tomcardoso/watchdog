@@ -29,7 +29,7 @@ module.exports = {
   // (src/main/engine.ts). It needs three things from the package: the uv binary for the platform
   // being built (scripts/fetch-uv.mjs, into resources/bin/<os>-<arch>/), a wheel of this
   // repository (scripts/build-wheel.mjs, into resources/python-wheel/), both produced by the
-  // `predist*` npm scripts, and the platform's version list (engine-versions/, D503). `${os}` and `${arch}` are electron-builder's macros for the target.
+  // `predist*` npm scripts, and the platform's version list (engine-versions/, D504). `${os}` and `${arch}` are electron-builder's macros for the target.
   extraResources: [
     { from: 'resources/bin/${os}-${arch}', to: 'bin', filter: ['uv', 'uv.exe'] },
     { from: 'resources/python-wheel', to: 'python-wheel', filter: ['*.whl'] },
