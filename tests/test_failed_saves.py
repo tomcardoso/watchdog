@@ -1,5 +1,5 @@
 """A document that can't be saved is reported, kept and tried again, and stops none of the others;
-a batch follows the same rule for a failed document as a run extracting one at a time (D505)."""
+a batch follows the same rule for a failed document as a run extracting one at a time (D506)."""
 
 import asyncio
 import errno

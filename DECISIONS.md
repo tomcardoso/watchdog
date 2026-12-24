@@ -620,7 +620,7 @@ No migration: a record saved under a longer name keeps it, and an extraction sta
 
 Tradeoff: an entity stored under a name of more than 150 bytes and met again under the cut one is joined by its name, not its id.
 
-### D505 — A failed save is a failed document, and one rule decides what a failure stops
+### D506 — A failed save is a failed document, and one rule decides what a failure stops
 
 *2026-12-24.* A document that was extracted but could not be written was logged as a warning only: the run counted it as extracted, ended "Done" and described it in the briefing. It is now counted as failed, listed with its reason at the end of the run and in Documents, and left out of the briefing. Its extraction stays, so the next run saves it without paying again. A damaged stored extraction no longer stops the others from being saved. A full disk still stops the saving, since every document after it would fail.
 
@@ -630,7 +630,7 @@ Extracting one document at a time and submitting a discounted batch each had the
 
 No migration: the new file exists only between a save and the steps after it.
 
-### D506 — The timeline asks only about events that could be the same, many dates to a call
+### D507 — The timeline asks only about events that could be the same, many dates to a call
 
 *2026-12-24.* Every date named by two documents was one model call, most of it fixed instructions: 500 made-up documents shared about 3,100 dates. An event is now compared only with events of other documents that share an entity, a name in its wording or a figure (the date itself doesn't count), and about 100 events go in a call, whichever dates they fall on. The model names only the events that have a restatement. A group reaching across two dates is ignored. Months that hold both month-dated and day-dated events were compared again on every run; one whose events are unchanged no longer is. These calls keep to the subscription's limit, and a failed one is reported instead of passing in silence.
 

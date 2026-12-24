@@ -1,6 +1,6 @@
 """What one document's failure does to the rest of a run: the one rule both ways of extracting
 follow, document by document (`orchestrate.run`) and as a discounted batch
-(`orchestrate._submit_batch`), so the two can't drift apart (D505).
+(`orchestrate._submit_batch`), so the two can't drift apart (D506).
 
 A failure that is the document's own sets that document aside and the others go on. A limit, an
 outage or a refused key would meet every document, so it stops the run and leaves the unfinished
