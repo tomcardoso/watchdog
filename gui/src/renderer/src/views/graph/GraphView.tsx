@@ -171,7 +171,7 @@ function Network_({ nodes, edges, documents, focus }: { nodes: RawNode[]; edges:
 
   return (
     <div className="gr-shell" ref={wrap}>
-      <canvas ref={canvas} className="gr-canvas" />
+      <canvas ref={canvas} className="gr-canvas" role="img" aria-label="A drawing of how the entities are connected. Each entity’s own page lists the same relationships as text; Find an entity leads there." />
 
       <div className="gr-panel gr-controls">
         <div className="gr-search">
