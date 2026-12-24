@@ -6,7 +6,7 @@ import { DisputedBadge } from '@renderer/components/FactCheck'
 import { HistoryButton } from '@renderer/components/FileHistory'
 import { Markdown } from '@renderer/components/Markdown'
 import { NotesEditor, cleanNotes } from '@renderer/components/NotesEditor'
-import { Badge, Button, Callout, Dropdown, Empty, ErrorNote, Skeleton } from '@renderer/components/ui'
+import { Badge, Button, Callout, Dropdown, ErrorNote, Skeleton } from '@renderer/components/ui'
 import type { EntityDetail, Relationship, TimelineEvent } from '@shared/api'
 import { typeMeta } from '@renderer/lib/entityTypes'
 import { spanLabel } from '@renderer/lib/dateSpan'
@@ -19,6 +19,12 @@ import MergeModal from './MergeModal'
 import RecheckModal from './RecheckModal'
 import RemoveModal, { bringBack } from './RemoveModal'
 import './entities.css'
+
+// Roles, and names under each, shown for an entity without a summary; the side column has them all.
+const ROLES_SHOWN = 4
+const TARGETS_SHOWN = 4
+// Events on the page before "Show all": the facts above already tell the same story.
+const EVENTS_SHOWN = 6
 
 export default function EntityView() {
   const vault = useVault()
@@ -287,11 +293,37 @@ function SummarySection({ e }: { e: EntityDetail }) {
           {analysis?.trim() && <Markdown text={analysis} />}
         </div>
       ) : (
-        <Empty icon={BookOpen} title="No summary yet">
-          A summary is added once the entity appears in two or more documents. Its facts below are the record either way.
-        </Empty>
+        <NoSummary e={e} />
       )}
     </section>
+  )
+}
+
+/** What the documents say this entity is, where nothing has been written about it (D497). */
+function NoSummary({ e }: { e: EntityDetail }) {
+  const roles = new Map<string, Map<string, Relationship>>()
+  for (const r of e.relationships) {
+    if (r.direction !== 'out' || !r.role) continue
+    if (!roles.has(r.role)) roles.set(r.role, new Map())
+    roles.get(r.role)!.set(r.target_id, r)
+  }
+  const list = [...roles]
+  return (
+    <div className="ent-roles">
+      {list.slice(0, ROLES_SHOWN).map(([role, targets]) => (
+        <div key={role} className="ent-role">
+          <span className="r">{role}</span>
+          {[...targets.values()].slice(0, TARGETS_SHOWN).map((r) => (r.target_name && r.target_type ? <EntityChip key={r.target_id} id={r.target_id} name={r.target_name} type={r.target_type} /> : <span key={r.target_id}>{r.target_name || r.target_id}</span>))}
+          {targets.size > TARGETS_SHOWN && <span className="faint">and {fmtNum(targets.size - TARGETS_SHOWN)} more</span>}
+        </div>
+      ))}
+      <div className="ent-empty-line">
+        {e.doc_count < 2
+          ? 'Named in one document. A summary is written once a second one names it.'
+          : 'No summary has been written yet.'}
+        {e.facts.length > 0 && (e.facts.length === 1 ? ' The one fact about it is below.' : ` The ${fmtNum(e.facts.length)} facts about it are below.`)}
+      </div>
+    </div>
   )
 }
 
@@ -384,7 +416,7 @@ function Contradictions({ e, onAdd, onRecheck, tooLarge }: { e: EntityDetail; on
 // ── timeline ─────────────────────────────────────────────────────────────────
 function MiniTimeline({ events }: { events: TimelineEvent[] }) {
   const [all, setAll] = useState(false)
-  const shown = all ? events : events.slice(0, 12)
+  const shown = all ? events : events.slice(0, EVENTS_SHOWN)
   return (
     <>
       <ol className="ent-tl">
@@ -409,7 +441,7 @@ function MiniTimeline({ events }: { events: TimelineEvent[] }) {
           </li>
         ))}
       </ol>
-      {events.length > 12 && !all && (
+      {events.length > EVENTS_SHOWN && !all && (
         <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
           Show all {events.length} events
         </Button>

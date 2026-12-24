@@ -1013,6 +1013,80 @@ mark.find-hit.current {
   line-height: 1.55;
   font-weight: 520;
 }
+/* A fact as a line that opens in place (D497). */
+.fact.is-line {
+  gap: 0;
+  padding: 9px 12px 9px 6px;
+  margin-bottom: 6px;
+}
+.fact.is-line .fact-text {
+  line-height: 1.45;
+}
+.fact.is-line .fact-text.is-cut {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  cursor: pointer;
+}
+/* The reader's pane is about half as wide as an entity's column. */
+.docv-right-body .fact.is-line .fact-text.is-cut {
+  -webkit-line-clamp: 3;
+}
+.fact.is-line .fact-date {
+  margin-right: 8px;
+}
+.fact-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.fact-line-main {
+  flex: 1;
+  min-width: 0;
+}
+.fact-line .fact-top {
+  gap: 6px;
+  margin-top: 5px;
+}
+.fact-line > .fact-page {
+  flex: none;
+  margin-left: 6px;
+}
+.fact-line .fact-top:empty {
+  display: none;
+}
+.fact-chev {
+  all: unset;
+  cursor: pointer;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+}
+.fact-chev:hover {
+  color: var(--text);
+}
+.fact-chev:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+.fact-chev svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--dur);
+}
+.fact.is-open .fact-chev svg {
+  transform: rotate(90deg);
+}
+.fact-more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 4px 26px;
+}
 .fact-quote {
   margin: 0;
   padding: 8px 12px;

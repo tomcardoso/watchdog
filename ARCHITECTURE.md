@@ -656,7 +656,8 @@ registry, keyed for idempotent replay (D67).
   both ends match, and a range never enters the precision pass. `timeline.rebuild_timeline` is the
   single renderer of `timeline.md`, which shows a range as "Apr–Jun 2024" and a model-settled date
   with its printed wording. The app's Timeline reads the NDJSON itself; its Key events view is code's
-  (`triage.key_event`, computed on read by `vaultio.timeline_events`, D489).
+  (`triage.key_event`, computed on read by `vaultio.timeline_events`, D489): the facts a briefing or a
+  summary cites (`citations.cited_blocks`, D497), and it is the view the Timeline opens on.
 - **Briefing.** One call over per-document rows (`_briefing_rows`: title, type, date, stored summary,
   entity names, key facts), the titles already in the vault (`_earlier_documents`), near-dup alerts,
   contradiction flags and the scratchpads, condensed in steps when the batch is large
