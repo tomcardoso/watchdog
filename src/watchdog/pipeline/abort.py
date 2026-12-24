@@ -1,5 +1,5 @@
 """
-Clean up after a runaway or failed extraction (`orchestrate._fail`).
+Clean up after a runaway or failed extraction (`run_state._fail`).
 
 When an extraction gives up (its runaway guard fires) or returns an unparseable
 result, the document must be left in a clean state so it can be re-ingested
@@ -48,7 +48,7 @@ def _committed(vault: Path, sha256: str) -> bool:
 
 def run(vault: Path, sha256: str, *, keep_section_checkpoints: bool = False) -> dict:
     """`keep_section_checkpoints` (#498) skips the per-section extraction checkpoints
-    (`section_ex_{sha256}_*.json`) — set by the automatic failure path (`orchestrate._fail`) so a
+    (`section_ex_{sha256}_*.json`) — set by the automatic failure path (`run_state._fail`) so a
     document that failed mid-sectioned-extraction can resume from its already-completed sections
     on the next processing (`dig`) rather than re-paying for them. The default is a full wipe."""
     tmp = vault / ".watchdog" / "tmp"
