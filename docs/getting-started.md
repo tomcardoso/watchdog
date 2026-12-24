@@ -92,7 +92,7 @@ By default every step runs on Claude Haiku, Claude's fast, inexpensive model, so
 
 ## Read the briefing
 
-When the run finishes, the **Overview** shows the latest briefing under its headline, with a button to read the whole thing. It is a short account, a page at most, of what the documents show, what they don't say and up to three things to do next. Page numbers in it open the source. At the end, **Documents added** lists each document in the batch; click one to read its own summary.
+When the run finishes, the **Overview** shows the latest briefing under its headline, with a button to read the whole thing. It is a short account, a page at most, of what the documents show, what they change about what you already had, what is missing and up to three things to do next. Page numbers in it open the source. At the end, **Documents added** lists each document in the batch; click one to read its own summary.
 
 ![The Overview of the sample investigation: counts of documents, entities and checked facts, the latest briefing and what is waiting on you.](images/app-overview.png)
 

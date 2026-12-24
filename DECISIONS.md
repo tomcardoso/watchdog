@@ -620,3 +620,13 @@ Tradeoff: the check sees figures, dates and names only. A sentence can pass and 
 No migration: notes from documents already processed were deleted, and only reading a document again would bring them back.
 
 Tradeoff: the sorting pass reads up to 1,500 characters more for each new document, and it can pick one lead from a document's notes, not two.
+
+### D505 — The briefing compares new documents with what was known, and looks before saying something is missing
+
+*2026-12-24.* The briefing saw its own batch and the titles of the rest, so it could describe new documents but not say what they changed. It is now also given earlier facts about the entities the batch shares with earlier documents, chosen by code. Facts and not earlier briefings or summaries, for the reason synthesis reads none (I13): a mistake in prose would be repeated until it looked established. Only the last two headlines and open gaps are passed, as direction.
+
+It also claimed absences from extracted facts, which leave part of a document out. Each one is now searched for in the full text, and a second call reads what is found. A failed check leaves the briefing as written.
+
+A batch too large for one call used to lose facts, the first few per document being kept, which for a long document meant its first pages. Related documents are now read together in groups with every fact, and the briefing is written from the notes.
+
+Tradeoff: one more call per run, and one per group for a large batch. A person known only under another name is not recognized as already known until the records are merged. No migration: past briefings stay as written.

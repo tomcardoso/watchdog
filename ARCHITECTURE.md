@@ -680,17 +680,25 @@ registry, keyed for idempotent replay (D67).
   with its printed wording. The app's Timeline reads the NDJSON itself; its Key events view is code's
   (`triage.key_event`, computed on read by `vaultio.timeline_events`, D489): the facts a briefing or a
   summary cites (`citations.cited_blocks`, D497), and it is the view the Timeline opens on.
-- **Briefing.** One call over per-document rows (`_briefing_rows`: title, type, date, stored summary,
-  entity names, key facts), the titles already in the vault (`_earlier_documents`), near-dup alerts,
-  contradiction flags and the scratchpads, condensed in steps when the batch is large
-  (D238). The key facts are read from the stored extractions as citable lines
+- **Briefing** (`_briefing_stage`; its inputs in `pipeline/briefing_input.py`, D505). One call over
+  per-document rows (`_briefing_rows`: title, type, date, stored summary,
+  entity names, key facts), what earlier documents recorded about the entities the batch shares with
+  them (`known_before`: facts, never earlier prose, ranked by closeness to the new facts, citation and
+  mark), the last two briefings' headlines and open gaps, the titles already in the vault
+  (`_earlier_documents`), near-dup alerts, contradiction flags with both claims and the scratchpads.
+  A batch that does not fit is read first in groups of related documents, one `briefing-group` call
+  each (`_read_in_groups`), and the briefing is written from their notes; what still does not fit is
+  condensed in steps, a document's facts thinned evenly (D238). Before the page is written, a
+  `gap-check` call reads the pages full-text and semantic search find for each thing the briefing
+  calls missing (`_check_gaps`); an answered one is taken out and its answer given, with the page. The key facts are read from the stored extractions as citable lines
   (`_briefing_cited_facts`: a short ref unique across the batch, date, page, warnings and the
   reporter's mark, Disputed labelled, D283). `_write_briefing` renders the model's `[f:…]`
   citations as links (§8.6) and writes `briefings/<ts>.md` (a counter suffix on collision): the
-  model's headline, account, what the documents don't say and up to three next steps, then, from
-  code, what the run put on Worth your time (D492), a line per other kind of Review item and each document folded on its summary (D485). It also writes
+  model's headline, account, what the documents change, story ideas, what was not found and up to
+  three next steps, then, from code, any answers the gap check found, a line at the top when the view
+  was partial or pages were hard to read, what the run put on Worth your time (D492), a line per other kind of Review item and each document folded on its summary (D485). It also writes
   a `log.md` entry and
-  `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
+  `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count, what it leaves open (`open`) and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
 - **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
   `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
@@ -1244,7 +1252,9 @@ same content to the user's own model server; every other backend sends it to tha
 | request-sources | when an open request's likely source was never compared (≤150 per call) | each source's name as Review groups it, up to three wordings, its number of requests | the requests' text; everything else |
 | review-worth | when Review holds an item never judged, or changed since (≤60 per call) | brief, titles on the list, each item's own words, the documents it comes from by title, type and date, and up to four similar held documents' titles | raw text; everything else |
 | review-shortlist | when proposals and the list together pass 12 (≤80 per call) | brief, titles on the list, each proposal's title and reason | everything else |
-| briefing | once per run | brief, per-document rows (summary, citable fact lines), earlier documents' titles, alerts, contradiction flags, scratchpads | raw text; full notes |
+| briefing | once per run | brief, per-document rows (summary, citable fact lines), up to 80 earlier facts about the same entities, the last two briefings' headlines and gaps, earlier documents' titles, alerts, contradictions with both claims, scratchpads or group notes | raw text; full notes; earlier prose |
+| briefing-group | per group of related documents, when a batch is too large for one briefing call | brief, those documents' rows with every fact and reading notes | the other groups |
+| gap-check | once per briefing that calls something missing or proposes a step | each such statement and up to five pages' passages of 700 characters found by search | everything else |
 
 ---
 
