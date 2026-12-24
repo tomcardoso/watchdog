@@ -449,7 +449,7 @@ class Session:
         self.messages: list[dict] = []
         self.sdk_session_id: str | None = None
         # The id Claude Code files its transcript under, known from the start of the first turn, so
-        # a conversation stopped before any answer can still have it deleted (D506).
+        # a conversation stopped before any answer can still have it deleted (D507).
         self.transcript_id: str | None = None
         self.client = None
         self.lock: asyncio.Lock | None = None
@@ -706,7 +706,7 @@ class ChatManager:
 
     def save(self, s: Session) -> None:
         """Write the conversation, readable only by its owner, in a folder only they can open:
-        it holds the reporter's questions and what the documents say (D506)."""
+        it holds the reporter's questions and what the documents say (D507)."""
         from watchdog.pipeline.json_io import write_private_json
         try:
             d = chats_dir()
