@@ -282,7 +282,7 @@ export default function ChatWorkspace(p: Props) {
           const start = { vault, mode, model, prompt: asPrompt ? t : undefined }
           const r = await call('chat.start', start).catch(async (e) => {
             // Only local models have read this investigation: its text is about to leave the
-            // computer for the first time, so the reporter decides (D509).
+            // computer for the first time, so the reporter decides (D510).
             if ((e as RpcFailure | null)?.code !== 'first_cloud_use') throw e
             const ok = await window.watchdog.dialog.confirm({
               title: 'Send text from this investigation to Anthropic?',

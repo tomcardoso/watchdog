@@ -579,7 +579,7 @@ def test_deposit_one_survives_failed_archiving(tmp_path, monkeypatch):
     assert "archived" not in sidecar
 
 
-# ── what a site is told, and what a saved page or summary can load (D507) ─────────────────────
+# ── what a site is told, and what a saved page or summary can load (D508) ─────────────────────
 
 def test_downloads_look_like_a_browser_unless_the_reporter_chooses_to_be_named(tmp_path, monkeypatch):
     home = tmp_path / "home"
