@@ -1,4 +1,4 @@
-"""Web source capture — the deterministic egress gate for sources kept in a conversation (D45, D506, I5).
+"""Web source capture — the deterministic egress gate for sources kept in a conversation (D45, D507, I5).
 
 A conversation proposes URLs and the reporter keeps them; this module turns each into a sanitized file under `incoming/`,
 so web findings go through chew and dig like any other document.

@@ -1,4 +1,4 @@
-"""What a conversation may do on the web, and when it asks (D506).
+"""What a conversation may do on the web, and when it asks (D507).
 
 The reporter says yes once per conversation, and Claude may then search and open what it finds.
 An address nobody but Claude has written is different: whatever is in it is sent to that site. So

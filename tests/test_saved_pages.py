@@ -1,4 +1,4 @@
-"""Saved answers and threads, listed for later conversations and covered by search (D505)."""
+"""Saved answers and threads, listed for later conversations and covered by search (D506)."""
 
 import datetime
 import json
