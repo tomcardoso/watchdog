@@ -1,7 +1,8 @@
 # Watchdog — Architecture
 
 How the pipeline is built, and the rules that govern it (§15). This file describes the current
-state; the dated rationale for each decision is in [DECISIONS.md](DECISIONS.md), cited here as
+state; the dated rationale for each decision is in [DECISIONS.md](DECISIONS.md) (D1 to D399 in
+[DECISIONS-ARCHIVE.md](DECISIONS-ARCHIVE.md)), cited here as
 `Dn`. Keep it current: a change to the pipeline's structure, the code/model split, the
 vault/registry layout or an invariant updates this file in the same change (see
 [CLAUDE.md](CLAUDE.md)).
@@ -1018,6 +1019,13 @@ starts or resumes, where Watchdog has folder access (D354). The limit of all
 this: the Anthropic key still reaches the Claude Code process as `ANTHROPIC_API_KEY` in API-key mode,
 and nothing the session can start runs a command, so nothing else sees it.
 
+**Leaving a conversation (D501).** A turn never depends on the screen: `chat.leave` marks a session
+unwatched and its turn goes on; once idle and unwatched for `IDLE_CLOSE_S` (10 minutes) it closes,
+and `chat.get` on an open one watches it again and returns the answer so far and the cards waiting.
+Closing one mid-turn interrupts it first, so its cost is reported and recorded. The renderer keeps
+every working conversation in `lib/chats.ts`, whichever screen is open, for the sidebar's marks and
+the toasts; quitting asks first (`chat.working`, `quitGuard.ts`).
+
 **Session primer (D285).** The app appends `primer.session_text(vault)` (`build`, never
 raising) to a session's system prompt when it connects, at the start and on every resume (D299);
 the system prompt survives compaction. It holds the questions
@@ -1574,6 +1582,7 @@ noted as such.
 - **I23 — Nothing of the reporter's is lost to a write.** A file in an investigation is replaced
   whole or not at all. A record file that can't be read is never written over. An original is moved
   once and never replaced. A name too long for the disk is cut (`file_names.py`, D504), and an entity
+<<<<<<< HEAD
   note that can't be written waits for the next commit without stopping the others. Text the reporter
   typed anywhere in a generated note below its frontmatter survives a rewrite, and the app never
   saves over a change it has not shown them. An original waiting to be saved always has a record that
@@ -1581,3 +1590,9 @@ noted as such.
   saved is reported as failed, with its extraction kept, and what reconciliation found is on disk
   until it is applied (D505). *History: D241, D451, D452, D453, D454, D503, D504, D505.* Guarded by
   `tests/test_file_safety.py`, `tests/test_originals.py` and `tests/test_failed_saves.py`.
+=======
+  note that can't be written waits for the next commit without stopping the others. Text the reporter typed anywhere in a generated note below its
+  frontmatter survives a rewrite, and the app never saves over a change it has not shown them.
+  An original waiting to be saved always has a record that leads to it, and no path outside the
+  investigation is followed to one. *History: D241, D451, D452, D453, D454, D503.* Guarded by `tests/test_file_safety.py` and `tests/test_originals.py`.
+>>>>>>> claude/long-names-1798093933

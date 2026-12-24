@@ -79,7 +79,7 @@ function Brief({ api }: { api: WorkspaceApi }) {
           </div>
         </>
       ) : body ? (
-        <div className="bf-article ctx-brief"><Markdown text={stripFrontmatter(text)} /></div>
+        <div className="bf-article ctx-brief" tabIndex={0} role="region" aria-label="Your brief"><Markdown text={stripFrontmatter(text)} /></div>
       ) : (
         <div className="ctx-start">
           <p>No brief yet. Claude can build one with you: it reads the background material below, then asks you what you are looking for. Or write it yourself.</p>
