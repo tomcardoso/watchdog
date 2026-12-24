@@ -10,7 +10,7 @@ import { WebSources } from './WebSources'
 const STARTS = [
   { name: 'What’s in the latest documents', text: 'The substance of what you added last, and what is new in it.', ask: 'What is in the documents I added most recently? Tell me what matters in them, and what they change about what we already knew.' },
   { name: 'What’s worth chasing', text: 'The few leads that matter most, and the next step for each.', ask: 'What is worth chasing next in this investigation, and why?' },
-  { name: 'What connects', text: 'People, addresses, money and dates that link up across the whole investigation. Reads widely, so it costs more than a question.', ask: '/watchdog-surface ' },
+  { name: 'What connects', text: 'The few links across the whole investigation that matter most. Reads widely, so it costs more than a question, up to this conversation’s limit.', ask: '/watchdog-surface ' },
   { name: 'Draft a records request', text: 'A letter for a record you are missing, ready for you to check and send.', ask: '/watchdog-request ' }
 ]
 

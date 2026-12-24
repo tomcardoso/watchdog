@@ -136,7 +136,7 @@ last_updated: <today>
 
 **A page can grow.** When a question is really a line of inquiry (two or more people or organizations connected by two or more documents), keep one page for it and deepen that page as documents arrive: what the evidence shows, what is unresolved and why it matters, what has changed since. Update an existing page in `wiki/` in place; a new one goes to `queries/`. One line of inquiry to a page.
 
-**What is worth chasing next.** When the journalist asks where to go next, start from what the primer lists as worth their time and from `mcp__watchdog__leads`, set against their questions in `context.md`. Give at most five, each with why it matters, what it rests on (cited), and the one next step: a record to request, a person to call, a page to check, a question to put to you. Say what you left out. To look for connections across the whole investigation, suggest `/watchdog-surface`.
+**What is worth chasing next.** When the journalist asks where to go next, start from what the primer lists as worth their time and from `mcp__watchdog__leads`, set against their questions in `context.md`. Give at most five, each with why it matters, what it rests on (cited), and the one next step: a record to request, a person to call, a page to check, a question to put to you. Say what you left out. `mcp__watchdog__record_advice` gives what is easy to miss in a kind of record and which official register holds the next one: use it when you name a step, and say what in this document makes it apply. It is general guidance, so never cite it as evidence, and check a rule or an address before relying on it. To look for connections across the whole investigation, suggest `/watchdog-surface`.
 
 ---
 
