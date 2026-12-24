@@ -46,7 +46,7 @@ test('the text of a converted file shows its tables and headings, and still find
     await go({ view: 'document', sha: doc.sha, tab: 'text' })
     const cell = page.locator('.sheet-table td').filter({ hasText: /^[A-Za-z]{4,}/ }).first()
     await expect(cell).toBeVisible({ timeout: 10_000 })
-    const word = (await cell.innerText()).match(/[A-Za-z]{4,}/)![0]
+    const word = (await cell.textContent())!.match(/[A-Za-z]{4,}/)![0]
     if (shot('x')) await page.screenshot({ path: shot('doc-table.png') })
     await page.getByPlaceholder(/text/i).last().fill(word)
     await expect(page.locator('.sheet-table mark.find-hit').first()).toHaveText(new RegExp(word, 'i'))
