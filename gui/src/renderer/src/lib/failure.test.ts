@@ -19,7 +19,8 @@ const runs: [Parameters<typeof runFailure>, RegExp][] = [
   [[{ rate_limited: true, provider_unavailable: true }], /can’t be reached/],
   [[{ rate_limited: true, stop_message: 'You’ve hit your limit · resets 3pm.' }], /provider’s limit/],
   [[{ batch_pending: true }], /batch/],
-  [[{ post_ingest_error: 'x' }], /write-up/]
+  [[{ post_ingest_error: 'x' }], /write-up/],
+  [[{ not_saved: [{ sha256: 'a', filename: 'b.pdf', reason: 'Permission denied' }] }], /could not be saved/],
 ]
 
 test('internal wording never reaches the reporter', () => {
