@@ -1,4 +1,4 @@
-// Sources Claude found on the web and offered to keep (D507): a strip above the conversation. Kept
+// Sources Claude found on the web and offered to keep (D508): a strip above the conversation. Kept
 // sources are downloaded into incoming/ and added like any other document, which is the only way
 // anything from the web becomes part of the investigation.
 

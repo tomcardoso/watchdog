@@ -362,7 +362,7 @@ class SessionTools:
                        without_entities: bool = False, start: int | None = None, limit: int | None = None,
                        added_from: str | None = None, added_to: str | None = None,
                        briefing: str | None = None) -> str:
-        """The documents matching every filter, with their notes, dates and summaries (D464, D505)."""
+        """The documents matching every filter, with their notes, dates and summaries (D464, D506)."""
         from watchdog import session_lookup
         return _json(session_lookup.find_documents(self._require_vault(), name, document_type, date_from,
                                                    date_to, entity, bool(without_entities), start, limit,
@@ -376,7 +376,7 @@ class SessionTools:
         from watchdog import triage
         vault = self._require_vault()
         data = _leads.scan(vault)
-        # What Review's sorting, or the reporter, set aside stays out here too (D492, D505).
+        # What Review's sorting, or the reporter, set aside stays out here too (D492, D506).
         aside, left_out = triage.set_aside(vault), 0
         for c in data.get("contradictions") or []:
             kept = [x for x in c.get("callouts") or [] if x.get("rid") not in aside]
@@ -400,7 +400,7 @@ class SessionTools:
 
     def connections(self, kind: str | None = None, start: int | None = None) -> str:
         """Shared addresses, people in several organizations and organizations with two or more things
-        in common, counted by code (D508). No model call. Paged as `leads` is."""
+        in common, counted by code (D509). No model call. Paged as `leads` is."""
         from watchdog.pipeline import connections as _connections
         data = _connections.scan(self._require_vault())
         if kind is not None and kind not in data:

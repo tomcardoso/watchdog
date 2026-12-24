@@ -26,7 +26,7 @@ export function nextChats<M extends string>(
   return { ...rest, [ev.session]: { ...was, state: 'done' } }
 }
 
-/** The screen a conversation opens on: one from the old Web research screen opens in Ask Claude (D507). */
+/** The screen a conversation opens on: one from the old Web research screen opens in Ask Claude (D508). */
 export const viewOf = (mode: string): 'ask' | 'context' => (mode === 'context' ? 'context' : 'ask')
 
 /** What a sidebar button says about the conversations behind it: the most pressing one wins. */

@@ -224,7 +224,7 @@ def test_a_first_question_closed_partway_can_be_reopened(live, monkeypatch):
             time.sleep(0.1)
         assert manager.sessions[sid].asked, manager.sessions[sid].messages
         manager.close(sid)
-        # A pasted list reaches Claude as a list, inside the command (D505).
+        # A pasted list reaches Claude as a list, inside the command (D506).
         assert "Pier Nine lease?\\n- Marlowe\\n- Pike" in json.dumps(api.bodies)
         saved = manager.load(sid)
         assert saved["sdk_session_id"]

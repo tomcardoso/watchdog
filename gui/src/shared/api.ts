@@ -1097,7 +1097,7 @@ export interface ResearchStatus {
 }
 
 // ── chat ─────────────────────────────────────────────────────────────────────
-/** `research`: a conversation from the Web research screen of an earlier version (D507), which can
+/** `research`: a conversation from the Web research screen of an earlier version (D508), which can
  *  be read and carried on in Ask Claude but not started. */
 export type ChatMode = 'ask' | 'context' | 'research'
 export interface ChatMessage {

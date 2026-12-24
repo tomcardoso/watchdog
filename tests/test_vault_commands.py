@@ -19,7 +19,7 @@ def test_install_skills_does_not_copy_records(tmp_path):
 
 
 def test_the_commands_are_the_ones_left(tmp_path):
-    """D507: asking covers the web and saved pages; the integrity check is a Maintenance button."""
+    """D508: asking covers the web and saved pages; the integrity check is a Maintenance button."""
     install_skills(tmp_path)
     assert {p.stem for p in tmp_path.glob("*.md")} == {
         "watchdog-query", "watchdog-surface", "watchdog-request", "watchdog-entity", "watchdog-context"}

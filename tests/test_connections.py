@@ -1,4 +1,4 @@
-"""Connections counted by code for Find connections (D508)."""
+"""Connections counted by code for Find connections (D509)."""
 
 import json
 
