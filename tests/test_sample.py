@@ -18,7 +18,13 @@ from watchdog.ops import sample as sample_op
 pytest_plugins = ["tests.gui_support"]   # the wdg_home fixture
 
 
-def _no_network(*_a, **_k):
+_connect = socket.socket.connect
+
+
+def _no_network(sock, address=None, *_a, **_k):
+    # Windows has no socket pairs, so asyncio makes its own by connecting to this computer.
+    if isinstance(sock, socket.socket) and address and address[0] in ("127.0.0.1", "::1"):
+        return _connect(sock, address)
     raise AssertionError("the sample tried to open a network connection")
 
 

@@ -1,0 +1,26 @@
+name: Windows debug (temporary)
+on:
+  push:
+    branches: [claude/project-thread-8cf3qo]
+permissions:
+  contents: read
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - shell: bash
+        run: pip install -q --no-deps -e . && pip install -q pyyaml pypdf numpy pytest pytest-timeout pytest-xdist jsonschema httpx truststore nh3 python-docx python-pptx openpyxl Pillow defusedxml anthropic av claude-agent-sdk dateparser==1.5.0 rapidocr py3langid pypdfium2
+      - shell: bash
+        run: |
+          time python -c "import faulthandler,sys,runpy; faulthandler.dump_traceback_later(100, exit=True); sys.argv=['demo','out/vault','--home','out/home']; runpy.run_module('watchdog.gui.demo', run_name='__main__')" || true
+      - shell: bash
+        if: always()
+        run: pytest -q --timeout=100 -n auto --durations=15 tests/test_gui_jobs.py tests/test_ops_ingest.py tests/test_ops_misc.py tests/test_ops_projects.py tests/test_sample.py tests/test_diagnostics.py tests/test_preprocess.py tests/test_merge_entities.py

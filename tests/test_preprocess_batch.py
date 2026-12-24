@@ -818,7 +818,7 @@ def test_failed_and_skipped_excluded_only_directly_under_incoming(tmp_path):
         (incoming / sub).mkdir(parents=True)
         (incoming / sub / "x.pdf").write_bytes(b"")
     (incoming / "ok.pdf").write_bytes(b"")
-    names = sorted(str(f.relative_to(incoming)) for f in find_files([incoming]))
+    names = sorted(f.relative_to(incoming).as_posix() for f in find_files([incoming]))
     assert names == ["mine/failed/x.pdf", "ok.pdf"]
     assert [f.name for f in find_files([incoming / "failed"])] == ["x.pdf"]
 

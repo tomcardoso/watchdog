@@ -202,7 +202,8 @@ def test_a_stopped_job_that_exits_cleanly_is_cancelled_not_done(sink, fake_cli):
     """A job that stops on Ctrl+C with exit 0 must still show as stopped."""
     # On Windows, Stop is Ctrl+Break, taken the way `watchdog.worker` takes it.
     clean = ("import os, signal, time\n"
-             "if os.name == 'nt': signal.signal(signal.SIGBREAK, signal.default_int_handler)\ntry:\n    print('ready', flush=True)\n    time.sleep(30)\n"
+             "if os.name == 'nt': signal.signal(signal.SIGBREAK, signal.default_int_handler)\ntry:\n    print('ready', flush=True)\n"
+             "    for _ in range(300): time.sleep(0.1)\n"
              "except KeyboardInterrupt:\n    raise SystemExit(0)")
     started = _run(clean, label="c")
     deadline = time.time() + 10

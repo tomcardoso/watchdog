@@ -6,6 +6,7 @@ command-line tests when the command line was removed (D300)."""
 import json
 import os
 import sqlite3
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -594,6 +595,7 @@ def test_move_moves_files_when_src_exists(configured, capsys):
     assert "Moved" in REP.text
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows folders hold no such files")
 def test_move_reports_special_files_cleanly(configured, monkeypatch):
     """`shutil.move` falls back to `shutil.copytree` on a cross-filesystem move, which raises
     `shutil.Error` if the vault contains a non-regular file (FIFO, socket, device) it can't

@@ -4,6 +4,7 @@ summaries. Ported from the command-line tests when the command line was removed 
 
 import contextlib
 import json
+import sys
 
 import pytest
 
@@ -999,7 +1000,8 @@ def test_caffeinate_spawns_systemd_inhibit_on_linux_when_available(monkeypatch):
         return fake_proc
     monkeypatch.setattr(ing.subprocess, "Popen", fake_popen)
     killpg_calls = []
-    monkeypatch.setattr(ing.os, "killpg", lambda pid, sig: killpg_calls.append((pid, sig)))
+    monkeypatch.setattr(ing.os, "killpg", lambda pid, sig: killpg_calls.append((pid, sig)),
+                        raising=False)
 
     with ing._caffeinate():
         assert len(calls) == 1
@@ -1013,6 +1015,7 @@ def test_caffeinate_spawns_systemd_inhibit_on_linux_when_available(monkeypatch):
     assert not fake_proc.terminated   # cleanup goes through the process group, not proc.terminate()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux only, and Windows has no SIGKILL")
 def test_caffeinate_systemd_inhibit_sigkills_the_group_on_timeout(monkeypatch):
     """If the group doesn't die from SIGTERM in time, the SIGKILL fallback must also target the
     whole process group — not just `proc.kill()` on the `systemd-inhibit` process itself, which
@@ -1035,7 +1038,8 @@ def test_caffeinate_systemd_inhibit_sigkills_the_group_on_timeout(monkeypatch):
     fake_proc = _StuckFakeProc(pid=54321)
     monkeypatch.setattr(ing.subprocess, "Popen", lambda *a, **k: fake_proc)
     killpg_calls = []
-    monkeypatch.setattr(ing.os, "killpg", lambda pid, sig: killpg_calls.append((pid, sig)))
+    monkeypatch.setattr(ing.os, "killpg", lambda pid, sig: killpg_calls.append((pid, sig)),
+                        raising=False)
 
     with ing._caffeinate():
         pass
