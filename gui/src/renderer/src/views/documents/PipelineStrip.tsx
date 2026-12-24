@@ -6,7 +6,7 @@
 import { AlertTriangle, ChevronRight, Copy, FileWarning, Hourglass, Inbox, Laptop, Loader, RotateCw, Trash2, TriangleAlert, Workflow } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Badge, Button, Modal } from '@renderer/components/ui'
-import { documentFailure } from '@renderer/lib/failure'
+import { documentFailure, NOT_SAVED_GUIDE } from '@renderer/lib/failure'
 import { GuideLink } from '@renderer/components/GuideLink'
 import { fmtBytes, plural } from '@renderer/lib/format'
 import { runAction } from '@renderer/lib/jobs'
@@ -177,7 +177,7 @@ export function PipelineStrip({ pipeline }: { pipeline: PipelineState }) {
                 Their facts are kept but not yet in the investigation. Finishing merges duplicate entities, writes the notes and produces the briefing
                 {finalizing ? ` (${plural(finalizing.docs, 'document')}, ${plural(finalizing.entities, 'entity', 'entities')})` : ''}. It is safe to run more than once, and nothing is lost.
               </p>
-              {staged.length > 0 && <FileList rows={staged.map((q) => ({ key: q.sha, name: q.filename, why: q.page_count ? plural(q.page_count, 'page') : null }))} />}
+              {staged.length > 0 && <FileList rows={staged.map((q) => ({ key: q.sha, name: q.filename, why: !q.reason && q.page_count ? plural(q.page_count, 'page') : null, note: q.reason ? { text: `Could not be saved: ${q.reason}`, guide: NOT_SAVED_GUIDE, raw: q.reason } : undefined }))} />}
               <div className="pipe-actions"><Button size="sm" variant="primary" disabled={!engine.ready} onClick={() => openAdd()}>Finish them</Button></div>
             </div>
           )}

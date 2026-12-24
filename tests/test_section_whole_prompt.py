@@ -11,6 +11,7 @@ import pytest
 
 from watchdog import model_catalog, model_client as mc
 from watchdog.pipeline import harvest, ingest_setup, orchestrate, prompts, schemas, section
+from watchdog.vault_paths import processing_log
 
 # Page counts of the six corpus-v1 documents. The real page text lives in a benchmark chew that is
 # not in the repository, so these are stand-ins: dense legal/financial pages of 800 to 1,220 est
@@ -259,7 +260,7 @@ def test_flat_priced_models_section_exactly_as_before(tmp_path, model, backend):
 # ── the guard after each call ─────────────────────────────────────────────────────────────
 
 def _log_text(vault: Path) -> str:
-    log = orchestrate.processing_log(vault)
+    log = processing_log(vault)
     return log.read_text() if log.exists() else ""
 
 

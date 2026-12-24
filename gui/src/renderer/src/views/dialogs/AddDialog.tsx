@@ -16,7 +16,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Badge, Button, Callout, Empty, Field, Modal, Skeleton, Spinner, Switch } from '@renderer/components/ui'
 import { costLine, timeLine } from '@renderer/lib/costLine'
 import { GuideLink } from '@renderer/components/GuideLink'
-import { documentFailure, runFailure, type RunResult } from '@renderer/lib/failure'
+import { documentFailure, NOT_SAVED_GUIDE, runFailure, type RunResult } from '@renderer/lib/failure'
 import { basename, fmtCost, plural } from '@renderer/lib/format'
 import { showAddFlow, startJob, stopJob, waitForJob, waitingText } from '@renderer/lib/jobs'
 import { useEngineGate } from '@renderer/lib/engine'
@@ -1176,7 +1176,13 @@ function RunStep({ vault, job, done, autoNote, onHeld }: { vault: string; job?: 
               {spendingStop(job)} Nothing is lost.
             </Callout>
           )}
-          {!ok && job.state === 'failed' && !spendingStop(job) && (
+          {!ok && notSaved(job).length > 0 && (
+            <Callout tone="danger" title={`${plural(notSaved(job).length, 'document')} could not be saved`}>
+              <ul className="add-unsaved">{notSaved(job).map((d) => <li key={d.sha256}><b>{d.filename}</b>: {d.reason}</li>)}</ul>
+              {notSaved(job).length === 1 ? 'It is' : 'They are'} not in the investigation or the briefing. Run Add again to try once more. Anything already extracted is kept, and is not paid for twice. <GuideLink href={NOT_SAVED_GUIDE}>What to do</GuideLink>
+            </Callout>
+          )}
+          {!ok && job.state === 'failed' && !spendingStop(job) && notSaved(job).length === 0 && (
             <>
               <Callout
                 tone={job.exit_code === 2 ? 'warning' : 'danger'}
@@ -1204,6 +1210,12 @@ function RunStep({ vault, job, done, autoNote, onHeld }: { vault: string; job?: 
 function heldForLanguage(job: Job): number {
   const r = job.result as { held_for_language?: number } | null
   return r?.held_for_language ?? 0
+}
+
+/** Documents a run extracted and could not write (D506). */
+function notSaved(job: Job): { sha256: string; filename: string; reason: string }[] {
+  const r = job.result as { not_saved?: { sha256: string; filename: string; reason: string }[] } | null
+  return r?.not_saved ?? []
 }
 
 /** The spending-limit stop message a run's result carries (D324), or null. */

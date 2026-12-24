@@ -274,7 +274,9 @@ Models, efforts, concurrency and classification come from Settings or the run's 
 
 ## 5. Extraction (`dig`)
 
-**Code:** `pipeline/orchestrate.py`, `model_client.py`, `model_catalog.py` + `model_catalog.yaml`
+**Code:** `pipeline/orchestrate.py`, `pipeline/run_stop.py` (what a failure does to the rest of a run,
+the one rule direct and batch extraction both follow, D506), `pipeline/run_state.py` (the run's shared
+state and log), `model_client.py`, `model_catalog.py` + `model_catalog.yaml`
 (D142), `pipeline/prompts.py` + `prompts/*.md` (D28), `pipeline/schemas.py`,
 `pipeline/preflight.py`, `pipeline/postflight.py`.
 
@@ -658,7 +660,7 @@ rides on the registry's forward and reverse roles and on the relationship view's
 (`entity_facts` roles carry the extracted id as a seventh field), and shows as "target inferred
 from “…”" in entity notes and as inferred in the app.
 
-**Commit pass (`_commit_pending`, D126, D239).** Every staged extraction not yet in
+**Commit pass (`saving._commit_pending`, D126, D239).** Every staged extraction not yet in
 `documents.json` (plus any `force_shas`) is replayed through `write_vault.run` in sorted sha order,
 so the vault doesn't depend on completion order. `write_vault` canonicalizes entity types to a
 closed six-value vocabulary (D105), merges entities, writes entity and document notes, defangs
@@ -876,6 +878,7 @@ queries/ wiki/               session-written findings and threads
   queue/_kept/<sha>.json     a committed thin extraction's descriptor, for Retry extraction (D367)
   reasoning/<run>/NNNN-<task>.json  each model call's saved reasoning, stop reason and tokens, when `save_reasoning` is on or a benchmark runs (D368); named by the usage record's `reasoning_file`
   staging/<sha>/             chewed originals
+  pending-contradictions.json  conflicts found before a commit, until they are applied after it (D506)
   extracted/<sha>.json       staged, validated extractions, with the reading notes (D508); kept, and the source every entity note is rendered from (D280)
   text-positions/<sha>.json  OCR'd lines' boxes per scanned page or image, written by pre-processing and kept (D289); none for pages with their own text layer
   timeline/                  raw and canonical NDJSON events
@@ -1618,7 +1621,10 @@ noted as such.
 - **I23 — Nothing of the reporter's is lost to a write.** A file in an investigation is replaced
   whole or not at all. A record file that can't be read is never written over. An original is moved
   once and never replaced. A name too long for the disk is cut (`file_names.py`, D504), and an entity
-  note that can't be written waits for the next commit without stopping the others. Text the reporter typed anywhere in a generated note below its
-  frontmatter survives a rewrite, and the app never saves over a change it has not shown them.
-  An original waiting to be saved always has a record that leads to it, and no path outside the
-  investigation is followed to one. *History: D241, D451, D452, D453, D454, D503.* Guarded by `tests/test_file_safety.py` and `tests/test_originals.py`.
+  note that can't be written waits for the next commit without stopping the others. Text the reporter
+  typed anywhere in a generated note below its frontmatter survives a rewrite, and the app never
+  saves over a change it has not shown them. An original waiting to be saved always has a record that
+  leads to it, and no path outside the investigation is followed to one. A document that can't be
+  saved is reported as failed, with its extraction kept, and what reconciliation found is on disk
+  until it is applied (D506). *History: D241, D451, D452, D453, D454, D503, D504, D506.* Guarded by
+  `tests/test_file_safety.py`, `tests/test_originals.py` and `tests/test_failed_saves.py`.
