@@ -357,7 +357,7 @@ BRIEFING = _obj(
     ["headline", "account", "changes", "story_ideas", "not_shown", "next_steps"],
 )
 
-# The story so far (D506): where the whole investigation stands. Code links and checks the
+# The story so far (D507): where the whole investigation stands. Code links and checks the
 # citations; the headings are kept so the next version can keep them.
 STORY = _obj(
     {"headline": {"type": "string"},
@@ -370,7 +370,7 @@ STORY = _obj(
     ["headline", "summary", "matters", "disputed", "missing", "story_ideas"],
 )
 
-# One group of a batch too large to brief in one call (D505): notes for the briefing to be
+# One group of a batch too large to brief in one call (D506): notes for the briefing to be
 # written from, with the facts' citations.
 BRIEFING_GROUP = _obj(
     {"notes": {"type": "array", "items": {"type": "string"},
@@ -378,7 +378,7 @@ BRIEFING_GROUP = _obj(
     ["notes"],
 )
 
-# Whether passages found in the full text answer something the briefing says is missing (D505).
+# Whether passages found in the full text answer something the briefing says is missing (D506).
 # Code checks that the passage is one the statement was shown and holds the answer's figures.
 GAP_CHECK = _obj(
     {"answers": {"type": "array", "items": _obj(

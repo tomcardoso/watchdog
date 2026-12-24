@@ -166,7 +166,7 @@ def test_the_recheck_in_the_sample_answers_from_the_story(added):
 
 
 def test_the_story_so_far_in_the_sample(added):
-    """D506: the run rewrites it with the new documents, and it can be written on request."""
+    """D507: the run rewrites it with the new documents, and it can be written on request."""
     from tests.gui_support import call
     vault = added["vault"]
     s = call("vault.summary", vault=str(vault))["story"]

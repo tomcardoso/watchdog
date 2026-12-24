@@ -498,7 +498,7 @@ _POST_PER_OUTPUT_TOKEN = (3.0, 5.0)
 # chars/4 of the prompts the small passes send whatever the batch (relationship labels, timeline,
 # dates, role targets, fact tags, request sources): about 3,000 on each of the sample's runs.
 _SMALL_PASSES_EST = 3_000
-# The passages shown to the gap check (D505): up to six statements, five pages of 700 characters each.
+# The passages shown to the gap check (D506): up to six statements, five pages of 700 characters each.
 _GAP_PAGES_EST = 5_000
 
 
@@ -692,7 +692,7 @@ def run_cost_estimate(vault: Path, queue_files: list[dict], backend: str | None,
         fixed = _post_fixed_est() * model_client.tokenizer_ratio(post_model, post_backend, vault)
         post_low = fixed + output * _POST_PER_OUTPUT_TOKEN[0]
         post_high = fixed + output * _POST_PER_OUTPUT_TOKEN[1]
-    # The first run to write the story so far (D506) sends what no earlier run here did.
+    # The first run to write the story so far (D507) sends what no earlier run here did.
     from watchdog.pipeline import story
     if _registry_counts(vault)["documents"] and story.load(vault) is None:
         ratio = model_client.tokenizer_ratio(post_model, post_backend, vault)
