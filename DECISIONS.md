@@ -620,6 +620,14 @@ No migration: a record saved under a longer name keeps it, and an extraction sta
 
 Tradeoff: an entity stored under a name of more than 150 bytes and met again under the cut one is joined by its name, not its id.
 
+### D505 — A release carries the exact library versions it was tested with
+
+*2026-12-24.* The app used to work out library versions on each reporter's computer, so a new install got whatever was newest that day. On 17 December PyTorch 2.16 removed a function GLiNER needs, and every install lost name detection without saying so, until a new GLiNER on 24 December happened to fix it. Each installer now carries a list for its platform with one version of every library and the hashes of its files (`gui/engine-versions/`), and installs nothing else; the Reading check builds that engine on all four platforms and reads a PDF, a scan, a Word file and a recording before the list is merged. The lists skip versions less than a week old, except Anthropic's libraries and PyTorch. Setup also loads each library, not only its files, and says which one is broken.
+
+An Intel Mac gets its own, older set: PyTorch's last build for it needs NumPy 1, and the newest GLiNER and OpenCV don't run on that. macOS 13 on Apple silicon has no ready-made build of the document reader, so it keeps the old way.
+
+Tradeoff: a fix to a library, security ones included, reaches reporters only with a Watchdog release, so the lists have to be updated for each one. An update that changes the lists downloads more than the app itself. No migration: nothing in an investigation changes.
+
 ### D506 — A conversation can be about one page, and knows what was added when
 
 *2026-12-24.* A reporter's first question after a batch was "what's in the ones I just added?", and nothing led to it: Claude had no date added, no summaries in its document list, and had to work back from a briefing. `find_documents` now gives both, and lists a briefing's batch (read from the page's own list of documents, else from the days they were added). A question asked from a briefing, a document or an entity carries that page in its first words, `About “title” (path): `, rather than in a hidden field, so the saved conversation, the resumed one and Claude all read the same thing. The document button no longer sends "What does this show?" by itself: the document's summary answers that for nothing.

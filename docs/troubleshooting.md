@@ -13,13 +13,17 @@ You can also repair from inside the app: **Settings → Setup → Repair or rein
 
 ## The engine installation stops or fails
 
-Setup, or a repair, shows **The installation did not finish** with the reason. The usual cause is the connection: a VPN, a firewall or a flaky network can block the downloads. Another is running out of disk space; setup needs about 7 GB free, and the engine's own update after an app update about 1 GB.
+Setup, or a repair, shows **The installation did not finish** with the reason. The usual cause is the connection: a VPN, a firewall or a flaky network can block the downloads. Another is running out of disk space; setup needs about 7 GB free, and the engine's own update after an app update about 1 GB, or 3 GB when the new version also brings newer libraries.
 
 Choose **Try again**. Whatever was already downloaded is kept, and installation resumes where it stopped. **Start over** begins from scratch. **Show details** displays the installer's log, which is worth copying into an issue if the problem persists.
 
 If setup finishes with **Some optional pieces could not be downloaded**, Watchdog still works. It fetches each missing piece the first time it is needed. To try again now, open **Settings → Setup** and choose **Download missing models**. The card stays on **Settings → Setup**, with **Show details** for the log, until you try again.
 
+If it finishes with **Some pieces don’t work on this computer**, they were downloaded but would not start, and the message says what you lose without each one. **Repair or reinstall the engine** in **Settings → Setup** may fix it. If the message comes back, please [report it](https://github.com/tomcardoso/watchdog/issues) with the text under **Show details**.
+
 On a work network that inspects secure connections, a download can fail with a certificate message such as "self-signed certificate in certificate chain". Watchdog trusts the certificates your computer already trusts, so this usually means the network's certificate is not installed on the computer. Ask whoever manages the network to install it, or try another network.
+
+If the message says a download does not match the version list, a library arrived altered or damaged, and Watchdog stopped rather than install it. Try again; if it happens twice, try another network, and report it.
 
 If the message says the app cannot install the engine because the installer files are missing, download the app again from the [releases page](https://github.com/tomcardoso/watchdog/releases/latest).
 
