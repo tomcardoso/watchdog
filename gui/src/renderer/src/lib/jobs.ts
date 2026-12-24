@@ -47,7 +47,7 @@ export function waitingText(job: Job | undefined): string | null {
   if (!w) return null
   const other = w.vault ? investigationName(w.vault) : null
   if (w.reason === 'subscription') return other ? `Waiting for ${other}: runs on a Claude subscription share its limit` : 'Waiting for another investigation: runs on a Claude subscription share its limit'
-  return other ? `Waiting for pre-processing in ${other} to finish` : 'Waiting for another investigation to finish pre-processing'
+  return other ? `Waiting for the files in ${other} to be read` : 'Waiting for another investigation to finish reading its files'
 }
 
 /** Whether a job is running in investigation `vault`: screens showing run state poll faster then. */

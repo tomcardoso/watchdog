@@ -1,28 +1,25 @@
-// Maintenance: every maintenance step as a card — what it does, its options,
-// and a Run button. Anything that sends text to a model goes through the public-records gate.
+// Maintenance: the few things a reporter may need to do by hand, as cards, and the single stages of a
+// run with the troubleshooting tools in a closed Advanced section (D526). Anything that sends text to
+// a model goes through the public-records gate.
 
 import {
   BarChart3,
-  BookOpen,
   ChevronRight,
-  Cpu,
   Download,
   FolderOpen,
   Gauge,
   Hammer,
   LifeBuoy,
-  Link2,
-  ListChecks,
   Network,
   Play,
+  ListChecks,
   RefreshCcw,
-  RefreshCw,
-  Coins,
+  RotateCw,
   ScanSearch,
   ScanText,
   Sparkles,
   Telescope,
-  Undo2
+  Wrench
 } from 'lucide-react'
 import { LucideIcon } from 'lucide-react'
 import { ReactNode, useState } from 'react'
@@ -159,7 +156,7 @@ function ChewCard({ incoming }: { incoming: number | null }) {
   return (
     <MCard
       icon={ScanText}
-      title="Pre-processing"
+      title="Read the files"
       note={incoming ? <Badge tone="accent">{plural(incoming, 'file')} waiting</Badge> : undefined}
       options={
         <>
@@ -175,10 +172,10 @@ function ChewCard({ incoming }: { incoming: number | null }) {
             const o: RunOptions = {}
             if (workers) o.chew_workers = Number(workers)
             if (chunks) o.chunk_workers = Number(chunks)
-            await launch('chew', o, 'Pre-processing')
+            await launch('chew', o, 'Read the files')
           }}
         >
-          Run pre-processing
+          Read the files
         </Button>
       }
     >
@@ -207,7 +204,7 @@ function DigCard({ queued, models }: { queued: number | null; models: ReturnType
   return (
     <MCard
       icon={Hammer}
-      title="Processing"
+      title="Extract the facts"
       note={queued ? <Badge tone="accent">{plural(queued, 'document')} queued</Badge> : undefined}
       options={
         <>
@@ -229,16 +226,16 @@ function DigCard({ queued, models }: { queued: number | null; models: ReturnType
               ]}
             />
           </Row>
-          <Row label="Re-extract (--force)" hint="Extract again even where a saved extraction exists. Costs full price for every queued document.">
-            <Switch checked={force} onChange={setForce} label="Force" />
+          <Row label="Extract again" hint="Extract again even where a saved extraction exists. Costs full price for every queued document.">
+            <Switch checked={force} onChange={setForce} label="Extract again" />
           </Row>
         </>
       }
       footer={
         <div className="col" style={{ gap: 10, width: '100%' }}>
           <div className="row wrap" style={{ gap: 8 }}>
-            <Button icon={Play} variant="primary" size="sm" loading={gate.busy} onClick={() => void gate.request({ op: 'dig', params: build(), label: 'Processing', options: build() }).catch(() => undefined)}>
-              Run processing…
+            <Button icon={Play} variant="primary" size="sm" loading={gate.busy} onClick={() => void gate.request({ op: 'dig', params: build(), label: 'Extract the facts', options: build() }).catch(() => undefined)}>
+              Extract the facts…
             </Button>
             <Button icon={Gauge} size="sm" loading={e.busy === 'one'} onClick={() => void e.run(false)}>
               Estimate
@@ -251,7 +248,7 @@ function DigCard({ queued, models }: { queued: number | null; models: ReturnType
         </div>
       }
     >
-      Reads the queue and extracts facts, entities and dates from each document with a model, then stages the result. It sends the extracted text of every queued document to a cloud model, so it asks you to confirm the documents are public records first. Nothing is added to the investigation until post-processing finishes the batch.
+      Reads the queue and extracts facts, entities and dates from each document with a model, then stages the result. It sends the extracted text of every queued document to a cloud model, so it asks you to confirm the documents are public records first. Nothing is added to the investigation until the batch is finished.
       {gate.modal}
     </MCard>
   )
@@ -283,20 +280,20 @@ function BarkCard({ pending, models }: { pending: { docs: number; entities: numb
   return (
     <MCard
       icon={Sparkles}
-      title="Post-processing"
+      title="Finish the batch"
       note={pending ? <Badge tone="warning">{plural(pending.docs, 'document')} to finish</Badge> : undefined}
       options={
         <>
-          <Row label="Finalizer model" hint="Used for every finishing step unless overridden below.">
+          <Row label="Finishing model" hint="Used for every finishing step unless overridden below.">
             <ModelPicker compact value={model} onChange={setModel} models={models} emptyLabel="Use the setting" />
           </Row>
-          <Row label="Finalizer effort">
+          <Row label="Finishing effort">
             <EffortSelect value={effort} onChange={setEffort} />
           </Row>
           <div className="act-sub">Different model for one step</div>
           {BARK_STAGES.map(([k, label, hint]) => (
             <Row key={k} label={label} hint={hint}>
-              <ModelPicker compact value={stage[k] ?? ''} onChange={(v) => setStage({ ...stage, [k]: v })} models={models} emptyLabel="Same as finalizer" />
+              <ModelPicker compact value={stage[k] ?? ''} onChange={(v) => setStage({ ...stage, [k]: v })} models={models} emptyLabel="Same as above" />
             </Row>
           ))}
           <Row label="Skip the briefing" hint="Finishes everything else but makes no briefing call. The log entry is skipped too.">
@@ -307,8 +304,8 @@ function BarkCard({ pending, models }: { pending: { docs: number; entities: numb
       footer={
         <div className="col" style={{ gap: 10, width: '100%' }}>
           <div className="row wrap" style={{ gap: 8 }}>
-            <Button icon={Play} variant="primary" size="sm" onClick={() => void launch('bark', build(), 'Post-processing')}>
-              Run post-processing
+            <Button icon={Play} variant="primary" size="sm" onClick={() => void launch('bark', build(), 'Finish the batch')}>
+              Finish the batch
             </Button>
             <Button icon={Gauge} size="sm" loading={e.busy === 'one'} onClick={() => void e.run(false)}>
               Estimate
@@ -321,39 +318,7 @@ function BarkCard({ pending, models }: { pending: { docs: number; entities: numb
         </div>
       }
     >
-      Finishes a batch that processing staged, or one an interruption left half-done: merges duplicate entities, flags contradictions between documents, writes entity summaries, reconciles the timeline and writes the briefing. Documents are added to the investigation at the start of this step. Safe to run again if it stops partway.
-    </MCard>
-  )
-}
-
-function SimpleCard({ icon, title, text, label, onRun, tone }: { icon: LucideIcon; title: string; text: ReactNode; label: string; onRun: () => Promise<void>; tone?: ReactNode }) {
-  const [busy, setBusy] = useState(false)
-  return (
-    <MCard
-      icon={icon}
-      title={title}
-      note={tone}
-      footer={
-        <Button
-          icon={Play}
-          size="sm"
-          loading={busy}
-          onClick={async () => {
-            setBusy(true)
-            try {
-              await onRun()
-            } catch (e) {
-              toast({ kind: 'error', title: `${title} did not finish`, body: errorMessage(e) })
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          {label}
-        </Button>
-      }
-    >
-      {text}
+      Finishes a batch that was extracted but not added, or one an interruption left half-done: merges duplicate entities, flags contradictions between documents, writes entity summaries, reconciles the timeline and writes the briefing. Documents are added to the investigation at the start of this step. Safe to run again if it stops partway.
     </MCard>
   )
 }
@@ -364,12 +329,12 @@ function ExportCard() {
   const [format, setFormat] = useState<'csv' | 'cypher'>('csv')
   const dir = lastExportFolder(jobs, project.path)
   const go = async (output: string | null) => {
-    await launch('export', { format, output }, 'Export graph')
+    await launch('export', { format, output }, 'Export the network')
   }
   return (
     <MCard
       icon={Network}
-      title="Export the graph"
+      title="Export the network for Neo4j or Gephi"
       options={
         <Row label="Format" hint={format === 'csv' ? 'nodes.csv and relationships.csv, for Neo4j import or Gephi.' : 'One graph.cypher of MERGE statements. Needs Neo4j 4.4 or later.'}>
           <Segmented value={format} onChange={setFormat} options={[{ value: 'csv', label: 'CSV' }, { value: 'cypher', label: 'Cypher' }]} />
@@ -381,7 +346,7 @@ function ExportCard() {
             icon={FolderOpen}
             size="sm"
             onClick={async () => {
-              const out = await window.watchdog.dialog.openFolder({ title: 'Export the graph to…', grant: 'export destination' })
+              const out = await window.watchdog.dialog.openFolder({ title: 'Export the network to…', grant: 'export destination' })
               if (out) await go(out)
             }}
           >
@@ -398,7 +363,7 @@ function ExportCard() {
         </div>
       }
     >
-      Writes the entity and relationship graph for network-analysis tools. It reads Watchdog's records only, with no model call. Only relationships stated in the documents are exported; edges to entities that were never profiled are dropped so the import stays valid. Wordings grouped as one relationship share its label, with each document's own wording kept beside it.
+      Writes every entity and relationship to files that network-analysis tools can open, for anyone who wants to work on the network outside Watchdog. It reads Watchdog's records only, with no model call. Only relationships stated in the documents are exported; edges to entities that were never profiled are dropped so the import stays valid. Wordings grouped as one relationship share its label, with each document's own wording kept beside it.
     </MCard>
   )
 }
@@ -575,7 +540,7 @@ function ReasoningCard() {
           <Button size="sm" icon={FolderOpen} disabled={!chosen} onClick={() => void save()}>Save a run’s reasoning…</Button>
           {zip && <Button size="sm" variant="ghost" icon={Download} onClick={() => window.watchdog.shell.showItemInFolder(zip)}>Show in folder</Button>}
           <Button size="sm" variant="ghost" disabled={!runs.length} onClick={() => setConfirmClear(true)}>Clear saved reasoning</Button>
-          {!q.data?.enabled && <Button size="sm" variant="ghost" onClick={() => navigate({ view: 'settings', tab: 'troubleshooting' })}>Turn on in Settings</Button>}
+          {!q.data?.enabled && <Button size="sm" variant="ghost" onClick={() => navigate({ view: 'settings', tab: 'advanced' })}>Turn on in Settings</Button>}
         </div>
       }
       options={
@@ -588,7 +553,7 @@ function ReasoningCard() {
         ) : undefined
       }
     >
-      To help diagnose a problem, turn on Save model reasoning in Settings → Troubleshooting, add or retry the documents that show it, then save that run’s reasoning here and send the file to whoever is helping you. The reasoning can restate what your documents say: send it only to someone you would show them to, never to a public issue.
+      To help diagnose a problem, turn on Save model reasoning in Settings → Advanced, add or retry the documents that show it, then save that run’s reasoning here and send the file to whoever is helping you. The reasoning can restate what your documents say: send it only to someone you would show them to, never to a public issue.
       {runs.length > 0 ? ` ${plural(runs.length, 'run')} saved, ${fmtBytes(total)}.` : ' Nothing is saved yet.'}
       <Modal
         open={confirmClear}
@@ -609,86 +574,42 @@ function ReasoningCard() {
   )
 }
 
-/** The cards that need the full engine: every control inside is disabled until setup has
- * finished (D272). `display: contents` keeps the grid layout untouched. */
-// Every fact citation in saved answers, threads, briefings and the story so far, checked
-// against the stored facts (D283). Read-only: pages are never changed.
-function CitationsCard() {
+/** Damaged or missing files, in one place (D526): a check that changes nothing, over the records
+ * (watchdog/health.py) and every citation (D283), and a repair that writes again what can be. */
+function RepairCard() {
   const vault = useApp((s) => s.project?.path) ?? ''
-  const [report, setReport] = useState<CitationReport | null>(null)
+  const ready = useEngineGate().ready
+  const [records, setRecords] = useState<RecordsReport | null>(null)
+  const [cites, setCites] = useState<CitationReport | null>(null)
   const [busy, setBusy] = useState(false)
   const run = async () => {
     setBusy(true)
     try {
-      setReport(await call('vault.checkCitations', { vault }))
+      const [r, c] = await Promise.all([call('vault.checkRecords', { vault }), call('vault.checkCitations', { vault })])
+      setRecords(r)
+      setCites(c)
     } catch (e) {
-      toast({ kind: 'error', title: 'Could not check citations', body: errorMessage(e) })
+      toast({ kind: 'error', title: 'Could not check the investigation', body: errorMessage(e) })
     } finally {
       setBusy(false)
     }
   }
-  const flagged = (report?.pages ?? []).filter((p) => p.not_found || p.disputed)
+  const n = (records?.problems.length ?? 0) + (cites?.not_found ? 1 : 0)
+  const flagged = (cites?.pages ?? []).filter((p) => p.not_found || p.disputed)
   const open = (path: string) => navigate(path.startsWith('briefings/') ? { view: 'briefings', path } : { view: 'note', path })
   return (
     <MCard
-      icon={Link2}
-      title="Check citations"
-      note={report ? <Badge tone={report.not_found ? 'danger' : undefined}>{report.not_found ? plural(report.not_found, 'source not found', 'sources not found') : 'All found'}</Badge> : undefined}
+      icon={Wrench}
+      title="Repair this investigation"
+      note={records ? <Badge tone={n ? 'warning' : undefined}>{n ? plural(n, 'kind of problem', 'kinds of problem') : 'Nothing damaged'}</Badge> : undefined}
       footer={
         <div className="act-cite-foot">
-          <Button size="sm" loading={busy} onClick={() => void run()}>Check now</Button>
-          {report && (
+          {records && cites && (
             <div className="act-cite-result">
               <div>
-                {plural(report.citations, 'citation')} in {plural(report.checked, 'page')}: {report.found} found, {report.not_found} not found, {report.disputed} on disputed facts.
+                Checked {plural(records.checked.documents, 'document')}, {plural(records.checked.entities, 'entity', 'entities')}, {plural(records.checked.saved_pages, 'saved page')} and {plural(cites.citations, 'citation')}.
               </div>
-              {flagged.map((p) => (
-                <button key={p.path} className="srch-link" onClick={() => open(p.path)}>
-                  {p.path}
-                  {p.not_found ? ` · ${p.not_found} not found` : ''}
-                  {p.disputed ? ` · ${p.disputed} disputed` : ''}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      }
-    >
-      Checks that every fact a saved answer, thread or briefing cites still exists, and lists citations of facts you marked Disputed. Text written by Claude may also contain uncited narrative; that is not flagged. Nothing is changed, and no model is used.
-    </MCard>
-  )
-}
-
-// The integrity check (watchdog/health.py), which used to need a conversation to run (D509).
-function RecordsCard() {
-  const vault = useApp((s) => s.project?.path) ?? ''
-  const [report, setReport] = useState<RecordsReport | null>(null)
-  const [busy, setBusy] = useState(false)
-  const run = async () => {
-    setBusy(true)
-    try {
-      setReport(await call('vault.checkRecords', { vault }))
-    } catch (e) {
-      toast({ kind: 'error', title: 'Could not check the records', body: errorMessage(e) })
-    } finally {
-      setBusy(false)
-    }
-  }
-  const n = report?.problems.length ?? 0
-  return (
-    <MCard
-      icon={ListChecks}
-      title="Check the records"
-      note={report ? <Badge tone={n ? 'warning' : undefined}>{n ? plural(n, 'kind of problem', 'kinds of problem') : 'Nothing damaged'}</Badge> : undefined}
-      footer={
-        <div className="act-cite-foot">
-          <Button size="sm" loading={busy} onClick={() => void run()}>Check now</Button>
-          {report && (
-            <div className="act-cite-result">
-              <div>
-                Checked {plural(report.checked.documents, 'document')}, {plural(report.checked.entities, 'entity', 'entities')} and {plural(report.checked.saved_pages, 'saved page')}.
-              </div>
-              {report.problems.map((p) => (
+              {records.problems.map((p) => (
                 <div key={p.kind}>
                   <div style={{ fontWeight: 600 }}>{p.title} ({p.count})</div>
                   <div className="muted">{p.fix}</div>
@@ -696,12 +617,46 @@ function RecordsCard() {
                   {p.count > p.examples.length && <div className="faint">and {p.count - p.examples.length} more</div>}
                 </div>
               ))}
+              {flagged.length > 0 && (
+                <div>
+                  <div style={{ fontWeight: 600 }}>Citations to look at ({cites.not_found + cites.disputed})</div>
+                  <div className="muted">Open the page and check the sentence. Repairing does not change these.</div>
+                </div>
+              )}
+              {flagged.map((p) => (
+                <button key={p.path} className="act-link" onClick={() => open(p.path)}>
+                  {p.path}
+                  {p.not_found ? ` · ${plural(p.not_found, 'source')} not found` : ''}
+                  {p.disputed ? ` · ${plural(p.disputed, 'disputed fact')}` : ''}
+                </button>
+              ))}
             </div>
           )}
+          <div className="row wrap" style={{ gap: 8 }}>
+            <Button size="sm" icon={ListChecks} loading={busy} onClick={() => void run()}>Check for problems</Button>
+            <Button size="sm" icon={Play} disabled={!ready} onClick={() => void launch('repair-investigation', {}, 'Repair this investigation')}>Repair</Button>
+          </div>
         </div>
       }
     >
-      Compares every record, note and link in the investigation: notes that are missing or that nothing accounts for, links that lead nowhere, and lists that disagree with the records. Nothing is changed, and no model is used.
+      For a note or page that was deleted or edited by mistake, or a search that seems incomplete. The check looks for missing notes, links that lead nowhere and citations whose fact is gone, and changes nothing. Repair writes the notes, the timeline and the search index again from Watchdog’s records, and keeps your own Notes sections. Neither uses an AI model. Repairing a large investigation can take several minutes.
+    </MCard>
+  )
+}
+
+function RetryCard({ failed }: { failed: number | null }) {
+  return (
+    <MCard
+      icon={RotateCw}
+      title="Retry failed documents"
+      note={failed === null ? undefined : <Badge tone={failed ? 'danger' : undefined}>{failed ? plural(failed, 'failed document') : 'None failed'}</Badge>}
+      footer={
+        <Button size="sm" icon={Play} disabled={!failed} onClick={() => window.dispatchEvent(new CustomEvent('wd:add', { detail: { retry: true } }))}>
+          Retry…
+        </Button>
+      }
+    >
+      Reads documents again whose extraction failed. A failure with a temporary cause, such as a rate limit, is worth retrying; a document that keeps failing may need a different model, which you can choose before it starts. You see the cost first.
     </MCard>
   )
 }
@@ -752,6 +707,8 @@ function MigrateCard() {
   )
 }
 
+/** The cards that need the full engine: every control inside is disabled until setup has
+ * finished (D272). `display: contents` keeps the grid layout untouched. */
 function Gated({ children }: { children: ReactNode }) {
   const ready = useEngineGate().ready
   return (
@@ -766,99 +723,39 @@ export default function MaintenancePanel() {
   const models = useModels()
   const pipeline = useRpc('vault.pipeline', { vault: project.path })
   const p = pipeline.data
+  const [advanced, setAdvanced] = useState(false)
   return (
     <div className="col" style={{ gap: 16 }}>
-      <div className="act-intro">
-        These are the steps <span className="mono">Add documents</span> runs for you, plus repairs. Reach for them to run one step at a time, to check an extraction before it is added to the investigation, or to fix something that stopped.
-      </div>
+      <div className="act-intro">Watchdog looks after itself as you add documents. These are for when something failed, or for an investigation made with an earlier version.</div>
       <EngineWait />
       <div className="act-mgrid">
         <Gated>
-          <ChewCard incoming={p?.incoming.length ?? null} />
-          <DigCard queued={p?.queued.length ?? null} models={models} />
-          <BarkCard pending={p?.pending_finalization ?? null} models={models} />
-        </Gated>
-        <Gated>
-        <SimpleCard
-          icon={Undo2}
-          title="Requeue failed documents"
-          tone={p ? <Badge tone={p.failed.length ? 'danger' : undefined}>{plural(p.failed.length, 'failed document')}</Badge> : undefined}
-          text="Moves documents that failed extraction back into the queue without running them, so a later extraction run tries them again. A failure from a temporary cause, such as a rate limit, is worth retrying; one that fails repeatedly may need a different model."
-          label="Requeue"
-          onRun={async () => {
-            const { requeued: n } = await runAction<{ requeued: number }>('requeue', {})
-            toast(n ? { kind: 'success', title: 'Moved back into the queue', body: `${plural(n, 'document')}. Run Add documents to extract them again.` } : { kind: 'info', title: 'No failed documents to requeue' })
-            invalidate('vault.', 'projects.', 'ingest.')
-          }}
-        />
-        </Gated>
-        <SimpleCard
-          icon={Telescope}
-          title="Lead sweep"
-          text="Runs the full lead sweep, a deterministic pass over the entity graph with no model call: entities named but never profiled, recurring entities with no relationships, entities carrying unresolved contradictions, and relationships the model inferred. Step through them in Review."
-          label="Run lead sweep"
-          onRun={() => launch('lead-sweep', {}, 'Lead sweep')}
-        />
-        <SimpleCard
-          icon={RefreshCw}
-          title="Rebuild the timeline"
-          text="Writes the timeline page that Ask Claude reads again from the saved events. No model call. Useful if the page was deleted or edited by mistake: nothing is lost, because the events are stored separately."
-          label="Rebuild timeline"
-          onRun={() => launch('rebuild-timeline', {}, 'Rebuild timeline')}
-        />
-        <Gated>
-        <SimpleCard
-          icon={ScanText}
-          title="Rebuild notes"
-          text="Rewrites every entity and document note from Watchdog’s records: each document's facts, the entity summaries and the record of merges and contradictions. No model call, no tokens. Use it if a note was deleted or edited by mistake. Your own Notes sections are kept as they are."
-          label="Rebuild notes"
-          onRun={async () => {
-            await launch('rebuild-notes', {}, 'Rebuild notes')
-          }}
-        />
-        </Gated>
-        <RecordsCard />
-        <CitationsCard />
-        <Gated>
+          <MigrateCard />
+          <RetryCard failed={p?.failed.length ?? null} />
           <RecheckCard />
         </Gated>
-        <Gated>
-          <MigrateCard />
-        </Gated>
-        <Gated>
-        <SimpleCard
-          icon={Cpu}
-          title="Rebuild the search index"
-          text="Rebuilds the semantic and full-text indexes from what Watchdog has already read: no OCR, no model calls, no tokens. Run it after changing the embedding model in Settings, since vectors from two models cannot be mixed, or after merging entities."
-          label="Reindex"
-          onRun={() => launch('reindex', {}, 'Reindex')}
-        />
-        </Gated>
-        <MCard
-          icon={Coins}
-          title="Usage"
-          footer={<Button size="sm" onClick={() => navigate({ view: 'activity', tab: 'usage' })}>Open Usage</Button>}
-        >
-          Tokens, cost and timing for each processing run, by stage. It only reads what was recorded, so it is free to look.
-        </MCard>
         <ExportCard />
-        <TroubleshootingCard />
-        <ReasoningCard />
-        <SimpleCard
-          icon={BookOpen}
-          title="Refresh Claude setup"
-          text={
-            <>
-              Updates this investigation’s shortcuts, Claude instructions and Claude settings. Watchdog does this by itself whenever a conversation starts; use it to do it now. Anything you added to Claude’s instructions yourself is kept. Record skills are global and never need this.
-            </>
-          }
-          label="Refresh now"
-          onRun={async () => {
-            await runAction('refresh-claude-setup', {})
-            toast({ kind: 'success', title: 'Claude setup updated', body: 'The shortcuts, instructions and settings match this version of Watchdog.' })
-          }}
-        />
+        <RepairCard />
       </div>
+      <button className="act-disclose" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+        <ChevronRight /> Advanced
+      </button>
+      {advanced && (
+        <>
+          <div className="act-intro">
+            The three stages of <strong>Add documents</strong>, one at a time, for checking an extraction before it is added to the investigation. Below them, what to send when you report a problem.
+          </div>
+          <div className="act-mgrid">
+            <Gated>
+              <ChewCard incoming={p?.incoming.length ?? null} />
+              <DigCard queued={p?.queued.length ?? null} models={models} />
+              <BarkCard pending={p?.pending_finalization ?? null} models={models} />
+            </Gated>
+            <TroubleshootingCard />
+            <ReasoningCard />
+          </div>
+        </>
+      )}
     </div>
   )
 }

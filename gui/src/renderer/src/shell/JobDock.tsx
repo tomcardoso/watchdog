@@ -11,10 +11,10 @@ import { useApp } from '@renderer/lib/store'
 import type { Job } from '@shared/api'
 
 export const STAGE_LABELS: Record<string, string> = {
-  chew: 'Pre-processing (on this computer)',
+  chew: 'Reading the files (on this computer)',
   model: 'Downloading a local model',
-  extract: 'Processing (model extraction)',
-  dig: 'Processing (model extraction)',
+  extract: 'Extracting the facts',
+  dig: 'Extracting the facts',
   fold: 'Merging exact duplicates',
   reconcile: 'Reconciling entities',
   dates: 'Reading dates',
@@ -23,6 +23,7 @@ export const STAGE_LABELS: Record<string, string> = {
   recheck: 'Re-checking contradictions',
   migrate: 'Bringing the investigation up to date',
   'rebuild-notes': 'Rebuilding notes',
+  reindex: 'Rebuilding the search index',
   'repair-records': 'Repairing records',
   'fact-tags': 'Matching fact tags',
   'role-targets': 'Matching relationship targets',

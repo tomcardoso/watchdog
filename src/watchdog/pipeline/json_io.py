@@ -23,7 +23,7 @@ class RecordsDamaged(RuntimeError):
     def __init__(self, path: Path):
         self.path = Path(path)
         super().__init__(f"One of this investigation's record files is damaged: {self.path.name}. "
-                         "Nothing was written over it. Choose Check vaults on the list of "
+                         "Nothing was written over it. Choose Check investigations on the list of "
                          "investigations, or under Settings, to repair it.")
 
 

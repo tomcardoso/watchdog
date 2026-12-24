@@ -456,7 +456,7 @@ function HereResults({ submitted, query, terms, full, sel, idx, setSel, recent, 
       )}
       {d.index_empty && !d.semantic_pending && (
         <div className="faint srch-hint" style={{ marginTop: -14 }}>
-          Only exact matches are shown, because this investigation has no search index yet for finding passages by meaning. Rebuild the search index, in Activity under Maintenance, builds one on this computer with no model calls.
+          Only exact matches are shown, because this investigation has no search index yet for finding passages by meaning. Repair this investigation, in Activity under Maintenance, builds one on this computer with no model calls.
         </div>
       )}
       {d.semantic_pending && (
@@ -817,7 +817,7 @@ function EverywhereList({ data, terms, query }: { data: EverywhereResult; terms:
       )}
       {data.skipped.length > 0 && (
         <Callout tone="warning" title={`${plural(data.skipped.length, 'investigation')} skipped`}>
-          {data.skipped.map((s) => `${s.slug}: ${s.reason}`).join(' · ')}. Use Check vaults under Settings to repair a broken folder path.
+          {data.skipped.map((s) => `${s.slug}: ${s.reason}`).join(' · ')}. Use Check investigations under Settings to repair a broken folder path.
         </Callout>
       )}
     </div>
@@ -942,7 +942,7 @@ function BatchMode() {
               </div>
               {counts.unchecked > 0 && (
                 <Callout tone="warning" title={`${plural(counts.unchecked, 'name')} not checked`}>
-                  The exact-match search failed for these, so they were not compared with the document text. Rebuild the search index under Activity → Maintenance (open the investigation first) and check again.
+                  The exact-match search failed for these, so they were not compared with the document text. Open the investigation, choose Repair under Activity → Maintenance, then check again.
                 </Callout>
               )}
               <div className="srch-batch-list">

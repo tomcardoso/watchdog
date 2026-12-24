@@ -759,3 +759,49 @@ Tradeoff: someone who turns out to matter may have no summary until asked for, a
 No migration: each investigation's months are compared once more, then marked.
 
 Tradeoff: two accounts of one event with no name or figure in common both stay on the timeline. How the model does with many dates in one call has not been measured; the instructions still say to keep both when unsure, so the likely cost is a repeat, not a lost event.
+
+### D522 — Of a long record, new facts are checked against the 200 closest stored ones
+
+*2026-12-24.* Every stored fact of a recurring entity went back to the model whenever a document named it, so checking ten documents against a large investigation could cost more than reading them, and the cost grew with every document added. An entity with more than 200 stored facts now has the closest ones sent: up to 25 for each new fact, by shared words, figures, dates and entities, rare ones counting most, filled up to 200 with the next closest. The model is told how many are missing. **Re-check contradictions** still compares every fact.
+
+Sending only facts that share a date, figure or name, as first proposed, would lose real conflicts: two facts that contradict each other often share none. Of six planted in the sample investigation and mixed with 484 facts, five had their other half among the 25 closest. The sixth, a disclosure one document claims and another says was never made, was only in the closest 84. That is why the limit is 200 and not lower.
+
+No migration: nothing stored changes.
+
+Tradeoff: a conflict beyond the 200 closest is found only by a re-check. What this saves on a real investigation is not known; it needs an entity with more than 200 facts to save anything.
+
+### D523 — Nothing is published until its installers have been installed and have read real files
+
+*2026-12-24.* A release was tested from source, with the document libraries missing, so no check ever saw the program a reporter downloads. App release now installs each installer it built on a fresh Mac (Apple silicon and Intel), Windows and Linux computer, waits for setup, and reads a PDF, a scan, a Word file and a recording with the installed engine. A warning during setup counts as a failure, because a reporter would be missing that piece. A test build runs the same check, which makes it the pass or fail for a release candidate.
+
+Tradeoff: a release takes about half an hour longer, and a failed download or a missing Mac runner can hold it up until the job is run again. The check calls no AI service, so it says nothing about extraction.
+
+### D524 — Every stable release opens with a short written account
+
+*2026-12-24.* A list of pull requests doesn't tell a reporter what a release means for them. The account and the list live in `release-notes/<version>.md`, written with the version bump; the tests and App release refuse a stable version without them. They are a file because a release's page can't always be edited after it is published.
+
+Tradeoff: a release can't be cut without somebody writing a paragraph.
+
+### D525 — Review is a short list and one list of the rest, and no longer lists the pipeline's own gaps
+
+*2026-12-24.* Review had eight queues in two groups, and the Overview totalled all of them beside the briefing. Most of the items were the pipeline's upkeep, which a reporter cannot finish and need not. Review is now Worth your time, Requests, and All open items: one list with a filter. The Overview shows the short list and no totals.
+
+The gaps kind (D399) is gone: a name the documents mention but nothing was written about, and an entity with no relationships. In a large investigation there were hundreds, and marking one handled told nobody anything. An entity's page marks the names that have no page and searches the documents for them, and Claude's `leads` tool still finds both. A possible same pair now also shows on the pages of its two entities, where a reporter can tell whether they are one.
+
+Tradeoff: nothing lists every unwritten name in one place except by asking Claude. No migration: only reading changes. Marks already made on gaps stay in the store and are not listed under Handled.
+
+### D526 — Maintenance shows five actions, one of them a single repair
+
+*2026-12-24.* Maintenance had sixteen cards named after stages of the pipeline, and a reporter with a missing note had to know whether to rebuild the notes, the timeline or the index. It now shows what someone might do for a reason of their own: bring the investigation up to date, retry, re-check, repair and export. Single stages and the troubleshooting tools are under a closed Advanced section, and the stages are called reading, extraction and finishing wherever the reporter meets them. The code keeps `chew`, `dig` and `bark`.
+
+`repair-investigation` replaces `rebuild-notes` and `refresh-claude-setup`, and takes in the timeline, the index and damaged record files. It is the one engine operation allowed to start on damaged records (D452), and when one can't be put back it leaves the notes alone, since notes written from missing records would lose facts. `reindex` and `rebuild-timeline` stay for Search, a merge and the Timeline screen.
+
+Tradeoff: putting back one deleted note also rebuilds the search index, which takes minutes in a large investigation. No migration: nothing stored changes.
+
+### D527 — Settings lists what a reporter has a reason to change, and leaves out what nobody does
+
+*2026-12-24.* Settings listed 45 fields in fourteen sections, with the key of each beside it. It now shows fourteen in five sections, with twenty more on one Advanced page. Eleven are left out (`settings.UNLISTED`): chunk sizes, timeouts, section budgets and the like, which nobody has needed to change and which the Add documents options or the code already set where it matters.
+
+Nothing is removed from the code: an unlisted setting is still read, and one with a value of its own on this computer is shown under Advanced until it is reset. Dropping the value silently would change results for whoever set it, and hiding it would leave them unable to tell why. A new setting must be put in one of the lists, and the plain sections are held to fifteen (`tests/test_settings.py`).
+
+Tradeoff: tuning an unlisted setting for the first time now means editing `config.json`. No migration: `config.json` is unchanged.

@@ -448,15 +448,15 @@ _SESSION_OVERAGE_NOTE = ("Your Claude subscription's usage limit has been reache
                          "conversation, so Watchdog stopped it. Start a new conversation after the "
                          "limit resets, or turn off extra usage in your Claude account's settings. "
                          "To let conversations carry on and pay for extra usage instead, turn on "
-                         "Allow extra usage under Settings → Claude subscription.")
+                         "Allow extra usage under Settings → Cost and approval.")
 
 
 _LIMIT_REACHED_NOTE = ("This conversation has reached its spending limit of ${limit:,.2f}. To carry "
-                       "on, raise the limit under Settings → Conversations, or start a new "
+                       "on, raise the limit under Settings → Cost and approval, or start a new "
                        "conversation.")
 _LIMIT_STOPPED_NOTE = ("Watchdog stopped this answer because the conversation reached its spending "
                        "limit of ${limit:,.2f}. To carry on, raise the limit under Settings → "
-                       "Conversations, or start a new conversation.")
+                       "Cost and approval, or start a new conversation.")
 
 
 def cost_limit() -> float | None:

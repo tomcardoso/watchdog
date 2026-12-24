@@ -96,7 +96,7 @@ When the run finishes, the **Overview** shows the latest briefing under its head
 
 ![The Overview of the sample investigation: a box to ask a question, the story so far and what is waiting on you.](images/app-overview.png)
 
-From your second batch on, the Overview opens with **the story so far**, a page on where the whole investigation stands, with the latest briefing below it. Under those is **Worth your time**, a short list of the open items that could change what you believe or do next. At the side is what else is open, what is housekeeping and what is in progress, with each item linking to the screen that deals with it ([the Overview](using-watchdog.md#finding-your-way-around) explains each part). Every briefing Watchdog writes is kept under **Reports**.
+From your second batch on, the Overview opens with **the story so far**, a page on where the whole investigation stands, with the latest briefing below it. Under those is **Worth your time**, a short list of the open items that could change what you believe or do next. At the side is what is in progress, with each item linking to the screen that deals with it ([the Overview](using-watchdog.md#finding-your-way-around) explains each part). Every briefing Watchdog writes is kept under **Reports**.
 
 ## Explore the results
 
@@ -112,7 +112,7 @@ If the same person or company shows up twice under different names, see [Duplica
 
 ## Review what needs a decision
 
-Choose **Review** for the items Watchdog flagged. It opens on **Worth your time**, the few that could change what you believe or do next, and the count beside Review in the sidebar is the number on that list. **Everything else** holds the other contradictions, inferred links (relationships the model reasoned to), document requests and watchlist alerts, and **Housekeeping** holds possible duplicates, possible same entities, gaps in the record and what Watchdog set aside; they can wait. Mark an item handled and it stops appearing in briefings and on the Overview. All of it is refreshed after every run.
+Choose **Review** for the items Watchdog flagged. It opens on **Worth your time**, the few that could change what you believe or do next, and the count beside Review in the sidebar is the number on that list. **Requests** lists documents yours refer to that you do not have, and **All open items** holds the rest: other contradictions, inferred links (relationships the model reasoned to), watchlist alerts, possible duplicates, possible same entities and what Watchdog set aside. They can wait. Mark an item handled and it stops appearing in briefings and on the Overview. All of it is refreshed after every run.
 
 ## Ask Claude
 

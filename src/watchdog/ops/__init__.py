@@ -243,7 +243,7 @@ def run(name: str, params: dict | None, reporter: Reporter | None = None,
     with using(reporter):
         if spec.vault:
             folder = Path(vault or ".").resolve()
-            if spec.secrets or spec.engine:
+            if (spec.secrets or spec.engine) and name != "repair-investigation":
                 # Before any model call or reading: a record file read as empty would mislead the
                 # whole run, which could then not save what it paid for (D452).
                 from watchdog.pipeline.json_io import RecordsDamaged, damaged_records

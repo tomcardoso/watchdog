@@ -112,7 +112,7 @@ def test_no_app_screen_tells_the_reader_to_type_a_command():
 def test_quarantine_notice_names_the_app_control():
     from watchdog.ops.ingest import _quarantine_notice
     text = _quarantine_notice(2)
-    assert not APP_BAD.search(text) and "Requeue failed documents" in text
+    assert not APP_BAD.search(text) and "Retry failed documents" in text
 
 
 def _vault_with_lock(tmp_path, monkeypatch):

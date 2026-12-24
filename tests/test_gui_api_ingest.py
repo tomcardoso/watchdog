@@ -274,7 +274,7 @@ def test_estimate_empty_queue_with_quarantined_documents(rich_vault, wdg_home):
     for f in (rich_vault / ".watchdog" / "queue").glob("*.json"):
         f.unlink()
     r = call("ingest.estimate", vault=V(rich_vault), stage="dig")
-    assert "1 document need attention" in r["text"] and "Requeue failed documents" in r["text"]
+    assert "1 document need attention" in r["text"] and "Retry failed documents" in r["text"]
     assert r["estimate"] is None
 
 

@@ -140,7 +140,7 @@ def fake_cli(monkeypatch):
 
 
 @pytest.mark.parametrize("op", ["add", "chew", "dig", "bark", "requeue", "unreadable-retry", "reindex",
-                                "merge-entities", "undo-merge", "rebuild-notes",
+                                "merge-entities", "undo-merge", "repair-investigation",
                                 "recheck-contradictions"])
 def test_pipeline_operations_refused_while_pending(pending, wdg_home, op):
     err = call_error("jobs.start", vault=None, op=op, label="x")
@@ -160,7 +160,7 @@ def test_action_run_refuses_requeue_while_pending(pending, wdg_home):
 
 @pytest.mark.parametrize("op,params", [("fetch-links", {"targets": ["https://example.org"]}),
                                        ("research-fetch", {}), ("rebuild-timeline", {}),
-                                       ("lead-sweep", {}), ("watchlist-check", {}), ("export", {})])
+                                       ("watchlist-check", {}), ("export", {})])
 def test_other_operations_run_while_pending(pending, wdg_home, rich_vault, fake_cli, op, params):
     job = call("jobs.start", vault=str(rich_vault), op=op, params=params, label="x")
     assert job["state"] in ("running", "done")

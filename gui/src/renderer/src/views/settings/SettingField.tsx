@@ -8,30 +8,40 @@ import { Button, Switch } from '@renderer/components/ui'
 import { ModelPicker } from '@renderer/components/ModelPicker'
 import { call, errorMessage, invalidate } from '@renderer/lib/rpc'
 
-// Labels for keys whose plain spelling-out reads badly; every other key is spelled out, with
-// acronyms capitalized. The key itself stays visible in small print beside the label.
+// What each setting is called. A key with no name here is spelled out, with acronyms capitalized.
 const LABELS: Record<string, string> = {
   projects_dir: 'Investigations folder',
-  garbled_threshold: 'Garbled-text threshold',
+  reporter_name: 'Your name',
+  ocr_languages: 'Languages of scanned pages',
+  transcription_language: 'Language of recordings',
   auto_approve: 'Auto-approve',
-  extract_concurrency: 'Extraction concurrency',
-  extract_token_budget: 'Extraction token budget',
-  empty_extraction_min_words: 'Empty-extraction minimum words',
-  thin_extraction_words_per_fact: 'Thin-extraction words per fact',
-  unreadable_text_letter_share: 'Unreadable-text letter share',
-  save_reasoning: 'Save model reasoning',
-  local_base_url: 'Local model URL',
-  openrouter_base_url: 'OpenRouter URL',
-  dup_threshold: 'Duplicate threshold',
-  embed_model: 'Embedding model',
-  rerank_model: 'Reranker model',
-  chew_workers: 'Pre-processing workers',
-  preprocess_timeout: 'PDF repair timeout',
+  ask_cost_limit_usd: 'Ask Claude spending limit',
   identify_downloads: 'Tell websites Watchdog is downloading',
   wayback_save: 'Save to the Wayback Machine',
-  reporter_name: 'Your name',
-  ask_cost_limit_usd: 'Ask Claude spending limit',
-  claude_reads_notes: 'Let Claude read your notes'
+  claude_reads_notes: 'Let Claude read your notes',
+  telemetry: 'Record of model calls',
+  table_structure: 'Read tables in PDFs',
+  chew_workers: 'Files read at once',
+  chunk_workers: 'Parts of a large PDF read at once',
+  default_skill: 'Record skill for every document',
+  verify_extraction: 'Second-read check',
+  extract_concurrency: 'Documents extracted at once',
+  extract_token_budget: 'Tokens a minute',
+  thin_extraction_words_per_fact: 'Few facts warning: words per fact',
+  unreadable_text_letter_share: 'Unreadable text warning: share of words',
+  classifier_effort: 'Effort: choosing the record type',
+  extractor_effort: 'Effort: extraction',
+  finalizer_effort: 'Effort: finishing',
+  verifier_effort: 'Effort: second-read check',
+  local_base_url: 'Local model address',
+  embed_model: 'Search model',
+  rerank_model: 'Search ranking model',
+  dup_threshold: 'Possible duplicate threshold',
+  save_reasoning: 'Save model reasoning',
+  garbled_threshold: 'Garbled-text threshold',
+  empty_extraction_min_words: 'Empty-extraction minimum words',
+  openrouter_base_url: 'OpenRouter address',
+  preprocess_timeout: 'PDF repair timeout'
 }
 const ACRONYMS: Record<string, string> = { ocr: 'OCR', url: 'URL', pdf: 'PDF', api: 'API' }
 
@@ -40,6 +50,8 @@ export const humanize = (key: string) => {
   const s = key.split('_').map((w) => ACRONYMS[w] ?? w).join(' ')
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
+/** A stored value as words: a switch is on or off. */
+const inWords = (v: string) => (v === 'true' ? 'on' : v === 'false' ? 'off' : v)
 const asText = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 
 export function SettingField({ setting, models, efforts }: { setting: SettingKey & { is_set?: boolean }; models: ModelChoice[]; efforts: string[] }) {
@@ -67,7 +79,7 @@ export function SettingField({ setting, models, efforts }: { setting: SettingKey
   }
 
   const isSet = setting.is_set ?? (setting.current !== null && setting.current !== undefined && setting.current !== '')
-  const defText = setting.default === null || setting.default === undefined || setting.default === '' ? 'not set' : String(setting.default)
+  const defText = setting.default === null || setting.default === undefined || setting.default === '' ? 'not set' : inWords(String(setting.default))
   const dirty = draft !== saved
 
   const control = () => {
@@ -81,7 +93,7 @@ export function SettingField({ setting, models, efforts }: { setting: SettingKey
         const opts = setting.choices ?? (kind === 'effort' ? efforts : [])
         const cur = saved || asText(setting.default)
         return (
-          <select className="select" value={cur} disabled={busy} onChange={(e) => void save(e.target.value)}>
+          <select className="select" aria-label={humanize(key)} value={cur} disabled={busy} onChange={(e) => void save(e.target.value)}>
             {opts.map((o) => (
               <option key={o} value={o}>
                 {o}
@@ -100,6 +112,7 @@ export function SettingField({ setting, models, efforts }: { setting: SettingKey
             <input
               className="input"
               type={inputType}
+              aria-label={humanize(key)}
               autoComplete="off"
               value={draft}
               inputMode={kind === 'int' || kind === 'float' ? 'decimal' : undefined}
@@ -139,7 +152,6 @@ export function SettingField({ setting, models, efforts }: { setting: SettingKey
       <div className="set-field-text">
         <div className="set-field-label">
           {humanize(key)}
-          <span className="set-field-key mono">{key}</span>
           {done && (
             <span className="set-saved">
               <Check /> Saved
@@ -161,9 +173,9 @@ export function SettingField({ setting, models, efforts }: { setting: SettingKey
         {error && <div className="field-error">{error}</div>}
         <div className="set-meta">
           <span>
-            {kind === 'secret' ? (isSet ? 'A value is stored' : 'Not set') : isSet ? `Current: ${setting.display}` : `Using the default: ${defText}`}
+            {kind === 'secret' ? (isSet ? 'A value is stored' : 'Not set') : isSet ? `Current: ${inWords(setting.display)}` : `Using the default: ${defText}`}
           </span>
-          {kind !== 'secret' && isSet && String(setting.current) !== defText && (
+          {kind !== 'secret' && isSet && inWords(String(setting.current)) !== defText && (
             <button className="set-reset" disabled={busy} onClick={() => void save(setting.default === null || setting.default === undefined ? '' : String(setting.default))}>
               <RotateCcw /> Reset to default{defText !== 'not set' ? ` (${defText})` : ''}
             </button>

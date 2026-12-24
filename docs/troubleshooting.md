@@ -66,7 +66,7 @@ Watchdog checks that every call set to use your Claude subscription really does.
 
 - **Claude Code is not signed in with your Claude account.** Claude Code, the program Watchdog uses to reach Claude on a subscription, is signed in with an Anthropic Console account or a sign-in token, or found an API key on this computer, so its calls would be billed per token to that account. Open **Settings → Models & keys** and sign in again with your Claude account.
 - **A setting names another account.** The message names a setting, such as `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, that sends Claude Code's calls past your sign-in. Remove it from this computer, or set Claude to use an API key instead.
-- **Extra usage started paying.** Your subscription's limit was reached and your Claude account is set to carry on with paid extra usage. Turn off extra usage in your Claude account's settings, or wait until the limit has reset before adding the documents again: while the limit is still passed, the next run stops again at its first paid call. If you want runs to carry on and pay for extra usage instead, turn on **Allow extra usage** under **Settings → Claude subscription**.
+- **Extra usage started paying.** Your subscription's limit was reached and your Claude account is set to carry on with paid extra usage. Turn off extra usage in your Claude account's settings, or wait until the limit has reset before adding the documents again: while the limit is still passed, the next run stops again at its first paid call. If you want runs to carry on and pay for extra usage instead, turn on **Allow extra usage** under **Settings → Cost and approval**.
 
 A run set to use the subscription keeps refusing Claude calls until it ends, and a stopped conversation refuses further questions: start a new one. If extra usage was the reason, **Activity → Usage** lists the calls that may have been charged, and the subscription stays off in that investigation until you choose **I've checked this** there.
 
@@ -109,7 +109,7 @@ Reading files runs on your computer, and a long or scanned PDF can take minutes.
 
 ## A recording failed or came out wrong
 
-Recordings are transcribed on your computer during pre-processing. What goes wrong, and what to do:
+Recordings are transcribed on your computer when the files are read. What goes wrong, and what to do:
 
 - **"The transcription model could not be downloaded."** The first recording you add downloads the speech-recognition model (1.5 GB by default), and the connection failed. Check the connection, then add the file again, or download the model from **Settings → Setup** with **Download now** first.
 - **"This video has no sound track."** The file has pictures but no audio, so there is nothing to transcribe. If it should have sound, export it again from wherever it came from.
@@ -140,7 +140,7 @@ Each file is mentioned once, when you add it. To clear the list, choose **Remove
 
 ## A document failed during a run
 
-A document whose extraction fails is logged and set aside, and the rest of the batch still completes. On the **Documents** screen, **Not yet added** above the list shows the failed documents, with why each one failed and two buttons. **Retry** sends them to the model again. **Put back** leaves them waiting for the next time you add documents. The Overview also shows failed documents with a **Retry** button, and **Activity → Maintenance → Requeue failed documents** does the same as **Put back**.
+A document whose extraction fails is logged and set aside, and the rest of the batch still completes. On the **Documents** screen, **Not yet added** above the list shows the failed documents, with why each one failed and two buttons. **Retry** sends them to the model again. **Put back** leaves them waiting for the next time you add documents. The Overview also shows failed documents with a **Retry** button, and so does **Activity → Maintenance**.
 
 The full output of any run, including the reason a document failed, is under **Activity**: select the run on the **Jobs** tab. Watchdog keeps the output of the last 50 runs, including after you close the app.
 
@@ -176,7 +176,7 @@ When OpenAI, DeepSeek, Gemini or another metered provider refuses a call but say
 
 Two things help when a rate limit stops a run:
 
-- **Lower how many documents are read at once.** In **Add documents**, open **Options** and lower **Documents at once** for that run. To change it for every run, set **Extraction concurrency** under **Settings → Processing**; see [Processing](models-and-cost.md#processing) for its defaults.
+- **Lower how many documents are read at once.** In **Add documents**, open **Options** and lower **Documents at once** for that run. To change it for every run, set **Documents extracted at once** under **Settings → Advanced**; see [the Settings reference](models-and-cost.md#advanced) for its defaults.
 - **Wait out the limit.** In **Options**, switch on **Wait out rate limits**. Instead of stopping, the run sleeps until the limit resets and resumes by itself, repeating until the queue is done. This suits an overnight run.
 
 Without it, the run stops cleanly on a rate limit. Nothing is lost: every document already processed is saved, so adding documents again picks up only what is still queued.
@@ -195,7 +195,7 @@ The investigation has reached the spending limit set on its Overview. Nothing is
 
 ## A conversation stopped at its spending limit
 
-The conversation has cost as much as its limit allows, so Watchdog stopped it, perhaps in the middle of an answer. What it had written so far stays in the conversation. To carry on, raise the limit under **Settings → Conversations** and ask again, or start a new conversation. See [A spending limit for one conversation](models-and-cost.md#a-spending-limit-for-one-conversation).
+The conversation has cost as much as its limit allows, so Watchdog stopped it, perhaps in the middle of an answer. What it had written so far stays in the conversation. To carry on, raise the limit under **Settings → Cost and approval** and ask again, or start a new conversation. See [A spending limit for one conversation](models-and-cost.md#a-spending-limit-for-one-conversation).
 
 ## A step routed to a local model fails immediately
 
@@ -207,7 +207,7 @@ A connection error (refused, timed out) means the server at that address is not 
 
 A run has two stages: reading each document with a model (the slow, paid part), then writing everything to the investigation in one pass and producing the briefing. If the second stage never got a chance to run — no briefing appeared, entity summaries look unfinished, or a message said nothing was written yet — the batch can be completed without re-reading anything.
 
-The Overview shows **A batch is waiting to be finished** with a **Finish** button. Choose it, or add documents again, and the app finishes the batch. **Activity → Maintenance → Post-processing** runs only this wrap-up step. It is safe to run more than once: if it hits a rate limit part-way, nothing is written at all, and you run it again once the limit resets. Nothing in an unfinished batch is ever discarded.
+The Overview shows **A batch is waiting to be finished** with a **Finish** button. Choose it, or add documents again, and the app finishes the batch. Finishing runs only this wrap-up step. It is safe to run more than once: if it hits a rate limit part-way, nothing is written at all, and you run it again once the limit resets. Nothing in an unfinished batch is ever discarded.
 
 ## The computer went to sleep during a run
 
@@ -223,13 +223,13 @@ While documents are being added, Watchdog keeps a small lock file in the investi
 
 ## A note was deleted or edited by mistake
 
-Entity and document notes are rewritten from Watchdog's own records, so nothing is lost. Choose **Activity → Maintenance → Rebuild notes**. It rewrites every entity and document note, including the entity summaries, and calls no AI model. Your own **Notes** sections are kept as they are. A note you deleted comes back without its Notes section: open the note's **History**, select a version from before it was deleted, and choose **Restore my notes**. A page of your own (`context.md`, a briefing, a page Claude saved) can be put back the same way with **Restore this version**. See [History and your notes](using-watchdog.md#history-and-your-notes).
+Entity and document notes are rewritten from Watchdog's own records, so nothing is lost. Open **Activity → Maintenance** and choose **Repair** under **Repair this investigation**. It writes every entity and document note again, including the entity summaries, along with the timeline and the search index, and calls no AI model. Your own **Notes** sections are kept as they are. A note you deleted comes back without its Notes section: open the note's **History**, select a version from before it was deleted, and choose **Restore my notes**. A page of your own (`context.md`, a briefing, a page Claude saved) can be put back the same way with **Restore this version**. See [History and your notes](using-watchdog.md#history-and-your-notes).
 
 ## A record file is damaged
 
 Watchdog keeps what it has read, and what you decided, in a few record files inside the investigation. A failing disk or a sync service can leave one of them cut off or empty. When that happens, Watchdog says **One of this investigation's record files is damaged**, names the file, and saves nothing over it. Adding documents and most other changes wait until it is repaired.
 
-Open **Settings → Check vaults** and choose **Repair** beside the investigation. Watchdog puts back the last good version from the investigation's [history](using-watchdog.md#history-and-your-notes), then rebuilds the notes and the timeline. A change made after that version was recorded is lost, so look over your most recent marks and merges. The damaged file is kept in the investigation's hidden `.watchdog/damaged` folder.
+Open **Settings → Check investigations** and choose **Repair** beside the investigation. Watchdog puts back the last good version from the investigation's [history](using-watchdog.md#history-and-your-notes), then rebuilds the notes and the timeline. A change made after that version was recorded is lost, so look over your most recent marks and merges. The damaged file is kept in the investigation's hidden `.watchdog/damaged` folder.
 
 If the history holds no good version, for example because you cleared it, Watchdog leaves the file as it is and says so. Restore the investigation's folder from a backup.
 
@@ -243,7 +243,7 @@ The steps that finished are kept; the rest are still listed under **Activity →
 
 ## A merge joined two different people or companies
 
-Open **Review → Merges**, find the merge under **Recent merges** (or at the top of the tab, among the merges to check), and choose **Undo merge**. If the button is unavailable, the reason is shown beside it; see [Merges](using-watchdog.md#merges).
+Open **Review → All open items → Merges**, find the merge under **Recent merges** (or at the top of the tab, among the merges to check), and choose **Undo merge**. If the button is unavailable, the reason is shown beside it; see [Merges](using-watchdog.md#merges).
 
 ## Updates fail
 
@@ -255,7 +255,7 @@ If updating keeps failing, download the newest installer from the [releases page
 
 ## Skills look outdated after an update
 
-The record skills — the document-type knowledge — update with the app. Each investigation also has its own copy of Claude's setup (the shortcut commands and instructions Claude uses in that investigation), and Watchdog brings that copy up to date by itself whenever a conversation starts or resumes. It cannot do so in a folder Watchdog hasn't been allowed to work in, and it does not happen if you open the investigation's folder in Claude Code outside the app. In either case, open **Activity → Maintenance** and choose **Refresh Claude setup** for the investigation.
+The record skills — the document-type knowledge — update with the app. Each investigation also has its own copy of Claude's setup (the shortcut commands and instructions Claude uses in that investigation), and Watchdog brings that copy up to date by itself whenever a conversation starts or resumes. It cannot do so in a folder Watchdog hasn't been allowed to work in, and it does not happen if you open the investigation's folder in Claude Code outside the app. In either case, open **Activity → Maintenance** and choose **Repair**, which brings it up to date.
 
 The refresh rewrites the shortcut commands, Watchdog's part of Claude's instructions and Claude's settings. Anything you added to the instructions after Watchdog's part is kept, and so is a shortcut of your own saved under a name that does not start with `watchdog-`. Changes to Watchdog's own shortcuts and to Claude's settings file are replaced.
 
@@ -265,7 +265,7 @@ Version 1.3.0 and earlier could lose track of an original in two cases: you pres
 
 ## An investigation moved or is missing
 
-If you reorganized your files and Watchdog can no longer find an investigation, the **Investigations** list marks it and says what is wrong. Open its **⋯** menu and choose **Move to another folder…**, then pick the folder that now holds it, which points Watchdog at the new location. If the investigation's folder exists but Watchdog does not list it at all, choose **Add existing folder…** on the Investigations screen. **Settings → Check vaults** runs a health check on every investigation and lists any whose folder is missing or broken, or whose [records are damaged](#a-record-file-is-damaged).
+If you reorganized your files and Watchdog can no longer find an investigation, the **Investigations** list marks it and says what is wrong. Open its **⋯** menu and choose **Move to another folder…**, then pick the folder that now holds it, which points Watchdog at the new location. If the investigation's folder exists but Watchdog does not list it at all, choose **Add existing folder…** on the Investigations screen. **Settings → Check investigations** runs a health check on every investigation and lists any whose folder is missing or broken, or whose [records are damaged](#a-record-file-is-damaged).
 
 When you point Watchdog at a different folder, it asks permission to work there; see [Folder access](using-watchdog.md#folder-access).
 
@@ -296,7 +296,7 @@ If something is not working, open an issue at [github.com/tomcardoso/watchdog/is
 
 ### Sending a copy of the investigation
 
-**Activity → Maintenance → Export a copy for troubleshooting** offers two choices, in a folder you choose.
+**Activity → Maintenance → Advanced → Export a copy for troubleshooting** offers two choices, in a folder you choose.
 
 **Diagnostics only (safe to share)** writes one text file of counts and shapes. It is the one to attach to a public issue. It holds:
 
@@ -325,9 +325,9 @@ When you report a problem, attach the diagnostics report to the issue. Never att
 
 Some problems, such as a model returning far fewer facts than it should, can only be explained by what the model wrote while thinking. Watchdog does not keep that unless you ask it to:
 
-1. Turn on **Settings → Troubleshooting → [Save model reasoning](models-and-cost.md#save-model-reasoning)**.
+1. Turn on **Settings → Advanced → [Save model reasoning](models-and-cost.md#save-model-reasoning)**.
 2. Reproduce the problem: add the documents again, or use **Retry extraction** on the one that went wrong.
-3. Open **Activity → Maintenance → Saved model reasoning**, choose the run and choose **Save a run's reasoning…**. Watchdog writes one zip file to the folder you pick, with that run's reasoning, its usage record and its lines from the processing log. Nothing is uploaded.
+3. Open **Activity → Maintenance → Advanced → Saved model reasoning**, choose the run and choose **Save a run's reasoning…**. Watchdog writes one zip file to the folder you pick, with that run's reasoning, its usage record and its lines from the processing log. Nothing is uploaded.
 4. Send the zip to whoever is helping you, then turn the setting off again and choose **Clear saved reasoning**.
 
 The reasoning can restate what your documents say, word for word. Treat the zip like the documents themselves: send it only to someone you would show them to, and never attach it to a public issue.

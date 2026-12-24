@@ -21,7 +21,7 @@ class SettingError(Exception):
 SETTINGS = {
     # ── Project ───────────────────────────────────────────────────────────────
     "projects_dir": {
-        "short": "Path where new investigation vaults are created",
+        "short": "The folder each new investigation gets its own folder in",
         "help": (
             "The folder where Watchdog creates new investigations.\n"
             "  Set during setup; change it to create future investigations somewhere else.\n"
@@ -33,7 +33,7 @@ SETTINGS = {
     },
     # ── OCR ───────────────────────────────────────────────────────────────────
     "ocr_engine": {
-        "short": "OCR engine for scanned documents (default: auto)",
+        "short": "The software that reads scanned pages",
         "help": (
             "OCR engine used when processing scanned documents.\n"
             "  auto:         Apple Vision on macOS (if ocrmac installed); RapidOCR elsewhere, or\n"
@@ -49,7 +49,7 @@ SETTINGS = {
         "choices": ["auto", "apple_vision", "tesseract", "easyocr", "rapidocr"],
     },
     "ocr_languages": {
-        "short": "Apple Vision OCR languages when a document's language can't be detected (comma-separated BCP 47 codes, e.g. en-US,fr-FR)",
+        "short": "Languages to read scanned pages in when a document's own can't be detected (Mac only), as codes such as en-US,fr-FR",
         "help": (
             "Languages Apple Vision first reads scanned pages in. Watchdog then detects each\n"
             "  document's language from its text and reads its scanned pages again in that language\n"
@@ -78,7 +78,7 @@ SETTINGS = {
     },
     # ── Pre-processing ────────────────────────────────────────────────────────────
     "chew_workers": {
-        "short": "Parallel files during pre-processing ('auto' for adaptive, or a fixed number)",
+        "short": "How many files are converted to text side by side ('auto' adapts to the batch)",
         "help": (
             "Number of files converted simultaneously during pre-processing.\n"
             "  'auto' (default): Watchdog scans the batch before starting and sets this based on\n"
@@ -91,7 +91,7 @@ SETTINGS = {
         "min": 1,
     },
     "extract_concurrency": {
-        "short": "Documents extracted in parallel during processing (default: 20)",
+        "short": "How many documents a model reads side by side",
         "help": (
             "How many documents processing extracts simultaneously. Each runs a model\n"
             "  call, so this is bounded by your model rate limits — lower it if you hit throttling,\n"
@@ -107,7 +107,7 @@ SETTINGS = {
         "min": 1,
     },
     "auto_approve": {
-        "short": "Skip the public-records pause when every step runs on your Claude subscription (default: false)",
+        "short": "Skip the public-records pause when every step runs on your Claude subscription",
         "help": (
             "Before documents are sent to a model, Watchdog shows the 'Public records only'\n"
             "  warning and waits for you to acknowledge it. Set this to true and a run where every\n"
@@ -121,7 +121,7 @@ SETTINGS = {
         "default": False,
     },
     "extract_token_budget": {
-        "short": "Cap on tokens/min during processing, overriding auto-discovery (default: auto)",
+        "short": "The most tokens a minute sent while extracting ('auto' uses the limit your provider reports)",
         "help": (
             "Processing holds back new documents when the run's own recent tokens per minute\n"
             "  get close to your provider's limit, which it learns from the provider's own responses\n"
@@ -149,7 +149,7 @@ SETTINGS = {
         "min": 1,
     },
     "default_skill": {
-        "short": "Pin a record skill for every added document, skipping classification (default: unset)",
+        "short": "Use one record skill for every document you add, instead of detecting its type",
         "help": (
             "When every document in a vault is the same type, set this to a record-skill name\n"
             "  (see Settings → Record skills) or a path to your own skill file, to skip per-document\n"
@@ -174,7 +174,7 @@ SETTINGS = {
         "min": 1,
     },
     "chunk_workers": {
-        "short": "Parallel subprocesses for large-PDF chunks ('auto' for adaptive, or a fixed number)",
+        "short": "How many pieces of one large PDF are read side by side ('auto' adapts)",
         "help": (
             "Number of parallel subprocesses used when splitting large PDFs (>chunk_size pages).\n"
             "  'auto' (default): set adaptively based on median document length in the batch.\n"
@@ -212,7 +212,7 @@ SETTINGS = {
     },
     # ── Transcription (D273) ──────────────────────────────────────────────────
     "transcription_model": {
-        "short": f"Speech-to-text model for audio and video (default: {_transcribe.DEFAULT_MODEL})",
+        "short": "The speech-to-text model for audio and video, on this computer",
         "help": (
             "The model that transcribes recordings, on this computer. It is downloaded the first\n"
             "  time a recording is added (or ahead of time from Settings, under Setup).\n"
@@ -231,7 +231,7 @@ SETTINGS = {
         "choices": list(_transcribe.MODELS),
     },
     "transcription_language": {
-        "short": "Language spoken in recordings (default: auto, detected per recording)",
+        "short": "The language spoken in recordings ('auto' detects it for each one)",
         "help": (
             "The language recordings are transcribed in. 'auto' detects it from the first minute\n"
             "  or so of each recording. Set a language when every recording is in it, or when\n"
@@ -246,7 +246,7 @@ SETTINGS = {
     },
     # ── Extraction ────────────────────────────────────────────────────────────
     "table_structure": {
-        "short": "Run table detection model on PDFs (default: true)",
+        "short": "Work out the rows and columns of tables in PDFs",
         "help": (
             "When enabled, Docling runs a dedicated ML model to detect and reconstruct tables.\n"
             "  Disable to speed up pre-processing of text-only documents (court decisions, contracts).\n"
@@ -324,7 +324,7 @@ SETTINGS = {
         "min": 0,
     },
     "thin_extraction_words_per_fact": {
-        "short": "Warn when an extraction keeps fewer than one fact per this many words of text (default: 1000)",
+        "short": "Mark a document Few facts when it keeps fewer than one fact for this many words",
         "help": (
             "A document whose extraction keeps fewer than one fact for every this many words of\n"
             "  pre-processed source text is still added, but marked with a warning on its page in\n"
@@ -339,7 +339,7 @@ SETTINGS = {
         "min": 0,
     },
     "unreadable_text_letter_share": {
-        "short": "Warn when a page's text is codes or symbols: fewer than this share of its words carry a letter (default: 0.1)",
+        "short": "Mark a page unreadable when fewer than this share of its words hold a letter",
         "help": (
             "A page whose pre-processed text came through as glyph codes or symbols (long runs of\n"
             "  digits, symbol soup) rather than words gives the model nothing to read. A page is\n"
@@ -356,7 +356,7 @@ SETTINGS = {
         "max": 1.0,
     },
     "verify_extraction": {
-        "short": "Re-read each document to catch facts the extraction missed (default: false)",
+        "short": "Read each document a second time to catch facts the first reading missed",
         "help": (
             "When enabled, every document gets a second, cheap read straight after it is\n"
             "  extracted. That second call sees the same document text and the facts just pulled\n"
@@ -381,7 +381,7 @@ SETTINGS = {
         "default": False,
     },
     "verifier_effort": {
-        "short": "Reasoning effort for the verification pass (default: low)",
+        "short": "How hard the model thinks on the second reading",
         "help": (
             "How hard the model thinks during the second-read pass enabled by verify_extraction.\n"
             "  Low is the default and is where this pass is meant to live: comparing a fact list\n"
@@ -477,7 +477,7 @@ SETTINGS = {
         "default": None,
     },
     "extractor_effort": {
-        "short": "Reasoning effort for document extraction (default: high)",
+        "short": "How hard the model thinks when extracting facts",
         "help": (
             "How hard the extractor model thinks. Thinking tokens bill as output, so a lower\n"
             "  effort spends fewer tokens per document — the main cost lever for an extraction run.\n"
@@ -496,7 +496,7 @@ SETTINGS = {
         "choices": ["low", "medium", "high", "xhigh", "max"],
     },
     "finalizer_effort": {
-        "short": "Reasoning effort for the post-processing step (default: not set)",
+        "short": "How hard the model thinks when finishing a batch (not set: the model's own default)",
         "help": (
             "How hard the finalizer model thinks during post-processing. Reasoning helps the prose\n"
             "  steps, so keep this higher than the extractor unless cost-trimming; lower it to spend\n"
@@ -512,7 +512,7 @@ SETTINGS = {
         "choices": ["low", "medium", "high", "xhigh", "max"],
     },
     "classifier_effort": {
-        "short": "Reasoning effort for document classification (default: low)",
+        "short": "How hard the model thinks when working out what kind of record a document is",
         "help": (
             "How hard the classifier model thinks when picking a document's record skill.\n"
             "  'low' is the default: classification is a quick lookup against a short excerpt,\n"
@@ -529,7 +529,7 @@ SETTINGS = {
     },
     # ── Local / self-hosted models (#380) ───────────────────────────────────────
     "local_base_url": {
-        "short": "Base URL of a local/self-hosted OpenAI-compatible endpoint (default: unset)",
+        "short": "The address of a model you run yourself, with an OpenAI-compatible server",
         "help": (
             "The base URL of a self-hosted model server — Ollama, LM Studio, llama.cpp's server,\n"
             "  vLLM, or anything else that speaks the OpenAI-compatible Chat Completions wire\n"
@@ -544,7 +544,7 @@ SETTINGS = {
         "default": None,
     },
     "local_context_window": {
-        "short": "Context window (tokens) of the local model, for sectioning (default: 8000)",
+        "short": "How much text, in tokens, the local model can take at once",
         "help": (
             "A self-hosted model's id carries no vendor namespace Watchdog can infer a context\n"
             "  window from the way it does for hosted models (Claude, DeepSeek, Gemini, ...), so\n"
@@ -573,7 +573,7 @@ SETTINGS = {
     },
     # ── Deduplication ─────────────────────────────────────────────────────────
     "dup_threshold": {
-        "short": "Near-duplicate Jaccard similarity threshold — score at which documents are flagged (default: 0.85)",
+        "short": "How alike two documents must be, from 0 to 1, to be flagged as possible duplicates",
         "help": (
             "Watchdog fingerprints each document and compares it to all previously added documents\n"
             "  using Jaccard similarity on word n-grams. If the score meets or exceeds this threshold,\n"
@@ -602,7 +602,7 @@ SETTINGS = {
     },
     # ── Search ────────────────────────────────────────────────────────────────
     "embed_model": {
-        "short": "Local embedding model for semantic search (default: BAAI/bge-small-en-v1.5)",
+        "short": "The model on this computer that finds passages by meaning",
         "help": (
             "The fastembed model used to index source passages and notes for search.\n"
             "  Runs entirely on your machine — no API, no cost, nothing leaves the computer.\n"
@@ -612,7 +612,7 @@ SETTINGS = {
             "    BAAI/bge-base-en-v1.5  (768-dim, 210 MB — same family, easy step up)\n"
             "    snowflake/snowflake-arctic-embed-s  (384-dim, 130 MB — same size class)\n"
             "  Must be a model fastembed can load (see `TextEmbedding.list_supported_models()`).\n"
-            "  After changing this, rebuild the search index under Activity → Maintenance; vectors from two models aren't\n"
+            "  After changing this, choose Repair under Activity → Maintenance; vectors from two models aren't\n"
             "  comparable, so the index is rebuilt from disk (no need to add documents again).\n"
             "  Default: BAAI/bge-small-en-v1.5."
         ),
@@ -620,7 +620,7 @@ SETTINGS = {
         "default": "BAAI/bge-small-en-v1.5",
     },
     "rerank_model": {
-        "short": "Local cross-encoder that reranks corpus search results (default: BAAI/bge-reranker-base)",
+        "short": "The model on this computer that puts search results in order",
         "help": (
             "After search fuses the dense (embedding) and sparse (BM25) candidate\n"
             "  lists, a cross-encoder reranks the top of that pool for precision — the biggest\n"
@@ -637,7 +637,7 @@ SETTINGS = {
     },
     # ── Web archiving ─────────────────────────────────────────────────────────
     "identify_downloads": {
-        "short": "Tell websites that Watchdog is downloading (default: false)",
+        "short": "Tell websites that Watchdog is downloading",
         "help": (
             "A website's log records the program behind each visit. Off, a page Watchdog downloads\n"
             "  or a register it queries sees an ordinary web browser. On, it sees Watchdog's name and\n"
@@ -650,7 +650,7 @@ SETTINGS = {
         "default": False,
     },
     "wayback_save": {
-        "short": "Also save each web source to the Wayback Machine (default: false)",
+        "short": "Also save each web source to the Wayback Machine",
         "help": (
             "When enabled, Watchdog submits every web source it downloads to the Internet\n"
             "  Archive's Wayback Machine (Save Page Now), and records the resulting snapshot URL in\n"
@@ -664,7 +664,7 @@ SETTINGS = {
         "default": False,
     },
     "wayback_access_key": {
-        "short": "archive.org S3 access key (for wayback_save)",
+        "short": "Your archive.org access key, for saving to the Wayback Machine",
         "help": (
             "The 'S3-like' access key for your archive.org account, used to authenticate Save Page\n"
             "  Now requests when wayback_save is on. Create a free account and generate keys at\n"
@@ -675,7 +675,7 @@ SETTINGS = {
         "secret": True,
     },
     "wayback_secret_key": {
-        "short": "archive.org S3 secret key (for wayback_save)",
+        "short": "Your archive.org secret key, for saving to the Wayback Machine",
         "help": (
             "The 'S3-like' secret key that pairs with wayback_access_key. Generate both together at\n"
             "  https://archive.org/account/s3.php. Stored in this config file; leave unset to disable."
@@ -698,7 +698,7 @@ SETTINGS = {
     },
     # ── Claude subscription ───────────────────────────────────────────────────
     "allow_extra_usage": {
-        "short": "Let runs carry on, and pay, when your Claude subscription's limit is reached (default: false)",
+        "short": "Let runs carry on, and pay, when your Claude subscription's limit is reached",
         "help": (
             "When your Claude subscription's usage limit is reached and your Claude account has extra\n"
             "  usage turned on, Claude Code keeps going and the extra usage is billed at API rates.\n"
@@ -713,7 +713,7 @@ SETTINGS = {
     },
     # ── Conversations ─────────────────────────────────────────────────────────
     "claude_reads_notes": {
-        "short": "Let Claude read your own notes in conversations (default: off)",
+        "short": "Let Claude read your own notes in conversations",
         "help": (
             "The Your notes section on entities, documents and saved pages, and the notes you add\n"
             "  when you check a fact, stay on this computer: Claude is not shown them. Turn this on\n"
@@ -725,7 +725,7 @@ SETTINGS = {
         "default": False,
     },
     "ask_cost_limit_usd": {
-        "short": "Most one Ask Claude conversation may cost, in US dollars (default: 5; 0 for no limit)",
+        "short": "The most one Ask Claude conversation may cost, in US dollars (0 for no limit)",
         "help": (
             "Watchdog stops an Ask Claude conversation when its cost reaches this amount, in the\n"
             "  middle of an answer if need be, and refuses further questions in it until you raise\n"
@@ -742,7 +742,7 @@ SETTINGS = {
     },
     # ── Privacy ───────────────────────────────────────────────────────────────
     "telemetry": {
-        "short": "Record every model call in ~/.watchdog/telemetry.db (default: true)",
+        "short": "Keep a record of every model call on this computer, for cost estimates and usage",
         "help": (
             "Watchdog keeps a local database of every model call it makes, across all your\n"
             "  investigations: the model, tokens, cost and timing, plus the vault's path and name\n"
@@ -759,10 +759,10 @@ SETTINGS = {
     },
     # ── Troubleshooting ───────────────────────────────────────────────────────
     "save_reasoning": {
-        "short": "Save what the model wrote while thinking, with each call (default: false)",
+        "short": "Save what the model wrote while thinking, with each call",
         "help": (
             "Turn this on to help diagnose a problem: reproduce it, then save the run's reasoning\n"
-            "  from Activity → Maintenance → Saved model reasoning and send the file to whoever is\n"
+            "  from Activity → Maintenance → Advanced and send the file to whoever is\n"
             "  helping you. From then on, every model call in every investigation saves the reasoning\n"
             "  its model returns, in the investigation folder under .watchdog/reasoning/. Claude and\n"
             "  DeepSeek return it; OpenAI and Gemini models return none, so only the call's details\n"
@@ -784,44 +784,40 @@ SETTINGS = {
 MODEL_STEP_KEYS = ("classifier_model", "extractor_model", "finalizer_model",
                    "finalizer_writing_model", "finalizer_housekeeping_model")
 
-# Display grouping for the Settings listing (presentation only — set/get is
-# unaffected). Each section owns an ordered list of keys; any key missing from every
-# section is still shown, under "Other", so a newly added key never silently disappears.
+# What Settings shows (D527). SECTIONS are the settings a reporter has a reason to change;
+# ADVANCED_SECTIONS are the rest worth a control, on one page behind them. UNLISTED ones are tuning
+# whose defaults were measured or never needed changing: the code still reads them, and Settings
+# shows one only while this computer has a value of its own for it. Every setting is in exactly one
+# of these or in MODEL_STEP_KEYS (tests/test_settings.py).
 SECTIONS = [
-    ("Vaults", "Where investigations are created.",
-     ["projects_dir"]),
-    ("OCR", "Text recognition for scanned documents.",
-     ["ocr_engine", "ocr_languages", "garbled_threshold"]),
-    ("Pre-processing", "Local conversion — parallelism and large-PDF handling.",
-     ["chew_workers", "chunk_size", "chunk_workers", "chunk_timeout", "preprocess_timeout",
-      "table_structure"]),
-    ("Transcription", "Speech-to-text for audio and video, on this computer.",
-     ["transcription_model", "transcription_language"]),
-    ("Claude subscription", "What happens when your subscription's usage limit is reached.",
-     ["allow_extra_usage"]),
-    ("Processing", "Extraction run — parallelism, classification, skill pinning, sectioning.",
-     ["auto_approve", "extract_concurrency", "extract_token_budget", "classify_pages", "default_skill",
-      "section_token_threshold", "section_token_budget", "section_overlap_tokens",
-      "empty_extraction_min_words", "thin_extraction_words_per_fact", "unreadable_text_letter_share",
-      "verify_extraction"]),
-    ("Model options", "How hard each step's model thinks, and where self-hosted models are. The models themselves are chosen under Models & keys.",
-     ["classifier_effort", "extractor_effort", "finalizer_effort", "verifier_effort",
-      "local_base_url", "local_context_window", "openrouter_base_url"]),
-    ("Deduplication", "Near-duplicate detection.",
-     ["dup_threshold", "shingle_size"]),
-    ("Search", "Local semantic search over the source corpus.",
-     ["embed_model", "rerank_model"]),
-    ("Web archiving", "How Watchdog appears to the sites it downloads from, and saving web sources to the Wayback Machine.",
+    ("General", "Where investigations are kept, and the name on your fact checks.",
+     ["projects_dir", "reporter_name"]),
+    ("Languages and recordings", "What language your documents and recordings are in, when Watchdog can't tell.",
+     ["ocr_languages", "transcription_language", "transcription_model"]),
+    ("Cost and approval", "What Watchdog may spend, and when it asks first. Limits on a key are set beside the key, under Models & keys.",
+     ["auto_approve", "allow_extra_usage", "ask_cost_limit_usd"]),
+    ("Web sources", "How Watchdog appears to the sites it downloads from, and saving web sources to the Wayback Machine.",
      ["identify_downloads", "wayback_save", "wayback_access_key", "wayback_secret_key"]),
-    ("Verification", "How your checks of individual facts are recorded.",
-     ["reporter_name"]),
-    ("Conversations", "What one conversation with Claude may cost, and whether it may read your own notes.",
-     ["ask_cost_limit_usd", "claude_reads_notes"]),
-    ("Privacy", "The local record of model calls across your investigations.",
-     ["telemetry"]),
-    ("Troubleshooting", "Information to help diagnose a problem with processing.",
+    ("Privacy", "What Claude may read, and the record of model calls kept on this computer.",
+     ["claude_reads_notes", "telemetry"]),
+]
+ADVANCED_SECTIONS = [
+    ("Reading files", "How files are turned into text on this computer.",
+     ["ocr_engine", "table_structure", "chew_workers", "chunk_workers"]),
+    ("Extraction", "How a model takes facts from each document, and when Watchdog warns that it found few.",
+     ["default_skill", "verify_extraction", "extract_concurrency", "extract_token_budget",
+      "thin_extraction_words_per_fact", "unreadable_text_letter_share"]),
+    ("Model effort and local models", "How hard each step's model thinks, and where a model you run yourself is. The models are chosen under Models & keys.",
+     ["classifier_effort", "extractor_effort", "finalizer_effort", "verifier_effort",
+      "local_base_url", "local_context_window"]),
+    ("Search and duplicates", "The local models behind search, and how alike two documents must be to be flagged.",
+     ["embed_model", "rerank_model", "dup_threshold"]),
+    ("Troubleshooting", "Information to help diagnose a problem.",
      ["save_reasoning"]),
 ]
+UNLISTED = ("garbled_threshold", "chunk_size", "chunk_timeout", "preprocess_timeout", "classify_pages",
+            "section_token_threshold", "section_token_budget", "section_overlap_tokens",
+            "empty_extraction_min_words", "shingle_size", "openrouter_base_url")
 
 
 def default_value(key: str):

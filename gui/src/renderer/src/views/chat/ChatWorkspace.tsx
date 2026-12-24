@@ -702,7 +702,7 @@ export default function ChatWorkspace(p: Props) {
               <Callout
                 tone="warning"
                 title="Spending limit reached"
-                action={<Button size="sm" onClick={() => navigate({ view: 'settings', tab: 'conversations' })}>Change the limit</Button>}
+                action={<Button size="sm" onClick={() => navigate({ view: 'settings', tab: 'cost-and-approval' })}>Change the limit</Button>}
               >
                 <span className="selectable">{failure}</span>
               </Callout>

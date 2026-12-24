@@ -432,7 +432,7 @@ _OVERAGE_NOTE = ("Your Claude subscription's usage limit has been reached, and C
                  "account's settings, or wait until the limit has reset before adding documents "
                  "again: until then, the next run stops again at its first paid call. To let runs "
                  "carry on and pay for extra usage instead, turn on Allow extra usage under "
-                 "Settings → Claude subscription.")
+                 "Settings → Cost and approval.")
 
 
 # Every failure a single model call can end in. Post-ingest stages catch all three and degrade

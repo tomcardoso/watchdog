@@ -855,7 +855,7 @@ def test_run_cost_estimate_leaves_a_subscription_post_processing_unpriced(tmp_pa
     assert est["post"]["cost_low"] is None
     assert est["cost_high"] == pytest.approx(est["extraction"]["cost_high"])
     text = _format_cost_estimate(est)
-    assert "Extraction about $" in text and "Post-processing is not priced" in text
+    assert "Extraction about $" in text and "Finishing is not priced" in text
     assert "at list price" in text
 
 
@@ -867,7 +867,7 @@ def test_format_cost_estimate_says_each_basis_when_they_differ():
                           "basis": "history", "runs_used": 1},
            "post": {"cost_low": 0.001, "cost_high": 0.004, "basis": "list-price", "runs_used": 0}}
     assert _format_cost_estimate(est).splitlines()[1] == (
-        "  Extraction about $3.00-5.00 (based on your last run) · post-processing under $0.01 "
+        "  Extraction about $3.00-5.00 (based on your last run) · finishing under $0.01 "
         "(at list price, with no finished runs here to measure from; a likely ceiling) · "
         "total about $3.00-5.00")
 
@@ -882,7 +882,7 @@ def test_format_cost_estimate_shows_both_lines_and_the_total():
                     "basis": "history", "runs_used": 3}}
     assert _format_cost_estimate(est).splitlines() == [
         "  18 documents · ~410 pages · est. ~2.1M tokens in for extraction",
-        "  Extraction about $9.00-12 · post-processing about $2.10-4.40 · total about $11-16 "
+        "  Extraction about $9.00-12 · finishing about $2.10-4.40 · total about $11-16 "
         "(based on your last 3 runs)"]
 
 
@@ -1053,7 +1053,7 @@ def test_run_cost_estimate_warns_when_the_registry_is_not_in_the_forecast(tmp_pa
     _held(vault)
     held = ingest_setup.run_cost_estimate(vault, scan_queue(vault), "claude-api", **args)
     assert held["post_may_be_low"] is True
-    assert "Post-processing may cost more than shown" in _format_cost_estimate(held)
+    assert "Finishing may cost more than shown" in _format_cost_estimate(held)
 
     _write_usage_file(vault, "20260101T000000Z", 0, None, calls=[
         _row("extract", 1000, 1.0, output_tokens=200), _row("reconcile", 800, 0.4)])

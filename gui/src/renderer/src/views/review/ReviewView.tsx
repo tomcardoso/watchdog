@@ -1,15 +1,13 @@
-// Review, in three groups (D492): Worth your time, the short list; Everything else, the queues of
-// contradictions, inferred links, document requests and watchlist hits; and Housekeeping (possible
-// duplicates, possible same entities, gaps in the record, what was set aside). What has been
-// handled and the verification ledger sit in the header. Built for triage by keyboard: J/K to move, H to mark handled, O to
-// open, U to undo. The tidy-up queues (possible duplicates, possible same entities, requests, gaps
-// in the record) are tables worked in bulk, in TidyTab.tsx (D328, D399).
+// Review: Worth your time, the short list (D492); Requests, the records to ask for; and All open
+// items, everything else in one list with a filter for each kind (D525). What has been handled and
+// the verification ledger sit in the header. Built for triage by keyboard: J/K to move, H to mark
+// handled, O to open, U to undo. Requests, possible duplicates and possible same entities are
+// tables worked in bulk, in TidyTab.tsx (D328).
 
 import {
   Archive,
   ArrowUpRight,
   Bell,
-  CircleDashed,
   Check,
   CheckCheck,
   CheckCircle2,
@@ -20,8 +18,8 @@ import {
   Lightbulb,
   FilePen,
   ListChecks,
+  ListTree,
   MessageCircle,
-  RefreshCw,
   ScanSearch,
   ShieldCheck,
   Swords,
@@ -38,13 +36,13 @@ import { fmtRelative, plural } from '@renderer/lib/format'
 import { StartHereList, WORTH_LABEL } from '@renderer/components/StartHere'
 import { SetAsideTab } from './SetAsideTab'
 import { VerificationTab } from './VerificationTab'
-import { Key, TidyTab, copyLeads, leadPrompt, requestPrompt, startLeadSweep, type TidyKind } from './TidyTab'
+import { Key, TidyTab, copyLeads, leadPrompt, requestPrompt, type TidyKind } from './TidyTab'
 import { focusRow, inList, rowKey, useRowFocus } from './rowKeys'
 import '../documents/documents.css'
 import './review.css'
 
-type Tab = ReviewKind | 'handled' | 'requests' | 'verification' | 'worth' | 'aside'
-type QueueKind = ReviewKind | 'requests' | 'worth' | 'aside'
+type Tab = ReviewKind | 'handled' | 'requests' | 'verification' | 'worth' | 'open' | 'aside'
+type QueueKind = ReviewKind | 'requests' | 'worth' | 'open' | 'aside'
 
 // The queues are tabs; these views about the queues sit apart, in the page header, so the
 // tab row stays short enough to read at a glance (it still wraps on a narrow window).
@@ -53,13 +51,17 @@ const TOOLS: { value: Tab; label: string; icon: typeof Swords; tip: string }[] =
   { value: 'handled', label: 'Handled', icon: CheckCheck, tip: 'Items you have already dealt with' }
 ]
 
-// Three groups (D492): the short list, the queues behind it, and tidying.
-type Group = 'worth' | 'else' | 'house'
+// The short list, the records to ask for, and everything else: `open` shows every kind together, and
+// the others are its filters.
+type Group = 'worth' | 'requests' | 'open'
+const OPEN_KINDS: ReviewKind[] = ['contradictions', 'leads', 'merges', 'duplicates', 'alerts']
 const GROUPS: Record<Group, QueueKind[]> = {
   worth: ['worth'],
-  else: ['contradictions', 'leads', 'requests', 'alerts'],
-  house: ['duplicates', 'merges', 'gaps', 'aside']
+  requests: ['requests'],
+  open: ['open', ...OPEN_KINDS, 'aside']
 }
+/** The kinds answered on their own list, side by side: “handled” would say too little about them. */
+const DECIDED: (ReviewKind | 'notes')[] = ['merges', 'duplicates']
 const groupOf = (t: Tab): Group | null => (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as Tab[]).includes(t)) ?? null
 
 const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: ReactNode; empty: string }> = {
@@ -67,7 +69,13 @@ const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: 
     label: 'Worth your time',
     icon: ListChecks,
     blurb: 'The few open items that could change what you believe or what you do next. The AI model picks them after each batch, and an item stays here until you mark it handled or take it off.',
-    empty: 'Nothing open looks likely to change what you believe or do next. Everything else is one tab over, and you can put anything there on this list.'
+    empty: 'Nothing open looks likely to change what you believe or do next. Everything else is under All open items, and you can put a contradiction, an inferred link or a request on this list yourself.'
+  },
+  open: {
+    label: 'All open items',
+    icon: ListTree,
+    blurb: 'Everything else Watchdog flagged, in one list. None of it has to be cleared. Filter it by kind when you are looking for something.',
+    empty: 'Nothing else is open. New documents may add items.'
   },
   aside: {
     label: 'Set aside',
@@ -79,13 +87,13 @@ const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: 
     label: 'Contradictions',
     icon: Swords,
     blurb: 'Two documents, or two places in one, that say different things about the same entity. Open the note to read both claims side by side. Handle it once you have decided which source to trust or have noted the conflict.',
-    empty: 'No open contradictions. New ones appear here when processing finds documents that disagree.'
+    empty: 'No open contradictions. That does not mean the records agree: the AI model finds some conflicts and misses others.'
   },
   leads: {
     label: 'Inferred links',
     icon: Lightbulb,
     blurb: 'Relationships the model inferred rather than read in a document. Each is a suggestion, not a finding: open the entity, read the documents it cites and decide whether the link holds.',
-    empty: 'No inferred links are waiting. A full sweep reads every entity note again and lists anything left unexamined.'
+    empty: 'No inferred links are waiting.'
   },
   alerts: {
     label: 'Alerts',
@@ -105,12 +113,6 @@ const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: 
     blurb: 'Pairs of records that may be the same person, organization or place, which Watchdog was not sure enough to merge: one name is an initialled or shortened form of the other, or the AI model compared their facts and was not confident. Tick the pairs that are one and merge them; tick the rest and mark them not the same, and they will never be merged automatically. Each merge can be undone under Recent merges.',
     empty: 'No possible same entities are waiting. Pairs appear here when two records share a name but nothing else ties them together.'
   },
-  gaps: {
-    label: 'Gaps in the record',
-    icon: CircleDashed,
-    blurb: 'Where the extraction left the record unfinished, one row each: entities that documents name but that were never given a record of their own, and entities that appear in several documents but are connected to nothing. Most are minor, so work through them in bulk. Open a row to see who names the entity and where, ask Claude about it, or open its page. Tick the ones you have looked at and mark them handled.',
-    empty: 'No gaps in the record. They appear here when documents name someone who was never profiled, or an entity recurs with no relationships.'
-  },
   requests: {
     label: 'Document requests',
     icon: FileQuestion,
@@ -119,7 +121,7 @@ const KIND_META: Record<QueueKind, { label: string; icon: typeof Swords; blurb: 
   }
 }
 
-const SHORT: Partial<Record<QueueKind, string>> = { duplicates: 'Duplicates', merges: 'Merges', gaps: 'Gaps', requests: 'Requests' }
+const SHORT: Partial<Record<QueueKind, string>> = { open: 'All', duplicates: 'Duplicates', merges: 'Merges' }
 
 export interface QItem extends Omit<ReviewItem, 'kind'> {
   /** `notes`: a document's reading notes, which are only ever on Worth your time (D517). */
@@ -129,12 +131,12 @@ export interface QItem extends Omit<ReviewItem, 'kind'> {
   why?: string
 }
 
-// The queues in the order the tabs show them.
-const QUEUE_ORDER: QueueKind[] = [...GROUPS.worth, ...GROUPS.else, ...GROUPS.house]
+// Every list an item can be on, in the order the tabs show them; `open` repeats its filters' items.
+const QUEUE_ORDER: QueueKind[] = ['worth', 'requests', ...OPEN_KINDS, 'aside']
 
 const nameFromTitle = (t: string) => t.split(' — ')[0].replace(/`/g, '')
 const stripMd = (p: string) => p.replace(/\.md$/, '')
-const TIDY: Tab[] = ['merges', 'duplicates', 'requests', 'gaps']
+const TIDY: Tab[] = ['merges', 'duplicates', 'requests']
 
 // ── triage state shared by the four queues and requests ─────────────────────────────────────
 function useTriage(vault: string) {
@@ -260,7 +262,7 @@ export default function ReviewView() {
   const judged = !!items.data?.worth?.judged
   // Every open item once, in the one queue it belongs to: the list, what was set aside, or its kind.
   const queues = useMemo(() => {
-    const q: Record<QueueKind, QItem[]> = { worth: [], contradictions: [], leads: [], alerts: [], requests: [], duplicates: [], merges: [], gaps: [], aside: [] }
+    const q: Record<QueueKind, QItem[]> = { worth: [], open: [], contradictions: [], leads: [], alerts: [], requests: [], duplicates: [], merges: [], aside: [] }
     const all: { queue: QueueKind; item: QItem }[] = [
       ...(items.data?.items ?? []).map((i) => ({ queue: i.kind as QueueKind, item: i as QItem })),
       ...(requests.data?.open ?? []).map((r) => ({
@@ -286,10 +288,11 @@ export default function ReviewView() {
       if (onList.has(item.rid)) return
       q[item.set_aside ? 'aside' : queue].push(item)
     })
+    q.open = OPEN_KINDS.flatMap((k) => q[k])
     return q
   }, [items.data, requests.data])
   const counts = useMemo(
-    () => Object.fromEntries(QUEUE_ORDER.map((k) => [k, queues[k].filter((i) => !triage.hidden.has(i.rid)).length])) as Record<QueueKind, number>,
+    () => Object.fromEntries((Object.keys(queues) as QueueKind[]).map((k) => [k, queues[k].filter((i) => !triage.hidden.has(i.rid)).length])) as Record<QueueKind, number>,
     [queues, triage.hidden]
   )
 
@@ -307,11 +310,7 @@ export default function ReviewView() {
     navigate({ view: 'review', kind: t }, { replace: true })
   }
 
-  // Disputed facts need judgement too (D327); they are listed under Verification, not a queue.
-  const summary = useRpc('vault.summary', vault ? { vault } : null, { staleTime: 20_000 })
-  const sum = (g: Group) => GROUPS[g].reduce((n, k) => n + counts[k], 0)
-  const rest = sum('else') + (summary.data?.verification?.disputed ?? 0)
-  const house = sum('house')
+  const rest = counts.open + counts.requests
   const startHere = (items.data?.start_here ?? []).filter((i) => !(i.rids?.length ? i.rids : [i.rid]).every((r) => triage.hidden.has(r)))
   const [focusReq, setFocusReq] = useState<{ rid: string; n: number } | null>(focusRid ? { rid: focusRid, n: 0 } : null)
   useEffect(() => {
@@ -329,7 +328,12 @@ export default function ReviewView() {
     navigate(it.kind === 'alerts' && it.term ? { view: 'review', kind: 'alerts', filter: it.term } : { view: 'review', kind: it.kind }, { replace: true })
   }
   const group = groupOf(tab)
-  const goGroup = (g: Group) => go(GROUPS[g].find((k) => counts[k] > 0) ?? GROUPS[g][0])
+  /** One item on the list of its own kind, where it is compared and answered. */
+  const decide = (it: QItem) => {
+    if (it.kind === 'notes') return
+    go(it.kind)
+    setFocusReq((f) => ({ rid: it.rid, n: (f?.n ?? 0) + 1 }))
+  }
 
   return (
     <div className="page">
@@ -343,11 +347,11 @@ export default function ReviewView() {
                 : judged
                   ? counts.worth
                     ? `${counts.worth === 1 ? '1 item is' : `${plural(counts.worth, 'item')} are`} worth your time. The rest can wait.`
-                    : rest + house
+                    : rest
                       ? 'Nothing is on your list. The rest can wait.'
                       : 'Nothing is waiting on you.'
-                  : rest + house
-                    ? `${plural(rest + house, 'item')} open.`
+                  : rest
+                    ? `${plural(rest, 'item')} open.`
                     : 'Nothing is waiting on you.'}
               {setAside > 0 && (
                 <>
@@ -372,15 +376,15 @@ export default function ReviewView() {
 
         <Tabs<Group | 'none'>
           value={group ?? 'none'}
-          onChange={(g) => g !== 'none' && goGroup(g)}
+          onChange={(g) => g !== 'none' && go(g)}
           wrap
           tabs={[
             { value: 'worth', label: judged || !items.data ? 'Worth your time' : 'Start here', icon: ListChecks, count: judged ? counts.worth : startHere.length },
-            { value: 'else', label: 'Everything else', count: sum('else') },
-            { value: 'house', label: 'Housekeeping', count: house }
+            { value: 'requests', label: 'Requests', icon: FileQuestion, count: counts.requests },
+            { value: 'open', label: 'All open items', icon: ListTree, count: counts.open }
           ]}
         />
-        {group && group !== 'worth' && (
+        {group === 'open' && (
           <div className="rv-kinds">
             <Segmented<QueueKind>
               value={tab as QueueKind}
@@ -391,7 +395,7 @@ export default function ReviewView() {
                 label: (
                   <>
                     {SHORT[k] ?? KIND_META[k].label}
-                    {counts[k] > 0 && <span className="rv-kind-n tnum">{counts[k]}</span>}
+                    {k !== 'open' && counts[k] > 0 && <span className="rv-kind-n tnum">{counts[k]}</span>}
                   </>
                 )
               }))}
@@ -455,6 +459,7 @@ export default function ReviewView() {
               triage={triage}
               counts={counts}
               go={go}
+              onDecide={decide}
               loading={items.isLoading || (tab === 'worth' && requests.isLoading)}
               error={items.error ?? (tab === 'worth' ? requests.error : null)}
               retry={() => void items.refetch()}
@@ -489,7 +494,7 @@ function NotSorted({ items, onPick }: { items: StartHereItem[]; onPick: (it: Sta
   )
 }
 
-function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focusRequest }: { kind: QueueKind; items: QItem[]; triage: Triage; counts: Record<QueueKind, number>; go: (t: Tab) => void; loading: boolean; error: unknown; retry: () => void; focusRequest?: { rid: string; n: number } | null }) {
+function QueueTab({ kind, items, triage, counts, go, onDecide, loading, error, retry, focusRequest }: { kind: QueueKind; items: QItem[]; triage: Triage; counts: Record<QueueKind, number>; go: (t: Tab) => void; onDecide: (it: QItem) => void; loading: boolean; error: unknown; retry: () => void; focusRequest?: { rid: string; n: number } | null }) {
   const openLink = useOpenWikilink()
   const meta = KIND_META[kind]
   const visible = items.filter((i) => !triage.hidden.has(i.rid))
@@ -501,10 +506,10 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
   const [leaving, setLeaving] = useState<Set<string>>(new Set())
   const [flash, setFlash] = useState<{ text: string; undo: boolean } | null>(null)
   const [handledHere, setHandledHere] = useState(0)
-  const [sweeping, setSweeping] = useState(false)
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const liveItems = visible.filter((i) => !leaving.has(i.rid))
+  const selectable = liveItems.filter((i) => !DECIDED.includes(i.kind))
   const focusId = focus && visible.some((i) => i.rid === focus) ? focus : liveItems[0]?.rid ?? null
   const focusIdx = visible.findIndex((i) => i.rid === focusId)
 
@@ -545,7 +550,7 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
     const off = kind === 'worth'
     setFocus(nextAfter([it.rid]))
     if (await triage.place([it.rid], off ? 'other' : 'worth'))
-      say(it.kind === 'notes' ? 'Taken off the list. The notes stay on the document’s page.' : off ? `Taken off the list. It is still under Everything else, in ${it.request ? 'Requests' : KIND_META[it.kind].label}.` : 'Put on Worth your time')
+      say(it.kind === 'notes' ? 'Taken off the list. The notes stay on the document’s page.' : off ? `Taken off the list. It is still under ${it.request ? 'Requests' : 'All open items'}.` : 'Put on Worth your time')
   }
 
   const undo = async () => {
@@ -586,11 +591,12 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
         move(-1)
       } else if ((k === 'h' || k === 'e') && cur) {
         e.preventDefault()
-        handle(selected.size ? [...selected].filter((r) => liveItems.some((i) => i.rid === r)) : [cur.rid])
+        if (!selected.size && DECIDED.includes(cur.kind)) onDecide(cur)
+        else handle(selected.size ? [...selected].filter((r) => liveItems.some((i) => i.rid === r)) : [cur.rid])
       } else if ((k === 'o' || e.key === 'Enter') && cur) {
         e.preventDefault()
         openItem(cur)
-      } else if (k === 'x' && cur) {
+      } else if (k === 'x' && cur && !DECIDED.includes(cur.kind)) {
         e.preventDefault()
         setSelected((s) => {
           const n = new Set(s)
@@ -612,16 +618,6 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
 
   useRowFocus(focusId)
 
-  const sweep = async () => {
-    setSweeping(true)
-    try {
-      await startLeadSweep()
-    } finally {
-      setSweeping(false)
-    }
-  }
-
-
   return (
     <div className="rv-queue">
       <div className="rv-blurb">
@@ -631,7 +627,6 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
 
       {kind === 'leads' && (
         <div className="rv-toolbar">
-          <span className="faint">These lists are read when you open this tab. A full sweep rereads every entity note.</span>
           <span className="spacer" />
           <Button
             size="sm"
@@ -641,9 +636,6 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
             onClick={() => void copyLeads(selected.size ? liveItems.filter((i) => selected.has(i.rid)) : liveItems)}
           >
             {selected.size ? `Copy ${selected.size} selected` : 'Copy links'}
-          </Button>
-          <Button size="sm" icon={RefreshCw} loading={sweeping} onClick={() => void sweep()}>
-            Run full lead sweep
           </Button>
         </div>
       )}
@@ -687,12 +679,13 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
                 })
               }
               onHandle={() => handle([it.rid])}
+              onDecide={DECIDED.includes(it.kind) ? () => onDecide(it) : undefined}
               onKeep={() => {
                 move(1)
                 say('Kept open')
               }}
               onOpen={() => openItem(it)}
-              onPlace={kind === 'alerts' ? undefined : () => void place(it)}
+              onPlace={it.kind === 'alerts' || DECIDED.includes(it.kind) ? undefined : () => void place(it)}
             />
           ))}
         </div>
@@ -711,8 +704,8 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
               Clear
             </Button>
             <span className="spacer" />
-            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(liveItems.map((i) => i.rid)))}>
-              Select all {liveItems.length}
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(selectable.map((i) => i.rid)))}>
+              Select all {selectable.length}
             </Button>
           </>
         ) : flash ? (
@@ -745,7 +738,7 @@ function QueueTab({ kind, items, triage, counts, go, loading, error, retry, focu
 /** The way on from an emptied queue: the first other queue with something in it. */
 function GoNext({ kind, counts, go }: { kind: QueueKind; counts: Record<QueueKind, number>; go: (t: Tab) => void }) {
   const next = QUEUE_ORDER.find((k) => k !== kind && counts[k] > 0)
-  if (!next || kind === 'worth') return null
+  if (!next || kind === 'worth' || kind === 'open') return null
   return (
     <Button variant="primary" iconRight={ArrowUpRight} onClick={() => go(next)}>
       Go to {KIND_META[next].label.toLowerCase()} ({counts[next]})
@@ -766,7 +759,7 @@ function renderTitle(title: string): ReactNode {
   )
 }
 
-function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHandle, onKeep, onOpen, onPlace }: {
+function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHandle, onDecide, onKeep, onOpen, onPlace }: {
   item: QItem
   kind: QueueKind
   focused: boolean
@@ -775,13 +768,15 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
   onFocus: () => void
   onToggle: () => void
   onHandle: () => void
+  /** For a pair to compare: opens it on its own list instead of marking it handled. */
+  onDecide?: () => void
   onKeep: () => void
   onOpen: () => void
   onPlace?: () => void
 }) {
   const openLink = useOpenWikilink()
   const listed = kind === 'worth'
-  const showAsk = kind !== 'alerts'
+  const showAsk = item.kind !== 'alerts' && !onDecide
   const cited = item.request?.cited_in ?? item.cited ?? []
   return (
     <div
@@ -791,7 +786,7 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
       onMouseDown={onFocus}
     >
       <label className="rv-check" onClick={(e) => e.stopPropagation()} data-tip="Select (X)" data-tip-pos="right">
-        <input type="checkbox" checked={selected} onChange={onToggle} aria-label="Select" />
+        <input type="checkbox" checked={selected} disabled={!!onDecide} onChange={onToggle} aria-label="Select" />
       </label>
       <div className="rv-body">
         <div className="rv-title">
@@ -804,6 +799,7 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
             {item.detail.length > 1 || /^\s*[-*]/.test(item.detail[0]) ? <Markdown compact text={item.detail.map((l) => (/^\s*([-*]|\d+\.)\s/.test(l) ? l : `- ${l}`)).join('\n')} /> : <Markdown compact text={item.detail[0]} />}
           </div>
         )}
+        {kind === 'open' && item.kind !== 'notes' && <div className="faint rv-from">{ONE[item.kind]}</div>}
         {listed && !focused && <div className="faint rv-from">{item.request ? WORTH_LABEL.requests : WORTH_LABEL[item.kind as 'contradictions' | 'leads' | 'notes']}</div>}
         {cited.length > 0 && (!listed || focused) && (
           <div className="rv-cited">
@@ -833,14 +829,20 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
         )}
         {focused && (
           <div className="rv-actions">
-            <Button size="sm" variant="primary" icon={Check} onClick={onHandle}>
-              Mark handled <Kbd>H</Kbd>
-            </Button>
+            {onDecide ? (
+              <Button size="sm" variant="primary" icon={GitCompare} onClick={onDecide}>
+                Compare and decide <Kbd>H</Kbd>
+              </Button>
+            ) : (
+              <Button size="sm" variant="primary" icon={Check} onClick={onHandle}>
+                Mark handled <Kbd>H</Kbd>
+              </Button>
+            )}
             <Button size="sm" onClick={onKeep}>
               Keep open
             </Button>
             {onPlace && (
-              <Button size="sm" icon={listed ? X : ListChecks} onClick={onPlace} tip={listed ? (item.kind === 'notes' ? 'Takes it off this list; the notes stay on the document’s page' : 'Takes it off this list and leaves it open under Everything else') : 'Adds it to Worth your time, where it stays until you handle it'}>
+              <Button size="sm" icon={listed ? X : ListChecks} onClick={onPlace} tip={listed ? (item.kind === 'notes' ? 'Takes it off this list; the notes stay on the document’s page' : 'Takes it off this list and leaves it open') : 'Adds it to Worth your time, where it stays until you handle it'}>
                 {listed ? 'Not worth my time' : 'Worth my time'}
               </Button>
             )}
@@ -882,6 +884,9 @@ function Card({ item, kind, focused, selected, leaving, onFocus, onToggle, onHan
     </div>
   )
 }
+
+/** What one item in the mixed list is. */
+const ONE: Record<ReviewKind, string> = { contradictions: 'Contradiction', leads: 'Inferred link', alerts: 'Alert', merges: 'Possible same entity', duplicates: 'Possible duplicate' }
 
 // How an item was handled, when the label says more than "handled" (D328).
 const HANDLED_AS: Record<string, string> = { copies: 'These are copies', different: 'Different documents' }

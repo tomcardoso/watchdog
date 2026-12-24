@@ -9,8 +9,11 @@ How the desktop app is built, signed, released and updated. Adapted from Sourcer
   the app's typecheck and unit tests, and the app's end-to-end tests (`gui/tests`) on every
   platform (`.github/workflows/e2e.yml`, D385). No installer is built until all of them have
   passed (D412). It then builds the app on macOS (Apple silicon and Intel, in separate jobs so
-  their notarizations overlap), Windows and Linux with the tag's version. Once every build
-  passes, it publishes:
+  their notarizations overlap), Windows and Linux with the tag's version. Then it installs each
+  installer on a fresh computer of its kind, lets setup finish, and reads a PDF, a scan, a Word file
+  and a recording with it (`.github/workflows/installer-check.yml`, D523). Any warning during setup
+  or any file not read fails it, and nothing is published. Once every installer passes, it
+  publishes:
   1. a stable release as the repository's **latest release**, titled "Watchdog 1.0.5". It is the
      page to send people (https://github.com/tomcardoso/watchdog/releases/latest) and the feed
      installed stable copies read for updates;
@@ -33,7 +36,10 @@ How the desktop app is built, signed, released and updated. Adapted from Sourcer
 
 ## Releasing the app
 
-1. Bump `version` in `pyproject.toml` to the new version (for a stable release), merge it to
+0. Update the engine's version lists (`engine-versions/README.md`) and merge them.
+1. Bump `version` in `pyproject.toml` to the new version (for a stable release) and, in the same
+   pull request, write `release-notes/<version>.md`: a short account of what changed, then the list
+   (`release-notes/README.md`, D524). The tests and the release both stop without it. Merge it to
    `main`, and make sure the commit you release is pushed.
 2. Tag it and push the tag: `git tag v1.0.5 && git push origin v1.0.5`. For a beta, use
    `v1.1.0-beta.1`, with a higher beta number each time (`-beta.2`, `-beta.3`); the updater only
@@ -44,8 +50,11 @@ How the desktop app is built, signed, released and updated. Adapted from Sourcer
    version and makes the tag itself, only after every build and test has passed (D319). It
    refuses to run on another branch, or when that version's tag already exists. Betas still need
    a pushed tag.
-3. Watch the run under Actions → App release (usually 10 to 15 minutes, longer when GitHub has no
-   Mac runner free; Apple's notarization is the slow step). Release notes list the merged pull requests since the previous release's tag.
+3. Watch the run under Actions → App release (usually 30 to 45 minutes, longer when GitHub has no
+   Mac runner free). If an "Install and read" job fails, its `installer-check-*` artifact has the
+   setup log and what each file gave. Re-run failed jobs only when the cause was a download; the
+   rest need a fix. The release's page opens with the notes you wrote, then the downloads, then the
+   merged pull requests since the previous release's tag.
 4. Send people https://github.com/tomcardoso/watchdog/releases/latest (testers on the beta line:
    https://github.com/tomcardoso/watchdog/releases/tag/app-beta). A copy installed from there
    offers every later release on its channel under Check for Updates, and on its own shortly after
@@ -62,7 +71,10 @@ How the desktop app is built, signed, released and updated. Adapted from Sourcer
 
 To check a change builds on every platform before tagging, run the workflow by hand (Actions →
 App release → Run workflow, on a branch): it builds and signs as a release does, keeps the
-installers as the run's artifacts for five days, and publishes nothing. It does not take the
+installers as the run's artifacts for five days, runs the installer check on them, and publishes
+nothing. That is the way to test a release candidate: every "Install and read" job green is a pass.
+**Installer check** can also be run by hand on a published release (`tag`) or on the installers
+another run kept (`run_id`). It does not take the
 screenshots, which follow only a stable release.
 To run only the end-to-end tests, without building installers, run Actions → End-to-end tests →
 Run workflow on the branch. **Platform** picks one (`linux`, `windows`, `macos-arm64` or

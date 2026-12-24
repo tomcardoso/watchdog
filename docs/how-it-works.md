@@ -4,15 +4,15 @@ This page explains what happens to your documents when you add them to Watchdog:
 
 ## Three stages
 
-Every document goes through three stages, in order. **Add documents** runs all three for you; **Activity → Maintenance** has a card for each, so you can run them one at a time.
+Every document goes through three stages, in order. **Add documents** runs all three for you; **Activity → Maintenance → Advanced** has a card for each, so you can run them one at a time.
 
 | Stage | What happens | Who does it |
 |---|---|---|
-| Pre-processing | Convert the file into readable text, and list the names and figures on each page | Software and small models on your computer: no cost, nothing sent anywhere |
-| Processing | Read the text and note the facts | A cloud AI model, one document at a time |
-| Post-processing | Cross-check, merge and write up the investigation | Ordinary software and a cloud AI model, across every document you have |
+| Reading | Convert the file into readable text, and list the names and figures on each page | Software and small models on your computer: no cost, nothing sent anywhere |
+| Extraction | Go through the text and note the facts | A cloud AI model, one document at a time |
+| Finishing | Cross-check, merge and write up the investigation | Ordinary software and a cloud AI model, across every document you have |
 
-## Pre-processing: turning a document into text
+## Reading: turning a document into text
 
 Before anything can be read, it has to become text a computer can search. This stage runs entirely on your computer, and costs nothing.
 
@@ -30,11 +30,11 @@ A [sidecar file](using-watchdog.md#sidecar-files) can name the language instead,
 
 An audio or video recording is transcribed instead, by [Whisper](https://github.com/openai/whisper), an open-source speech-recognition model from OpenAI, running on your computer through [faster-whisper](https://github.com/SYSTRAN/faster-whisper): the recording is not uploaded anywhere. Speech recognition is good but not faithful. It cannot tell who is speaking, and it mishears names and numbers it has not met before, so the next stage is told it is reading a machine transcript.
 
-A model reading quickly can skim past a figure in a footnote or a table row. So pre-processing also makes a checklist for the next stage. Ordinary code finds the dollar figures, other numbers, percentages, dates and court file numbers on each page by their shape, and a small model on your computer, [GLiNER](https://github.com/urchade/GLiNER), finds the names of people, organizations and places. This is done once per document and kept with it. On a long document it can take several minutes, so reading the document again, or retrying it after a failure, does not pay that time twice. If GLiNER cannot run, the checklist is made without names and the document is still added.
+A model reading quickly can skim past a figure in a footnote or a table row. So the reading stage also makes a checklist for the next stage. Ordinary code finds the dollar figures, other numbers, percentages, dates and court file numbers on each page by their shape, and a small model on your computer, [GLiNER](https://github.com/urchade/GLiNER), finds the names of people, organizations and places. This is done once per document and kept with it. On a long document it can take several minutes, so reading the document again, or retrying it after a failure, does not pay that time twice. If GLiNER cannot run, the checklist is made without names and the document is still added.
 
-Pre-processing also fingerprints every document, so a file you (or a colleague) already added is set aside rather than processed twice, and a looser check flags documents that are similar but not identical, such as a redlined revision of a contract.
+This stage also fingerprints every document, so a file you (or a colleague) already added is set aside rather than processed twice, and a looser check flags documents that are similar but not identical, such as a redlined revision of a contract.
 
-## Processing: reading like a reporter
+## Extraction: taking notes like a reporter
 
 This is where an AI model reads each document and takes notes, the way a reporter marks up a printout with a highlighter, except that every note is structured and tied to a page.
 
@@ -44,7 +44,7 @@ This is where an AI model reads each document and takes notes, the way a reporte
 
 <a id="dates"></a>**Dates.** The model writes a fact's date as the document printed it, in whatever language. Ordinary code then turns it into a calendar date using [dateparser](https://github.com/scrapinghub/dateparser), which knows the month names of every language it supports ("12 septembre 2019", "3 maggio 2020", "15 березня 2021", "2021年3月15日"). It is careful in three ways. It places a date only when the year is printed, so "March" or "le 3" is never assumed to mean this year. It keeps only the precision the wording gives, so "mai 2020" goes on the timeline as May 2020, not a made-up day. And it never guesses the order of a date written in figures: 03/04/2021 could be 3 April or 4 March. It reads the order from the document instead, when the document shows it: a printed format such as "DD/MM/YYYY", or another date in it that can be read only one way, such as 25/04/2021. A date settled that way is marked **date inferred** on the timeline. When the document shows no order, or shows both, the date goes on the timeline at 2021 until the step described [under post-processing](#date-pass) settles it. Relative dates ("the following Tuesday") are never read by code. A two-digit year that could belong to either century ("3-Mar-65") goes to that step too. The document's own date is read by the same rules, and shown as printed when they do not settle it.
 
-The model is also handed the checklist pre-processing made of the names and figures on each page it is reading, as a backup: it is not asked to notice a number in a table on page 52, only whether the number it is shown matters. No model on your computer runs before or during this reading; the only local models used in this stage are the search models described [under Search](#search), which index the document once its facts are written. (A document read by an earlier version of Watchdog, before the checklist was kept, has it made at this point instead.)
+The model is also handed the checklist the first stage made of the names and figures on each page it is reading, as a backup: it is not asked to notice a number in a table on page 52, only whether the number it is shown matters. No model on your computer runs before or during this reading; the only local models used in this stage are the search models described [under Search](#search), which index the document once its facts are written. (A document read by an earlier version of Watchdog, before the checklist was kept, has it made at this point instead.)
 
 The model is asked to mark any fact it **inferred** (reasoned to, rather than read) and Watchdog shows that mark beside the fact. The mark is only the model's own hint, so always follow a fact back to its source before you rely on it. [Checking facts](using-watchdog.md#checking-facts) explains how.
 
@@ -52,7 +52,7 @@ The model is asked to mark any fact it **inferred** (reasoned to, rather than re
 
 The model usually records only a page number for a fact. So that you can see the evidence beside the claim, Watchdog then looks for the sentence on that page that best supports it. This is ordinary code, not AI: it breaks the page into sentences, picks out the fact's figures, dates and distinctive words, gives the rarer ones more weight, and keeps the sentence (or pair of sentences) that shares the most. If the model's quotation was confirmed in the source, that is used instead. When nothing on the page is close enough, the app says "No matching passage found" rather than guess. The app calls it the closest passage: it shows where to look, and does not confirm the fact.
 
-## Post-processing: cross-checking and writing up
+## Finishing: cross-checking and writing up
 
 The real value of an investigation is in what connects across documents. That happens once every document in the batch has been read.
 
@@ -71,7 +71,7 @@ Every merge is written to a log you can read, and a pair you mark "not the same"
 The parts that need judgement go to an AI model. They are of two kinds. **Housekeeping** calls match, check and tidy: everything in the list below up to settling dates, and choosing what is worth your time. **Writing** calls produce prose you read: the summaries and the briefing. The finishing step uses one model for both unless you choose a different one for either kind in Settings (see [the Settings reference](models-and-cost.md#settings-reference)).
 
 - **Recognizing the same entity under different names.** "Calder Valley University" and "CVU" are the same institution, but only a model can say two different-looking names refer to the same one. It is deliberately cautious, since a wrong merge would quietly conflate two different people.
-- **Flagging contradictions.** If one document says a company was dissolved in March and another says it filed papers in June, the discrepancy is flagged on the entity, with both sources: not resolved, not hidden. The model compares each new document's facts with the facts already recorded, and the sentences they rest on, never a summary. Older facts are not compared with each other on every run, which keeps each run's cost tied to what it adds; **Re-check contradictions** does that on demand.
+- **Flagging contradictions.** If one document says a company was dissolved in March and another says it filed papers in June, the discrepancy is flagged on the entity, with both sources: not resolved, not hidden. The model compares each new document's facts with the facts already recorded, and the sentences they rest on, never a summary. Older facts are not compared with each other on every run, and a person or company with more than 200 recorded facts is compared only on those closest to what is new, which keeps each run's cost tied to what it adds; **Re-check contradictions** compares everything on demand.
 - <a id="fact-tags"></a>**Filing facts under the entity a document meant.** Each fact is labelled with the entities it is about, by the short labels (ids) the document's own entities were given. Sometimes the model uses a label it never gave to any entity, such as an abbreviation for a company it recorded under its full name. Software points a label that is only a near miss (different spacing, a shorter or longer form) at the entity meant as soon as the document is read. The rest go to a model, first thing in the finishing stage, with a few of the facts that carry the label and the document's entities; it answers which entity the label means, or none. Code checks that the answer is one of the document's own entities. The fact is then filed under that entity, on its page and its timeline, marked **link inferred**. A label nothing matches is dropped as before: the fact stays in the document's record but is filed under no entity. The run's processing log says how many labels named no entity, and how many were dropped.
 - <a id="relationship-targets"></a>**Matching relationship targets named only by a label.** The model that reads a document names the other side of a relationship by a short label (an id), and sometimes uses one it never gave to any entity: "northgate" for Northgate Civil Works Ltd., or a label with a stray space. Before anything is saved, software first matches a label that differs from an entity's name, alias or id only in capitals, spacing or punctuation, looking in the same document first and then in the rest of the investigation. The labels left over go to a model with the relationship, the entity that names it, the document's entities and a few similarly named entities from elsewhere; it answers which of them the label means, or none, and is told to answer none when unsure. Code checks that the answer is one of the entities it was shown, not the entity naming it, and of a fitting type (a person is never matched to a company). A relationship the model matched is marked **inferred** beside its target. A label nothing matches stays a lead for you to check.
 - <a id="request-sources"></a>**Grouping where requests can be got.** Review groups document requests by the office, registry or company the model said holds them, so one request letter can cover a group. Software groups names that differ only in capitals, punctuation or what follows a comma; it cannot tell that a registry's official name, a description of it and a service that resells its records are one place. When a run adds a request naming a place in a way not seen before, a model is shown every distinct name, including the existing groups, and gives each a short label, the same label for names of the same place. It is told to keep apart different places, such as two courts or a ministry and an agency under it. Code checks each label and groups only names that received the same one, never two that you showed apart. The requests themselves are not changed.
@@ -96,7 +96,7 @@ A record skill is a plain Markdown file that encodes what an experienced investi
 
 Watchdog ships with skills for 33 document types. A quick classification step, on a small, inexpensive model, reads each document's opening pages and picks the closest skill. A document that matches none is read with [general records](https://github.com/tomcardoso/watchdog/blob/main/src/watchdog/skills/records/general-records.md), a framework for any unfamiliar record. **Settings → Record skills** lets you read every skill in full.
 
-You can skip classification by pinning a skill: for one run with **Record skill** in the Add documents options, permanently with **Default skill** under [Processing](models-and-cost.md#processing), or for one document with a [sidecar file](using-watchdog.md#sidecar-files).
+You can skip classification by pinning a skill: for one run with **Record skill** in the Add documents options, permanently with **Record skill for every document** under [Settings → Advanced](models-and-cost.md#advanced), or for one document with a [sidecar file](using-watchdog.md#sidecar-files).
 
 Skills are jurisdiction-agnostic by default: universal principles come first, with specific jurisdictions (Canada, US, UK, Australia, EU) treated as examples, not defaults.
 
@@ -171,7 +171,7 @@ Your investigation is a folder on your computer, and Watchdog has no server of i
 | When | What is sent | To whom |
 |---|---|---|
 | Adding documents: processing | The extracted text of each document, the details and notes you typed about it, and the investigation's brief, `context.md`. Never the file itself. | The provider of the model you chose |
-| Adding documents: post-processing | Facts, names and short quoted excerpts from the investigation's documents, and the brief | The provider of the model you chose |
+| Adding documents: finishing | Facts, names and short quoted excerpts from the investigation's documents, and the brief | The provider of the model you chose |
 | **Ask Claude** | Your questions, the instructions and brief, and whatever Claude reads to answer: pages and passages of documents, facts, entity and document notes, saved pages, files in `context/`, and sometimes a picture of a page | Anthropic, always, whichever model read the documents |
 | Claude searches the web | The words searched for | Anthropic, which runs the search |
 | Claude reads a web page, or queries public data | The address, which can hold search terms | The website. Anthropic is told the name of a site before Claude opens a page on it |

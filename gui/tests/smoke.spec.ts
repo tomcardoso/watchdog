@@ -29,7 +29,7 @@ const ROUTES = [
   { view: 'review', kind: 'contradictions' },
   { view: 'review', kind: 'aside' },
   { view: 'review', kind: 'merges' },
-  { view: 'review', kind: 'gaps' },
+  { view: 'review', kind: 'open' },
   { view: 'briefings' },
   { view: 'ask' },
   { view: 'activity' },
@@ -302,7 +302,7 @@ test('every screen renders against the demo investigation', async () => {
     const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z')
     writeFileSync(lockFile, `pid: 1\nhost: newsroom-laptop\nmachine: 0123456789abcdef\nlabel: cli\nstarted_at: ${now}\n`)
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'activity', tab: 'maintenance' }))
-    await expect(page.getByText('Requeue failed documents').first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('Retry failed documents').first()).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText('Release a stuck lock')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Release lock|Force release|Unlock/ })).toHaveCount(0)
     await page.evaluate(() => (window as any).__watchdogApp.getState().navigate({ view: 'documents' }))
@@ -511,7 +511,7 @@ test('every screen renders against the demo investigation', async () => {
       return out
     })
     expect(offscreen, 'Review tabs out of view at 1000 px').toEqual([])
-    // Three groups (D492): the short list first, the queues behind it.
+    // The short list first, then Requests and one list of the rest (D525).
     expect(await page.getByRole('tab').count()).toBe(3)
     await expect(page.getByRole('tab', { name: /Worth your time/ })).toHaveAttribute('aria-selected', 'true')
     const cards = page.locator('.rv-card[data-rid]')
@@ -521,7 +521,7 @@ test('every screen renders against the demo investigation', async () => {
     await page.locator('.rv-card.focused button', { hasText: 'Not worth my time' }).click()
     await expect(cards).toHaveCount(before - 1, { timeout: 10_000 })
     await expect(page.locator('.rv-card', { hasText: title })).toHaveCount(0)
-    await page.getByRole('tab', { name: /Everything else/ }).click()
+    await page.getByRole('tab', { name: /All open items/ }).click()
     await expect(page.locator('.rv-card').first()).toBeVisible({ timeout: 10_000 })
     // The watchlist has its own screen under Work (D343); Alerts links to it.
     await page.locator('.rv-kinds').getByRole('button', { name: /Alerts/ }).click()

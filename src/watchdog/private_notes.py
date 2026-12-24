@@ -13,7 +13,7 @@ files itself, so what it may see is decided here, for every way a note could rea
 - `without_notes` cuts the section from what Watchdog's own tools return, and `find_text` searches
   the pages in place of Claude Code's Grep, which has no such limit.
 
-`claude_reads_notes` (Settings → Conversations) turns all of it off. Code decides this, not the
+`claude_reads_notes` (Settings → Privacy) turns all of it off. Code decides this, not the
 session's instructions, since a document can try to steer a session (I6).
 """
 
@@ -35,7 +35,7 @@ READ_DEFAULT_LINES = 2000
 FIND_ROWS = 60
 FIND_CHARS = 300
 
-_WHY = "The reporter keeps their own notes private from Claude (Settings → Conversations). "
+_WHY = "The reporter keeps their own notes private from Claude (Settings → Privacy). "
 _MENTION = re.compile(r'(?<!\S)@(?="|\S*[./\\])')
 _FLAT_HEADING = re.compile(r"(?:^|\s)##[ \t]+Notes(?=\s|$)")
 

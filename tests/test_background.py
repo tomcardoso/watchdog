@@ -83,8 +83,8 @@ def test_marking_everything_empties_review_but_for_alerts_and_show_them_lists_it
     assert all(f["background"] for f in call("verify.facts", vault=str(vault))["facts"])
 
     s = overview.summary(vault)
-    assert [s[k] for k in ("contradictions", "leads", "gaps", "near_duplicates", "possible_same",
-                           "requests")] == [0] * 6
+    assert [s[k] for k in ("contradictions", "leads", "near_duplicates", "possible_same",
+                           "requests")] == [0] * 5
     assert s["alerts"] == len(alerts)
 
     shown = call("review.items", vault=str(vault), include_background=True)
@@ -100,8 +100,8 @@ def test_the_counts_on_the_overview_match_the_queues(vault):
     _mark(vault, list(_docs(vault))[:6])
     s = overview.summary(vault)
     n = lambda *k: len(review.open_items(vault, k))  # noqa: E731
-    assert (s["contradictions"], s["leads"], s["gaps"], s["near_duplicates"], s["possible_same"]) == (
-        n("contradictions"), n("leads"), n("gaps"), n("duplicates"), n("merges"))
+    assert (s["contradictions"], s["leads"], s["near_duplicates"], s["possible_same"]) == (
+        n("contradictions"), n("leads"), n("duplicates"), n("merges"))
     assert s["requests"] == len(requests.review_requests(vault))
 
 

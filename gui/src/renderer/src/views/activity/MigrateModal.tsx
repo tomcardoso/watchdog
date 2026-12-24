@@ -14,7 +14,7 @@ import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
 
 function costText(e: MigrationEstimate): string {
   if (!e.calls) return 'Nothing: no step needs an AI model.'
-  if (e.subscription) return 'Uses your Claude subscription. Nothing is charged unless your Claude account has extra usage turned on; Watchdog then stops when extra usage begins, unless you allowed it under Settings → Claude subscription.'
+  if (e.subscription) return 'Uses your Claude subscription. Nothing is charged unless your Claude account has extra usage turned on; Watchdog then stops when extra usage begins, unless you allowed it under Settings → Cost and approval.'
   if (e.cost_low === null || e.cost_high === null) return 'Watchdog has no price for one of the models, so it cannot estimate the whole cost.'
   if (e.cost_high < 0.01) return 'Less than one cent, at list price.'
   const low = fmtCost(e.cost_low)
@@ -104,7 +104,7 @@ export default function MigrateModal({ open, onClose }: { open: boolean; onClose
               <div>{costText(e)}</div>
               {e.calls > 0 && (
                 <div className="faint" style={{ fontSize: 'var(--fs-sm)' }}>
-                  About {fmtTokens(e.est_tokens)} tokens sent, on the post-processing models in Settings. The spending limit is checked before each step and between calls.
+                  About {fmtTokens(e.est_tokens)} tokens sent, on the finishing models in Settings. The spending limit is checked before each step and between calls.
                 </div>
               )}
             </div>

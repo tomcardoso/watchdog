@@ -90,7 +90,7 @@ def check_locks(vault: Path) -> None:
     """Refuse to rename, move or delete an investigation while a run holds it. A lock whose run
     died, or one past the age window when its run can't be checked, holds nothing (D293)."""
     from watchdog.pipeline import locks
-    for lock, stage in ((preprocessing_lock(vault), "pre-processing"),
+    for lock, stage in ((preprocessing_lock(vault), "reading files"),
                         (processing_lock(vault), "adding documents")):
         holder = locks.held(lock)
         if holder is None:

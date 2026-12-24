@@ -28,7 +28,7 @@ shapes lives in `gui/src/shared/api.ts`; keep the two in step.
 - **Engine setup (D272).** While the app's engine is still installing its background phase, the
   main process starts the server with `WATCHDOG_ENGINE_PENDING=1`. `jobs.start` and `action.run`
   then refuse every operation whose `engine` is `add` (`add`, `chew`, `dig`, `bark`,
-  `requeue`, `unreadable-retry`) or `index` (`reindex`, `merge-entities`, `merge-entity-pairs`, `merge-entity-group`, `undo-merge`, `rebuild-notes`,
+  `requeue`, `unreadable-retry`) or `index` (`reindex`, `merge-entities`, `merge-entity-pairs`, `merge-entity-group`, `undo-merge`, `repair-investigation`,
   `recheck-contradictions`, `migrate`) with `RpcError(code="engine_not_ready", data={"op"})`, and `search.query` skips the
   meaning-based lane (`semantic_pending: true`). `engine.setReady` lifts it in place.
 - Errors meant for the user raise `RpcError("plain sentence")`. A `SystemExit` raised by library
@@ -81,7 +81,7 @@ dir: "/x"}}`; each returns `{slug, name, path}` (delete: `{slug, removed}`, and 
 | Method | Params | Result |
 |---|---|---|
 | `sample.status` | `{dir?}` | `{slug\|null, path, listed, exists, archived}` — where the sample is (the listed investigation marked `sample`), or where `sample-create` would build it (`dir`, else the investigations folder); `exists` is true when a folder carrying the sample's marker (`.watchdog/sample.json`) is at `path` |
-| `sample.tour` | `{vault}` | `TourTargets`: what each tour step opens, read from the sample's registries — `{sample, briefings, scanned: {sha, filename, title, page, find}, entity: {id, name, fact}, contradiction: {rid, title}, duplicate: {rid, title}, lead: {rid, title}, search, incoming: string[], runs}`; `not_found` naming whatever is missing |
+| `sample.tour` | `{vault}` | `TourTargets`: what each tour step opens, read from the sample's registries — `{sample, briefings, scanned: {sha, filename, title, page, find}, entity: {id, name, fact}, contradiction: {rid, title}, duplicate: {rid, title}, search, incoming: string[], runs}`; `not_found` naming whatever is missing |
 | `sample.questions` | `{vault}` | `SampleQuestion[]` — `{id, question, blurb, writes}`: the questions with a prepared Ask Claude conversation (D309); `not_sample` outside the sample |
 | `sample.conversation` | `{vault, id}` | `{session, events: SamplePlayback[], waiting: string\|null}` — a prepared conversation, built from the sample's registries when asked: each event is `{after_ms, event, data}`, `event` one of `chat.message`, `chat.delta`, `chat.status`, `chat.permission` and `data` that event's payload, so the chat screen plays it as a live session's stream. `waiting` is the permission request it stops at. No model, client or network; `not_found` when the sample lacks a fact the answer cites (rebuild it) |
 | `sample.conversationAnswer` | `{vault, id, request_id, allow}` | `{events}` — the rest of a conversation after its permission card. Allowed, the change is made in the sample through the same session tool a live session calls (`watchlist_add`), with its folder-access check and version history |
@@ -97,7 +97,7 @@ Summary = {               // overview.summary(), made JSON-safe
   story: {title, at, documents, behind, updated: string[]}|null,   // story.md (D519); behind: documents added since; updated: its parts that cite the latest batch
   story_offer: boolean,                         // no story, and more than one briefing: offer to write it
   headline|null,         // the latest briefing's status line, Markdown with fact links, from its sidecar (D285)
-  contradictions, leads, gaps, near_duplicates, possible_same, alerts, requests, // waiting on you, not counting set_aside
+  contradictions, leads, near_duplicates, possible_same, alerts, requests, // waiting on you, not counting set_aside
   set_aside,             // contradictions and requests set aside with a reason (D492)
   incoming, awaiting_dig, awaiting_bark, pending_finalize: bool,
   failed, research_urls, context_unseeded: bool,               // in progress
@@ -107,7 +107,7 @@ Summary = {               // overview.summary(), made JSON-safe
   verification: VerificationSummary,   // verification.summary() over every committed fact (D271)
   recent_documents: DocumentRow[],   // newest 8 by ingested_at
   top_entities: EntityRow[],         // 8 with the most documents, none removed (D326)
-  judgement, tidy_up,    // contradictions + leads + alerts + disputed facts; near_duplicates + possible_same + requests + gaps + set_aside (D327, D328, D399)
+  judgement,             // contradictions + leads + alerts + disputed facts (D327)
   worth: WorthList,      // Worth your time (D492); start_here is shown until judged
   start_here: StartHereItem[],       // triage.rank: up to 7 judgement items, best first, none of a removed entity
   batch: {briefing, at, added: {[kind]: n}}|null,      // what the latest briefing's batch added to Review
@@ -353,7 +353,7 @@ unknown operation or key, a missing required one or a value of the wrong type is
 | `merge-entity-pairs` | yes | `{keep: string[], merge: string[]}` | `{merged, failed, skipped}`, each `[{keep, merge, keep_name, merge_name, error?}]`; exit 1 when any failed. One `merge-entities` merge per pair, in order; a failure does not stop the rest (D328) | index |
 | `merge-entity-group` | yes | `{keep, merge: string[]}` | `merge-entity-pairs`' result plus `left_out: [{id, name, not_same_as, not_same_as_name}]`; exit 1 when any failed. Each record merged into `keep` through `merge-entity-pairs`; a record marked Not the same as `keep` or as one merged before it is left out (D402) | index |
 | `undo-merge` | yes | `{id}` | `{split_name, keep_name, documents, facts}` | index |
-| `rebuild-notes` | yes | — | `{entities, documents}` (D280) | index |
+| `repair-investigation` | yes | — | `{restored, set_aside, unrepaired, kept_in, entities, documents, indexed}` — damaged records put back, then notes, timeline, Claude's setup and search index written again (D526) | index |
 | `repair-records` | yes | — | `{restored: [{file, from}], set_aside, unrepaired, kept_in}`: damaged record files put back from history (D452) | — |
 | `recheck-contradictions` | yes | `{ids?, all?}` | `recheck.run`'s result (D287) | index |
 | `migrate` | yes | — | `migrations.run`'s result (D336): `{steps: [{id, title, complete, summary}], applied, pending, stopped, spending_limit, error, rebuilt}`; exit code 2 at the spending limit, 1 on a failed call | index |
@@ -365,10 +365,8 @@ unknown operation or key, a missing required one or a value of the wrong type is
 | `reasoning-export` | yes | `{output, run}` | `{output, bytes}` — one zip in the folder `output` of a run's saved reasoning, its usage record and the processing-log lines from while it ran (D368). Nothing is uploaded | |
 | `reasoning-clear` | yes | — | `{runs, bytes}` — deletes `.watchdog/reasoning/` (D368). An action | |
 | `rebuild-timeline` | yes | — | `{dates, events}` | |
-| `lead-sweep` | yes | — | counts per lead kind | |
 | `watchlist-check` | yes | — | `{documents, hits, file?}` | |
 | `export` | yes | `{format?: "csv"\|"cypher", output?}` | `{format, output}` | |
-| `refresh-claude-setup` | yes | — | `{updated}` | |
 | `research-fetch` | yes | `{file?}` | `{}` | |
 | `fetch-links` | yes | `{targets}` | `{}` | |
 | `download-model` | no | `{model}` | `{model}` (D273) | |
@@ -479,7 +477,7 @@ MigrationEstimate = {
 ## review
 
 ```
-ReviewItem = {kind: "contradictions"|"leads"|"alerts"|"duplicates"|"merges"|"gaps", rid, title, detail: string[], note|null,
+ReviewItem = {kind: "contradictions"|"leads"|"alerts"|"duplicates"|"merges", rid, title, detail: string[], note|null,
               pair?: SamePair}                     // pair on "merges" items, except a "mixed:" one: a record that may be two entities (D496)
               // "duplicates" items: copy_of?: {sha, title}, the earliest near copy
 SamePair   = {tier: "high"|"medium"|"low", rule, model_declined: bool,
@@ -507,22 +505,23 @@ afterwards. Merging it is the existing `merge-entities` job (I10), which closes 
 | `review.opened` | `{vault}` | `{opened_at, previous}` — records that Review was opened now in `.watchdog/review-seen.json` (D327); `previous` is the time to pass as `since` |
 | `review.resolve` | `{vault, rids, label?}` | `{resolved: string[]}` — `resolutions.resolve(label=…)`, "review" by default; a possible duplicate takes "copies" or "different" (D328); report files are not edited (D294) |
 | `review.unresolve` | `{vault, rids}` | `{unresolved: string[]}` |
-| `review.resolved` | `{vault}` | `{items: [{rid, label, resolved_at, kind}]}` — the items marked handled |
+| `review.resolved` | `{vault}` | `{items: [{rid, label, resolved_at, kind}]}` — the items marked handled, not counting marks on gaps, which Review stopped listing (D525) |
 | `review.watchlist` | `{vault}` | `{terms: [{term, regex, hits, shared}]}` — `hits` is the open watchlist-hit items for the term; `shared` marks one watched in every investigation (`~/.watchdog/watchlist.md`, D490) |
 | `review.watchlistAdd` | `{vault, term, shared?}` | `{added}` — refuses a blank, multi-line, `#`-leading, invalid `/regex/` or duplicate term (`bad_params`); appends to `watchlist.md`, recorded as a version of the file's history, or with `shared` to the list for every investigation, which has none |
 | `review.watchlistRemove` | `{vault, term, shared?}` | `{removed}` — drops the matching line only, keeping comments and other terms; `not_found` if absent; recorded in history |
 | `review.mergeLog` | `{vault, limit?}` | `{merges: MergeLogEntry[], total, too_new: bool, undo_available: bool}` — newest first, documents and facts resolved for display; each entry says whether `merge_undo` can split it back now (`undo_available`, `undo_reason`) |
 | `review.mergePreview` | `{vault, keep, merge}` | `{keep: EntityRow, merge: EntityRow, both_have_summary: bool, type_mismatch: bool}` |
+| `review.matches` | `{vault, id}` | `{items: ReviewItem[]}` — the open possible-same pairs one entity is in, for its page (D525) |
 | `review.sameNameGroups` | `{vault}` | `{groups: SameNameGroup[]}` — open possible-same pairs joining three or more records of one name and type: `{key, name, type, size, keep, merge, left_out, rids}`, the kept record first by documents then name length (D402) |
 
-`merge-entities` (after the app's own confirmation), `add-contradiction`, `watchlist-check` and
-`lead-sweep` are operations (see [operations](#operations)).
+`merge-entities` (after the app's own confirmation), `add-contradiction` and `watchlist-check`
+are operations (see [operations](#operations)).
 
 ## settings, auth, skills
 
 | Method | Params | Result |
 |---|---|---|
-| `settings.schema` | — | `{sections: [{title, blurb, keys: SettingKey[]}]}` |
+| `settings.schema` | — | `{sections: [{title, blurb, keys: SettingKey[], advanced?, hidden?}]}` — `advanced`: on the Advanced page; an unlisted setting appears there, under "Changed on this computer", only while it has a value of its own (D527); `hidden`: set on Models & keys |
 | `settings.set` | `{key, value: string}` | `{key, value, display}` — validated by `settings.coerce`; a bad value raises `RpcError` (code `bad_value`) with its message. An empty value clears a text/model key to its default. A secret's `value` is `null` and its `display` masked |
 | `settings.models` | — | `{models: [{value, label, id, provider, backend (null for Claude tiers), input_per_mtok\|null, output_per_mtok\|null, context_window\|null, efforts: string[], notes\|null}], efforts: string[]}` — for model pickers |
 | `auth.status` | — | `{claude: {mode, logged_in, reason\|null, session_mode\|null, session_mode_own, signed_in, session_reason\|null, env_key_set, key_masked\|null, key_source, key_label\|null}, stages: [{stage, config_key, value, provider, ready, billing\|null}], keys: [{provider, masked, in_use: "in use"\|"unused"\|"inactive", detail, source: "stored"\|"env"}], base_urls: [{provider, url}], providers: [{provider, label, env, requires_key, base_url_setting\|null, base_url\|null, ready}], key_sets: {[provider]: [LabelledKey]}, storage: {store: "encrypted"\|"plaintext"\|"unknown", backend\|null, reason: "unavailable"\|"basic_text"\|null, encrypted, plaintext, locked}}` — `keys` describes each provider's default key; `key_sets` lists every stored key (D290), each `LabelledKey` with `encrypted` and `locked` (stored encrypted but not readable here). `storage` says where keys are kept (D295). `claude.key_label` names the default Anthropic key when there are several. `session_mode` is how Ask Claude, Research and setting the context are billed (D318): their own choice when `session_mode_own`, else processing's `mode`; `session_reason` says what stops them when it differs |

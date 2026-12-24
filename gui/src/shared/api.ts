@@ -137,8 +137,6 @@ export interface Summary {
   contradictions: number
   /** Inferred relationships to verify (D399): the only leads that need judgement. */
   leads: number
-  /** Entities named but never profiled or mentioned often but unconnected: tidy-up (D399). */
-  gaps: number
   near_duplicates: number
   possible_same: number
   alerts: number
@@ -162,8 +160,7 @@ export interface Summary {
   hidden_entities?: number
   /** Items that need the reporter's judgement: contradictions, leads (inferred relationships), alerts, disputed facts (D327). */
   judgement: number
-  /** Tidy-up: possible duplicate documents, possible same entities, document requests and gaps in the record (D327, D328, D399). */
-  tidy_up: number
+  /** Tidy-up: possible duplicate documents, possible same entities, and document requests (D327, D328). */
   /** What was set aside: what each side says, likely typos, repeats, documents already held (D492). */
   set_aside: number
   /** The reporter's list (D492). Until Review has been sorted (`judged`), Start here is shown instead. */
@@ -187,7 +184,7 @@ export interface StartHereItem { rid: string; rids: string[]; kind: ReviewKind; 
  * `title` and `reason` are the model's, or the item's own title when the reporter added it. */
 export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests' | 'notes'; title: string; reason: string; note: string | null; name: string | null; sha: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
 export interface WorthList { judged: boolean; items: WorthItem[] }
-/** Why an item was set aside under Housekeeping (D492). */
+/** Why an item was set aside (D492). */
 export type SetAside = 'sides' | 'slip' | 'repeat' | 'have'
 
 // The verification ledger (D271): a reporter's own check of a fact.
@@ -833,11 +830,9 @@ export interface OpParams {
   'write-summary': { id: string }
   migrate: NoParams
   'rebuild-timeline': NoParams
-  'rebuild-notes': NoParams
+  'repair-investigation': NoParams
   'repair-records': NoParams
-  'lead-sweep': NoParams
   'watchlist-check': NoParams
-  'refresh-claude-setup': NoParams
   'research-fetch': { file?: string }
   'fetch-links': { targets: string[] }
   'download-model': { model: string }
@@ -891,7 +886,6 @@ export interface TourTargets {
   entity: { id: string; name: string; fact: string }
   contradiction: { rid: string; title: string }
   duplicate: { rid: string; title: string }
-  lead: { rid: string; title: string }
   search: string
   incoming: string[]
   runs: number
@@ -928,8 +922,8 @@ export interface EverywhereMeaning {
 }
 
 // ── review ───────────────────────────────────────────────────────────────────
-export type ReviewKind = 'contradictions' | 'leads' | 'alerts' | 'duplicates' | 'merges' | 'gaps'
-export const REVIEW_KINDS: ReviewKind[] = ['contradictions', 'leads', 'alerts', 'duplicates', 'merges', 'gaps']
+export type ReviewKind = 'contradictions' | 'leads' | 'alerts' | 'duplicates' | 'merges'
+export const REVIEW_KINDS: ReviewKind[] = ['contradictions', 'leads', 'alerts', 'duplicates', 'merges']
 export interface ReviewItem { kind: ReviewKind; rid: string; title: string; detail: string[]; note: string | null; pair?: SamePair; term?: string; cited?: { sha: string; filename: string; note: string | null }[]; entity?: string | null; related?: string[]; doc_count?: number; new?: boolean; document?: string; set_aside?: SetAside | null
   /** A possible duplicate's earliest near copy, so a group of them is answered together (D496). */
   copy_of?: { sha: string; title: string } }
@@ -988,8 +982,8 @@ export interface SettingKey {
   choices: string[] | null
   is_set?: boolean
 }
-/** `hidden`: listed for completeness, shown elsewhere (each step's model is set on Models & keys, D347). */
-export interface SettingsSchema { sections: { title: string; blurb: string; keys: SettingKey[]; hidden?: boolean }[] }
+/** `hidden`: listed for completeness, shown elsewhere (each step's model is set on Models & keys, D347). `advanced`: on the Advanced page (D527). */
+export interface SettingsSchema { sections: { title: string; blurb: string; keys: SettingKey[]; hidden?: boolean; advanced?: boolean }[] }
 export interface ModelChoice {
   value: string
   label: string
@@ -1245,6 +1239,7 @@ export interface Methods {
   'review.items': [{ vault: string; kinds?: ReviewKind[]; since?: string | null; include_background?: boolean }, { items: ReviewItem[]; counts: Record<ReviewKind, number>; set_aside: number; start_here: StartHereItem[]; worth: WorthList }]
   'review.place': [{ vault: string; rids: string[]; where: 'worth' | 'other' }, { placed: string[] }]
   'review.opened': [{ vault: string }, { opened_at: string; previous: string | null }]
+  'review.matches': [{ vault: string; id: string }, { items: ReviewItem[] }]
   'review.resolve': [{ vault: string; rids: string[]; label?: 'review' | 'copies' | 'different' }, { resolved: string[] }]
   'review.unresolve': [{ vault: string; rids: string[] }, { unresolved: string[] }]
   'review.resolved': [{ vault: string }, { items: { rid: string; label: string; resolved_at: string; kind: string }[] }]

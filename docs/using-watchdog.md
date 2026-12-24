@@ -10,7 +10,7 @@ The sidebar groups the screens. **Overview**, **Documents**, **Entities**, **Tim
 
 Press **⌘K** (Ctrl+K on Windows and Linux) anywhere to jump to an entity, a document or a screen by typing part of its name, or to start a search or a question. Type a question about Watchdog itself, such as "verify a fact" or "spending limit", and it also lists the sections of this guide that answer it. **View** has a shortcut for each Investigation screen, from Overview to Network (⌘1 to ⌘5, or Ctrl+1 to Ctrl+5), and **Ctrl+Tab** and **Ctrl+Shift+Tab** move to the next or previous item in the sidebar, in order, on every computer. **⌘[** and **⌘]** (Ctrl+[ and Ctrl+] on Windows and Linux) go back and forward through the screens you have visited; on Windows and Linux, Alt+← and Alt+→ do too, except while you are typing. **Help → Take the Tour** walks through the app one screen at a time, using the [sample investigation](getting-started.md#try-the-sample-investigation).
 
-The **Overview** is the investigation's front page. Type a question in the box at the top to start a conversation in [Ask Claude](#ask-claude). Under it, one line gives the number of documents, entities, facts and timeline events, each a link to its screen. Then comes [the story so far](#story-so-far), a page on where the whole investigation stands; the latest briefing, on what the last documents added; and **Worth your time**, the first five items on the short list Review keeps for you (see [Worth your time](#worth-your-time)), with a link to the rest. At the side, **Everything else** counts the other contradictions, inferred links, document requests, watchlist alerts and disputed facts still open; none of it is urgent. **Housekeeping**, folded to one line under it, totals the possible duplicate documents, possible same entities, gaps in the record and items Watchdog set aside; click it to see all four. **In progress** lists what is still being added. Each item links to the screen that deals with it.
+The **Overview** is the investigation's front page. Type a question in the box at the top to start a conversation in [Ask Claude](#ask-claude). Under it, one line gives the number of documents, entities, facts and timeline events, each a link to its screen. Then comes [the story so far](#story-so-far), a page on where the whole investigation stands; the latest briefing, on what the last documents added; and **Worth your time**, the first five items on the short list Review keeps for you (see [Worth your time](#worth-your-time)), with a link to the rest. At the side, **In progress** lists what is still being added. Each item links to the screen that deals with it.
 
 <a id="story-so-far"></a>**The story so far** is one account of the whole investigation: what the documents show, what is disputed, what was looked for and not found and, now and then, what might be a story and what would have to be confirmed first. Watchdog rewrites it each time you add documents, starting with the second batch; after the first, the briefing says everything there is to say. It is written from the facts themselves, not from its own last version, and page numbers in it open the source as they do in a briefing. If documents have been added since it was written, it says how many, and **Update** rewrites it after showing you the cost. An investigation made with an earlier version of Watchdog offers **Write the story so far**. **Read it all** opens the whole page in [Reports](#reports), where **History** keeps the earlier versions. In a large investigation it draws on several hundred of the most telling facts rather than all of them, so a matter it does not mention may still be in the documents.
 
@@ -120,7 +120,7 @@ Now and then a model stops part-way through its answer and keeps only one or two
 
 When any documents are marked this way, the Documents screen says so at the top, with **Retry all…** to send them together. A second try usually comes back complete.
 
-**Retry extraction** (or **Retry all…**) sends the document again to the extraction model, with your current models and effort, then runs the finishing step. It shows the estimated cost and, where it applies, the public-records warning first, and nothing is sent until you confirm. Anything else waiting to be added stays where it is. The earlier facts stay until the new extraction has been checked and saved, then the new ones replace them, on the document and on every entity and date they were filed under. An entity named only by the earlier extraction is removed, unless you wrote notes on it. If the new one still has few facts, the warning stays. A short document with few facts is flagged only when its answer stopped part-way, and you can change when the other warning appears under [Settings → Processing](models-and-cost.md#thin-extraction-words-per-fact).
+**Retry extraction** (or **Retry all…**) sends the document again to the extraction model, with your current models and effort, then runs the finishing step. It shows the estimated cost and, where it applies, the public-records warning first, and nothing is sent until you confirm. Anything else waiting to be added stays where it is. The earlier facts stay until the new extraction has been checked and saved, then the new ones replace them, on the document and on every entity and date they were filed under. An entity named only by the earlier extraction is removed, unless you wrote notes on it. If the new one still has few facts, the warning stays. A short document with few facts is flagged only when its answer stopped part-way, and you can change when the other warning appears under [Settings → Advanced](models-and-cost.md#thin-extraction-words-per-fact).
 
 ### Text could not be read
 
@@ -133,7 +133,7 @@ Retrying the extraction will not help, because the model would receive the same 
 - **If they read normally**, the file's text layer is broken. Save or print the file as an image (most PDF readers can print to a PDF as an image), or scan the paper copy, and add that copy. Watchdog then reads its pages with OCR (optical character recognition), as it does any scan.
 - **If they are blank, or really are codes**, there is nothing more to get from this copy. Ask the source for a better one.
 
-You can change when the warning appears under [Settings → Processing](models-and-cost.md#unreadable-text-letter-share).
+You can change when the warning appears under [Settings → Advanced](models-and-cost.md#unreadable-text-letter-share).
 
 ## Checking facts
 
@@ -161,7 +161,7 @@ Watchdog also checks every number in a fact against the page it cites, and the p
 
 ### Marking facts
 
-Watchdog uses every fact as extracted until you say otherwise, so you never have to work through them one by one. When a fact is wrong, click it to open it, then click **Disputed**, the thumbs-down: the source, or another record, does not support it. Two smaller buttons beside it, **Verified** (you read the source and the fact holds) and **Can't verify**, are there if you want a record of what you checked, for instance before publication. Click a mark again to clear it. Watchdog records your name and the time; set the name under [Your name](models-and-cost.md#verification). Once a fact is marked, **Add note** records what you checked it against. Marking never changes the fact and never calls an AI model.
+Watchdog uses every fact as extracted until you say otherwise, so you never have to work through them one by one. When a fact is wrong, click it to open it, then click **Disputed**, the thumbs-down: the source, or another record, does not support it. Two smaller buttons beside it, **Verified** (you read the source and the fact holds) and **Can't verify**, are there if you want a record of what you checked, for instance before publication. Click a mark again to clear it. Watchdog records your name and the time; set the name under [Your name](models-and-cost.md#general). Once a fact is marked, **Add note** records what you checked it against. Marking never changes the fact and never calls an AI model.
 
 The bar above the facts filters them (all, not checked, no passage, inferred, figures); a line under it says what the last three mean while one is chosen. Select a fact, then use the keyboard: Enter opens it, J and K move, D disputes it, V or C marks it, N edits the note.
 
@@ -171,15 +171,17 @@ A fact you mark Disputed is never hidden. Wherever it appears (the document, the
 
 ## Review
 
-**Review** is where everything Watchdog flagged waits for you, in three groups:
+**Review** is where everything Watchdog flagged waits for you, on three tabs:
 
 - **Worth your time**: the few items that could change what you believe or what you do next. If you only read one tab, read this one.
-- **Everything else**: the other contradictions, inferred links, document requests and watchlist alerts, one tab each.
-- **Housekeeping**: duplicates, merges, gaps and what Watchdog [set aside](#set-aside).
+- **Requests**: documents yours refer to that you do not have.
+- **All open items**: everything else, in one list. Choose a kind at the top to see only the contradictions, inferred links, watchlist alerts, possible merges, possible duplicates or what Watchdog [set aside](#set-aside). None of it has to be cleared.
+
+Finding no contradiction does not mean the records agree: the AI model finds some conflicts and misses others, so compare the documents that matter most yourself.
 
 The number beside Review in the sidebar counts the items on Worth your time. Read an item, open it if you need more, then mark it handled or keep it open. **Mark handled** removes an item from the queue, the Overview and future briefings, without deleting it; **Handled**, at the top right, lists what you have handled, and **Bring back** returns one. The keyboard works throughout: J and K move, H marks handled, O opens, S keeps open and moves on, X selects, U undoes.
 
-**Requests**, **Duplicates**, **Merges** and **Gaps** are tables rather than cards: one row each, with a tick box. Tick rows with the mouse or X, or tick every row from the box in the heading, then choose what to do with all of them from the bar at the bottom. The row you are on opens underneath with the full detail. On these tabs, H gives the row's everyday answer (not the same, these are copies, or handled) to the ticked rows, or to the row you are on when none is ticked.
+**Requests**, **Merges** and **Duplicates** are tables rather than cards: one row each, with a tick box. In the full list, **Compare and decide** on a merge or a duplicate opens its table. Tick rows with the mouse or X, or tick every row from the box in the heading, then choose what to do with all of them from the bar at the bottom. The row you are on opens underneath with the full detail. On these tabs, H gives the row's everyday answer (not the same, these are copies, or handled) to the ticked rows, or to the row you are on when none is ticked.
 
 ![The Review screen on Worth your time, each item with a plain title and one line on why it matters.](images/app-review.png)
 
@@ -191,16 +193,16 @@ At the end of every run, an AI model reads each new contradiction, inferred link
 There is no fixed number, though Watchdog aims for about a dozen at most, so the longer the list is, the more a new item has to matter to join it. An item stays until you deal with it, even when newer ones arrive. The one exception is a request whose document you have since added, which moves to [Set aside](#set-aside). Three buttons move an item:
 
 - **Mark handled** closes it.
-- **Not worth my time** takes it off the list and leaves it open under Everything else (a lead from a document's notes stays on that document's page). Watchdog won't put it back.
+- **Not worth my time** takes it off the list and leaves it under **All open items** (a lead from a document's notes stays on that document's page). Watchdog won't put it back.
 - **Worth my time**, on any contradiction, inferred link or request elsewhere in Review, puts it on the list yourself.
 
-Items tied to your [watchlist](#watchlist) come first, then those about the most connected entities. The title and reason are the model's reading, not a finding, so check the documents before relying on either. Watchlist alerts are not judged, since you chose the terms: they keep their own tab.
+Items tied to your [watchlist](#watchlist) come first, then those about the most connected entities. The title and reason are the model's reading, not a finding, so check the documents before relying on either. Watchlist alerts are not judged, since you chose the terms: they are under **All open items → Alerts**.
 
 In an investigation processed before this list existed, the tab is called **Start here** and shows up to seven items ranked by ordinary code (no AI): watchlist terms first, then the most connected entities, then conflicts between two documents. The next run replaces it, or choose **Bring up to date** under **Activity → Maintenance** to sort what is already there, after seeing what it costs.
 
 ### Set aside
 
-The same model moves four kinds of item out of the way, under **Housekeeping → Set aside**, each group with its reason:
+The same model moves four kinds of item out of the way, under **All open items → Set aside**, each group with its reason:
 
 - **You may already have this**: a request for a document that looks like one already in the investigation, with a link to it.
 - **What each side says**: opposing parties giving their own versions, as they do in any dispute. That is not an error in the record. When a neutral record contradicts one of them, the item stays a contradiction.
@@ -213,27 +215,16 @@ Nothing here is deleted or marked handled, and the model can be wrong. **Put bac
 
 When a document disagrees with something already in the investigation, the item appears here with both claims and their sources, and on the entity's page. Two official records that disagree can be the story. **Ask Claude** on an item opens a conversation pointed at it. If you spot a conflict Watchdog missed, choose **Record a contradiction…** from the entity's **⋯** menu.
 
-<a id="re-checking-contradictions"></a>Each run compares new facts with the facts already recorded, not old facts with each other. **Re-check** beside an entity's Contradictions heading compares every recorded fact about the entity with every other, after showing how many model calls it takes and what it should cost; **Activity → Maintenance → Re-check contradictions** does it for every entity. An entity needing more than 45 calls cannot be re-checked, and its button says so. What a re-check finds is filed like any other contradiction, without repeating one already recorded or handled.
+<a id="re-checking-contradictions"></a>Each run compares new facts with the facts already recorded, not old facts with each other. For an entity with more than 200 recorded facts, it picks those closest to the new ones, by the names, figures, dates and words they share, so a conflict worded in quite different terms can be missed. **Re-check** beside an entity's Contradictions heading compares every recorded fact about the entity with every other, after showing how many model calls it takes and what it should cost; **Activity → Maintenance → Re-check contradictions** does it for every entity. An entity needing more than 45 calls cannot be re-checked, and its button says so. What a re-check finds is filed like any other contradiction, without repeating one already recorded or handled.
 
 <a id="leads"></a>
 ### Inferred links
 
 An inferred link is a relationship the AI model reasoned to rather than read in a document. Ordinary code (no AI) lists them at the end of every run, with the relationship and the entity it belongs to. Treat each as a suggestion for reporting, not a finding: open the entity, read the documents it cites and decide whether the link holds.
 
-Inferred facts and figures not found in their document are listed under **Review → Verification → Worth checking**, beside their page, rather than here. The two other kinds of loose end the sweep finds, entities named but never profiled and entities that recur with no relationships, are under [Gaps](#gaps).
+Inferred facts and figures not found in their document are listed under **Review → Verification → Worth checking**, beside their page, rather than here.
 
-**Copy links** copies the open ones, or the ones you have selected, as a table to paste into an email or a spreadsheet. **Run full lead sweep** refreshes the list.
-
-### Gaps
-
-Gaps are places the extraction left the record unfinished. They are housekeeping: most are minor, and a large investigation can have hundreds, so they are a table of one row each, worked through in bulk. Ordinary code (no AI) lists them at the end of every run, in two kinds:
-
-- an entity named as a relationship target that has no record of its own: a company someone directs, say, that you have no records on;
-- an entity that turns up in several documents but has no relationships.
-
-The row you are on opens underneath. For an entity named but never profiled it shows who names it, how, on which page, and links to each document under **Named in**. The AI model sometimes points a relationship at something it never wrote down as an entity, leaving only a short label (an id) instead of a name. Before anything is saved, Watchdog tries to match that label to an entity it already has (see [matching relationship targets](how-it-works.md#relationship-targets)); a label it cannot match stays a gap that says so, and the document is the only way to tell who or what it means. A relationship whose target the AI model matched says **inferred** beside the target on the entity's page and **target inferred** on the Network; hover over it to see the label the document gave.
-
-From the open row you can open the entity's page, ask Claude about it, or mark it handled. Tick rows and choose **Mark ticked handled** to clear several at once; **Handled** lists them, and **Bring back** returns one. **Copy gaps** copies the open gaps, or the ticked ones, as a table to paste into an email or a spreadsheet, and **Run full lead sweep** refreshes the list. Gaps never appear on Worth your time and do not count towards the number beside Review in the sidebar.
+**Copy links** copies the open ones, or the ones you have selected, as a table to paste into an email or a spreadsheet.
 
 ### Duplicates
 
@@ -243,7 +234,7 @@ When several documents nearly match the same one, such as a summons issued many 
 
 ### Merges
 
-Two documents often name the same person or company, and Watchdog has to decide whether they mean the same one. It never decides on a name alone (see [how Watchdog decides two names are the same](how-it-works.md#same-entity)). Pairs it was unsure about wait at the top of this tab as **possible same entities**, one row each: both names, how many documents each is in, the strongest evidence they share (the same registration number, say, or the same relationship to the same company) and how confident Watchdog was. The row you are on shows the two records side by side with their facts.
+Two documents often name the same person or company, and Watchdog has to decide whether they mean the same one. It never decides on a name alone (see [how Watchdog decides two names are the same](how-it-works.md#same-entity)). Pairs it was unsure about wait here as **possible same entities**, and on the pages of the two entities under **May be the same as**. Each is one row: both names, how many documents each is in, the strongest evidence they share (the same registration number, say, or the same relationship to the same company) and how confident Watchdog was. The row you are on shows the two records side by side with their facts.
 
 Tick the pairs that are one and choose **Merge ticked** (M); Watchdog asks first, listing which record each pair keeps: the one named in more documents, or else the longer name. The pairs are merged one at a time, and each merge goes into **Recent merges**, where it can be undone on its own. If one pair cannot be merged, the others still are, and the tab says which failed and why. Tick the pairs that are not one and choose **Not the same for ticked** (H); Watchdog never merges those two automatically. To choose which record to keep, use **Merge…** on the open row instead.
 
@@ -273,7 +264,10 @@ An entity's page shows everything the documents say about it:
 
 - **Facts** from every document, in the order things happened (or by document), as lines that open the same way as in the document reader. The first 10 are listed, with any further down that you marked; **Show all** lists the rest.
 - **Summary**, written by an AI model from the facts. Watchdog writes one by itself for [the names that matter most](how-it-works.md#entity-summaries); for any other, choose **Write a summary**, which shows the likely cost first. **Update summary** writes it again from the facts as they stand, and a summary that newer documents have overtaken is marked **Out of date**. A sentence that rests on a fact ends in a citation such as **p. 4** (see [Citations](#citations)). Treat it as a reading aid, and the facts as the record. Until there is a summary, the page shows what the documents say the entity is, such as its role in a company, and its facts.
+- **May be the same as**, when Watchdog was not sure whether another record is the same person or company. Merge the two or say they are not the same, here or under [Merges](#merges) in Review.
 - **Contradictions**, **Timeline**, **Relationships**, the documents it appears in, and [your notes](#history-and-your-notes).
+
+A dashed outline around a name under Relationships means the documents name it but Watchdog has no page for it. Choose it to search the documents for it. Sometimes the AI model leaves only a short label (an id) instead of a name, and the document is the only way to tell who it means; Watchdog matches such labels to entities it already has where it can (see [matching relationship targets](how-it-works.md#relationship-targets)). A relationship matched that way says **inferred** beside the name here and **target inferred** on the Network; hover over it to see the label the document gave.
 
 ### Duplicate entities
 
@@ -334,7 +328,7 @@ Sentences without a citation are expected: a model connecting facts or summing u
 
 ## Watchlist
 
-**Watchlist**, under Work in the sidebar, holds terms to flag whenever they appear in new documents: a name, a company, an address, a phrase. Matching is case-insensitive and whole-word; wrap a term in slashes, like `/14\s+Quay Street/`, for a pattern. Every run scans its new documents, and matches appear on Review's **Alerts** tab with the page and surrounding words, where you mark them handled like any other item. Each term shows how many of its matches are still open and links to them; **Edit watchlist** on the Alerts tab comes back here. **Check every document now** checks documents added before a term was. No model is called. The list is `watchlist.md` in the investigation's folder, and **History** shows its earlier versions.
+**Watchlist**, under Work in the sidebar, holds terms to flag whenever they appear in new documents: a name, a company, an address, a phrase. Matching is case-insensitive and whole-word; wrap a term in slashes, like `/14\s+Quay Street/`, for a pattern. Every run scans its new documents, and matches appear in Review under **All open items → Alerts** with the page and surrounding words, where you mark them handled like any other item. Each term shows how many of its matches are still open and links to them; **Edit watchlist** there comes back here. **Check every document now** checks documents added before a term was. No model is called. The list is `watchlist.md` in the investigation's folder, and **History** shows its earlier versions.
 
 To watch for a name in all your work, turn on **Every investigation** before you add it. Each investigation then checks its own new documents for that term too, and lists any match in its own **Alerts**. These terms are marked **Every investigation**, and removing one removes it from all of them. They are kept on this computer in `watchlist.md` in Watchdog's settings folder (`.watchdog` in your home folder), not in any investigation's folder, and have no **History**. When one matches, though, the term is written with the match in that investigation's folder, where anyone you share the folder with can read it. To see where a name already appears, use **Every investigation** in [Search](#search).
 
@@ -402,7 +396,7 @@ Every page Watchdog downloads or Claude reads is a visit from your own internet 
 
 Entity pages, a document's **Notes** tab and the pages Claude saves each have a **Your notes** section that is yours to write. Watchdog never writes to it, and it survives every run. **Edit notes** opens it; notes are plain Markdown and save as you type.
 
-Your notes stay on your computer. The AI models that process documents never receive them, and neither does Claude in Ask Claude: it reads a page only up to your notes, and it can't open the notes you add when you mark a fact. If you want Claude to use them, turn on **Settings → Conversations → Let Claude read your notes**; they are then sent to Anthropic like everything else Claude reads. This covers your notes sections and your notes on facts. What you type into a question, into the investigation's brief, or into the files in its `context/` folder does go to Claude. So can your notes if you open the investigation's folder in Claude Code or another AI tool yourself, since Watchdog is not there to hold them back.
+Your notes stay on your computer. The AI models that process documents never receive them, and neither does Claude in Ask Claude: it reads a page only up to your notes, and it can't open the notes you add when you mark a fact. If you want Claude to use them, turn on **Settings → Privacy → Let Claude read your notes**; they are then sent to Anthropic like everything else Claude reads. This covers your notes sections and your notes on facts. What you type into a question, into the investigation's brief, or into the files in its `context/` folder does go to Claude. So can your notes if you open the investigation's folder in Claude Code or another AI tool yourself, since Watchdog is not there to hold them back.
 
 You can also write in the same section in Obsidian or another editor. If the notes changed there while you were typing in the app, Watchdog saves neither over the other: it shows the other version and asks whether to **Keep both**, **Keep only mine** or **Keep only the other**. Saving the investigation's brief works the same way.
 
@@ -418,25 +412,25 @@ If an earlier version holds something that should not be kept, such as a source'
 
 ![The Usage tab under Activity: tokens, cost and time for each run.](images/app-usage.png)
 
-**Maintenance** runs each step of adding documents on its own, plus repairs. Each card says what it does, and anything that sends text to a model shows the public-records warning first.
+**Maintenance** is for when something failed, or for an investigation made with an earlier version. Most of the time you will not need it.
 
 | Card | What it does |
 |---|---|
-| **Pre-processing** | Converts every file waiting to be added to text on your computer, and lists the names and figures on each page. |
-| **Processing** | Extracts facts with a model and stages the result, with **Estimate** first. |
-| **Post-processing** | Finishes a batch: merges entities, flags contradictions, writes summaries, the timeline and the briefing. Safe to run again. |
-| **Requeue failed documents** | Puts failed documents back in the queue. |
-| **Lead sweep** | Refreshes the inferred links and gaps, with no model call. |
-| **Check citations** | Lists citations whose fact can no longer be found. |
-| **Re-check contradictions** | [Re-checks](#re-checking-contradictions) every entity with two or more facts. |
 | **Bring this investigation up to date** | Applies [improvements made since its documents were processed](#bringing-an-investigation-up-to-date). |
-| **Rebuild the timeline** | Regenerates the timeline from the records. |
-| **Rebuild notes** | Rewrites every entity and document note from the records, keeping your notes. No model call. |
-| **Rebuild the search index** | Rebuilds search from what Watchdog has already read, after changing the search model or merging entities. |
-| **Export the graph** | Writes entities and relationships as CSV or a Cypher script for tools such as [Neo4j](https://neo4j.com) or [Gephi](https://gephi.org). |
+| **Retry failed documents** | Opens **Add documents** on the documents whose extraction failed, with the cost first. |
+| **Re-check contradictions** | [Re-checks](#re-checking-contradictions) every entity with two or more facts. |
+| **Repair this investigation** | **Check for problems** looks for missing notes, links that lead nowhere and citations whose fact can no longer be found, and changes nothing. **Repair** writes the notes, the timeline and the search index again from Watchdog's records, keeping your Notes sections. Use it when a note was deleted by mistake, after changing the search model or after merging entities. No AI model is used. |
+| **Export the network for Neo4j or Gephi** | Writes entities and relationships as CSV or a Cypher script, for working on the network in tools such as [Neo4j](https://neo4j.com) or [Gephi](https://gephi.org). |
+
+**Advanced**, closed until you click it, holds the rest:
+
+| Card | What it does |
+|---|---|
+| **Read the files** | Converts every file waiting to be added to text on your computer, and lists the names and figures on each page. |
+| **Extract the facts** | Extracts facts with a model and holds the result back, so you can check it before it is added, with **Estimate** first. |
+| **Finish the batch** | Merges entities, flags contradictions, writes summaries, the timeline and the briefing. Safe to run again. |
 | **Export a copy for troubleshooting** | Writes either a text report of counts alone, safe to post with a report of a problem, or one zip file of Watchdog's records and notes for this investigation, for your own use, never for an issue. The dialog shows the report in full before it is saved. The original documents go in the zip only if you include them. See [sending a copy of the investigation](troubleshooting.md#sending-a-copy-of-the-investigation). |
 | **Saved model reasoning** | Saves one run's model reasoning to a zip, or clears what was saved, when [Save model reasoning](models-and-cost.md#save-model-reasoning) is on. See [sharing debugging information](troubleshooting.md#sharing-debugging-information). |
-| **Refresh Claude setup** | Updates this investigation's instructions and shortcuts for Claude. Watchdog does this by itself whenever a conversation starts; use it to do it now, for example before opening the folder in Claude Code. |
 
 ### Bringing an investigation up to date
 
@@ -457,7 +451,7 @@ Afterwards, the notes and the timeline are rebuilt. Your marks on facts, handled
 
 ## Managing investigations
 
-**All investigations** (click the investigation's name at the top of the sidebar) lists every investigation with its counts and anything that needs attention, and what is running in it, if anything; in the menu at the top of the sidebar, an investigation with a run going is marked **running**. The **⋯** menu on each offers **Rename…**, **Edit description…**, **Move to another folder…**, **Archive** (hides it from the list and from cross-investigation search), **Show in folder**, **Open in Obsidian**, **Processing history**, **Remove from Watchdog…** (its files stay on disk) and **Remove and delete files…**, which deletes the folder after you type its name, along with [what Watchdog keeps about it elsewhere on your computer](#what-deleting-an-investigation-removes). **Move to another folder…** will not put an investigation in a folder that already holds another one. **Rename…** renames the investigation's folder to match, and you can also rename the investigation from its own page by pointing at its name and clicking the pencil. Renaming or moving an investigation closes any Ask Claude conversation open in it; its conversations stay listed under the new name and can be resumed. If you allowed Watchdog into the investigation's folder alone, renaming asks to allow the folder that holds it, since the renamed folder is a new one beside it. **Add existing folder…** brings an investigation folder back, and **Settings → Check vaults** looks for any whose folder has moved or broken, or whose records are [damaged](troubleshooting.md#a-record-file-is-damaged).
+**All investigations** (click the investigation's name at the top of the sidebar) lists every investigation with its counts and anything that needs attention, and what is running in it, if anything; in the menu at the top of the sidebar, an investigation with a run going is marked **running**. The **⋯** menu on each offers **Rename…**, **Edit description…**, **Move to another folder…**, **Archive** (hides it from the list and from cross-investigation search), **Show in folder**, **Open in Obsidian**, **Processing history**, **Remove from Watchdog…** (its files stay on disk) and **Remove and delete files…**, which deletes the folder after you type its name, along with [what Watchdog keeps about it elsewhere on your computer](#what-deleting-an-investigation-removes). **Move to another folder…** will not put an investigation in a folder that already holds another one. **Rename…** renames the investigation's folder to match, and you can also rename the investigation from its own page by pointing at its name and clicking the pencil. Renaming or moving an investigation closes any Ask Claude conversation open in it; its conversations stay listed under the new name and can be resumed. If you allowed Watchdog into the investigation's folder alone, renaming asks to allow the folder that holds it, since the renamed folder is a new one beside it. **Add existing folder…** brings an investigation folder back, and **Settings → Check investigations** looks for any whose folder has moved or broken, or whose records are [damaged](troubleshooting.md#a-record-file-is-damaged).
 
 ### What deleting an investigation removes
 
@@ -465,7 +459,7 @@ Afterwards, the notes and the timeline are rebuilt. Your marks on facts, handled
 
 Watchdog cannot remove copies made by a backup or a synced folder, files you exported, or what an AI provider keeps of the text it was sent. **Remove from Watchdog…** deletes nothing, conversations included.
 
-Version 1.3 and earlier left an investigation's conversations and the output of its runs behind. If there are any on your computer, **Settings → Check vaults** lists the folders they belong to and offers to delete them.
+Version 1.3 and earlier left an investigation's conversations and the output of its runs behind. If there are any on your computer, **Settings → Check investigations** lists the folders they belong to and offers to delete them.
 
 The **sample investigation** is listed here with a **Sample** label; its menu adds **Take the tour** and **Rebuild the sample…**.
 
@@ -473,7 +467,7 @@ The **sample investigation** is listed here with a **Sample** label; its menu ad
 
 Each investigation is an ordinary folder of Markdown files (plain text with light formatting) on your computer, and nothing in it is in a proprietary format. You can do all your work in the app, but the files are yours and stay readable without it. **File → Show in Folder** opens the folder. The parts worth knowing:
 
-- `entities/` and `documents/` hold a note for every entity and document, rebuilt from Watchdog's records on every run, apart from your notes section. A deleted note comes back with **Rebuild notes**.
+- `entities/` and `documents/` hold a note for every entity and document, rebuilt from Watchdog's records on every run, apart from your notes section. A deleted note comes back with **Repair** under **Activity → Maintenance**.
 - `morgue/` holds every original file after it is processed, beside its full extracted text, in a folder named after the entity the document is mainly about. The text has the same name as the original and ends in `.md`, or in `-text.md` when that name is already taken, as it is for an original that is itself a Markdown file. An original stays in the folder it was first put in, even if you retry its extraction. A document that shows no clear subject (an unreadable scan, a cover page) goes in `morgue/_no-subject/` instead, rather than under a made-up "Unknown" entity.
 - `story.md` is the story so far, and `briefings/`, `queries/` and `wiki/` hold what Watchdog and Claude write for you to read.
 - `context.md` is your brief, and `context/` the background material it was drawn from.

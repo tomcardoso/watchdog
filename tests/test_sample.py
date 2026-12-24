@@ -124,10 +124,9 @@ def test_every_finding_the_tour_points_at_exists(built):
     assert fact["mark"]["status"] == "verified" and fact["passage"]
     assert page["contradiction_count"] >= 1
 
-    # Review: an open contradiction, the near-duplicate pair and a lead.
+    # Review: an open contradiction, the and the near-duplicate pair.
     assert t["contradiction"]["rid"].startswith("contradiction:")
     assert t["duplicate"]["rid"].startswith("duplicate:")
-    assert t["lead"]["rid"].startswith("lead:")
 
     # Search finds the exact wording the tour suggests.
     from watchdog.pipeline import fulltext

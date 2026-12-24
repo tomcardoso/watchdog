@@ -23,8 +23,8 @@ _NOTES: dict[str, dict] = {}
 _NOTES_LOCK = threading.Lock()
 
 _NOTE_TEXT = {
-    "chew": "Pre-processing stopped before it finished. The files it had converted were kept; "
-            "add documents again to convert the rest.",
+    "chew": "Reading the files stopped before it finished. Those already read were kept; "
+            "add documents again to read the rest.",
     "recheck-contradictions": "A contradiction re-check stopped before it finished. Nothing it "
                               "found was filed; run it again from the entity or from Maintenance.",
     "write-story": "Writing the story so far stopped before it finished. The last version is "

@@ -17,8 +17,8 @@ from watchdog.pipeline.json_io import _read_json, _read_json_or
 def merge_entities(rep, vault: Path, *, keep: str, merge: str) -> dict:
     """Fold entity `merge` into `keep`."""
     result = _merge_one(rep, vault, keep, merge)
-    rep.log("Rebuild the search index (Activity → Maintenance) to drop the merged entity's old "
-            "search entries.")
+    rep.log("Rebuild the search index to drop the merged entity's old entries: Repair this "
+            "investigation, under Activity → Maintenance, does it.")
     return result
 
 
@@ -108,9 +108,9 @@ def merge_entity_pairs(rep, vault: Path, *, keep: list[str], merge: list[str]) -
             + (f"; {len(failed)} could not be merged" if failed else "")
             + (f"; {len(skipped)} already joined" if skipped else "") + ".")
     if merged:
-        rep.log("Each merge is in Review → Merges → Recent merges, where it can be undone. Rebuild "
-                "the search index (Activity → Maintenance) to drop the merged entities' old "
-                "search entries.")
+        rep.log("Each merge is in Review → All open items → Merges → Recent merges, where it can be undone. Rebuild "
+                "the search index to drop the merged entities' old entries: Repair this "
+                "investigation, under Activity → Maintenance, does it.")
     return {"merged": merged, "failed": failed, "skipped": skipped}
 
 
