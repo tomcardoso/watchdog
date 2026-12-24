@@ -1,5 +1,5 @@
 // Review: Worth your time, the short list (D492); Requests, the records to ask for; and All open
-// items, everything else in one list with a filter for each kind (D521). What has been handled and
+// items, everything else in one list with a filter for each kind (D522). What has been handled and
 // the verification ledger sit in the header. Built for triage by keyboard: J/K to move, H to mark
 // handled, O to open, U to undo. Requests, possible duplicates and possible same entities are
 // tables worked in bulk, in TidyTab.tsx (D328).

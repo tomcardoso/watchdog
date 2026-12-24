@@ -417,7 +417,7 @@ def test_review_opened_and_new_labels_through_the_app(tmp_path):
     assert s["batch"]["added"]["contradictions"] == 1
 
 
-# ── a sidecar that still lists gaps (D399, D521) ─────────────────────────────────
+# ── a sidecar that still lists gaps (D399, D522) ─────────────────────────────────
 
 def _old_sidecar(vault, stem, open_, added):
     """A briefing sidecar as an earlier version wrote it: the gap ids listed under `leads`."""

@@ -397,7 +397,7 @@ def added_between(before: dict | None, after: dict) -> dict[str, list[str]] | No
 
 def without_gaps(by_kind: dict | None) -> dict | None:
     """Pure: a recorded `{kind: ids}` without the ids of gaps in the record, which Review no longer
-    lists (D521). An earlier version recorded them under `gaps`, or before D399 under `leads`."""
+    lists (D522). An earlier version recorded them under `gaps`, or before D399 under `leads`."""
     if not isinstance(by_kind, dict):
         return by_kind
     return {k: [r for r in v if not resolutions.is_gap_id(r)] if isinstance(v, list) else v

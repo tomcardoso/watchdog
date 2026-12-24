@@ -82,11 +82,11 @@ def test_resolved_lists_what_was_handled_newest_first(rich_vault):
     items = call("review.resolved", vault=V(rich_vault))["items"]
     assert items[0] == {"rid": "alert:abc:def", "label": "checkbox", "resolved_at": "2030-01-01T00:00:00",
                         "kind": "alerts"}
-    assert {i["kind"] for i in items} == {"alerts", "requests"}      # the fixture's handled gap isn't listed (D521)
+    assert {i["kind"] for i in items} == {"alerts", "requests"}      # the fixture's handled gap isn't listed (D522)
 
 
 def test_a_mark_on_a_gap_is_kept_but_not_listed(rich_vault):
-    """Review stopped listing names without a page (D521). The marks made on them stay on disk."""
+    """Review stopped listing names without a page (D522). The marks made on them stay on disk."""
     resolutions.resolve(rich_vault, [GAP, "lead:isolated:b", "lead:inferred:c"])
     listed = {i["rid"]: i["kind"] for i in call("review.resolved", vault=V(rich_vault))["items"]}
     assert listed["lead:inferred:c"] == "leads"

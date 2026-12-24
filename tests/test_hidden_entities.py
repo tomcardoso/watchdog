@@ -115,7 +115,7 @@ def test_a_removed_entity_drops_out_of_every_view_and_count(vault):
     assert any(n["id"] == "pier-9" for n in graph["nodes"])
     assert any("pier-9" in (e["source"], e["target"]) for e in graph["edges"])
     assert before["possible_same"] == 1
-    # The pair is on both entities' own pages too (D521), and on nobody else's.
+    # The pair is on both entities' own pages too (D522), and on nobody else's.
     (pair,) = call("review.matches", vault=v, id="tomasz-wieczorek-2")["items"]
     other = next(s["id"] for s in (pair["pair"]["a"], pair["pair"]["b"]) if s["id"] != "tomasz-wieczorek-2")
     assert call("review.matches", vault=v, id=other)["items"] == [pair]

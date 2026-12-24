@@ -50,7 +50,7 @@ def test_open_items_covers_every_kind(vault):
     assert c["rid"] == resolutions.contradiction_id(_CALLOUT)
 
     # Only inferred relationships are leads (D399); an entity named but never written up isn't
-    # listed at all (D521).
+    # listed at all (D522).
     assert by_kind["leads"] == []
     assert not any("Ghost Co" in i["title"] for i in items)
 
@@ -105,7 +105,7 @@ def test_stamp_document_records_the_near_duplicate():
 
 def test_the_two_extraction_leftovers_are_not_review_items_but_an_inferred_relationship_is(vault):
     """A name with no page of its own, and an entity in many documents with no relationships, are
-    the pipeline's own gaps (D521): Claude's leads tool still finds them, Review doesn't list them."""
+    the pipeline's own gaps (D522): Claude's leads tool still finds them, Review doesn't list them."""
     reg = vault / ".watchdog" / "registry" / "entities.json"
     reg.write_text(json.dumps({
         "loner": {"name": "Loner Ltd", "note_path": "entities/organization/loner", "roles": [],

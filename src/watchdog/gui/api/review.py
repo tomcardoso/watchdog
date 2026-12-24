@@ -144,7 +144,7 @@ def unresolve(vault: str, rids: list[str]) -> dict:
 @method("review.resolved")
 def resolved(vault: str) -> dict:
     """What the handled list in Review shows, newest first. A gap in the record handled before Review
-    stopped listing them (D521) keeps its mark but is left out: it has no list to go back to."""
+    stopped listing them (D522) keeps its mark but is left out: it has no list to go back to."""
     from watchdog.pipeline import resolutions
 
     v = require_vault(vault)
@@ -294,7 +294,7 @@ def merge_log(vault: str, limit: int = 200) -> dict:
 
 @method("review.matches")
 def matches(vault: str, id: str) -> dict:
-    """The open "possible same" pairs one entity is in, for its own page (D521)."""
+    """The open "possible same" pairs one entity is in, for its own page (D522)."""
     from watchdog.review import open_items
     pairs = [i for i in open_items(require_vault(vault), ("merges",)) if i.get("pair")]
     return {"items": [i for i in pairs if id in (i["pair"]["a"].get("id"), i["pair"]["b"].get("id"))]}

@@ -752,7 +752,15 @@ The step that asked a model which relationship wordings mean the same (D291) is 
 
 Tradeoff: someone who turns out to matter may have no summary until asked for, and a pair described in several ways takes several lines. Groups already recorded are still shown and can still be split. No migration: existing summaries and groups stay.
 
-### D521 — Review is a short list and one list of the rest, and no longer lists the pipeline's own gaps
+### D521 — The timeline asks only about events that could be the same, many dates to a call
+
+*2026-12-24.* Every date named by two documents was one model call, most of it fixed instructions: 500 made-up documents shared about 3,100 dates. An event is now compared only with events of other documents that share an entity, a name in its wording or a figure (the date itself doesn't count), and about 100 events go in a call, whichever dates they fall on. The model names only the events that have a restatement. A group reaching across two dates is ignored. Months that hold both month-dated and day-dated events were compared again on every run; one whose events are unchanged no longer is. These calls keep to the subscription's limit, and a failed one is reported instead of passing in silence.
+
+No migration: each investigation's months are compared once more, then marked.
+
+Tradeoff: two accounts of one event with no name or figure in common both stay on the timeline. How the model does with many dates in one call has not been measured; the instructions still say to keep both when unsure, so the likely cost is a repeat, not a lost event.
+
+### D522 — Review is a short list and one list of the rest, and no longer lists the pipeline's own gaps
 
 *2026-12-24.* Review had eight queues in two groups, and the Overview totalled all of them beside the briefing. Most of the items were the pipeline's upkeep, which a reporter cannot finish and need not. Review is now Worth your time, Requests, and All open items: one list with a filter. The Overview shows the short list and no totals.
 

@@ -1,4 +1,4 @@
-// Review as a short list and one list of the rest (D521), and a possible same pair on the page of
+// Review as a short list and one list of the rest (D522), and a possible same pair on the page of
 // the entities it is about.
 
 import { expect, test } from '@playwright/test'

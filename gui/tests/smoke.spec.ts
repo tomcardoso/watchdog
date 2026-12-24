@@ -511,7 +511,7 @@ test('every screen renders against the demo investigation', async () => {
       return out
     })
     expect(offscreen, 'Review tabs out of view at 1000 px').toEqual([])
-    // The short list first, then Requests and one list of the rest (D521).
+    // The short list first, then Requests and one list of the rest (D522).
     expect(await page.getByRole('tab').count()).toBe(3)
     await expect(page.getByRole('tab', { name: /Worth your time/ })).toHaveAttribute('aria-selected', 'true')
     const cards = page.locator('.rv-card[data-rid]')
