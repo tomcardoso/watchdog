@@ -13,6 +13,8 @@ export interface Failure {
   fix?: 'keys'
 }
 
+export const NOT_SAVED_GUIDE = `${GUIDE}#a-document-could-not-be-saved`
+
 const guide = (section: string) => `${GUIDE}#${section}`
 
 /** Why one document was set aside, or null when the recorded reason is better shown as it is. */
@@ -41,6 +43,8 @@ export interface RunResult {
   stop_message?: string | null
   post_ingest?: { auth_error?: string | null; error?: string | null } | null
   post_ingest_error?: string | null
+  /** Documents extracted and not written into the investigation. */
+  not_saved?: { sha256: string; filename: string; reason: string }[]
 }
 
 /** Why a run stopped before finishing. `error` is the last error line of its output. */
@@ -62,5 +66,7 @@ export function runFailure(result: RunResult | null | undefined, error = ''): Fa
   if (result?.batch_pending) return { title: 'Waiting for the provider’s batch', body: 'The provider is still working through these documents. Add documents again later to collect the results.' }
   if (result?.post_ingest_error || result?.post_ingest?.error)
     return { title: 'The write-up did not finish', body: 'The documents were read and their facts are kept. Add documents again to finish the summaries, timeline and briefing.', guide: guide('a-run-was-interrupted-after-extraction') }
+  if (result?.not_saved?.length)
+    return { title: 'Some documents could not be saved', body: `${result.not_saved.map((d) => `${d.filename}: ${d.reason}`).join('; ')}. What was extracted is kept. Add documents again to try once more.`, guide: NOT_SAVED_GUIDE }
   return null
 }
