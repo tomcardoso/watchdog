@@ -5750,7 +5750,7 @@ def test_later_sections_run_side_by_side_within_the_slots(tmp_path, monkeypatch)
     vault = make_vault(tmp_path)
     _queue_doc(vault)
     plan, pf = _checkpoint_plan_and_pf(vault, n=6)
-    state = _concurrent_fake(monkeypatch)
+    state = _concurrent_fake(monkeypatch, delay=0.25)   # long enough to overlap on a slow computer
     _with_section_slots(monkeypatch, 2)
 
     extraction, _, _, ok, errors, _ = asyncio.run(
@@ -5771,7 +5771,7 @@ def test_without_run_slots_later_sections_run_two_at_a_time(tmp_path, monkeypatc
     vault = make_vault(tmp_path)
     _queue_doc(vault)
     plan, pf = _checkpoint_plan_and_pf(vault, n=5)
-    state = _concurrent_fake(monkeypatch)
+    state = _concurrent_fake(monkeypatch, delay=0.25)   # long enough to overlap on a slow computer
     monkeypatch.setattr(orchestrate._run, "section_slot", None)
     _, _, _, ok, errors, _ = asyncio.run(
         orchestrate._extract_sectioned(vault, "abc123", pf, "SKILL", plan, "sonnet", "annual-report"))
