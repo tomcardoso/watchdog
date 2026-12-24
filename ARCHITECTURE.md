@@ -875,7 +875,7 @@ queries/ wiki/               session-written findings and threads
     notes-stale.json         entities (and `doc:<sha>` document notes, D285) whose notes a mark could not refresh, rendered by the next commit flush (D280)
     processing.log           per-document START/OK/WARN/FAILED lines
     usage/usage-<ts>.json    per-call token/cost/latency records (D50, D86, D132)
-    usage/sessions/usage-<started>-<id>.json  one Ask Claude session's turns, task `ask` (`research` from versions before D508; D296); never read by the cost estimates
+    usage/sessions/usage-<started>-<id>.json  one Ask Claude session's turns, task `ask` (`research` from versions before D509; D296); never read by the cost estimates
     .processing-lock .write-lock .verification-lock .notes-lock .worth-lock
 ```
 
@@ -986,9 +986,9 @@ excerpt is checked against the page's stored text and drawn by the app from the 
 which say what a reply leaves out and where to go on: `next_start` for more matching facts or the
 rest of a page too long for one reply, `facts_more` for facts not listed (D462),
 `find_entities` and `find_documents`, which list the records by name, type, relationship or date a
-part at a time so no command reads the registry files (D464; `find_documents` also by a briefing's batch or the day added, with summaries, D506), `check_vault` (the integrity check of
+part at a time so no command reads the registry files (D464; `find_documents` also by a briefing's batch or the day added, with summaries, D507), `check_vault` (the integrity check of
 `watchdog/health.py`, D463),
-`leads`, `connections` (shared addresses, people in several organizations and organizations alike, counted by `pipeline/connections.py`, D509), `record_advice` (a record skill's two sections written for people, also shown on a document's Summary tab), `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
+`leads`, `connections` (shared addresses, people in several organizations and organizations alike, counted by `pipeline/connections.py`, D510), `record_advice` (a record skill's two sections written for people, also shown on a document's Summary tab), `check_citations`, `research_seen` and `read_background` (a `context/` file converted by
 pre-processing in a subprocess, page by page with its OCR'd pages named, D353) read and are
 pre-approved; so is `save_page`, which writes only `queries/` and `wiki/` pages (a `title`
 required, the reporter's Notes kept under the page-notes lock, citations checked, D415), as Write
@@ -997,7 +997,7 @@ and Edit there are, and `research_queue`, which only adds to the web-research wo
 submits a page to the Wayback Machine with the archive.org keys, which stay in the backend (D341),
 and asks too (D345); `fetch_data` writes nothing either, returns a public address's response as sent
 (through the research fetcher's public-host and redirect checks, in parts, a 429 or 503 retried) for
-querying open-data APIs that WebFetch would summarize, and asks under the web rules of §14 (D434, D508). Each tool set is bound to the session's
+querying open-data APIs that WebFetch would summarize, and asks under the web rules of §14 (D434, D509). Each tool set is bound to the session's
 vault and takes no folder, project or outside file; the writers call the library function under
 the registry lock, refuse a vault without folder access, refuse a line break in any value written
 into a line of Markdown (`pipeline/inline_text`), and record a version (`{"kind": "session", "tool":
@@ -1021,7 +1021,7 @@ Closing one mid-turn interrupts it first, so its cost is reported and recorded. 
 every working conversation in `lib/chats.ts`, whichever screen is open, for the sidebar's marks and
 the toasts; quitting asks first (`chat.working`, `quitGuard.ts`).
 
-**Saved pages (D507).** `saved_pages.py` lists `queries/` and `wiki/` for the primer and for
+**Saved pages (D508).** `saved_pages.py` lists `queries/` and `wiki/` for the primer and for
 Reports, with `newer`: how many documents naming a page's subjects were added since it was written.
 Each search calls `refresh_index`, which compares the pages' times and sizes with
 `.fulltext/saved-pages.json` and indexes only what changed, so an edit made in Obsidian is found and
@@ -1216,7 +1216,7 @@ log entry's `undo.hidden`, and `merge_undo` lists the split record again.
   (user skills override by name). Read directly, never copied into a vault.
 - **Claude Code commands.** `/watchdog-query`, `-surface`, `-request`, `-entity`, `-context`, copied into each vault by `projects-new`, `refresh-claude-setup` and
   before every conversation (`vault.install_commands`, which also removes a `watchdog-*` command no
-  longer shipped, D354; one of the three retired in D508, typed or in an older chat, runs as a query). `/watchdog-query` can call the
+  longer shipped, D354; one of the three retired in D509, typed or in an older chat, runs as a query). `/watchdog-query` can call the
   `search` tool as a semantic lane (D44, D299).
 
 **Data sent per call.** Chew makes none of these calls. A stage on the `local` backend sends the
@@ -1248,13 +1248,13 @@ same content to the user's own model server; every other backend sends it to tha
 **Code:** `gui/web_access.py`, `pipeline/research.py`, `pipeline/capture.py`, `ops/research.py`.
 **Skill:** `skills/watchdog-query.md`, "Going beyond the vault".
 
-Any Ask Claude conversation can look on the web (D508). It keeps web findings apart in its answer and
+Any Ask Claude conversation can look on the web (D509). It keeps web findings apart in its answer and
 offers the sources it relied on with the session tool `research_queue`, which adds them to
 `.watchdog/research/queue.tsv`. The strip above the conversation (`WebSources.tsx`) downloads the
 ones the reporter keeps into `incoming/` (the `research-fetch` operation); adding them remains the
 journalist's step (I5).
 
-- **When it asks (D508).** `web_access` sorts every WebSearch, WebFetch and `fetch_data` call. One
+- **When it asks (D509).** `web_access` sorts every WebSearch, WebFetch and `fetch_data` call. One
   yes covers searching, and opening an address the conversation was given: typed by the reporter or
   returned by a search. An address Claude composed asks once per site, since its text can carry a
   detail out. A no stands until the reporter's next message. Nothing on the web is pre-approved.
@@ -1281,7 +1281,7 @@ journalist's step (I5).
 - A long look saves its findings as a page in `queries/` (`save_page`), never `context.md`. Memos the
   separate Web research screen wrote stay in `briefings/research-*.md`, and Reports still lists them.
 
-See D45–D48, D508.
+See D45–D48, D509.
 
 ---
 

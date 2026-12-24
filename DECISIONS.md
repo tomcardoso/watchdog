@@ -628,7 +628,7 @@ An Intel Mac gets its own, older set: PyTorch's last build for it needs NumPy 1,
 
 Tradeoff: a fix to a library, security ones included, reaches reporters only with a Watchdog release, so the lists have to be updated for each one. An update that changes the lists downloads more than the app itself. No migration: nothing in an investigation changes.
 
-### D506 — A conversation can be about one page, and knows what was added when
+### D507 — A conversation can be about one page, and knows what was added when
 
 *2026-12-24.* A reporter's first question after a batch was "what's in the ones I just added?", and nothing led to it: Claude had no date added, no summaries in its document list, and had to work back from a briefing. `find_documents` now gives both, and lists a briefing's batch (read from the page's own list of documents, else from the days they were added). A question asked from a briefing, a document or an entity carries that page in its first words, `About “title” (path): `, rather than in a hidden field, so the saved conversation, the resumed one and Claude all read the same thing. The document button no longer sends "What does this show?" by itself: the document's summary answers that for nothing.
 
@@ -636,7 +636,7 @@ Three smaller corrections. A pasted list or table keeps its line breaks in the f
 
 Tradeoff: the prefix is visible text a reporter could type by accident; it needs curly quotes and a path to match. The allegation rule is unmeasured. No migration: the list is read from what is stored, and the instructions refresh when a conversation starts (D354).
 
-### D507 — Saved answers are found by later conversations
+### D508 — Saved answers are found by later conversations
 
 *2026-12-24.* A page saved from a conversation was outside both search indexes and the primer, so the next conversation worked the same question out again, or contradicted the page without knowing it existed. The primer now lists saved answers and threads by title, search covers them, and the query command starts from them. A page counts the documents added since it was written that name an entity it links to, because an old answer read as current is worse than none. `save_page` writes the day itself: a model's idea of today's date can't be relied on for that count.
 
@@ -646,7 +646,7 @@ No migration: nothing stored changes, and the first search indexes the pages alr
 
 Tradeoff: a page about someone named in most documents nearly always shows newer documents, and the first search after a page changes is slightly slower.
 
-### D508 — Looking on the web is part of asking, and asks once
+### D509 — Looking on the web is part of asking, and asks once
 
 Web research had its own screen, command, limit and rules. Reporters had to choose between two boxes before they knew which one their question needed, and Ask Claude had to refuse work the other could do. Now there is one conversation. It asks once before it looks on the web, keeps what it found there apart from the documents, and offers the sources it relied on to be kept. Kept sources still come in as documents (I5).
 
@@ -656,7 +656,7 @@ The commands to answer a question, write a thread page and research became one (
 
 Tradeoff: how well one command decides when the documents are enough and when to offer the web has not been measured in a paid session.
 
-### D509 — Code counts connections, Claude judges them
+### D510 — Code counts connections, Claude judges them
 
 Find connections asked Claude to list every address and officer by hand, then report under a heading for every kind of finding, so it repeated what Review had set aside and buried the good ones. `pipeline/connections.py` now counts shared addresses, people with an office in several organizations, and organizations alike in two or more ways, each link with its page. The command starts from those counts and reports about five findings, eight at most. A connection is never shown to the reporter as a finding on the count alone: most have an ordinary explanation, and only reading tells them apart.
 
