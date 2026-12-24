@@ -69,7 +69,8 @@ def test_the_app_writes_only_the_encrypted_blob(home):
     # This process may use them at once: the app sent the key with its blob.
     assert auth.get_api_key("anthropic") == key
     assert auth.get_api_key("openai") == "sk-proj-work-secret-1234"
-    assert stat.S_IMODE(os.stat(home / "credentials.json").st_mode) == 0o600
+    if sys.platform != "win32":
+        assert stat.S_IMODE(os.stat(home / "credentials.json").st_mode) == 0o600
 
 
 def test_replacing_a_labelled_key_keeps_its_id_and_stores_a_blob(home):
@@ -153,7 +154,8 @@ def test_without_secure_storage_keys_stay_plaintext_in_a_private_file(home):
     api.set_key("openai", "sk-proj-fallback-1234")
     data = json.loads(raw(home))
     assert data["keys"]["openai"]["items"][0]["key"] == "sk-proj-fallback-1234"
-    assert stat.S_IMODE(os.stat(home / "credentials.json").st_mode) == 0o600
+    if sys.platform != "win32":
+        assert stat.S_IMODE(os.stat(home / "credentials.json").st_mode) == 0o600
     s = api.auth_status()["storage"]
     assert s["store"] == "plaintext" and s["backend"] == "basic_text" and s["plaintext"] == 1
 

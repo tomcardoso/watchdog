@@ -2,6 +2,7 @@
 makes once a key it pays with reaches its limit, and the stop before a run starts."""
 
 import json
+import time
 
 import pytest
 
@@ -47,6 +48,7 @@ def test_a_run_doesnt_start_on_a_key_already_over_its_limit(home, tmp_path):
     (vault / ".watchdog").mkdir(parents=True)
     ingest._require_investigation_keys(vault, ["openai"])        # no limit: goes ahead
     key_spend.set_limit("openai:default", 1)
+    time.sleep(0.02)   # a limit counts what comes after it, and Windows' clock ticks in 16 ms steps
     key_spend.record("openai", "Default", 1.5, auth_mode="api-key")
     with pytest.raises(SystemExit, match="spending limit"):
         ingest._require_investigation_keys(vault, ["openai"])

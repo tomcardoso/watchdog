@@ -261,6 +261,14 @@ def test_diff_against_the_previous_version_and_the_current_file(tmp_path):
     assert history.diff(v, "context.md", n, against="current")["identical"]
 
 
+def test_a_page_with_windows_line_ends_matches_itself(tmp_path):
+    v = _vault(tmp_path)
+    (v / "context.md").write_bytes(b"# Context\r\n\r\nWho paid?\r\n")
+    n = history.snapshot(v, {"kind": "edit"})
+    assert history.diff(v, "context.md", n, against="current")["identical"]
+    assert history.read_version(v, "context.md", n)["text"] == "# Context\n\nWho paid?\n"
+
+
 # ── restore and clear ─────────────────────────────────────────────────────────────────
 
 def test_restore_a_page_writes_it_back_and_records_restored_by_you(tmp_path):

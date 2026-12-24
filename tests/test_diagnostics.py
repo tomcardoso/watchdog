@@ -2,6 +2,7 @@
 built from an allowlist, with nothing a reporter's material says anywhere in it."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -229,7 +230,7 @@ def test_the_operation_writes_one_markdown_file_named_without_the_investigation(
     rep = CollectingReporter()
     result = diagnostics_report(rep, planted, output=str(out))
     files = list(out.iterdir())
-    assert [f.name for f in files] == [result["output"].rsplit("/", 1)[1]]
+    assert [f.name for f in files] == [Path(result["output"]).name]
     name = files[0].name
     assert name.startswith("watchdog-diagnostics-") and name.endswith(".md")
     assert planted.name.lower() not in name.lower()

@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 from watchdog import config, defaults, keystore
-from watchdog.pipeline.json_io import _read_json, _read_json_or, write_private_json
+from watchdog.pipeline.json_io import _read_json, _read_json_or, replace, write_private_json
 
 # Providers whose keys watchdog manages. `anthropic` covers both Claude backends (one
 # ANTHROPIC_API_KEY); each OpenAI-compatible provider has its own key, independent of the Claude
@@ -389,7 +389,7 @@ def write_investigation_settings(vault: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    replace(tmp, path)
 
 
 def investigation_keys(vault: Path) -> dict[str, dict]:

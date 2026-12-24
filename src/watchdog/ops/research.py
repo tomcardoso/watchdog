@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from watchdog import config
 from watchdog.ops import op, require_vault
@@ -55,7 +54,8 @@ def fetch_links(rep, vault: Path, *, targets: list[str]) -> dict:
     """Download a list of links, or the links in a file, into `incoming/` (#197)."""
     require_vault(vault)
     # A single target that names a file is a links file; anything else is a list of URLs.
-    if len(targets) == 1 and not urlsplit(targets[0]).scheme and Path(targets[0]).is_file():
+    # (`://`, not a URL's scheme: a Windows path's drive letter reads as one.)
+    if len(targets) == 1 and "://" not in targets[0] and Path(targets[0]).is_file():
         entries = research.parse_worklist(Path(targets[0]).read_text(encoding="utf-8"))
     else:
         entries = [{"url": t.strip()} for t in targets if t.strip()]

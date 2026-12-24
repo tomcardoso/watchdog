@@ -34,7 +34,3 @@ export function EntityAvatar({ type, size = 36 }: { type: string; size?: number 
     </span>
   )
 }
-
-export function TypeDot({ type, size = 8 }: { type: string; size?: number }) {
-  return <span style={{ display: 'inline-block', width: size, height: size, borderRadius: '50%', background: typeMeta(type).color, flex: 'none' }} />
-}

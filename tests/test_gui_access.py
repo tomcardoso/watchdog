@@ -55,12 +55,9 @@ def test_jobs_and_actions_refuse_an_ungranted_folder(tmp_path, enforced):
     assert not jobs.MANAGER.jobs or all(j.vault != vault for j in jobs.MANAGER.jobs.values())
 
 
-def test_access_list_reads_but_never_writes(tmp_path, enforced):
-    enforced(tmp_path / "a", tmp_path / "b")
-    resp = server.handle({"id": 1, "method": "access.list", "params": {}})["result"]
-    assert resp["enforced"] is True
-    assert [f["path"] for f in resp["folders"]] == [str(tmp_path / "a"), str(tmp_path / "b")]
-    assert not any(name.startswith("access.") and name != "access.list" for name in rpc.METHODS)
+def test_the_renderer_has_no_access_method():
+    """The app's main process owns the granted folders; nothing in the backend can list or change them."""
+    assert server and not any(name.startswith("access.") for name in rpc.METHODS)
 
 
 @pytest.mark.parametrize("tool,inp,allowed", [

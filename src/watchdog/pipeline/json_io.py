@@ -63,7 +63,7 @@ def write_text_atomic(path: Path, text: str, durable: bool = True) -> None:
             os.chmod(tmp, path.stat().st_mode & 0o777)
         except OSError:
             pass
-        _replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         try:
             tmp.unlink(missing_ok=True)
@@ -72,10 +72,11 @@ def write_text_atomic(path: Path, text: str, durable: bool = True) -> None:
         raise
 
 
-def _replace(tmp: Path, path: Path) -> None:
+def replace(tmp: Path, path: Path) -> None:
     """`os.replace`, tried again for a moment on Windows, where it is refused while another
-    program (Obsidian, a virus scanner) has the target open."""
-    for wait in (0.05, 0.1, 0.2, 0.4):
+    program (Obsidian, a virus scanner) or another part of Watchdog has the target
+    open. Every file written beside itself and moved into place goes through here."""
+    for wait in (0.02, 0.05, 0.1, 0.2, 0.4, 0.8):
         try:
             os.replace(tmp, path)
             return
@@ -149,7 +150,7 @@ def write_private_json(path: Path, data) -> None:
             os.fsync(fd)
         finally:
             os.close(fd)
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

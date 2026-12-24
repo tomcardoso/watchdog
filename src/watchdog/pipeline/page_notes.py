@@ -32,6 +32,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from watchdog.pipeline.json_io import replace
+
 PAGE_DIRS = ("queries", "wiki")
 _LEDGER = "page-notes.json"
 _PENDING = "page-notes-pending"
@@ -143,7 +145,7 @@ def _write_atomic(path: Path, text: str) -> None:
             os.chmod(tmp, path.stat().st_mode & 0o777)
         except OSError:
             pass
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

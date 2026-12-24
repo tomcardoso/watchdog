@@ -37,6 +37,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from watchdog.pipeline.json_io import replace
+
 # How often a held lock's `started_at` is re-stamped while its run is active.
 HEARTBEAT_SECONDS = 120
 # How old a lock whose holder can't be checked must be before it is taken over: seven missed
@@ -331,7 +333,7 @@ def _write_atomic(lock_file: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
-        os.replace(tmp, lock_file)
+        replace(tmp, lock_file)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

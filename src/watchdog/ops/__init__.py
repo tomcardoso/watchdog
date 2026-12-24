@@ -185,7 +185,7 @@ def get(name: str) -> Op:
 
 
 def schema() -> dict:
-    """Every operation's parameters and properties, as the app reads them (`jobs.ops`)."""
+    """Every operation's parameters and properties."""
     _load()
     return {n: {"params": s.params, "vault": s.vault, "engine": s.engine, "kind": s.kind}
             for n, s in sorted(OPS.items())}

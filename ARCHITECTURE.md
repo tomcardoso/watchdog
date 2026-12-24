@@ -1346,7 +1346,7 @@ See D45–D48, D509.
   a library `print()` can't corrupt the protocol.
 - **Mutations are operations run by a worker (D298).** Every change the app makes is a registered
   operation (`watchdog/ops/`): a library function whose keyword parameters, with their types, are
-  its schema (`jobs.ops`), taking a `Reporter` for its log lines, warnings and progress events. `jobs.start` (long runs: `add`, `chew`, `dig`, `bark`, `reindex`,
+  its schema, taking a `Reporter` for its log lines, warnings and progress events. `jobs.start` (long runs: `add`, `chew`, `dig`, `bark`, `reindex`,
   `merge-entities`…) and `action.run` (quick ones: `projects-rename`, `requeue`…) check the
   parameters, then run `python -m watchdog.worker` in the vault with `{op, params}` on stdin
   (and the keys, for the operations that call a model, D295, or archive to the Wayback Machine, D341), `NO_COLOR=1` (for third-party

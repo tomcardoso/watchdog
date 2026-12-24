@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -127,4 +128,5 @@ def test_saved_chats_are_private(tmp_path, claude):
     s = chat.Session(vault, "ask", None, "t")
     m.save(s)
     path = traces.chats_dir() / f"{s.id}.json"
-    assert path.stat().st_mode & 0o777 == 0o600 and path.parent.stat().st_mode & 0o777 == 0o700
+    if sys.platform != "win32":
+        assert path.stat().st_mode & 0o777 == 0o600 and path.parent.stat().st_mode & 0o777 == 0o700

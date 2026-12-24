@@ -550,7 +550,7 @@ def run(vault: Path, sha256: str, *, force_budget: int | None = None,
                 "index": idx,
                 "label": f"pages {start}–{end}",
                 "paginated": True,
-                "pages_path": str(path.relative_to(vault)),
+                "pages_path": path.relative_to(vault).as_posix(),
             })
     else:
         # Non-paginated (text/csv/md, or a single huge page): split on characters.
@@ -563,7 +563,7 @@ def run(vault: Path, sha256: str, *, force_budget: int | None = None,
                 "index": idx,
                 "label": f"part {idx} of {len(windows)}",
                 "paginated": False,
-                "pages_path": str(path.relative_to(vault)),
+                "pages_path": path.relative_to(vault).as_posix(),
             })
 
     return {"sectioned": True, "page_count": page_count, "est_tokens": total_tokens,

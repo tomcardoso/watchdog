@@ -1444,12 +1444,12 @@ def test_the_tesseract_setting_without_tesseract_fails_instead_of_using_another_
 
 def test_the_program_is_found_where_its_installer_put_it_when_path_lacks_it(monkeypatch, tmp_path):
     """An app started from the Finder does not inherit the shell's PATH."""
-    program = tmp_path / "tesseract"
+    program = tmp_path / ("tesseract.exe" if sys.platform == "win32" else "tesseract")
     program.write_text("#!/bin/sh\n")
     program.chmod(0o755)
     monkeypatch.setenv("PATH", "")
     monkeypatch.setattr(preprocess, "_TESSERACT_DIRS", (str(tmp_path / "missing"), str(tmp_path)))
-    assert preprocess._tesseract_program() == str(program)
+    assert Path(preprocess._tesseract_program()) == program
     monkeypatch.setattr(preprocess, "_TESSERACT_DIRS", (str(tmp_path / "missing"),))
     assert preprocess._tesseract_program() is None
 

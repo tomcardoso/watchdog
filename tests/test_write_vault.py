@@ -1520,13 +1520,17 @@ def test_repair_retry_converges_after_crash_before_registry_persist(tmp_path, mo
 class _FakeMsvcrt:
     """Stand-in for the `msvcrt` stdlib module (Windows-only, unimportable in CI), so the
     Windows locking branch can be exercised on macOS/Linux test runners (issue #258)."""
-    LK_LOCK = 1
+    LK_NBLCK = 2
     LK_UNLCK = 0
 
-    def __init__(self):
+    def __init__(self, busy: int = 0):
         self.calls: list[tuple[int, int]] = []
+        self.busy = busy
 
     def locking(self, fd, mode, nbytes):
+        if mode == self.LK_NBLCK and self.busy:
+            self.busy -= 1
+            raise PermissionError(13, "Permission denied")
         self.calls.append((mode, nbytes))
 
 
@@ -1534,14 +1538,16 @@ def test_registry_lock_uses_msvcrt_on_windows(tmp_path, monkeypatch):
     """Without fcntl (Windows), `_registry_lock` must actually serialize via msvcrt.locking
     rather than silently no-op'ing — the bug fixed for issue #258."""
     vault = make_vault(tmp_path)
-    fake = _FakeMsvcrt()
+    fake = _FakeMsvcrt(busy=3)  # another writer holds it for the first three asks
     monkeypatch.setattr(wv, "_HAS_FLOCK", False)
     monkeypatch.setattr(wv, "_msvcrt", fake)
 
     with wv._registry_lock(vault / ".watchdog" / "registry"):
         pass
 
-    assert fake.calls == [(fake.LK_LOCK, 1), (fake.LK_UNLCK, 1)]
+    assert fake.calls == [(fake.LK_NBLCK, 1), (fake.LK_UNLCK, 1)]
+    # Windows refuses a write to the locked byte, so the lock file must stay empty.
+    assert (vault / ".watchdog" / "registry" / ".write-lock").stat().st_size == 0
 
 
 def test_registry_lock_is_noop_when_neither_locking_mechanism_available(tmp_path, monkeypatch):

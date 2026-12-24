@@ -4,6 +4,7 @@ zip holds, the originals only when asked, and nothing from outside the investiga
 import json
 import os
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -81,7 +82,7 @@ def _copy(vault, tmp_path, **kw):
 
 def test_copy_holds_the_records_and_notes(vault, tmp_path):
     result, z, top, names, rep = _copy(vault, tmp_path)
-    assert result["output"].endswith(".zip") and top == result["output"].rsplit("/", 1)[1][:-4]
+    assert result["output"].endswith(".zip") and top == Path(result["output"]).stem
     assert {"manifest.json", ".watchdog/registry/entities.json", ".watchdog/registry/documents.json",
             ".watchdog/registry/usage/usage-2026-03-02.json",
             ".watchdog/extracted/" + "1" * 64 + ".json",

@@ -2,6 +2,7 @@
 
 import json
 import stat
+import sys
 
 import pytest
 
@@ -28,8 +29,9 @@ def write_creds(home, mode, keys=None):
     (home / "credentials.json").write_text(json.dumps({"mode": mode, "keys": stored(**(keys or {}))}))
 
 
-def mode_bits(path):
-    return stat.S_IMODE(path.stat().st_mode)
+def is_private(path) -> bool:
+    """Only its owner can read it. Windows has no such mode bits; its folders do this instead."""
+    return sys.platform == "win32" or stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 # ── settings.schema ──────────────────────────────────────────────────────────────
@@ -136,7 +138,7 @@ def test_set_stores_the_coerced_value(wdg_home, key, value, stored, display):
         stored, display = "high", "high"
     assert r == {"key": key, "value": stored, "display": display}
     assert config(wdg_home)[key] == stored
-    assert mode_bits(wdg_home / "config.json") == 0o600
+    assert is_private(wdg_home / "config.json")
 
 
 @pytest.mark.parametrize("key, value, message", [
@@ -191,7 +193,7 @@ def test_set_keeps_other_settings_and_never_echoes_a_secret(wdg_home):
     # A secret setting is kept with the keys (D341), not in config.json.
     assert config(wdg_home) == {"extractor_model": "sonnet-5.6"}
     assert creds(wdg_home)["secrets"] == {"wayback_secret_key": "hunter2"}
-    assert mode_bits(wdg_home / "credentials.json") == 0o600
+    assert is_private(wdg_home / "credentials.json")
     assert keyed(call("settings.schema"))["wayback_secret_key"]["is_set"] is True
 
 
@@ -368,7 +370,7 @@ def test_session_mode_rejects_an_unknown_mode(wdg_home):
 def test_set_anthropic_mode_subscription_tunes_concurrency(wdg_home):
     r = call("auth.setAnthropicMode", mode="subscription")
     assert r["claude"]["mode"] == "subscription" and r["warning"] is None
-    assert creds(wdg_home)["mode"] == "subscription" and mode_bits(wdg_home / "credentials.json") == 0o600
+    assert creds(wdg_home)["mode"] == "subscription" and is_private(wdg_home / "credentials.json")
     assert config(wdg_home)["extract_concurrency"] == 3
     # A value the user chose is left alone.
     (wdg_home / "config.json").write_text(json.dumps({"extract_concurrency": 9}))
@@ -442,7 +444,7 @@ def test_set_key_and_delete_key(wdg_home):
     r = call("auth.setKey", provider="openai", key=" sk-openai-abcdef123456 ")
     assert {k["provider"]: k["masked"] for k in r["keys"]} == {"openai": "sk-openai-…3456"}
     assert creds(wdg_home)["keys"] == stored(openai="sk-openai-abcdef123456")
-    assert mode_bits(wdg_home / "credentials.json") == 0o600
+    assert is_private(wdg_home / "credentials.json")
     assert r["warning"] is None
     assert call("auth.setKey", provider="openai", key="odd")["warning"] is None    # the provider took it
     assert call("auth.setKey", provider="gemini", key="any-format-works")["warning"] is None
@@ -473,7 +475,7 @@ def test_set_base_url(wdg_home):
     r = call("auth.setBaseUrl", provider="local", url="")
     assert "local_base_url" not in config(wdg_home)
     assert [b["provider"] for b in r["base_urls"]] == ["openrouter"]
-    assert mode_bits(wdg_home / "config.json") == 0o600
+    assert is_private(wdg_home / "config.json")
 
 
 def test_set_base_url_keeps_other_settings_and_validates(wdg_home):
@@ -569,7 +571,7 @@ def test_add_rename_default_and_delete_labelled_keys(wdg_home):
     assert creds(wdg_home)["keys"]["openai"]["items"][1]["key"] == "sk-globe-new-0987654321"
     r = call("auth.deleteKey", provider="openai", id=gid)
     assert [k["label"] for k in r["key_sets"]["openai"]] == ["Personal"]
-    assert mode_bits(wdg_home / "credentials.json") == 0o600
+    assert is_private(wdg_home / "credentials.json")
 
 
 def test_labelled_key_errors_are_plain(wdg_home):

@@ -200,7 +200,10 @@ def test_cancel_sends_sigint_then_kills(sink, fake_cli):
 
 def test_a_stopped_job_that_exits_cleanly_is_cancelled_not_done(sink, fake_cli):
     """A job that stops on Ctrl+C with exit 0 must still show as stopped."""
-    clean = ("import time\ntry:\n    print('ready', flush=True)\n    time.sleep(30)\n"
+    # On Windows, Stop is Ctrl+Break, taken the way `watchdog.worker` takes it.
+    clean = ("import os, signal, time\n"
+             "if os.name == 'nt': signal.signal(signal.SIGBREAK, signal.default_int_handler)\ntry:\n    print('ready', flush=True)\n"
+             "    for _ in range(300): time.sleep(0.1)\n"
              "except KeyboardInterrupt:\n    raise SystemExit(0)")
     started = _run(clean, label="c")
     deadline = time.time() + 10
@@ -263,8 +266,8 @@ def test_action_run_runs_a_real_operation(tmp_path, monkeypatch):
     assert out["code"] == 1 and "already exists" in out["error"] and out["result"] is None
 
 
-def test_jobs_ops_lists_every_operation_with_typed_parameters():
-    schema = api.list_ops()
+def test_every_operation_is_listed_with_typed_parameters():
+    schema = ops.schema()
     assert {"add", "chew", "dig", "bark", "reindex", "merge-entities", "undo-merge", "requeue",
             "unreadable-retry", "recheck-contradictions", "export", "projects-rename"} <= set(schema)
     assert schema["add"]["params"]["paths"]["type"] == "list[str]"

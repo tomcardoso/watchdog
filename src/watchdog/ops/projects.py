@@ -109,12 +109,14 @@ def create(name: str, *, description: str = "", parent: Path | None = None) -> P
     (vault / "dashboard.base").write_text(DASHBOARD_BASE)
     # Claude's instructions live in .claude/ to keep the vault root clean (Claude Code loads
     # ./.claude/CLAUDE.md the same as ./CLAUDE.md). README.md is for anyone who opens the folder.
-    (vault / ".claude" / "CLAUDE.md").write_text(render_template("CLAUDE.md", name=name))
+    (vault / ".claude" / "CLAUDE.md").write_text(
+        render_template("CLAUDE.md", name=name), encoding="utf-8", newline="\n")
     brief.start(vault, name, question)
     (vault / "README.md").write_text(render_template("README.md", name=name, version=pkg_version()))
     (vault / "watchlist.md").write_text(WATCHLIST_TEMPLATE)
     install_commands(vault / ".claude" / "commands")
-    (vault / ".claude" / "settings.json").write_text(json.dumps(claude_settings(), indent=2) + "\n")
+    (vault / ".claude" / "settings.json").write_text(
+        json.dumps(claude_settings(), indent=2) + "\n", encoding="utf-8", newline="\n")
     obsidian.register(vault)
 
     # Everything this investigation will hold is processed by this version of the pipeline, so it

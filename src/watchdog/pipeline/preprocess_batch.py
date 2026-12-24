@@ -1055,7 +1055,7 @@ def _chew_files(
 
     def _rel(path: Path) -> str:
         try:
-            return str(path.relative_to(incoming))
+            return path.relative_to(incoming).as_posix()
         except ValueError:
             return path.name
 

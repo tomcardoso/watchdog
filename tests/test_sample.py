@@ -18,7 +18,13 @@ from watchdog.ops import sample as sample_op
 pytest_plugins = ["tests.gui_support"]   # the wdg_home fixture
 
 
-def _no_network(*_a, **_k):
+_connect = socket.socket.connect
+
+
+def _no_network(sock, address=None, *_a, **_k):
+    # Windows has no socket pairs, so asyncio makes its own by connecting to this computer.
+    if isinstance(sock, socket.socket) and address and address[0] in ("127.0.0.1", "::1"):
+        return _connect(sock, address)
     raise AssertionError("the sample tried to open a network connection")
 
 
@@ -77,7 +83,8 @@ def test_builds_the_labelled_sample_in_the_investigations_folder(built):
     assert json.loads((built["home"] / "config.json").read_text()) == {
         "projects_dir": str(built["root"] / "Investigations")}
     # Listed with Obsidian at its final path, like any investigation.
-    assert str(vault) in (built["root"] / "obsidian.json").read_text()
+    listed = json.loads((built["root"] / "obsidian.json").read_text())["vaults"].values()
+    assert str(vault) in [v["path"] for v in listed]
 
 
 def test_sample_costs_nothing_and_stays_out_of_the_usage_database(built):

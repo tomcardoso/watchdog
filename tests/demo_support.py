@@ -49,7 +49,8 @@ def copy_demo(build_root: Path, dest_root: Path) -> tuple[Path, Path]:
     shutil.copytree(build_root / "vault", dest_root / "vault", symlinks=True)
     home_src, home = build_root / "home", dest_root / "home"
     home.mkdir(parents=True)
-    old, new = str(build_root), str(dest_root)
+    # As JSON holds them: a Windows path's backslashes are doubled there.
+    old, new = (str(p).replace("\\", "\\\\") for p in (build_root, dest_root))
     for entry in home_src.iterdir():
         target = home / entry.name
         if entry.name == ".cache":

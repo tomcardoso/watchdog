@@ -26,9 +26,17 @@ def home(tmp_path):
     return h
 
 
+def _env(home: Path) -> dict:
+    tmp = str(home.parent / "tmp")
+    env = {**os.environ, "HOME": str(home), "PYTHONPATH": SRC, "TMPDIR": tmp}
+    if os.name == "nt":  # Windows' names for the same folders; the real ones would hold `home`
+        env |= {"USERPROFILE": str(home), "TEMP": tmp, "TMP": tmp, "LOCALAPPDATA": tmp,
+                "APPDATA": str(home / ".config")}
+    return env
+
+
 def run(home: Path, code: str, enforce: bool = True, extra_env: dict | None = None):
-    env = {**os.environ, "HOME": str(home), "PYTHONPATH": SRC,
-           "TMPDIR": str(home.parent / "tmp")}
+    env = _env(home)
     (home.parent / "tmp").mkdir(exist_ok=True)
     env.pop("WATCHDOG_ACCESS_FILE", None)
     if enforce:
@@ -141,8 +149,7 @@ def test_a_real_operation_runs_in_a_granted_vault_and_is_refused_in_another(home
     other = make_vault(home / "elsewhere")
     (tmp_path / "tmp").mkdir(exist_ok=True)
     for vault, expect_ok in ((granted, True), (other, False)):
-        env = {**os.environ, "HOME": str(home), "PYTHONPATH": SRC, "WATCHDOG_ENFORCE_ACCESS": "1",
-               "NO_COLOR": "1", "TMPDIR": str(tmp_path / "tmp")}
+        env = {**_env(home), "WATCHDOG_ENFORCE_ACCESS": "1", "NO_COLOR": "1"}
         r = subprocess.run([sys.executable, "-m", "watchdog.worker"], cwd=vault, env=env,
                            input='{"op": "rebuild-timeline", "params": {}}\n',
                            capture_output=True, text=True, timeout=60)
@@ -159,6 +166,7 @@ def test_is_granted_and_write_allowed_in_process(home, monkeypatch, tmp_path):
     # elsewhere so the home folder is judged on its own.
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
     monkeypatch.delenv("TMPDIR", raising=False)
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)   # on Windows, it holds the temp folder
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
     monkeypatch.delenv("WATCHDOG_ACCESS_FILE", raising=False)
@@ -177,7 +185,8 @@ def test_obsidian_vault_list_is_writable_but_not_its_folder(home):
     """Creating an investigation adds it to Obsidian's vault list, under the home folder but outside
     any granted folder; folder access refused that write without a word (D483). Only the list
     itself is allowed: Obsidian keeps its own data beside it."""
-    (home / ".config" / "obsidian").mkdir(parents=True)
+    data = home / "Library" / "Application Support" if sys.platform == "darwin" else home / ".config"
+    (data / "obsidian").mkdir(parents=True)
     code = """
         import json
         import watchdog
@@ -196,5 +205,5 @@ def test_obsidian_vault_list_is_writable_but_not_its_folder(home):
     env = {"XDG_CONFIG_HOME": ""}
     r = run(home, code, extra_env=env)
     assert r.returncode == 0, r.stderr
-    assert f"listed ['{home / 'granted' / 'story'}']" in r.stdout
+    assert f"listed {[str(home / 'granted' / 'story')]}" in r.stdout
     assert "sibling denied" in r.stdout

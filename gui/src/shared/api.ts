@@ -53,16 +53,6 @@ export interface RunLocks {
   chew: RunLock | null
   ingest: RunLock | null
 }
-export interface ProjectStatus {
-  project: Project
-  by_type: Record<string, number>
-  documents_by_type: Record<string, number>
-  locks: RunLocks
-  /** One line when a run on this computer stopped before it finished; null otherwise. */
-  stopped_run: string | null
-  pending_finalization: { docs: number; entities: number } | null
-  size_bytes: number
-}
 export interface DoctorIssue { kind: 'missing' | 'corrupt_registry' | 'damaged_records'; slug: string; name: string; path: string; problem: string; suggestion: string }
 
 // ── vault ────────────────────────────────────────────────────────────────────
@@ -807,7 +797,7 @@ export interface ActionResult<R = unknown> { code: number; result: R | null; log
 
 // ── operations (D298) ───────────────────────────────────────────────────────
 // Every change the app makes is one of these, run in a worker process. The backend checks the
-// parameters against the operation's own schema (`jobs.ops`); a shared run option an operation
+// parameters against the operation's own schema; a shared run option an operation
 // doesn't take is dropped, anything else unknown is refused.
 type IngestModels = Pick<RunOptions, 'extractor_model' | 'classifier_model' | 'extractor_effort' | 'classifier_effort' | 'concurrency' | 'classify_pages' | 'skill' | 'verify' | 'wait'>
 type FinalizerModels = Pick<RunOptions, 'finalizer_model' | 'finalizer_writing_model' | 'finalizer_housekeeping_model' | 'finalizer_effort' | 'skip_briefing'>
@@ -869,8 +859,6 @@ export interface ReasoningRun {
 export interface ReasoningRuns { enabled: boolean; folder: string; runs: ReasoningRun[] }
 /** What a copy for troubleshooting would hold, before compression (D323). */
 export interface TroubleshootingSize { files: number; bytes: number; originals_files: number; originals_bytes: number }
-export interface OpParamSpec { type: 'str' | 'int' | 'bool' | 'float' | 'list[str]' | 'dict[str, str]'; required: boolean; default: unknown; nullable: boolean }
-export interface OpSpec { params: Record<string, OpParamSpec>; vault: boolean; engine: 'add' | 'index' | null; kind: 'job' | 'action' }
 
 // ── the sample investigation and its tour (D303) ─────────────────────────────
 /** Where the sample is, or would be built: `slug` is set when it is listed. */
@@ -1159,14 +1147,10 @@ export interface HistoryStats { versions: number; files: number; objects: number
 
 // ── the method table: name → [params, result] ────────────────────────────────
 export interface Methods {
-  'access.list': [Record<string, never>, { enforced: boolean; file: string; folders: { path: string; label: string; granted: string | null }[] }]
-  'app.ping': [Record<string, never>, { ok: boolean }]
   'app.info': [Record<string, never>, AppInfo]
 
   'projects.list': [{ all?: boolean }, Project[]]
   'projects.get': [{ slug: string }, Project]
-  'projects.forPath': [{ path: string }, Project | null]
-  'projects.status': [{ slug: string }, ProjectStatus]
   'projects.log': [{ slug: string; lines?: number }, { lines: string[] }]
   'projects.doctor': [Record<string, never>, { issues: DoctorIssue[] }]
   /** Folders of investigations deleted earlier that conversations or job output are still kept for. */
@@ -1229,7 +1213,6 @@ export interface Methods {
   }]
   'ingest.estimate': [{ vault: string; stage: 'dig' | 'bark'; all_models?: boolean; options?: RunOptions }, Estimate]
 
-  'jobs.ops': [Record<string, never>, Record<OpName, OpSpec>]
   'jobs.start': [{ vault: string | null; op: OpName; params?: OpParams[OpName]; label: string; kind?: string }, Job]
   'jobs.cancel': [{ id: string }, { ok: boolean }]
   'jobs.list': [Record<string, never>, Job[]]
@@ -1260,7 +1243,6 @@ export interface Methods {
   'review.resolve': [{ vault: string; rids: string[]; label?: 'review' | 'copies' | 'different' }, { resolved: string[] }]
   'review.unresolve': [{ vault: string; rids: string[] }, { unresolved: string[] }]
   'review.resolved': [{ vault: string }, { items: { rid: string; label: string; resolved_at: string; kind: string }[] }]
-  'review.leads': [{ vault: string }, Record<string, unknown>]
   'review.watchlist': [{ vault: string }, { terms: { term: string; regex: boolean; hits: number; shared: boolean }[] }]
   'review.watchlistAdd': [{ vault: string; term: string; shared?: boolean }, { added: string | null }]
   'review.watchlistRemove': [{ vault: string; term: string; shared?: boolean }, { removed: string }]
