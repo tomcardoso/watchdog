@@ -183,7 +183,7 @@ EntityRow = {
 ```
 DocumentDetail = DocumentRow & {
   frontmatter: object, body: string,            // the document note
-  summary_md: string|null,                      // the summary with each sentence linked to the facts it restates, checked by code (D506); show this
+  summary_md: string|null,                      // the summary with each sentence linked to the facts it restates, checked by code (D507); show this
   facts: [{id, fact, page|null, basis: "stated"|"inferred", date|null, quote|null,
            entities: [{id, name, type}], figure_note|null, quote_note|null, added_by|null,
            passage|null, passage_page|null, passage_method: "quote"|"matched"|"unlocated"|null,
@@ -226,7 +226,7 @@ TimelineEvent = {
   date_inferred: bool,            // the model settled the date; show it as inferred (D330)
   entities: [{id, name, type}], sha|null, filename|null, page|null, note|null,
   disputed: bool,        // the reporter disputes the fact behind the event; show the label (D285)
-  document_type|null, warnings: string[]   // what to be careful of in the fact behind it (inferred, figure or quote not on the page, D506)
+  document_type|null, warnings: string[]   // what to be careful of in the fact behind it (inferred, figure or quote not on the page, D507)
 }
 
 PipelineState = {
