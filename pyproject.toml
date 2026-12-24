@@ -58,6 +58,10 @@ dependencies = [
     # fastembed above, so this adds ~5MB of packages plus a one-time ~1.1GB model download, not
     # the standalone PyTorch pull it looked like when it shipped as an optional extra.
     "gliner>=0.2",
+    # PyTorch 2.16 removed `torch.jit.script`, which the transformers release GLiNER asks for still
+    # calls, so `import gliner` fails. Drop the cap when a GLiNER release takes a transformers that
+    # does not; the Reading check fails if that is too early.
+    "torch<2.16",
     # Local transcription of audio and video (D273). faster-whisper runs Whisper on CTranslate2;
     # PyAV decodes with the FFmpeg libraries its wheels carry, so no system ffmpeg is needed.
     # Wheels exist for macOS arm64/x64, Windows x64 and Linux x64; onnxruntime and tokenizers

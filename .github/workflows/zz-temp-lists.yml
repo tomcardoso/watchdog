@@ -1,0 +1,10 @@
+name: temp lists
+on: { push: { branches: [claude/project-thread-vh53pa] } }
+jobs:
+  lists:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with: { node-version: "22" }
+      - run: node gui/scripts/fetch-uv.mjs && node gui/scripts/lock-engine.mjs --only win-x64,linux-x64 && for f in win linux; do echo "@@@ $f"; gzip -9c gui/engine-versions/$f-x64/requirements.txt | base64 -w 200; done; echo "@@@ end"

@@ -5,24 +5,29 @@
 //     python/            Python 3.12, downloaded by uv (UV_PYTHON_INSTALL_DIR)
 //     cache/             uv's download cache (UV_CACHE_DIR), so a repair does not download twice
 //     venv/              the environment Watchdog runs in
-//     requirements.in    the one requirement: the bundled wheel
-//     requirements.lock  every library, resolved once for both phases (`uv pip compile`)
-//     core.txt           phase 1's requirements (`engine_setup core-requirements`)
+//     requirements.lock  every library both phases install, one exact version and its files'
+//                        fingerprints each: the version list shipped with the app
+//     core.txt           phase 1's libraries (`engine_setup core-requirements`), at those versions
 //     engine.json        what was installed: the wheel's version and digest, whether phase 2's
 //                        libraries are in, the model results
 //
 // The install runs in two phases (D272), so the app is usable within a minute or so:
 //
-//   Phase 1, which first-run setup waits for: `uv python install` -> `uv venv` -> `uv pip compile`
-//   (the full resolution, written to requirements.lock) -> the wheel with `--no-deps` -> the
-//   light libraries the backend needs to start, read investigations, change settings and sign in,
-//   pinned to the lock. The caller restarts the backend at this point (`onCore`).
+//   Phase 1, which first-run setup waits for: `uv python install` -> `uv venv` -> the version list
+//   -> the wheel with `--no-deps` -> the light libraries the backend needs to start, read
+//   investigations, change settings and sign in. The caller restarts the backend at this point
+//   (`onCore`).
 //
 //   Phase 2, in the background while the person works: every library in the lock (torch,
 //   docling, fastembed, gliner…), then `python -m watchdog.gui.engine_setup models`. Because both
-//   phases install from one resolution, phase 2 only adds packages beside the ones the running
+//   phases install from one list, phase 2 only adds packages beside the ones the running
 //   backend has loaded; it never replaces one. Until phase 2 has finished the backend runs with
 //   WATCHDOG_ENGINE_PENDING=1, and it refuses to add documents (`engine_not_ready`).
+//
+// The version list (D500) is made and read-tested before a release (engine-versions/README.md), and
+// uv refuses a file whose fingerprint isn't in it. A computer no list covers (macOS 13 on Apple
+// silicon, or a development machine on another platform) works its versions out for itself with
+// `uv pip compile`, keeping those it has.
 //
 // Every step is safe to repeat, so a cancelled or failed install, or one interrupted by quitting
 // the app, resumes where it stopped: the app starts phase 2 again at the next launch. uv ships
@@ -32,8 +37,8 @@
 
 import { ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
+import { homedir, release } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline'
@@ -42,10 +47,36 @@ import type { EngineProgress, EngineState, EngineStatus, EngineStep } from '../s
 export const PYTHON_VERSION = '3.12'
 const PROGRESS_PREFIX = '\x1eWDP '
 /** Free space an install needs: a new environment downloads Python, the libraries and the models
- * (about 7 GB while it installs); updating a working one replaces the Watchdog package and any
- * libraries that changed, which needs far less. */
-export function freeSpaceNeeded(updating: boolean): { bytes: number; label: string } {
-  return updating ? { bytes: 1 * 1024 ** 3, label: '1 GB' } : { bytes: 8 * 1024 ** 3, label: '7 GB' }
+ * (about 7 GB while it installs); updating a working one replaces the Watchdog package, and the
+ * libraries whose versions changed when the app brings a new version list. */
+export function freeSpaceNeeded(updating: boolean, newVersions = false): { bytes: number; label: string } {
+  if (!updating) return { bytes: 8 * 1024 ** 3, label: '7 GB' }
+  return newVersions ? { bytes: 3 * 1024 ** 3, label: '3 GB' } : { bytes: 1 * 1024 ** 3, label: '1 GB' }
+}
+
+/** The oldest macOS each version list's builds run on, by Darwin's major version (23 is macOS 14). */
+const DARWIN_MIN: Record<string, number> = { 'mac-arm64': 23, 'mac-x64': 22 }
+
+/** The version list for a computer (a folder of engine-versions/), or null when none covers it. */
+export function versionListKey(platform: NodeJS.Platform, arch: string, osRelease: string): string | null {
+  const os = ({ darwin: 'mac', win32: 'win', linux: 'linux' } as Record<string, string>)[platform]
+  const key = `${os}-${arch}`
+  if (!['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'].includes(key)) return null
+  return parseInt(osRelease, 10) < (DARWIN_MIN[key] ?? 0) ? null : key
+}
+
+/** The distribution a requirement names, normalized: "Pillow>=10" -> "pillow". */
+const requirementName = (r: string): string => r.trim().split(/[\s<>=!~;@([]/, 1)[0].toLowerCase().replace(/[-_.]+/g, '-')
+
+/**
+ * core.txt for a version list: each core requirement as the exact version the list gives, which is
+ * what uv needs to insist on fingerprints. A requirement the list leaves out is one its marker
+ * excludes on this platform; tests/test_engine_versions.py checks the lists hold all the others.
+ */
+export function pinnedCore(core: string[], list: string): string[] {
+  const pins = new Map<string, string>()
+  for (const m of list.matchAll(/^([\w.-]+)==([^\s;\\]+)/gm)) pins.set(requirementName(m[1]), `${m[1]}==${m[2]}`)
+  return core.map((r) => pins.get(requirementName(r))).filter((r): r is string => !!r)
 }
 /** The environment variable the backend reads while phase 2 is incomplete (engine_setup.PENDING_ENV). */
 export const PENDING_ENV = 'WATCHDOG_ENGINE_PENDING'
@@ -103,6 +134,8 @@ export interface EngineOptions {
   env?: NodeJS.ProcessEnv
   /** process.platform, for tests. */
   platform?: NodeJS.Platform
+  /** The version list to use (a folder of engine-versions/), for tests; null for none. */
+  versionList?: string | null
   /** What the programs the engine runs may see of `env` (the app passes `childEnv`, D409); all of
    * it when omitted, for tests. */
   childEnv?: (env: NodeJS.ProcessEnv) => NodeJS.ProcessEnv
@@ -160,13 +193,22 @@ export function torchArgs(platform: NodeJS.Platform = process.platform): string[
   return platform === 'darwin' ? [] : ['--torch-backend', 'cpu']
 }
 
+/** With a shipped version list, given as requirements.lock in the folder uv runs in: every file must
+ * match a fingerprint in it, and nothing is built from source on this computer. As overrides, its
+ * versions also stand where a library's own metadata asks for another (lock-engine.mjs). */
+const listArgs = (fromList: boolean): string[] =>
+  fromList ? ['--require-hashes', '--only-binary', ':all:', '--overrides', 'requirements.lock'] : []
+
 /** Phase 1's install, run from the engine folder (see the caller). */
-export function coreInstallArgs(python: string, platform: NodeJS.Platform = process.platform): string[] {
-  return ['pip', 'install', '--python', python, ...torchArgs(platform), '-c', 'requirements.lock', '-r', 'core.txt']
+export function coreInstallArgs(python: string, platform: NodeJS.Platform = process.platform, fromList = false): string[] {
+  return ['pip', 'install', '--python', python, ...torchArgs(platform), ...listArgs(fromList), '-c', 'requirements.lock', '-r', 'core.txt']
 }
 
 function friendlyError(text: string): string {
   const low = text.toLowerCase()
+  if (/hash mismatch/.test(low)) {
+    return 'A library that was downloaded is not the one Watchdog was tested with, so it was not installed. Try again. If it happens again, something on the network may be changing downloads: try another network, or ask whoever manages this one.'
+  }
   if (/dns|resolve|connect|network|timed out|timeout|tls|certificate|error sending request|unreachable/.test(low)) {
     return 'Watchdog could not download what it needs. Check the internet connection (a VPN or a firewall can block the downloads) and try again.'
   }
@@ -288,6 +330,15 @@ export class Engine {
     } catch {
       return null
     }
+  }
+
+  /** The version list this app carries for this computer, or null. */
+  versionListPath(): string | null {
+    const key = this.opts.versionList !== undefined ? this.opts.versionList : versionListKey(this.platform, process.arch, release())
+    if (!key) return null
+    const root = this.opts.isPackaged ? this.opts.resources : dirname(this.opts.resources)
+    const p = join(root, 'engine-versions', key, 'requirements.txt')
+    return existsSync(p) ? p : null
   }
 
   bundledVersion(): string | null {
@@ -579,6 +630,7 @@ export class Engine {
       const coreCurrent = !!rec && rec.phases.includes('core') && (wheel ? rec.wheelSha256 === sha256(wheel) : true)
       // Each app update brings a new wheel, so only a missing environment needs the full amount.
       if (!coreCurrent || !existsSync(this.venvPython())) this.checkFreeSpace(!!rec && rec.phases.includes('core') && this.venvWorks())
+      const list = this.versionListPath()
 
       this.setStep('python', 'running', 'Downloading Python')
       if (!this.venvWorks()) {
@@ -586,7 +638,7 @@ export class Engine {
         rmSync(join(this.dir, 'engine.json'), { force: true })
         rec = null
         await this.runOrThrow('Installing Python', uv, ['python', 'install', PYTHON_VERSION, '--no-bin'], env, 'python')
-        await this.runOrThrow('Creating the environment', uv, ['venv', this.venvDir(), '--python', PYTHON_VERSION, '--seed'], env, 'python')
+        await this.runOrThrow('Creating the environment', uv, ['venv', this.venvDir(), '--python', PYTHON_VERSION, ...(list ? [] : ['--seed'])], env, 'python')
       }
       python = this.venvPython()
       this.setStep('python', 'done', `Python ${PYTHON_VERSION}`)
@@ -594,17 +646,17 @@ export class Engine {
       if (rec && coreCurrent) {
         this.setStep('packages', 'done', `Version ${rec.wheelVersion}`)
       } else {
-        this.setStep('packages', 'running', 'Resolving libraries')
-        await this.compileLock(uv, python, source, env)
+        if (!list) this.setStep('packages', 'running', 'Resolving libraries')
+        await this.writeLock(list, uv, python, source, env)
         const args = ['pip', 'install', '--python', python, '--no-deps']
         if (rec) args.push('--reinstall-package', 'watchdog-intel')
         args.push(source)
         this.setStep('packages', 'running', 'Installing Watchdog')
         await this.runOrThrow('Installing Watchdog', uv, args, env, 'packages')
-        await this.writeCoreRequirements(python)
+        await this.writeCoreRequirements(python, list)
         // Both files are named relative to the engine folder, run from there: uv splits a `-c` path
         // at its spaces, and the folder is under "Application Support" on a Mac.
-        await this.runOrThrow('Installing Watchdog’s libraries', uv, coreInstallArgs(python, this.platform), env, 'packages', this.dir)
+        await this.runOrThrow('Installing Watchdog’s libraries', uv, coreInstallArgs(python, this.platform, !!list), env, 'packages', this.dir)
         const version = wheel ? wheelVersion(wheel.split(/[\\/]/).pop()!) : this.pythonPackageVersion(python)
         this.writeRecord({
           schema: RECORD_SCHEMA,
@@ -626,8 +678,8 @@ export class Engine {
         this.setStep('libraries', 'done', null)
       } else {
         this.setStep('libraries', 'running', 'Downloading libraries')
-        if (!existsSync(this.lockPath())) await this.compileLock(uv, python, source, env, 'libraries')
-        await this.runOrThrow('Installing the document and search libraries', uv, ['pip', 'install', '--python', python, ...torchArgs(this.platform), '-r', this.lockPath()], env, 'libraries')
+        if (!existsSync(this.lockPath())) await this.writeLock(list, uv, python, source, env, 'libraries')
+        await this.runOrThrow('Installing the document and search libraries', uv, ['pip', 'install', '--python', python, ...torchArgs(this.platform), ...listArgs(!!list), '-r', 'requirements.lock'], env, 'libraries', this.dir)
         const now = this.record()
         if (now) this.writeRecord({ ...now, phases: [...new Set([...now.phases, 'libraries'])] })
         this.setStep('libraries', 'done', null)
@@ -674,7 +726,7 @@ export class Engine {
   }
 
   private checkFreeSpace(updating: boolean): void {
-    const need = freeSpaceNeeded(updating)
+    const need = freeSpaceNeeded(updating, this.versionsChanged())
     try {
       const free = statfsSync(this.dir)
       if (free.bavail * free.bsize < need.bytes) {
@@ -685,7 +737,20 @@ export class Engine {
     }
   }
 
-  /** Resolve every library once, for both phases. Small: package metadata only. */
+  /** The app carries a different version list from the one the environment was built from. */
+  private versionsChanged(): boolean {
+    const list = this.versionListPath()
+    return !!list && (!existsSync(this.lockPath()) || !readFileSync(list).equals(readFileSync(this.lockPath())))
+  }
+
+  /** requirements.lock, for both phases: the shipped version list, or one worked out here. */
+  private async writeLock(list: string | null, uv: string, python: string, source: string, env: NodeJS.ProcessEnv, step = 'packages'): Promise<void> {
+    if (!list) return this.compileLock(uv, python, source, env, step)
+    this.addLog(`Using the version list shipped with the app: ${list}`)
+    copyFileSync(list, this.lockPath())
+  }
+
+  /** Resolve every library once. Small: package metadata only. */
   private async compileLock(uv: string, python: string, source: string, env: NodeJS.ProcessEnv, step = 'packages'): Promise<void> {
     const input = join(this.dir, 'requirements.in')
     writeFileSync(input, `watchdog-intel @ ${pathToFileURL(source).href}\n`)
@@ -693,12 +758,13 @@ export class Engine {
   }
 
   /** core.txt: phase 1's requirement list, read from the installed package's own metadata. */
-  private async writeCoreRequirements(python: string): Promise<void> {
+  private async writeCoreRequirements(python: string, list: string | null): Promise<void> {
     const lines: string[] = []
     const code = await this.run(python, ['-m', 'watchdog.gui.engine_setup', 'core-requirements'], this.pythonEnv(false), (l) => lines.push(l))
     if (this.cancelled) throw new Error('cancelled')
     if (code !== 0 || !lines.length) throw new Error(`Listing Watchdog’s libraries failed (exit ${code}).\n${this.log.slice(-6).join('\n')}`)
-    writeFileSync(join(this.dir, 'core.txt'), lines.join('\n') + '\n')
+    const core = list ? pinnedCore(lines, readFileSync(list, 'utf8')) : lines
+    writeFileSync(join(this.dir, 'core.txt'), core.join('\n') + '\n')
   }
 
   private pythonPackageVersion(python: string): string {

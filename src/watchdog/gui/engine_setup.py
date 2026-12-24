@@ -73,7 +73,7 @@ ON_DEMAND: list[tuple[str, str]] = [("transcription", "Transcription model"), ("
 # Distributions left out of phase 1: they pull in torch, transformers, onnxruntime and the rest
 # of the multi-gigabyte stack, and only adding documents and semantic search use them. Every
 # import of them in the package is inside the function that needs it.
-PHASE2_ONLY = ("docling", "fastembed", "gliner", "ocrmac", "faster-whisper", "av")
+PHASE2_ONLY = ("docling", "fastembed", "gliner", "torch", "ocrmac", "faster-whisper", "av")
 # Not declared by the package (it arrives through docling and fastembed) but imported at module
 # level by watchdog.pipeline.embed, which the search screens load to read index statistics.
 PHASE1_EXTRA = ("numpy",)
