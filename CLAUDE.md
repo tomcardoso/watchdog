@@ -4,7 +4,7 @@
 
 A journalist has a pile of public records and wants to know what is in it, whether there is a story, what to do next, and where each claim came from. In Tom's words, it is for keeping track of evolving matters and noticing when something story-worthy comes up; finding stories in document sets; fact checking; mining documents for information; and deciding what to do next. It is meant for medium to large sets that keep growing. For a few files and one question, plain Claude is better.
 
-Weigh a change against that. The record of facts is there to serve the reporter's understanding, so prefer what makes the story clearer or easier to check over a new queue, setting or model step. Never claim more than the code does: a citation shows that a fact exists, not that it supports the sentence, and benchmark scores rank models rather than measure accuracy.
+Weigh a change against that. The record of facts is there to serve the reporter's understanding, so prefer what makes the story clearer or easier to check over a new queue, setting or model step. Never claim more than the code does: a citation shows that a fact exists, and code compares only its figures, dates and names with the sentence (D516), and benchmark scores rank models rather than measure accuracy.
 
 ## Concurrent sessions & worktrees
 
@@ -76,8 +76,8 @@ There is no command line (D300): the app starts Python through module entry poin
 - `docs/getting-started.md` — the sample investigation, then a first investigation start to finish
 - `docs/using-watchdog.md` — day-to-day work, task by task: every screen, adding documents and
   supported file types, checking facts, Review, Ask Claude, history, the files on disk, folder access
-- `docs/how-it-works.md` — plain-English account of the three stages (pre-processing, processing,
-  post-processing) and why, the auxiliary local models (Docling, GLiNER, the embedding/reranker pair),
+- `docs/how-it-works.md` — plain-English account of the three stages (reading, extraction,
+  finishing) and why, the auxiliary local models (Docling, GLiNER, the embedding/reranker pair),
   and the record-skill catalogue — zero code background assumed; update when the pipeline's stages
   or their AI/local split changes, or when adding a skill
 - `docs/models-and-cost.md` — Claude billing, other providers and local models, keys, controlling
