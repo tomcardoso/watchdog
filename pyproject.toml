@@ -94,7 +94,8 @@ packages = ["src/watchdog"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 # `slow` tests need a real downloaded model; run them with `pytest -m slow`.
-markers = ["slow: needs a downloaded local model; deselected by default"]
+markers = ["slow: needs a downloaded local model; deselected by default",
+           "real_libraries: engine_setup's own library check, which other tests replace"]
 addopts = "-m 'not slow'"
 
 [tool.ruff]

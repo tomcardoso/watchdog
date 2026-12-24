@@ -1162,6 +1162,11 @@ def _chew_files(
 
     print()
     print(f"  {'  ·  '.join(parts)}")
+    if any((r.get("harvest") or {"names": {}}).get("names") is None for r in results.values()):
+        # The harvest is otherwise silent about it (D365): the documents are read and queued without
+        # the names half of their checklist.
+        print("  ⚠  Name detection did not run, so these documents were read without its list of names. "
+              "Settings → Setup says whether it works on this computer.")
     summary = timing_summary(results.values())
     if summary:
         print(summary)

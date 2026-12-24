@@ -98,7 +98,8 @@ export function EngineProgressView({ eng, backend, focus }: { eng: EngineRun; ba
   const first = run.steps.filter((s) => s.phase === 1)
   const libraries = run.steps.find((s) => s.id === 'libraries')
   const models = run.steps.filter((s) => s.phase === 2 && s.id !== 'libraries')
-  const warned = run.state === 'done' && run.steps.some((s) => s.state === 'warning')
+  const missed = run.state === 'done' && run.steps.some((s) => s.state === 'warning' && !s.broken)
+  const broken = run.state === 'done' ? run.steps.filter((s) => s.state === 'warning' && s.broken) : []
   const coreDone = first.every((s) => ['done', 'skipped'].includes(s.state))
   const value = run.state === 'done' || (focus === 1 && coreDone) ? 1 : fraction(run.steps, focus)
   return (
@@ -124,9 +125,14 @@ export function EngineProgressView({ eng, backend, focus }: { eng: EngineRun; ba
           <span className="selectable" style={{ whiteSpace: 'pre-wrap' }}>{run.error}</span>
         </Callout>
       )}
-      {warned && (
+      {missed && (
         <Callout tone="warning" title="Some optional pieces could not be downloaded">
-          Watchdog works without them and fetches each one the first time it is needed. To try again now, use Repair in Settings under Setup.
+          Watchdog works without them and fetches each one the first time it is needed. To try again now, use Download missing models in Settings under Setup.
+        </Callout>
+      )}
+      {broken.length > 0 && (
+        <Callout tone="warning" title="Some pieces don’t work on this computer">
+          <BrokenPieces steps={broken} />
         </Callout>
       )}
       {backend?.state === 'error' && backend.message && run.state === 'done' && <Callout tone="danger">{backend.message}</Callout>}
@@ -141,6 +147,26 @@ export function EngineProgressView({ eng, backend, focus }: { eng: EngineRun; ba
         )}
       </div>
     </div>
+  )
+}
+
+// What a reporter loses while a piece's library doesn't load, by step.
+const WITHOUT: Record<string, string> = {
+  docling: 'PDFs, scans and Office files can’t be read.',
+  gliner: 'Documents are read without the list of names that is normally found on this computer first.',
+  embedding: 'Search finds exact words only, not meaning.',
+  reranker: 'Search results are ranked less well.'
+}
+
+/** Pieces that were installed but don't start: downloading again can't help, so say what is lost. */
+function BrokenPieces({ steps }: { steps: EngineStep[] }) {
+  return (
+    <>
+      <ul style={{ margin: '0 0 6px', paddingLeft: 18 }}>
+        {steps.map((s) => <li key={s.id}><strong>{s.label}</strong>: {WITHOUT[s.id] ?? 'It could not start.'}</li>)}
+      </ul>
+      Everything else works. Repairing the engine in Settings, under Setup, may fix it. If this message comes back, please report it with the details below.
+    </>
   )
 }
 

@@ -118,7 +118,7 @@ interface EngineRecord {
   /** The PHASES finished for this wheel. */
   phases: string[]
   /** null until the model step has run to the end (warnings included). */
-  models: Record<string, 'ok' | 'warn'> | null
+  models: Record<string, 'ok' | 'warn' | 'broken'> | null
 }
 
 export interface EngineOptions {
@@ -688,7 +688,7 @@ export class Engine {
 
     // ── phase 2: local models ──
     for (const id of MODEL_STEPS) this.setStep(id, 'pending')
-    const results: Record<string, 'ok' | 'warn'> = {}
+    const results: Record<string, 'ok' | 'warn' | 'broken'> = {}
     const code = await this.run(python, ['-m', 'watchdog.gui.engine_setup', 'models'], this.pythonEnv(!!opts.external), (line) => {
       if (line.startsWith(PROGRESS_PREFIX)) {
         try {
@@ -698,8 +698,9 @@ export class Engine {
           else if (ev.state === 'ok') {
             results[ev.step] = 'ok'
             this.setStep(ev.step, ev.detail?.startsWith('skipped') ? 'skipped' : 'done', ev.detail?.replace(/^skipped: /, '') ?? null)
-          } else if (ev.state === 'warn') {
-            results[ev.step] = 'warn'
+          } else if (ev.state === 'warn' || ev.state === 'broken') {
+            results[ev.step] = ev.state
+            this.step(ev.step).broken = ev.state === 'broken'
             this.setStep(ev.step, 'warning', ev.detail)
             this.addLog(`warning: ${ev.step}: ${ev.detail}`)
           }

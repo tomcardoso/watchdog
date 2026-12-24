@@ -30,10 +30,11 @@ export const PLATFORMS = {
   'mac-arm64': { uv: 'aarch64-apple-darwin', macos: '14.0' },
   // PyTorch's last build for an Intel Mac (2.2.2) was made for NumPy 1 and can't use NumPy 2, which
   // py3langid asks for but doesn't need. `overrides` replaces what every library asks for;
-  // `constraints` only narrows it, here to the last releases that really do run on NumPy 1.
+  // `constraints` only narrows it, here to the last releases that really do run on NumPy 1 and,
+  // for GLiNER, on that PyTorch.
   'mac-x64': {
     uv: 'x86_64-apple-darwin', macos: '13.0', overrides: ['numpy<2'],
-    constraints: ['scipy<1.18', 'opencv-python-headless<4.12']
+    constraints: ['scipy<1.18', 'opencv-python-headless<4.12', 'gliner<0.2.27']
   },
   'win-x64': { uv: 'x86_64-pc-windows-msvc', torch: 'cpu' },
   'linux-x64': { uv: 'x86_64-unknown-linux-gnu', torch: 'cpu' }
