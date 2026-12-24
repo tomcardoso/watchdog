@@ -227,9 +227,10 @@ def _defang(text: str) -> str:
 def _defang_links(text: str) -> str:
     """`_defang` without its whitespace collapse — for multi-line bodies (a document summary)
     whose paragraph breaks must survive. Breaks `[[`/`]]` so model- or document-supplied text can
-    never forge a wikilink. A line reading "## Notes" is demoted: everything after the first one in
+    never forge a wikilink, and an image, which Obsidian would load from the web (D512). A line reading "## Notes" is demoted: everything after the first one in
     a note is taken for the journalist's own section and kept."""
-    text = (text or "").replace("[[", "[ [").replace("]]", "] ]")
+    from watchdog.pipeline.research import no_images
+    text = no_images(text or "").replace("[[", "[ [").replace("]]", "] ]")
     return re.sub(r"^## (Notes[ \t]*)$", r"### \1", text, flags=re.MULTILINE)
 
 

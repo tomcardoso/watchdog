@@ -941,8 +941,8 @@ def _warn_pending_research(vault: Path) -> None:
     from watchdog.pipeline import research
     n = research.pending_count(vault)
     if n:
-        say(f"{n} research link{'s' if n != 1 else ''} queued but not downloaded; they stay "
-            f"queued. Download them from Web research.")
+        say(f"{n} web source{'s' if n != 1 else ''} not kept or left yet; "
+            f"{'they wait' if n != 1 else 'it waits'} in Ask Claude.")
 
 
 # ── the runs ─────────────────────────────────────────────────────────────────────────────

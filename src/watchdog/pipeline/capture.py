@@ -287,7 +287,7 @@ def _capture_in_browser(browser, url: str, *, max_bytes: int, timeout: int,
 
     # service_workers="block": a worker's fetches don't pass through context.route, so a
     # registered worker would be an unguarded egress path — refuse to run them at all.
-    context = browser.new_context(user_agent=research._USER_AGENT, service_workers="block")
+    context = browser.new_context(user_agent=research.user_agent(), service_workers="block")
     try:
         context.route("**/*", _handle_route)
         # context.route never sees WebSocket connections; mock every one (a handler that never

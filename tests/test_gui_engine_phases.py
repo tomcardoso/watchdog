@@ -190,6 +190,20 @@ def test_set_ready_lifts_the_gate_for_the_backend_and_its_children(pending, wdg_
     assert call("engine.ready") == {"ready": True}
 
 
+def test_documents_are_accepted_before_the_reranker_is_in(pending, wdg_home, monkeypatch):
+    from watchdog.pipeline import embed
+    monkeypatch.setenv(engine_setup.RANKING_ENV, "")
+    assert call("engine.setReady", ranking=False) == {"ready": True}
+    assert engine_setup.PENDING_ENV not in os.environ
+    assert embed._rerank_downloading()
+    assert call("engine.setReady") == {"ready": True}
+    assert not embed._rerank_downloading()
+
+
+def test_the_reranker_is_the_last_step():
+    assert engine_setup.STEPS[-1][0] == "reranker"
+
+
 def test_search_skips_the_meaning_lane_while_pending(pending, wdg_home, rich_vault, monkeypatch):
     from watchdog.pipeline import embed
     monkeypatch.setattr(embed, "index_stats", lambda v: {"total": 3, "notes": 1, "passages": 2})

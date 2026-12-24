@@ -1,4 +1,4 @@
-"""The investigation's integrity check behind `/watchdog-health` (D463): its records, notes, links and
+"""The investigation's integrity check (D463), run from Maintenance or by a conversation's `check_vault` tool: its records, notes, links and
 lock, compared by code. Reads only, calls no model, and covers every record however large the
 investigation is; a session used to do this by hand from the registry files.
 """
@@ -147,3 +147,38 @@ def check(vault: Path) -> dict:
                                               if eid not in gone and not e.get("roles")),
         "entities_named_but_never_profiled": len(unprofiled),
     }
+
+
+# What the reporter is told about each kind of damage: its title and what fixes it.
+_KINDS = (
+    ("missing_notes", "Notes that are missing", "Rebuild notes, on this screen, writes them again from the records."),
+    ("orphaned_notes", "Notes with no record", "These may be pages you added yourself. Watchdog leaves them alone."),
+    ("missing_fields", "Notes missing details Watchdog writes", "Rebuild notes writes them again."),
+    ("dead_links", "Links that lead nowhere", "Correct the link on the page that holds it, or remove it."),
+    ("index_mismatches", "Lists that disagree with the records",
+     "Adding any document writes the lists again. If this stays, export a diagnostics report."),
+    ("missing_files", "Pages that are missing", "Rebuild the timeline, on this screen; the processing history is "
+     "written by the next run."),
+    ("old_lock", "A lock left by a run that stopped", "The next run clears it."),
+)
+
+
+def _example(item) -> str:
+    if not isinstance(item, dict):
+        return str(item)
+    named = [str(item[k]) for k in ("note", "in", "link", "entity", "name", "problem") if item.get(k)]
+    return ": ".join(named) or ", ".join(f"{k} {v}" for k, v in item.items() if v)
+
+
+def for_reporter(vault: Path, examples: int = 5) -> dict:
+    """`check`, as the app shows it: only what is damaged, in plain words."""
+    report = check(vault)
+    problems = []
+    for kind, title, fix in _KINDS:
+        found = report.get(kind)
+        items = found if isinstance(found, list) else [found] if found else []
+        if items:
+            problems.append({"kind": kind, "title": title, "fix": fix, "count": len(items),
+                             "examples": [_example(i) for i in items[:examples]]})
+    checked = report["checked"]
+    return {"checked": {k: checked[k] for k in ("documents", "entities", "saved_pages")}, "problems": problems}

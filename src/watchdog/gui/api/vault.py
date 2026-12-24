@@ -789,6 +789,13 @@ def check_citations(vault: str) -> dict:
     return citations.check_vault(require_vault(vault))
 
 
+@method("vault.checkRecords")
+def check_records(vault: str) -> dict:
+    """The investigation's integrity check (`watchdog/health.py`) for the reporter. Changes nothing."""
+    from watchdog import health
+    return health.for_reporter(require_vault(vault))
+
+
 @method("vault.diagnosticsReport")
 def diagnostics_report(vault: str) -> dict:
     """The content-free diagnostics report as Markdown, to show in full before it is saved
@@ -1070,42 +1077,14 @@ def briefings(vault: str) -> list[dict]:
     return out
 
 
-def _saved_page_title(fm: dict, body: str, stem: str) -> str:
-    """A saved page's name in Reports: its `title` or first heading; for a saved answer written
-    before the query skill asked for a title, the question it answers; else the file name in
-    words (`who-owns-lot-14` → "Who owns lot 14")."""
-    title = vaultio.note_title(fm, body)
-    if title:
-        return title
-    question = fm.get("question")
-    if isinstance(question, str) and question.strip():
-        return " ".join(question.split())
-    words = re.sub(r"[-_]+", " ", stem).strip()
-    return words[:1].upper() + words[1:] if words else stem
-
-
 @method("vault.notes")
 def notes(vault: str) -> list[dict]:
-    """Pages Claude sessions write: saved answers and records-request drafts (`request-…`) in
-    `queries/`, thread pages in `wiki/`, most recently modified first."""
-    v = require_vault(vault)
-    out = []
-    for folder, kind in (("queries", "query"), ("wiki", "wiki")):
-        d = v / folder
-        if not d.is_dir():
-            continue
-        for f in d.rglob("*.md"):
-            if any(part.startswith(".") for part in f.relative_to(d).parts):
-                continue
-            fm, body = vaultio.split_frontmatter(vaultio.read_text(f))
-            modified = datetime.datetime.fromtimestamp(f.stat().st_mtime, datetime.timezone.utc)
-            # A records-request draft is filed to queries/ as `request-<slug>.md` (watchdog-request).
-            page_kind = "request" if kind == "query" and f.name.startswith("request-") else kind
-            out.append({"path": f.relative_to(v).as_posix(), "kind": page_kind,
-                        "title": _saved_page_title(fm, body, f.stem),
-                        "modified": modified.isoformat(timespec="seconds")})
-    out.sort(key=lambda n: n["modified"], reverse=True)
-    return out
+    """Pages conversations save: answers and records-request drafts (`request-…`) in `queries/`,
+    thread pages in `wiki/`, most recently modified first. `newer` counts the documents about a
+    page's subjects added since (D508)."""
+    from watchdog import saved_pages
+    return [{**p, "modified": datetime.datetime.fromtimestamp(p["modified"], datetime.timezone.utc)
+             .isoformat(timespec="seconds")} for p in saved_pages.pages(require_vault(vault))]
 
 
 # ── journalist-owned files ───────────────────────────────────────────────────────
@@ -1153,6 +1132,22 @@ def brief_form(vault: str) -> dict:
     v = require_vault(vault)
     info = next((i for i in load_projects().values() if Path(i["path"]).resolve() == v.resolve()), None) or {}
     return {"text": brief.form(info.get("name") or v.name, info.get("description") or "")}
+
+
+@method("vault.startBrief")
+def start_brief(vault: str, question: str) -> dict:
+    """Save what the reporter wants to find out as the brief of an investigation that has none."""
+    from watchdog import brief
+    from watchdog.pipeline import history
+    from watchdog.projects import load as load_projects
+    v = require_vault(vault)
+    if not str(question or "").strip():
+        raise RpcError("Write what you want to find out first.", code="bad_params")
+    info = next((i for i in load_projects().values() if Path(i["path"]).resolve() == v.resolve()), None) or {}
+    with history.recording(v, {"kind": "edit", "file": brief.NAME}, [brief.NAME]):
+        if not brief.start(v, info.get("name") or v.name, question):
+            raise RpcError("This investigation already has a brief.", code="changed")
+    return {"ok": True}
 
 
 @method("vault.writeFile")

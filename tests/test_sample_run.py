@@ -181,10 +181,10 @@ def test_the_story_so_far_in_the_sample(added):
     assert "[f:" not in text and "[[documents/" in text and "source not found" not in text
 
 
-def test_web_research_is_refused_in_the_sample(added):
+def test_setting_the_context_is_refused_in_the_sample(added):
     """Only Ask Claude opens a real session in the sample (#839, D426)."""
     from watchdog.gui import chat
     from watchdog.gui.rpc import RpcError
     with pytest.raises(RpcError) as e:
-        chat.MANAGER.start(added["vault"], "research", None, None)
+        chat.MANAGER.start(added["vault"], "context", None, None)
     assert e.value.code == "sample" and "sample investigation" in str(e.value)
