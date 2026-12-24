@@ -29,7 +29,7 @@ If the message says the app cannot install the engine because the installer file
 
 ## Add documents is turned off, or "Watchdog is still setting up"
 
-Right after Watchdog is installed or updated, it finishes downloading its document and search libraries and its local models in the background. Until that is done, adding documents is turned off and says "Watchdog is still setting up". Everything else works. The **Finishing setup…** bar at the bottom of the sidebar shows how far along it is; the full download is about 4.5 GB, so on a slow connection it can take a while.
+Right after Watchdog is installed or updated, it finishes downloading its document and search libraries and its local models in the background. Until everything that reads documents is in place, adding documents is turned off and says "Watchdog is still setting up". Everything else works. The **Finishing setup…** bar at the bottom of the sidebar shows how far along it is; the full download is about 4.5 GB, so on a slow connection it can take a while. The last piece, a model of about 1 GB that ranks search results, does not hold up adding documents; until it arrives, search results come in a rougher order.
 
 - **The bar is still moving.** Wait for it to finish. You can keep working in the meantime.
 - **The bar says "Setup did not finish".** The download stopped, usually because the connection dropped. Choose **Retry**. Whatever was already downloaded is kept. If it keeps failing, open **Settings → Setup**, choose **Show details** and look at the last lines of the log; the causes are the same as in [The engine installation stops or fails](#the-engine-installation-stops-or-fails).

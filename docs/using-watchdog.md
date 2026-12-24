@@ -41,7 +41,7 @@ Quitting Watchdog stops every run in every investigation, so if anything is runn
 
 **Duplicates are handled automatically.** A file byte-identical to one already added, under any name, is set aside rather than processed twice. Watchdog tells you once, when you add it; the copy then stays on the **Documents** screen under **Set aside** until you choose **Remove**. Similar but not identical files, such as a redlined revision, are flagged on the Duplicates tab in Review, never skipped.
 
-**Right after installing or updating,** adding documents waits until setup has finished downloading in the background. The buttons say why, and the **Finishing setup…** bar at the bottom of the sidebar shows how far along it is.
+**Right after installing or updating,** adding documents waits until setup has downloaded what it needs to read them, in the background. The buttons say why, and the **Finishing setup…** bar at the bottom of the sidebar shows how far along it is.
 
 **File → Fetch Links…** downloads web pages from a list of addresses into the investigation. They wait there until the next time you choose **Add documents**, which reads them along with anything else you add.
 
