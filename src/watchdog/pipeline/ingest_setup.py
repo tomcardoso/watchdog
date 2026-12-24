@@ -692,6 +692,12 @@ def run_cost_estimate(vault: Path, queue_files: list[dict], backend: str | None,
         fixed = _post_fixed_est() * model_client.tokenizer_ratio(post_model, post_backend, vault)
         post_low = fixed + output * _POST_PER_OUTPUT_TOKEN[0]
         post_high = fixed + output * _POST_PER_OUTPUT_TOKEN[1]
+    # The first run to write the story so far (D506) sends what no earlier run here did.
+    from watchdog.pipeline import story
+    if _registry_counts(vault)["documents"] and story.load(vault) is None:
+        ratio = model_client.tokenizer_ratio(post_model, post_backend, vault)
+        post_low += _GAP_PAGES_EST * ratio
+        post_high += (_GAP_PAGES_EST + story.FACT_CHARS // 4) * ratio
     post = {"tokens_low": post_low, "tokens_high": post_high,
             **post_stage_cost(vault, post_low, post_high, post_model, post_backend, max_runs)}
     result["post"] = post

@@ -39,7 +39,7 @@ _NOTES_PLACEHOLDER = {
 _PIPELINE_NOTES = ("entities", "documents")
 _NOTES_LOCK_WAIT = 3.0
 _READABLE_FILES = {"context.md", "watchlist.md", "requests.md", "log.md", "timeline.md",
-                   "index.md"}
+                   "index.md", "story.md"}
 _READABLE_DIRS = ("briefings/", "queries/", "wiki/")
 _WRITABLE_FILES = {"context.md", "watchlist.md"}
 _NOTE_KINDS = (("entities/", "entity"), ("documents/", "document"), ("briefings/", "briefing"),
@@ -76,6 +76,7 @@ def _briefing_date(name: str, path: Path) -> str | None:
 def summary(vault: str) -> dict:
     from watchdog import overview as home
     from watchdog import triage
+    from watchdog.pipeline import story
 
     v = require_vault(vault)
     s = home.summary(v)
@@ -97,6 +98,10 @@ def summary(vault: str) -> dict:
         "name": vaultio.vault_name(v),
         "path": str(v),
         "briefing": briefing,
+        # The story so far (D506), or null; and whether to offer writing one, which an
+        # investigation of a single batch doesn't need: its briefing is the whole account.
+        "story": (written := story.status(v, docs)),
+        "story_offer": written is None and len(home.run_briefings(v)) > 1,
         "headline": s["headline"],
         "contradictions": s["contradictions"],
         "leads": s["leads"],
@@ -1124,14 +1129,6 @@ def session_primer(vault: str) -> dict:
     from watchdog import primer
     text = primer.build(require_vault(vault))
     return {"text": text, "chars": len(text), "budget": primer.BUDGET_CHARS}
-
-
-@method("vault.currentState")
-def current_state(vault: str) -> dict:
-    """Briefings → Current state: the primer's picture of the investigation written for the
-    reporter, without the instructions meant for Claude (`gui/current_state.py`). Read-only."""
-    from watchdog.gui import current_state as cs
-    return {"text": cs.build(require_vault(vault))}
 
 
 @method("vault.writeFile")

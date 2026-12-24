@@ -8,21 +8,11 @@ import { EngineWait } from '@renderer/components/EngineWait'
 import { BillingNote, billingBlocked } from '@renderer/components/BillingNote'
 import { useEngineGate } from '@renderer/lib/engine'
 import type { RecheckEstimate } from '@shared/api'
+import { costText } from '@renderer/lib/cost'
 import { fmtCost, fmtNum, fmtTokens, plural } from '@renderer/lib/format'
 import { call, errorMessage, useRpc } from '@renderer/lib/rpc'
 import { navigate, toast, useApp, useVault } from '@renderer/lib/store'
 import { useState } from 'react'
-
-function costText(e: RecheckEstimate): string {
-  if (e.sample) return 'Nothing: the sample investigation uses prepared answers, so nothing is sent to a model.'
-  if (e.subscription) return 'Uses your Claude subscription. Nothing is charged unless your Claude account has extra usage turned on; Watchdog then stops when extra usage begins, unless you allowed it under Settings → Claude subscription.'
-  if (e.cost_low === null || e.cost_high === null) return 'Watchdog has no price for this model, so it cannot estimate the cost.'
-  const low = fmtCost(e.cost_low)
-  const high = fmtCost(e.cost_high)
-  const range = e.cost_high < 0.01 ? 'Less than one cent' : low === high || e.cost_low < 0.01 ? `At most about ${high}` : `About ${low} to ${high}`
-  const rate = e.price_multiplier > 1 ? ' at this model’s peak rate' : e.price_multiplier < 1 ? ' at this model’s off-peak rate' : ''
-  return `${range}${rate}, at list price.`
-}
 
 function skippedText(s: RecheckEstimate['skipped'][number], max: number): string {
   if (s.reason === 'too_few_facts') return `${s.name} has fewer than two recorded facts, so there is nothing to compare.`

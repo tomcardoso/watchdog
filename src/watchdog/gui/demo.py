@@ -473,6 +473,17 @@ class CannedModel:
                 "not_shown": [cite(x, lines) for x in canned["not_shown"]],
                 "next_steps": canned["next_steps"]}
 
+    def story(self, text: str) -> dict:
+        from watchdog.gui import demo_story
+        canned = demo_story.STORY
+        lines = [ln for d in json.loads(text.split("\nDOCUMENTS:\n", 1)[1]) for ln in d["facts"]]
+        matters = list(canned["matters"])
+        if any("asked that its next invoice" in ln for ln in lines):
+            matters.append(canned["waiting"])
+        return {"headline": canned["headline"], "summary": cite(canned["summary"], lines),
+                "matters": [{"heading": h, "text": cite(t, lines)} for h, t in matters],
+                **{k: [cite(x, lines) for x in canned[k]] for k in ("disputed", "missing", "story_ideas")}}
+
     def relationship_labels(self, text: str) -> dict:
         from watchdog.gui import demo_story
         body = text.split("\nPairs:\n", 1)[1]
@@ -530,7 +541,7 @@ class CannedModel:
                     "reconcile": self.reconcile,
                     "entity-synthesis": self.synthesis, "timeline-dedup": self.timeline_dedup,
                     "timeline-precision": self.timeline_precision, "request-dedup": self.request_dedup,
-                    "briefing": self.briefing, "relationship-labels": self.relationship_labels,
+                    "briefing": self.briefing, "story": self.story, "relationship-labels": self.relationship_labels,
                     # What the sample's briefings call missing is missing from all of its documents.
                     "gap-check": lambda text: {"answers": []},
                     "date-resolve": lambda text: {"answers": []},

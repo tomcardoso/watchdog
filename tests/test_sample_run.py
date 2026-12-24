@@ -165,6 +165,22 @@ def test_the_recheck_in_the_sample_answers_from_the_story(added):
     assert {c["backend"] for c in last["calls"]} == {"sample"}
 
 
+def test_the_story_so_far_in_the_sample(added):
+    """D506: the run rewrites it with the new documents, and it can be written on request."""
+    from tests.gui_support import call
+    vault = added["vault"]
+    s = call("vault.summary", vault=str(vault))["story"]
+    assert s["documents"] == 16 and s["behind"] == 0
+    assert s["updated"] == ["Payments to a subcontractor"]       # the only part citing the new files
+    est = call("story.estimate", vault=str(vault))
+    assert est["sample"] is True and est["cost_high"] == 0 and est["auth"]["ok"] and est["est_tokens"] > 1000
+    rep = CollectingReporter()
+    out = ops.run("write-story", {}, rep, vault)
+    assert out["headline"].startswith("One developer was behind both") and out["error"] is None, rep.text
+    text = call("vault.readFile", vault=str(vault), path="story.md")["text"]
+    assert "[f:" not in text and "[[documents/" in text and "source not found" not in text
+
+
 def test_web_research_is_refused_in_the_sample(added):
     """Only Ask Claude opens a real session in the sample (#839, D426)."""
     from watchdog.gui import chat

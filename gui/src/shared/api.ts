@@ -139,6 +139,10 @@ export interface Summary {
   path: string
   /** `title` is the briefing's headline, null for one written before briefings had one (D485). */
   briefing: { path: string; name: string; date: string | null; title: string | null } | null
+  /** The story so far (`story.md`, D506): `behind` documents were added since it was written, and `updated` names its
+   * parts that draw on the latest documents. Null until there is one; `story_offer` says whether to offer writing it. */
+  story: { title: string; at: string | null; documents: number; behind: number; updated: string[] } | null
+  story_offer: boolean
   headline: string | null
   contradictions: number
   /** Inferred relationships to verify (D399): the only leads that need judgement. */
@@ -689,12 +693,8 @@ export interface Estimate {
 }
 
 /** `contradictions.estimate`: what a contradiction re-check would send and cost (D287). */
-export interface RecheckEstimate {
-  scope: 'entities' | 'all'
-  entities: { id: string; name: string; facts: number; documents: number; calls: number }[]
-  skipped: { id: string; name: string; reason: 'too_few_facts' | 'too_large' | 'not_found'; facts?: number; calls?: number }[]
-  calls: number
-  facts: number
+/** What a call the reporter asks for would send and cost, shown before it starts. */
+export interface ModelCallEstimate {
   est_tokens: number
   real_tokens: number | null
   cost_low: number | null
@@ -708,6 +708,14 @@ export interface RecheckEstimate {
   billing?: Billing[]
   busy: boolean
   engine_ready: boolean
+}
+
+export interface RecheckEstimate extends ModelCallEstimate {
+  scope: 'entities' | 'all'
+  entities: { id: string; name: string; facts: number; documents: number; calls: number }[]
+  skipped: { id: string; name: string; reason: 'too_few_facts' | 'too_large' | 'not_found'; facts?: number; calls?: number }[]
+  calls: number
+  facts: number
   max_entity_calls: number
 }
 
@@ -825,6 +833,7 @@ export interface OpParams {
   'unhide-entities': { ids: string[] }
   'add-contradiction': { entity: string; label: string; a: string; a_doc: string; a_page?: number; b: string; b_doc: string; b_page?: number }
   'recheck-contradictions': { ids?: string[]; all?: boolean }
+  'write-story': Record<string, never>
   migrate: NoParams
   'rebuild-timeline': NoParams
   'rebuild-notes': NoParams
@@ -1185,7 +1194,6 @@ export interface Methods {
   'vault.notes': [{ vault: string }, { path: string; kind: 'query' | 'request' | 'wiki'; title: string; modified: string }[]]
   'vault.readFile': [{ vault: string; path: string }, { text: string; exists: boolean }]
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
-  'vault.currentState': [{ vault: string }, { text: string }]
   'vault.writeFile': [{ vault: string; path: string; text: string; base?: string }, { ok: boolean }]
   'vault.requests': [{ vault: string; include_background?: boolean }, { open: DocumentRequest[]; groups: RequestGroup[]; resolved_count: number }]
   'vault.contextFiles': [{ vault: string }, { name: string; size: number; modified: string }[]]
@@ -1218,6 +1226,8 @@ export interface Methods {
   'jobs.undoMerge': [{ vault: string; id: string }, Job]
   'jobs.recheckContradictions': [{ vault: string; ids?: string[]; all?: boolean }, Job]
   'contradictions.estimate': [{ vault: string; ids?: string[]; all?: boolean }, RecheckEstimate]
+  'story.estimate': [{ vault: string }, ModelCallEstimate]
+  'jobs.writeStory': [{ vault: string }, Job]
   'jobs.migrate': [{ vault: string }, Job]
   'migrations.status': [{ vault: string }, MigrationStatus]
   'migrations.estimate': [{ vault: string }, MigrationEstimate]

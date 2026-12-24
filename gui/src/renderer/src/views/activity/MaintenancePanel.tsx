@@ -610,7 +610,7 @@ function ReasoningCard() {
 
 /** The cards that need the full engine: every control inside is disabled until setup has
  * finished (D272). `display: contents` keeps the grid layout untouched. */
-// Every fact citation in saved answers, threads, briefings and the current-state page, checked
+// Every fact citation in saved answers, threads, briefings and the story so far, checked
 // against the stored facts (D283). Read-only: pages are never changed.
 function CitationsCard() {
   const vault = useApp((s) => s.project?.path) ?? ''

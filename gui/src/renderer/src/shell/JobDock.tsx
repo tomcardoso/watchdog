@@ -31,6 +31,7 @@ export const STAGE_LABELS: Record<string, string> = {
   synthesis: 'Writing entity summaries',
   timeline: 'Reconciling the timeline',
   briefing: 'Writing the briefing',
+  story: 'Writing the story so far',
   leads: 'Looking for loose ends',
   requests: 'Updating document requests',
   'review-worth': 'Sorting what is worth your time',

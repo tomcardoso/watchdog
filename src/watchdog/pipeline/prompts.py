@@ -379,6 +379,18 @@ def build_briefing_group_prompt(brief: str | None, documents: list) -> str:
             f"DOCUMENTS:\n{json.dumps(documents, ensure_ascii=False)}")
 
 
+def build_story_prompt(brief: str | None, material: dict) -> str:
+    """The whole investigation, as `story.gather` chose it (`schemas.STORY`, D506)."""
+    def dump(x) -> str:
+        return json.dumps(x, ensure_ascii=False)
+    more = f"\n(and {material['others_unlisted']} more)" if material.get("others_unlisted") else ""
+    items = "\n".join(f"- {x}" for x in material["open_items"]) or "(none)"
+    return (f"{_text('story')}\n\nINVESTIGATION BRIEF:\n{brief or '(none)'}\n\n"
+            f"LAST TIME:\n{dump(material['before'])}\n\nOPEN ITEMS:\n{items}\n\n"
+            f"OTHER DOCUMENTS:\n{dump(material['others'])}{more}\n\n"
+            f"DOCUMENTS:\n{dump(material['documents'])}")
+
+
 def build_gap_check_prompt(items: str) -> str:
     """What a briefing says is missing, with pages that might answer it (`schemas.GAP_CHECK`, D505)."""
     return f"{_text('gap_check')}\n\nSTATEMENTS:\n\n{items}"

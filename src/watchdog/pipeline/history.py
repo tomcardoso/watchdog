@@ -528,6 +528,8 @@ def label(cause: dict | None) -> str:
             text = f"Contradictions re-checked: {', '.join(names)}" + (f" and {more} more" if more > 0 else "")
         else:
             text = "Contradictions re-checked"
+    elif kind == "story":
+        text = "Story so far written (by you)"
     elif kind == "migrate":
         n = int(c.get("count") or 0)
         text = ("Brought up to date with this version of Watchdog"

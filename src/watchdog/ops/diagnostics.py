@@ -49,7 +49,7 @@ _RULES = frozenset({
 _CANDIDATE_STATUS = frozenset({"open", "merged", "dismissed"})
 _TASKS = frozenset({
     "classify", "extract", "extract-section", "verify", "reconcile", "entity-synthesis",
-    "timeline-dedup", "timeline-precision", "briefing", "briefing-group", "gap-check", "request-dedup", "relationship-labels",
+    "timeline-dedup", "timeline-precision", "briefing", "briefing-group", "gap-check", "story", "request-dedup", "relationship-labels",
     "review-worth", "review-shortlist", "ask", "research",
 })
 _BACKENDS = frozenset({"claude-api", "claude-agent-sdk", "claude-batch", "openai", "openai-batch",

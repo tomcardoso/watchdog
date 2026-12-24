@@ -300,6 +300,21 @@ _GAIN_MIN = 0.15        # what a further fact must add to be cited too
 _CITE_MAX = 4
 
 
+def renderer(refs: dict, facts: dict, entities: dict, stats: dict):
+    """The one way a model's cited prose becomes a page's: a function that takes a passage, stops
+    it forging a link, checks each sentence against the facts it cites (`check_claims`) and turns
+    its short refs into links. `facts` holds the current facts by D271 id."""
+    from watchdog.pipeline import citations
+    from watchdog.pipeline.write_vault import _defang_links
+
+    def cited(text) -> str:
+        if not isinstance(text, str):
+            return ""
+        text = check_claims(_defang_links(text), refs, facts.get, entities, stats)
+        return citations.render_short(text, refs, facts.get, stats)[0].strip()
+    return cited
+
+
 def source_summary(summary: str, facts: list[dict]) -> str:
     """A document's summary with each sentence citing the facts of that document it restates, as
     links. `facts` are `FactIndex.document_facts` rows. A sentence no fact clearly matches stays

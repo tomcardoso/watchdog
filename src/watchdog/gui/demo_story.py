@@ -388,6 +388,50 @@ BRIEFINGS = {
     },
 }
 
+# The story so far (D506), written once there is a second batch. `matters` parts are (heading, text);
+# the last is added only once the sample's waiting files are in.
+STORY = {
+    "headline": "One developer was behind both the land Port Calder bought above its appraised value and the Pier 9 contract",
+    "summary": "This investigation follows two waterfront deals the City of Port Calder made in 2022: buying the lot at 14 "
+               "Dockside Road, and hiring Northgate Civil Works for Pier 9 without a tender. Records from the City, its "
+               "Auditor and the companies registry show the same developer, Meridian Shoreline Developments, behind both. "
+               "The documents do not show who gained from the land price.",
+    "matters": [
+        ("The land deal",
+         "The City paid $4,350,000 for the lot in February 2022 {{stated consideration of $4,350,000}}. Its own appraisal put "
+         "the market value at $1,420,000 {{market value of 14 Dockside Road at $1,420,000}}, and Council had approved "
+         "$450,000 less than was paid {{could not reconcile the Land Registry}}. The seller was a numbered company. Weeks "
+         "before the sale, Meridian's chief executive, Tomasz Wieczorek, replaced Marcus Teague as its director "
+         "{{records Marcus Teague's resignation}}."),
+        ("The Pier 9 contract",
+         "Council gave the work to Northgate, which Meridian owns, without calling for tenders. Staff said the berth "
+         "permits were about to expire {{berth permits expire on September 30, 2022}}, but they had been renewed seven "
+         "weeks before {{renewed the Pier 9 berth permits}}. In November 2023 a court set the award aside for the work "
+         "not yet done."),
+        ("The councillor",
+         "Councillor Dana Whitcombe moved both motions {{voted 8 to 3}}{{voted 7 to 3}}. Teague is Whitcombe's "
+         "brother-in-law {{is her brother-in-law}}. The Integrity Commissioner has opened an inquiry."),
+    ],
+    "waiting": ("Payments to a subcontractor",
+                "Tideway Marine Services, which dredges for Northgate, asked in September 2022 to bill the City directly "
+                "{{asked that its next invoice}}. The City had already paid it that way in August. No document shows who "
+                "allowed it."),
+    "disputed": [
+        "Whitcombe says she told the Clerk in writing about the family connection before the Pier 9 vote. The minutes "
+        "record no disclosure {{no member declared a pecuniary interest at the february 8}}.",
+        "The City announced a competitive process for Pier 9. Its Auditor found none.",
+    ],
+    "missing": [
+        "Who owns 7714882 Holdings: the registry does not record it {{does not record the beneficial owners}}.",
+        "Whether the City appealed the court's decision.",
+        "Who approved paying more for the lot than Council had authorized.",
+    ],
+    "story_ideas": [
+        "The City paid three times its own appraisal to a company tied to a voting councillor's family. Still to confirm: "
+        "who owned the company, and what the councillor told the Clerk.",
+    ],
+}
+
 # Timeline events that restate one another when they land on the same date: any two events on a date
 # that each contain a phrase from the same group are the same fact. Identical text always matches.
 DEDUP_GROUPS = [

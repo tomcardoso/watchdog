@@ -700,6 +700,15 @@ registry, keyed for idempotent replay (D67).
   a `log.md` entry and
   `.watchdog/briefings/<ts>.json` (the ref map, citation counts, word count, what it leaves open (`open`) and the headline, as `status`). The run's `skip_briefing` option skips the call and those files (D134).
   The session primer (§12) carries the rest of what a session needs.
+- **The story so far** (`pipeline/story.py`, D506): `story.md`, one standing account of the whole
+  investigation. The last stage of a run that wrote a briefing and whose investigation held earlier
+  documents; also on request (`write-story`, `story.estimate`). One call over facts code chooses
+  (`choose_facts`: cited, verified, about well-connected entities, sharing words with the brief,
+  matching the watchlist, new; each further fact from one document counts for less; 80,000 characters
+  at most), the open items on Worth your time, the titles of other documents, and the last version's
+  headings and open questions, never its prose. Citations are linked and checked as a briefing's are
+  (`support.renderer`) and what it calls missing goes through the gap check. A failure leaves the last
+  version, which counts the documents it is behind, and never holds the batch back.
 - **Leads, watchlist alerts and document requests.** (Watch terms are the vault's `watchlist.md` plus
   `~/.watchdog/watchlist.md`, the terms for every investigation, joined by `watchlist.load_terms`, D490.)
   Model-free sweeps find them; watchlist hits are also written to a dated briefing file, leads are not (D496);
@@ -847,6 +856,7 @@ documents/<slug>.md          document notes (slug gains -<sha6> when another doc
 morgue/<entity>/<type>/…     originals + a <name>.md full-text sibling (D26), <name>-text.md when that name is taken (D451; `text_path` in documents.json, read through `vault_paths.full_text_path`); same -<sha6> rule
 morgue/_no-subject/<type>/…  originals whose extraction named no primary subject (D393); never an entity id
 timeline.md                  rendered global timeline
+story.md                     the story so far (D506); rewritten whole, never edited
 briefings/                   briefings, alerts, research memos
 requests.md                  open document requests
 verification.md              generated list of the facts a reporter has marked (D271); never hand-edited
@@ -867,6 +877,7 @@ queries/ wiki/               session-written findings and threads
   timeline/                  raw and canonical NDJSON events
   tmp/                       per-run scratch (result_<sha>.json, notes_<sha>.md, checkpoints)
   briefings/<ts>.json        a briefing's short-ref → D271 id map, citation counts (D283), its headline as `status` (D285, D485), word count and the open Review ids with those its batch added (D327)
+  story.json                 the story's record: headings, open questions, parts drawing on the latest batch, the documents it covers (first 12 characters of each hash) and its short-ref → D271 id map (D506)
   research/                  research worklist (§14)
   backups/<ts>-<op>/         pre-mutation snapshots (merge-entities, undo-merge, a fresh run's wipe of leftovers)
   damaged/<ts>/              record files that could not be read, kept when repair-records replaced them (D452)
@@ -1046,11 +1057,10 @@ in `context.md`, counts and verification progress, the most-mentioned entities w
 open contradictions, leads, gaps in the record, document requests, possible same entities and disputed facts (with
 citation links), the last three briefings with their status lines, and how to cite. It is read from
 the registry, the ledger, the merge log and the requests ledger with no model call, built fresh for
-every session, and budgeted (`BUDGET_CHARS`, 6,000 characters; lists shrink from five items to
-none until it fits). It never fails a session's start, and is not rebuilt after a compaction. The app's Briefings → Current state renders the same
-`primer.gather` data for the reporter, without the citing instructions or budget
-(`gui/current_state.py`, `vault.currentState`); the primer itself, verbatim, is its secondary
-"What Claude is given" view (`vault.sessionPrimer`).
+every session, and budgeted (`BUDGET_CHARS`, 6,400 characters; lists shrink from five items to
+none until it fits). It never fails a session's start, and is not rebuilt after a compaction. It points to `story.md` when
+there is one. The app shows it, verbatim, as "What Claude is given" on the story's page in Reports
+(`vault.sessionPrimer`).
 
 **Saved-page notes (D296).** The reporter's `## Notes` on a page in `queries/` or `wiki/` is guarded
 by `pipeline/page_notes.py` under `.notes-lock`: the app's `vault.saveNotes` writes it with a
@@ -1254,7 +1264,8 @@ same content to the user's own model server; every other backend sends it to tha
 | review-shortlist | when proposals and the list together pass 12 (≤80 per call) | brief, titles on the list, each proposal's title and reason | everything else |
 | briefing | once per run | brief, per-document rows (summary, citable fact lines), up to 80 earlier facts about the same entities, the last two briefings' headlines and gaps, earlier documents' titles, alerts, contradictions with both claims, scratchpads or group notes | raw text; full notes; earlier prose |
 | briefing-group | per group of related documents, when a batch is too large for one briefing call | brief, those documents' rows with every fact and reading notes | the other groups |
-| gap-check | once per briefing that calls something missing or proposes a step | each such statement and up to five pages' passages of 700 characters found by search | everything else |
+| story | once per run after the first, and on request | brief, up to 80,000 characters of chosen facts by document, other documents' titles, up to 15 open items, the last version's headings and open questions | the last version's text; briefings; summaries |
+| gap-check | once per briefing or story that calls something missing or proposes a step | each such statement and up to five pages' passages of 700 characters found by search | everything else |
 
 ---
 

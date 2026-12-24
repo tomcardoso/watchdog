@@ -46,7 +46,7 @@ _ADMISSION_MAX_WAIT_S = 300.0
 # Every call a standalone post-processing (`bark`) makes has one of these task names;
 # `ingest_setup.finalize_cost_estimate` uses this to find finalize-only usage files.
 FINALIZE_TASKS = {"reconcile", "entity-synthesis", "timeline-dedup", "timeline-precision", "briefing",
-                  "briefing-group", "gap-check",
+                  "briefing-group", "gap-check", "story",
                   "relationship-labels", "date-resolve", "role-targets",
                   "fact-tags", "request-sources", "review-worth", "review-shortlist"}
 
@@ -2530,7 +2530,7 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
     documents' summaries are added here, as are `found` (answers the gap check turned up) and a
     line at the top when `partial` documents were not read in full or some were `hard_to_read`."""
     from watchdog.pipeline import citations, entity_facts, support
-    from watchdog.pipeline.write_vault import _defang, _defang_links, _frontmatter
+    from watchdog.pipeline.write_vault import _defang, _frontmatter
     # Citations (D283): each `[f:3a9c]` the model wrote becomes a link to the fact's line in its
     # document note, through the map of the short refs the prompt showed. One the map does not
     # hold, or whose fact is gone, is left out and counted; uncited sentences stay as written.
@@ -2538,13 +2538,8 @@ def _write_briefing(vault: Path, b: dict, results: list, neardup_alerts: list,
     cite_stats = citations.new_stats()
 
     # Each fact is looked up once: `FactIndex.fact` searches the whole investigation.
-    facts = index.facts_by_id((fact_refs or {}).values())
-
-    def cited(text) -> str:
-        if not isinstance(text, str):
-            return ""
-        text = support.check_claims(_defang_links(text), fact_refs or {}, facts.get, index.entities, cite_stats)
-        return citations.render_short(text, fact_refs or {}, facts.get, cite_stats)[0].strip()
+    refs = fact_refs or {}
+    cited = support.renderer(refs, index.facts_by_id(refs.values()), index.entities, cite_stats)
 
     def items(key: str) -> list[str]:
         return [x for x in map(cited, b.get(key) or []) if x]
@@ -3081,14 +3076,16 @@ async def _read_in_groups(vault: Path, rows: list, results: list, pads: dict[str
     return notes, out, sorted(part)
 
 
-async def _check_gaps(vault: Path, b: dict, index, model: str, backend: str | None, effort: str | None) -> list[str]:
-    """Look in the full text for what the briefing says is missing, before saying so (D505). The
+async def _check_gaps(vault: Path, b: dict, index, model: str, backend: str | None, effort: str | None,
+                      keys: tuple[str, ...] = ("not_shown", "next_steps")) -> list[str]:
+    """Look in the full text for what a briefing, or the story so far, says is missing, before
+    saying so (D505). `keys` are the lists of `b` it is in. The
     model writes gaps from extracted facts, which leave some of a document out. Each one, and each
     next step, is searched for across every document; one call says which the pages found there do
     answer. Those are taken out of `b` and returned as lines giving the answer with its page. A
     failed search or call leaves the briefing as written."""
     from watchdog.pipeline import briefing_input
-    items = [{"key": key, "text": x} for key in ("not_shown", "next_steps")
+    items = [{"key": key, "text": x} for key in keys
              for x in b.get(key) or [] if isinstance(x, str) and x.strip()]
     if not items:
         return []
@@ -3108,7 +3105,7 @@ async def _check_gaps(vault: Path, b: dict, index, model: str, backend: str | No
         _log(vault, f"WARN briefing: gaps not checked against the full text — {type(e).__name__}: {e}")
         return []
     settled, lines = briefing_input.gap_answers(items, r.parsed.get("answers"), index)
-    for key in ("not_shown", "next_steps"):
+    for key in keys:
         answered = {items[i]["text"] for i in settled if items[i]["key"] == key}
         if answered:
             b[key] = [x for x in b.get(key) or [] if x not in answered]
@@ -3504,7 +3501,33 @@ async def _post_ingest(vault: Path, results: list, brief: str | None, post_model
     # 7. What in Review is worth the reporter's time (D492). Last, over everything above.
     if not out.get("spending_limit"):
         await _worth_pass(vault, out, brief, request_dedup_model, request_dedup_backend, post_effort)
+
+    # 8. The story so far (D506): where the whole investigation stands, once there is more to it
+    # than this batch. A failure leaves the last one, which says how many documents it is behind.
+    if out.get("briefing") and not out.get("spending_limit"):
+        await _story_stage(vault, out, brief, set(batch_shas), fo.get("story_model", post_model),
+                           fo.get("story_backend", post_backend), post_effort)
     return out
+
+
+async def _story_stage(vault: Path, out: dict, brief: str | None, batch: set[str], model: str,
+                       backend: str | None, effort: str | None) -> None:
+    from watchdog.pipeline import story
+    documents = _read_json_or(vault / ".watchdog" / "registry" / "documents.json", {})
+    if not any(sha not in batch for sha in documents):
+        return        # a first batch: its briefing is the whole account
+    msg = _spending_stop()
+    if msg:           # the batch itself is finished, so this does not hold it back
+        _say(f"the story so far was not updated — {msg}")
+        return
+    progress.emit("stage", stage="story", done=None, total=None)
+    _say("→  writing the story so far…")
+    try:
+        out["story"] = await story.write(vault, brief, batch, model, backend, effort)
+    except model_client.CALL_FAILURES as e:
+        out["story_error"] = str(e)
+        _say(f"the story so far was not updated — {e}")
+        _log(vault, f"WARN story so far not updated — {e}")
 
 
 def _load_results(vault: Path) -> list:
@@ -4037,7 +4060,7 @@ def _history_cause(vault: Path, shas: list[str]) -> dict:
 # the code below; tests/test_progress.py checks every emitted stage against it.
 POST_STAGES = ("fact-tags", "fold", "reconcile", "role-targets", "dates", "commit",
                "contradictions", "relationships", "synthesis", "timeline",
-               "briefing", "request-sources", "requests", "review-worth")
+               "briefing", "request-sources", "requests", "review-worth", "story")
 
 
 async def _finalize(vault: Path, *, post_model: str, brief: str | None, results: list | None,
@@ -4052,7 +4075,7 @@ async def _finalize(vault: Path, *, post_model: str, brief: str | None, results:
 
     shas = _pending_commits(vault)
     _restore_missing_results(vault, shas)
-    progress.emit("plan", stages=[s for s in POST_STAGES if not (skip_briefing and s == "briefing")])
+    progress.emit("plan", stages=[s for s in POST_STAGES if not (skip_briefing and s in ("briefing", "story"))])
     rec_result: dict = {"merged": [], "remap": {}, "contradictions": [], "error": None}
     # The spending limit before the first finishing stage (D324). Reconciliation must come before
     # the commit (I7), so a stop here commits nothing and the whole batch stays pending.

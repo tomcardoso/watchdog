@@ -630,3 +630,11 @@ It also claimed absences from extracted facts, which leave part of a document ou
 A batch too large for one call used to lose facts, the first few per document being kept, which for a long document meant its first pages. Related documents are now read together in groups with every fact, and the briefing is written from the notes.
 
 Tradeoff: one more call per run, and one per group for a large batch. A person known only under another name is not recognized as already known until the records are merged. No migration: past briefings stay as written.
+
+### D506 — One standing account of the investigation, rewritten from facts
+
+*2026-12-24.* Nothing said where a whole investigation stood: a briefing covers its batch, and Current state was a list of counts. `story.md` is now that account, at the top of the Overview, and Current state is gone. Each version is written from facts code chooses, never from the last version or the briefings, for the reason in I13; only headings and open questions carry over, so a matter keeps its name. It is one file rewritten whole, with earlier versions in the history, because a reporter coming back wants one page and not a series.
+
+It is the last stage of a run and optional to it: a failure is logged and leaves the old version, since the batch is already saved and briefed. The first batch gets none, its briefing being the whole account.
+
+Tradeoff: one more call a run (two with its gap check), of about 25,000 tokens in a large investigation, and a selection of facts, so a matter it leaves out may still be in the documents. No migration: the next run writes it, and the Overview offers to write it sooner.

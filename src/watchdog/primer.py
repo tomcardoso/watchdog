@@ -18,7 +18,7 @@ import re
 from pathlib import Path
 
 # The primer's ceiling, in characters (roughly a quarter as many tokens).
-BUDGET_CHARS = 6000
+BUDGET_CHARS = 6400
 # Items per list, tried in order until the primer fits the budget.
 _LIST_LEVELS = (5, 3, 1, 0)
 _QUESTIONS_MAX = 8
@@ -115,7 +115,7 @@ def _briefing_label(stem: str) -> str:
 def gather(vault: Path) -> dict:
     """Everything the primer shows, read from local files only."""
     from watchdog.review import open_items
-    from watchdog.pipeline import citations, entity_facts, requests, verification
+    from watchdog.pipeline import citations, entity_facts, requests, story, verification
 
     reg = vault / ".watchdog" / "registry"
     docs = _read_json(reg / "documents.json", {})
@@ -170,6 +170,7 @@ def gather(vault: Path) -> dict:
         "worth": listed["items"],
         "disputed": disputed,
         "briefings": _briefings(vault),
+        "story": story.status(vault),
     }
 
 
@@ -239,6 +240,12 @@ def render(data: dict, per_list: int = _LIST_LEVELS[0]) -> str:
         else:
             lines.append("The reporter has not marked any fact as checked yet.")
         lines.append("")
+
+    if told := data.get("story"):
+        behind = f" It is {_plural(told['behind'], 'document')} behind." if told["behind"] else ""
+        lines += ["## The story so far", "",
+                  f"`story.md` is the standing account of the whole investigation, headed "
+                  f"\"{_safe(told['title'])}\". Read it first for any question about where things stand.{behind}", ""]
 
     if data["top_entities"]:
         lines += ["## Most-mentioned entities", ""]
