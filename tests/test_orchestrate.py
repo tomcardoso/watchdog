@@ -450,7 +450,7 @@ def test_write_briefing_links_its_citations_and_stores_the_ref_map(tmp_path):
     assert (f"\n# The price outran the appraisal\n\nThe City bought the land ({paid}; {disputed}).\n\n"
             f"## What it cost\n\nPaid four times the appraisal ({paid}). Unsupported. *(check: source not found)* Invented. "
             "*(check: source not found)*\n\n"
-            "## What the documents don't say\n\n- Who gained.\n\n"
+            "## Looked for and not found\n\n- Who gained.\n\n"
             "## What to do next\n\n1. One.\n2. Two.\n3. Three.\n") in text
     assert "[f:" not in text and "Four." not in text
     side = json.loads((vault / ".watchdog" / "briefings" /
@@ -919,9 +919,10 @@ def test_cross_document_contradiction_caught_and_fed_to_briefing(tmp_path, monke
     # And it reached the briefing's flagged count — fed by reconciliation, not by any single doc.
     assert summary["post_ingest"]["contradictions"]
     assert "Contradictions flagged:** 1" in (vault / "log.md").read_text()
-    # The briefing prompt asks for both sources to be named, so the flag must carry them.
+    # The briefing says what each side says, so the flag must carry both claims (D518).
     flags = briefing_prompts[0].split("CONTRADICTION FLAGS:\n", 1)[1].split("\n", 1)[0]
-    assert '"sources": ["doc-one.pdf", "doc-two.pdf"]' in flags
+    assert "insolvent as of 2023-01-01 (doc-one.pdf, p. 1)" in flags
+    assert "insolvent as of 2024-06-01 (doc-two.pdf, p. 1)" in flags
 
 
 def test_reconcile_failure_leaves_batch_finalizable(tmp_path, monkeypatch):
@@ -1034,6 +1035,7 @@ def test_simple_extract_repairs_empty_key_facts_on_substantive_document(tmp_path
         parsed = {
             "classify": {"skill": "general-records.md"},
             "entity-synthesis": {"entity_syntheses": []},
+            "review-worth": {"answers": []},
             "timeline-dedup": {"groups": []},
             "briefing": {"headline": "Early days", "account": [{"heading": None, "text": "One filing."}],
                          "not_shown": [], "next_steps": []},
@@ -3856,9 +3858,9 @@ def test_finalize_after_skip_finalize_consumes_staged_inputs(tmp_path, monkeypat
     assert orchestrate.has_pending_finalization(vault) is False
 
 
-def test_pending_finalization_uses_registry_appears_in_gate(tmp_path):
-    """Entity count reflects the registry's `appears_in >= 2` gate (D26), read over the entities
-    mentioned in this batch's staged extractions (#403 phase 4) — not a fragment-queue count."""
+def test_pending_finalization_counts_the_summaries_a_run_would_write(tmp_path):
+    """The entities `synthesis_bundle.chosen` picks (D520) among those this batch's staged
+    extractions name (#403 phase 4) — not a fragment-queue count."""
     vault = make_vault(tmp_path)
     tmp = vault / ".watchdog" / "tmp"
     _stage_extracted(vault, tmp_path / "a", "sha-a", "doc-a.pdf", overrides={
@@ -3872,15 +3874,17 @@ def test_pending_finalization_uses_registry_appears_in_gate(tmp_path):
         "morgue_document_type": "filing",
     })
     (vault / ".watchdog" / "registry" / "entities.json").write_text(json.dumps({
-        "acme-corp": {"appears_in": ["doc1", "doc2"]},   # recurs project-wide → eligible
-        "beta-llc": {"appears_in": ["doc1"]},            # single-document → not eligible
+        "acme-corp": {"appears_in": ["doc1", "doc2"], "note_path": "entities/organization/acme-corp"},
+        "beta-llc": {"appears_in": ["doc1"], "note_path": "entities/organization/beta-llc"},   # one document
     }))
+    (vault / ".watchdog" / "registry" / "documents.json").write_text(json.dumps(
+        {"doc1": {"morgue_path": "morgue/acme-corp/filing/a.pdf"}}))
     tmp.mkdir(parents=True, exist_ok=True)
     (tmp / "result_sha-a.json").write_text("{}")
 
     result = orchestrate.pending_finalization(vault)
     assert result["docs"] == 1
-    assert result["entities"] == 1   # only acme-corp crosses appears_in >= 2
+    assert result["entities"] == 1
 
 
 def test_ingest_setup_keeps_a_pending_batch(tmp_path):

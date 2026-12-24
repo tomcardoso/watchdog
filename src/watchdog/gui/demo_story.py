@@ -291,7 +291,8 @@ SYNTHESIS_LATER = {
 
 # Two briefings, one per ingest batch: the early run covers four documents from the City's side of
 # the story; the main run adds the registry, lobbying, audit and court records that connect them.
-# Each `account` part is (heading or None, text), as `schemas.BRIEFING` has it.
+# Each `account` part is (heading or None, text), as `schemas.BRIEFING` has it. `changes` (D518)
+# compares the new records with the first four, whose facts the prompt shows as KNOWN BEFORE.
 BRIEFINGS = {
     "early": {
         "headline": "The City paid far more for 14 Dockside Road than its own appraisal said the land was worth",
@@ -361,6 +362,19 @@ BRIEFINGS = {
              "The City Auditor made five findings against the procurement. In November 2023 a court set the "
              "Pier 9 award aside for the work not yet done."),
         ],
+        "changes": [
+            "The appraisal already here put the lot at $1,420,000 {{market value of 14 Dockside Road at $1,420,000}}. "
+            "Council was told an appraisal supported $3,900,000 {{described as the amount supported}}. The one the "
+            "City released does not.",
+            "The earlier documents left open whether Council knew Northgate belonged to Meridian. Asked about "
+            "affiliations before the vote, the procurement director said only that Northgate was a local firm in good "
+            "standing {{asked by Councillor Oyelaran}}.",
+        ],
+        "story_ideas": [
+            "The City paid about three times its own appraisal to a company tied to a voting councillor's family "
+            "{{City paid $4,350,000 to 7714882}}{{is her brother-in-law}}. Still to confirm: who owned the company, "
+            "and what the councillor told the Clerk.",
+        ],
         "not_shown": [
             "Who owns 7714882 Holdings: the registry does not record it {{does not record the beneficial owners}}.",
             "Whether the City appealed the court's decision.",
@@ -372,6 +386,50 @@ BRIEFINGS = {
             "Check the court file for a notice of appeal.",
         ],
     },
+}
+
+# The story so far (D519), written once there is a second batch. `matters` parts are (heading, text);
+# the last is added only once the sample's waiting files are in.
+STORY = {
+    "headline": "One developer was behind both the land Port Calder bought above its appraised value and the Pier 9 contract",
+    "summary": "This investigation follows two waterfront deals the City of Port Calder made in 2022: buying the lot at 14 "
+               "Dockside Road, and hiring Northgate Civil Works for Pier 9 without a tender. Records from the City, its "
+               "Auditor and the companies registry show the same developer, Meridian Shoreline Developments, behind both. "
+               "The documents do not show who gained from the land price.",
+    "matters": [
+        ("The land deal",
+         "The City paid $4,350,000 for the lot in February 2022 {{stated consideration of $4,350,000}}. Its own appraisal put "
+         "the market value at $1,420,000 {{market value of 14 Dockside Road at $1,420,000}}, and Council had approved "
+         "$450,000 less than was paid {{could not reconcile the Land Registry}}. The seller was a numbered company. Weeks "
+         "before the sale, Meridian's chief executive, Tomasz Wieczorek, replaced Marcus Teague as its director "
+         "{{records Marcus Teague's resignation}}."),
+        ("The Pier 9 contract",
+         "Council gave the work to Northgate, which Meridian owns, without calling for tenders. Staff said the berth "
+         "permits were about to expire {{berth permits expire on September 30, 2022}}, but they had been renewed seven "
+         "weeks before {{renewed the Pier 9 berth permits}}. In November 2023 a court set the award aside for the work "
+         "not yet done."),
+        ("The councillor",
+         "Councillor Dana Whitcombe moved both motions {{voted 8 to 3}}{{voted 7 to 3}}. Teague is Whitcombe's "
+         "brother-in-law {{is her brother-in-law}}. The Integrity Commissioner has opened an inquiry."),
+    ],
+    "waiting": ("Payments to a subcontractor",
+                "Tideway Marine Services, which dredges for Northgate, asked in September 2022 to bill the City directly "
+                "{{asked that its next invoice}}. The City had already paid it that way in August. No document shows who "
+                "allowed it."),
+    "disputed": [
+        "Whitcombe says she told the Clerk in writing about the family connection before the Pier 9 vote. The minutes "
+        "record no disclosure {{no member declared a pecuniary interest at the february 8}}.",
+        "The City announced a competitive process for Pier 9. Its Auditor found none.",
+    ],
+    "missing": [
+        "Who owns 7714882 Holdings: the registry does not record it {{does not record the beneficial owners}}.",
+        "Whether the City appealed the court's decision.",
+        "Who approved paying more for the lot than Council had authorized.",
+    ],
+    "story_ideas": [
+        "The City paid three times its own appraisal to a company tied to a voting councillor's family. Still to confirm: "
+        "who owned the company, and what the councillor told the Clerk.",
+    ],
 }
 
 # Timeline events that restate one another when they land on the same date: any two events on a date
@@ -397,14 +455,6 @@ REQUEST_GROUPS = [
 # The clerk, the finance department and the City itself stay apart.
 SOURCE_GROUPS = [("procurement and real property", "City Procurement and Real Property")]
 
-# Relationship wordings that name the same relationship (D291), as a careful model would group them:
-# the judgment calls Marisol Fernandes counsel for the citizens' group, the councillor's letter its
-# lawyer. The canned model keeps every other pair holding two wordings in the story apart (a
-# director and a president, a subsidiary and an affiliate, an owner and an operator, a contract
-# award and a payment); a partner and a senior partner, which the prompt now lets a model group,
-# are also left apart here so the demo shows one grouping.
-RELATIONSHIP_GROUPS = [("counsel for", "lawyer for")]
-
 
 # Which of Review's items are worth the reporter's time (D492): phrases that name one item, its
 # place, and for the list its title and reason. Every other item is `other`.
@@ -427,4 +477,7 @@ REVIEW_PLACES: list[tuple] = [
     (("document:", "behind the august 15, 2022 payment"), "worth",
      "Get the approval behind the City's $1,640,000 payment to Northgate's subcontractor",
      "A direct payment to a subcontractor needs an explanation, and the memo would name who approved it."),
+    (("notes: written while reading", "ask whether the city appealed"), "worth",
+     "Did the City appeal the ruling that set the Pier 9 award aside",
+     "It decides whether the ruling is the last word. The deadline to appeal was December 2023."),
 ]

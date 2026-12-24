@@ -15,6 +15,7 @@ The vault is written by Watchdog's pipeline, which the journalist runs from the 
 | `entities/` | One note per real-world entity, filed by type (person, organization, public-body, place, asset, proceeding) |
 | `documents/` | One note per added document |
 | `morgue/` | Original files once processed, each beside a markdown copy of its full text, under `morgue/<subject entity id>/<document type>/`; `morgue/_no-subject/` holds documents with no identifiable subject and is not an entity |
+| `story.md` | The story so far: where the whole investigation stands, rewritten from the facts as documents are added. Start here for the overall picture, then check what you use against the facts it cites; it can be a few documents behind (read-only: Watchdog replaces it) |
 | `briefings/` | A briefing after each batch of documents is processed, plus watchlist alert reports (read-only summaries: the reporter handles their items in the app's Review, so never ask them to tick a box or run a command) |
 | `timeline.md` | Chronology across every document |
 | `requests.md` | Documents worth going to get, as cited by the vault's own documents (a read-only summary; the reporter marks requests handled in Review → Requests) |

@@ -18,6 +18,10 @@ deleted, so the model can hide nothing for good. An item on the list stays on it
 marked handled or the reporter moves it: a later run never takes one off, except to say the
 document asked for has since arrived.
 
+What the model jotted while reading a document (`reading_notes`, D517) is an item too, one a
+document. It is only ever `worth` or `other`: it is in no queue and no count, so notes with nothing
+chosen from them stay on the document's page.
+
 - **When.** Last in post-processing (`orchestrate._worth_pass`), for the items never put to the
   model, or changed since: an entity with new inferred links, or a request that a newly added
   document resembles (`_fingerprint`). No call when there are none.
@@ -51,7 +55,8 @@ _LOCK = ".worth-lock"
 
 WORTH, SIDES, SLIP, HAVE, REPEAT, OTHER = "worth", "sides", "slip", "have", "repeat", "other"
 SET_ASIDE = (SIDES, HAVE, SLIP, REPEAT)
-KINDS = ("contradictions", "leads", "requests")
+KINDS = ("contradictions", "leads", "requests", "notes")
+NOTES_MAX = 1500     # characters of one document's reading notes put to the model
 
 LIST_AIM = 12        # past about this many the list stops being short, so a second call chooses
 TITLE_MAX = 200
@@ -166,7 +171,7 @@ def fact_pair(callout: str) -> frozenset[str] | None:
 
 
 def candidates(vault: Path, include_background: bool = False) -> list[dict]:
-    """Every open contradiction, inferred link and document request, as the chore sees it:
+    """Every open contradiction, inferred link, document request and set of reading notes, as the chore sees it:
     ``{"rid", "kind", "lines", "key", "held", "pair", "note", "entity", "name"}``.
     One that rests only on background documents (D488) is not in Review, so it is not judged."""
     from watchdog.pipeline import leads, requests
@@ -207,7 +212,56 @@ def candidates(vault: Path, include_background: bool = False) -> list[dict]:
     held = Held(docs)
     for r in (requests.open_requests if include_background else requests.review_requests)(vault):
         out.append(_request_item(r, held))
+    out += note_items(vault, docs, include_background=include_background)
     return out
+
+
+# ── what the model jotted while reading (D517) ───────────────────────────────────────────
+
+def note_id(sha: str) -> str:
+    return f"note:{sha[:12]}"
+
+
+def reading_notes(vault: Path, sha: str) -> str:
+    """What the model that read the document noted for the reporter, or "" (none, or a document
+    processed before notes were kept)."""
+    art = _read_json_or(Path(vault) / ".watchdog" / "extracted" / f"{sha}.json", None)
+    doc = art.get("document") if isinstance(art, dict) else None
+    text = doc.get("reading_notes") if isinstance(doc, dict) else None
+    return text.strip() if isinstance(text, str) else ""
+
+
+def note_lines(text: str) -> list[str]:
+    """The notes one to a line, without their bullets."""
+    lines = (re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", ln).strip() for ln in text.splitlines())
+    return [ln for ln in lines if ln]
+
+
+def note_items(vault: Path, docs: dict, only: set[str] | None = None,
+               include_background: bool = False) -> list[dict]:
+    """One item for each document with reading notes the reporter has not dealt with; with `only`,
+    those of the documents behind these ids, the rest not even opened."""
+    from watchdog.pipeline import background, resolutions
+    done = resolutions.resolved_ids(vault)
+    skip = frozenset() if include_background else background.shas(vault)
+    out = []
+    for sha, d in docs.items():
+        rid = note_id(sha)
+        if not isinstance(d, dict) or rid in done or sha in skip or (only is not None and rid not in only):
+            continue
+        text = reading_notes(vault, sha)
+        if text:
+            out.append(_note_item(sha, d, text))
+    return out
+
+
+def _note_item(sha: str, d: dict, text: str) -> dict:
+    title = d.get("title") or d.get("filename") or sha[:12]
+    about = " · ".join(str(x) for x in (title, d.get("document_type"), d.get("date_of_document")) if x)
+    return {"rid": note_id(sha), "kind": "notes", "key": _fingerprint("notes", text), "held": [], "pair": None,
+            "entity": None, "name": title, "note": d.get("document_note"), "sha": sha, "notes": note_lines(text),
+            "lines": [f"notes: written while reading {about}",
+                      *(f"  - {ln}" for ln in note_lines(text[:NOTES_MAX]))]}
 
 
 def _request_item(r: dict, held: Held) -> dict:
@@ -438,6 +492,9 @@ def estimate_items(vault: Path, shas: list[str]) -> list[dict]:
     for sha in shas:
         art = _read_json_or(vault / ".watchdog" / "extracted" / f"{sha}.json", None)
         staged = art.get("document_requests") if isinstance(art, dict) else None
+        doc = art.get("document") if isinstance(art, dict) else None
+        if isinstance(doc, dict) and isinstance(doc.get("reading_notes"), str) and doc["reading_notes"].strip():
+            found.append(_note_item(sha, doc, doc["reading_notes"]))
         for r in staged if isinstance(staged, list) else []:
             if isinstance(r, dict) and r.get("what"):
                 found.append(_request_item({**r, "sources": [{"sha256": sha}]}, held))

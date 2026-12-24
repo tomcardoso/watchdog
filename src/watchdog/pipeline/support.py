@@ -82,7 +82,7 @@ def _figures(text: str) -> tuple[list[tuple[str, Decimal, str]], set[str], set[s
     figures, years = [], set()
     taken: list[tuple[int, int]] = []
     for m in passages._SCALE_RE.finditer(rest):
-        value = _decimal(m[1])
+        value = _decimal(m[1].replace(",", ""))
         if value is not None:
             figures.append((m[0], value.scaleb(passages._SCALE[m[2].lower()]), rest[:m.start()]))
             taken.append(m.span())
@@ -298,6 +298,21 @@ def check_claims(text: str, refs: dict, lookup, entities: dict | None = None,
 _MATCH_MIN = 0.5        # share of a sentence's weight one or more facts must hold between them
 _GAIN_MIN = 0.15        # what a further fact must add to be cited too
 _CITE_MAX = 4
+
+
+def renderer(refs: dict, facts: dict, entities: dict, stats: dict):
+    """The one way a model's cited prose becomes a page's: a function that takes a passage, stops
+    it forging a link, checks each sentence against the facts it cites (`check_claims`) and turns
+    its short refs into links. `facts` holds the current facts by D271 id."""
+    from watchdog.pipeline import citations
+    from watchdog.pipeline.write_vault import _defang_links
+
+    def cited(text) -> str:
+        if not isinstance(text, str):
+            return ""
+        text = check_claims(_defang_links(text), refs, facts.get, entities, stats)
+        return citations.render_short(text, refs, facts.get, stats)[0].strip()
+    return cited
 
 
 def source_summary(summary: str, facts: list[dict]) -> str:

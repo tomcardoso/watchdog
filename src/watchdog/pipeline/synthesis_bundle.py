@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Build the entity-synthesis bundle and apply the synthesized prose (D26, D129, D238, D280).
 
-Gathers every entity touched this batch whose `appears_in` reaches `min_docs` across the vault and
-hands the model the entity's FACTS — read from the stored extractions (`entity_facts`), each with
+Gathers the entities touched this batch that matter to the investigation (`chosen`, D520) and
+hands the model each entity's FACTS — read from the stored extractions (`entity_facts`), each with
 its D271 id as a short citation, date, document, page and warnings — not its earlier prose. A large
 entity's facts are cut to a budget (this batch's facts, the reporter's verified ones, then the most
 recent), and the bundle says so. Facts the reporter marked Disputed are shown, labelled. `apply_bundle`
 stores the returned prose in the registry (`synthesis`) with what it was written from, and
-re-renders the note. Library functions only, called from `orchestrate`."""
+re-renders the note. `write_one` writes a single summary the reporter asked for. Library functions
+only, called from `orchestrate` and `watchdog/ops`."""
 
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -27,6 +30,14 @@ from watchdog.pipeline.write_vault import (
 FACT_MAX = 120
 FACT_BUDGET_CHARS = 24_000
 _ROLE_MAX = 15
+
+# Who gets a summary without being asked (D520). At most this many a run, apart from summaries a
+# merge or an undo left wrong; the rest are written when the reporter asks for one.
+AUTO_MAX = 25
+_HUB_TYPES = frozenset({"person", "organization", "public-body"})
+_HUB_DOCS, _HUB_SHARE = 4, 0.1
+
+BUSY = "Watchdog is adding documents to this investigation. Write the summary when that has finished."
 
 
 def fact_flags(f: dict) -> list[str]:
@@ -96,26 +107,9 @@ def select_facts(facts: list[dict], batch: set[str], max_facts: int | None = Non
     return entity_facts.chronological(chosen)
 
 
-def build_bundle(vault_path: Path, shas: list[str], min_docs: int = 2) -> dict:
-    """Gather every entity that recurs across the project into one synthesis bundle (#140, D280).
-
-    The gate is **project-wide recurrence**: an entity earns a synthesized summary once it
-    appears in ``min_docs`` (default 2) distinct documents across the whole investigation — read
-    from its registry ``appears_in``, not from this batch's mention count. Only entities *touched
-    this run* (named in one of ``shas``, the current batch's staged extractions) are candidates —
-    an untouched entity has nothing new to synthesize. Single-document entities keep their facts
-    and no summary.
-
-    ``shas`` is deliberately the current batch's result shas, not ``_pending_commits(vault)``:
-    on a resume (synthesis rate-limited after commit already landed), the docs are already in
-    the registry, so `_pending_commits` is empty, but the batch's ``result_*.json`` files persist
-    and a re-run must still re-synthesize them.
-
-    Returns ``{"entities": [...], "meta": {id: {...}}}``: the first is what the model sees, the
-    second what `apply_bundle` stores beside the prose (counts and the citation map)."""
-    index = entity_facts.FactIndex(vault_path)
-    batch = set(shas)
-    touched: set[str] = set()
+def _touched(vault_path: Path, shas, index: entity_facts.FactIndex) -> dict[str, set[str]]:
+    """The entities the staged extractions of `shas` name, each with the documents naming it."""
+    touched: dict[str, set[str]] = {}
     for sha in sorted(shas):
         try:
             artifact = json.loads((vault_path / ".watchdog" / "extracted" / f"{sha}.json")
@@ -125,20 +119,75 @@ def build_bundle(vault_path: Path, shas: list[str], min_docs: int = 2) -> dict:
         for incoming in artifact.get("entities") or []:
             eid = incoming.get("id")
             if eid:
-                touched.add(index.resolve(sha, eid) or eid)
-    # A summary written before a merge into its record, or the undo of one, is out of date and
-    # says so in its note; it is rewritten at the next run whether or not the batch names it.
-    # A record left with one document after an undo keeps its place here, since it has a summary.
-    stale = {eid for eid, rec in index.entities.items()
-             if isinstance(rec, dict) and (rec.get("synthesis") or {}).get("stale")} if shas else set()
-    touched |= stale
+                touched.setdefault(index.resolve(sha, eid) or eid, set()).add(sha)
+    return touched
+
+
+def chosen(vault_path: Path, candidates, index: entity_facts.FactIndex, brief: str | None) -> list[str]:
+    """Which of `candidates` get a summary without being asked, the most wanted first (D520): a
+    record whose summary a merge or an undo left wrong, always; then, up to `AUTO_MAX`, one whose
+    summary the reporter asked for or had Claude write, one the context names or the watchlist
+    matches, one that a document is mainly about, and a person or body named in many of the
+    documents. Except for the first two, only where two documents or more name it: what one document
+    says of someone is in that document's own summary."""
+    from watchdog.pipeline import watchlist
+    from watchdog.triage import graph_inputs
+    # An entity the reporter removed from the views counts as any other: it changes no model input (I17).
+    names, _degree, subjects = graph_inputs(index.entities, index.documents, frozenset())
+    terms = [t["regex"] for t in watchlist.load_terms(vault_path)]
+    context = " ".join(re.sub(r"<!--.*?-->", " ", brief or "", flags=re.S).casefold().split())
+    many = max(_HUB_DOCS, math.ceil(_HUB_SHARE * len(index.documents)))
+
+    def in_context(name: str) -> bool:
+        words = " ".join(name.casefold().split())
+        return len(words) > 3 and re.search(rf"(?<!\w){re.escape(words)}(?!\w)", context) is not None
+
+    fix, ranked = [], []
+    for eid in sorted(candidates):
+        rec = index.entities.get(eid) or {}
+        if not rec.get("note_path"):
+            continue
+        summary = rec.get("synthesis") or {}
+        documents = len(rec.get("appears_in") or [])
+        if summary.get("stale"):
+            fix.append(eid)
+        elif summary.get("requested") or summary.get("by") == "session":
+            ranked.append((0, -documents, eid))
+        elif documents < 2:
+            continue
+        elif any(in_context(n) or any(t.search(n) for t in terms) for n in names.get(eid) or []):
+            ranked.append((1, -documents, eid))
+        elif subjects.get(eid):
+            ranked.append((2, -documents, eid))
+        elif documents >= many and rec.get("type") in _HUB_TYPES:
+            ranked.append((3, -documents, eid))
+    return fix + [eid for *_, eid in sorted(ranked)[:AUTO_MAX]]
+
+
+def build_bundle(vault_path: Path, shas: list[str], only: list[str] | None = None) -> dict:
+    """The facts of the entities to summarize, as one synthesis bundle (#140, D280): of those named
+    in one of `shas`, the ones that matter (`chosen`), or exactly the entities `only` names.
+
+    ``shas`` is deliberately the current batch's result shas, not ``_pending_commits(vault)``:
+    on a resume (synthesis rate-limited after commit already landed), the docs are already in
+    the registry, so `_pending_commits` is empty, but the batch's ``result_*.json`` files persist
+    and a re-run must still re-synthesize them.
+
+    Returns ``{"entities": [...], "meta": {id: {...}}}``: the first is what the model sees, the
+    second what `apply_bundle` stores beside the prose (counts and the citation map)."""
+    from watchdog.pipeline.orchestrate import _read_brief
+    index = entity_facts.FactIndex(vault_path)
+    batch = set(shas)
+    if only is None:
+        # A summary written before a merge into its record, or the undo of one, is out of date and
+        # says so in its note; it is rewritten at the next run whether or not the batch names it.
+        stale = {eid for eid, rec in index.entities.items()
+                 if isinstance(rec, dict) and (rec.get("synthesis") or {}).get("stale")} if shas else set()
+        only = chosen(vault_path, set(_touched(vault_path, shas, index)) | stale, index, _read_brief(vault_path))
 
     entities, meta = [], {}
-    for eid in sorted(touched):
+    for eid in sorted(only):
         rec = index.entities.get(eid) or {}
-        if (len(rec.get("appears_in") or []) < (1 if eid in stale else min_docs)
-                or not rec.get("note_path")):
-            continue
         facts = index.facts_for(eid)
         shown = select_facts(facts, batch)
         disputed = sum(1 for f in facts if (f.get("mark") or {}).get("status") == "disputed")
@@ -161,7 +210,7 @@ def build_bundle(vault_path: Path, shas: list[str], min_docs: int = 2) -> dict:
             "facts": [_fact_line(f, refs[f["id"]], f["sha"] in batch) for f in shown],
         })
         meta[eid] = {"facts_total": len(facts), "facts_shown": len(shown),
-                     "disputed": disputed,
+                     "disputed": disputed, "documents": sorted(rec.get("appears_in") or []),
                      "fact_refs": {refs[f["id"]]: f["id"] for f in shown}}
 
     entities.sort(key=lambda e: e["name"].lower())
@@ -222,3 +271,65 @@ def apply_bundle(result_path: Path, vault_path: Path, meta: dict | None = None) 
         return _apply_bundle_unlocked(result_path, vault_path, meta)
     with _registry_lock(registry_dir):
         return _apply_bundle_unlocked(result_path, vault_path, meta)
+
+
+def mark_behind(vault_path: Path, shas) -> set[str]:
+    """Note, on every summary this batch's documents bear on and that was not written again, which
+    of those documents it leaves out (`synthesis.behind`), so the entity says so. Returns the ids
+    marked. Writing the summary again drops the mark."""
+    from watchdog.pipeline import entity_notes
+    from watchdog.pipeline.write_vault import _registry_lock
+    registry = Path(vault_path) / ".watchdog" / "registry"
+    marked = set()
+    with _registry_lock(registry):
+        index = entity_facts.FactIndex(vault_path)
+        for eid, named in _touched(Path(vault_path), shas, index).items():
+            summary = (index.entities.get(eid) or {}).get("synthesis")
+            if not isinstance(summary, dict) or not (summary.get("summary") or "").strip():
+                continue
+            left_out = named - set(summary.get("documents") or []) - set(summary.get("behind") or [])
+            if left_out:
+                summary["behind"] = sorted(set(summary.get("behind") or []) | left_out)
+                marked.add(eid)
+        if marked:
+            _write_json_atomic(registry / "entities.json", index.entities)
+    entity_notes.refresh(vault_path, marked)
+    return marked
+
+
+def est_tokens(vault_path: Path, eid: str) -> int:
+    """chars/4 of the prompt that would write `eid`'s summary now."""
+    from watchdog.pipeline import prompts
+    entities = build_bundle(vault_path, [], [eid])["entities"]
+    return len(prompts.build_synthesis_prompt({"entities": entities})) // 4
+
+
+def write_one(vault_path: Path, eid: str, *, say=print, **stage) -> dict:
+    """Write one entity's summary from its facts because the reporter asked (`on_request.run`, which
+    `stage` is passed to), and keep it up to date from then on. Returns `{"entity", "written",
+    "error", "spending_limit"}`. Raises LookupError for an entity that isn't there or has no facts,
+    and `on_request.Busy` when a run holds the investigation."""
+    from watchdog.pipeline import on_request, orchestrate, prompts, schemas
+    vault_path = Path(vault_path)
+    name = (entity_facts.FactIndex(vault_path).entities.get(eid) or {}).get("name") or eid
+
+    async def work(backend, model, effort):
+        bundle = build_bundle(vault_path, [], [eid])
+        if not bundle["entities"] or not bundle["entities"][0]["facts"]:
+            raise LookupError(f"There are no facts about {name} to write from.")
+        say(f"Writing a summary of {name}…")
+        r = await orchestrate._call_model(
+            task="entity-synthesis", model=model, backend=backend, schema=schemas.SYNTHESIS,
+            prompt=prompts.build_synthesis_prompt({"entities": bundle["entities"]}), effort=effort,
+            detail=name, vault=vault_path)
+        path = vault_path / ".watchdog" / "tmp" / "synthesis-result.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"entity_syntheses": [
+            {**item, "model": r.model} for item in r.parsed.get("entity_syntheses") or []
+            if isinstance(item, dict) and item.get("entity_id") == eid]}, ensure_ascii=False), encoding="utf-8")
+        meta = {eid: {**bundle["meta"][eid], "requested": True}}
+        return bool(apply_bundle(path, vault_path, meta=meta)["applied"])
+
+    out = on_request.run(vault_path, label="write-summary", stage="synthesis", busy=BUSY,
+                         cause={"kind": "summary", "name": name}, work=work, **stage)
+    return {"entity": eid, "written": bool(out.pop("result")), **out}

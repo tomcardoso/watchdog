@@ -81,8 +81,8 @@ _ISO_DATE_RE = re.compile(r"\b(\d{4})-(\d{2})(?:-(\d{2}))?\b")
 _MDY_RE = re.compile(rf"\b({_MONTH_ALT})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b", re.I)
 _DMY_RE = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:day\s+of\s+)?({_MONTH_ALT})\.?,?\s+(\d{{4}})\b", re.I)
 _MY_RE = re.compile(rf"\b({_MONTH_ALT})\.?,?\s+(\d{{4}})\b", re.I)
-_SCALE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(million|billion|thousand|m|bn|k)\b", re.I)
-_SCALE = {"thousand": 3, "k": 3, "million": 6, "m": 6, "billion": 9, "bn": 9}
+_SCALE_RE = re.compile(r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(million|billion|thousands?|m|bn|k)\b", re.I)
+_SCALE = {"thousand": 3, "thousands": 3, "k": 3, "million": 6, "m": 6, "billion": 9, "bn": 9}
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’\-]*")
 _TABLE_RULE_RE = re.compile(r"^\s*\|?\s*:?-{2,}")
 _MD_PREFIX_RE = re.compile(r"^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)")
@@ -144,10 +144,12 @@ def _figure_tokens(text: str) -> tuple[set[str], str]:
 
     def scaled(m: re.Match) -> str:
         try:
-            value = float(m[1]) * 10 ** _SCALE[m[2].lower()]
+            value = float(m[1].replace(",", "")) * 10 ** _SCALE[m[2].lower()]
         except (ValueError, KeyError):
             return m[0]
         found.add(_normalize_token(f"{value:.2f}"))
+        if "," in m[1]:         # "$35,000 thousand": a table headed "in thousands" prints 35,000
+            found.add(_normalize_token(m[1]))
         return " " * len(m[0])
 
     text = _SCALE_RE.sub(scaled, text)

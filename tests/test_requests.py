@@ -265,7 +265,7 @@ def test_briefing_points_at_new_requests(tmp_path):
     relpath = orchestrate._write_briefing(vault, briefing, results, [], [], 2)
 
     body = (vault / relpath).read_text(encoding="utf-8")
-    assert "- 2 documents mentioned that you could ask for: see [[requests|requests.md]]" in body
+    assert "- 2 documents mentioned that you could ask for: see [[requests|the list of requests]]" in body
 
 
 def test_briefing_says_nothing_when_the_run_produced_no_requests(tmp_path):

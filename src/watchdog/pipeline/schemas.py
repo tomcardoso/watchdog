@@ -343,12 +343,52 @@ BRIEFING = _obj(
             ),
             "description": "what the documents show, by subject",
         },
+        "changes": {"type": "array", "items": {"type": "string"},
+                    "description": "what the new documents confirm, contradict, answer or add to "
+                                   "what was already known, at most four; empty when nothing was known before"},
+        "story_ideas": {"type": "array", "items": {"type": "string"},
+                        "description": "a possible story and what would have to be confirmed, at "
+                                       "most two; usually empty"},
         "not_shown": {"type": "array", "items": {"type": "string"},
                       "description": "what the documents leave unanswered that matters, at most three"},
         "next_steps": {"type": "array", "items": {"type": "string"},
                        "description": "what to do next and what it would settle, at most three"},
     },
-    ["headline", "account", "not_shown", "next_steps"],
+    ["headline", "account", "changes", "story_ideas", "not_shown", "next_steps"],
+)
+
+# The story so far (D519): where the whole investigation stands. Code links and checks the
+# citations; the headings are kept so the next version can keep them.
+STORY = _obj(
+    {"headline": {"type": "string"},
+     "summary": {"type": "string", "description": "two to four sentences, with citations"},
+     "matters": {"type": "array", "description": "one to four parts, most important first",
+                 "items": _obj({"heading": {"type": "string"}, "text": {"type": "string"}}, ["heading", "text"])},
+     "disputed": {"type": "array", "items": {"type": "string"}, "description": "at most five"},
+     "missing": {"type": "array", "items": {"type": "string"}, "description": "at most five"},
+     "story_ideas": {"type": "array", "items": {"type": "string"}, "description": "at most three; usually empty"}},
+    ["headline", "summary", "matters", "disputed", "missing", "story_ideas"],
+)
+
+# One group of a batch too large to brief in one call (D518): notes for the briefing to be
+# written from, with the facts' citations.
+BRIEFING_GROUP = _obj(
+    {"notes": {"type": "array", "items": {"type": "string"},
+               "description": "what this group of documents shows, most important first, at most 15"}},
+    ["notes"],
+)
+
+# Whether passages found in the full text answer something the briefing says is missing (D518).
+# Code checks that the passage is one the statement was shown and holds the answer's figures.
+GAP_CHECK = _obj(
+    {"answers": {"type": "array", "items": _obj(
+        {"item": {"type": "integer"},
+         "answered": {"type": "boolean"},
+         "passage": {"type": "string", "description": "the passage's letter, or empty"},
+         "answer": {"type": "string", "description": "what the passage shows, or empty"}},
+        ["item", "answered", "passage", "answer"],
+    )}},
+    ["answers"],
 )
 
 # Semantic dedup of one date's colliding timeline events. The model returns `groups` — one
@@ -384,21 +424,3 @@ TIMELINE_PRECISION_MATCH = _obj(
 # Same shape and code/model split as TIMELINE_DEDUP — the model groups by sameness, Python
 # performs the merge — so it is the same schema.
 REQUEST_DEDUP = TIMELINE_DEDUP
-
-# Relationship labels (D291): for each numbered pair of entities, the groups of its numbered
-# wordings that name the same relationship, and which member wording is the canonical label.
-# Pairs and wordings are referred to by number only; code checks every group and records it
-# (`relationships.apply`). A pair with nothing to group is left out.
-RELATIONSHIP_LABELS = _obj(
-    {"pairs": {"type": "array", "items": _obj(
-        {"pair": {"type": "integer"},
-         "groups": {"type": "array", "items": _obj(
-             {"labels": {"type": "array", "items": {"type": "integer"}},
-              "canonical": {"type": "integer"},
-              "reason": {"type": "string"}},
-             ["labels", "canonical", "reason"],
-         )}},
-        ["pair", "groups"],
-    )}},
-    ["pairs"],
-)

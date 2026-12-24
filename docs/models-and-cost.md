@@ -30,7 +30,7 @@ If you would rather finish a batch on extra usage than wait for your limit to re
 
 ## Choosing models
 
-Each step has its own model, chosen in the **Models** table at the top of **Settings → Models & keys**: classifying, extracting, and the finishing step's housekeeping (matching, contradictions, the timeline, dates) and writing (entity summaries, the briefing). All of them default to Claude Haiku 5.5, Claude's fast, inexpensive model, with extraction set to think hard (the `high` effort level). In Watchdog's own testing, that combination found as many of the items that matter most as any other setting, at a fraction of the cost (see [How the defaults were chosen](#how-the-defaults-were-chosen)).
+Each step has its own model, chosen in the **Models** table at the top of **Settings → Models & keys**: classifying, extracting, and the finishing step's housekeeping (matching, contradictions, the timeline, dates) and writing (entity summaries, the briefing, the story so far). All of them default to Claude Haiku 5.5, Claude's fast, inexpensive model, with extraction set to think hard (the `high` effort level). In Watchdog's own testing, that combination found as many of the items that matter most as any other setting, at a fraction of the cost (see [How the defaults were chosen](#how-the-defaults-were-chosen)).
 
 **Effort** sets how much a model thinks before it answers. Thinking is billed as output, so extractor effort is the biggest cost lever after the model itself. Lower it to `medium` or `low` to cut cost, at some loss of what is found; `xhigh` and `max` go further for the hardest documents, on the models that support them.
 
@@ -268,7 +268,7 @@ All the models are close on clear speech. The difference shows on a bad line, a 
 
 ### Model options
 
-Each step's model is chosen in the **Models** table under **Models & keys**, not here. The finishing step's housekeeping covers entity matching and contradictions, filing facts and relationships under the right entity, grouping relationship wordings and request sources, the timeline, settling dates code could not read, and **Re-check contradictions**: short judgement calls, where a cheaper model is often enough. Its writing covers entity summaries and the briefing, where a stronger model shows most.
+Each step's model is chosen in the **Models** table under **Models & keys**, not here. The finishing step's housekeeping covers entity matching and contradictions, filing facts and relationships under the right entity, grouping request sources, the timeline, settling dates code could not read, and **Re-check contradictions**: short judgement calls, where a cheaper model is often enough. Its writing covers entity summaries and the briefing, where a stronger model shows most.
 
 | Field | Default | What it controls |
 |---|---|---|

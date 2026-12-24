@@ -129,6 +129,10 @@ export interface Summary {
   path: string
   /** `title` is the briefing's headline, null for one written before briefings had one (D485). */
   briefing: { path: string; name: string; date: string | null; title: string | null } | null
+  /** The story so far (`story.md`, D519): `behind` documents were added since it was written, and `updated` names its
+   * parts that draw on the latest documents. Null until there is one; `story_offer` says whether to offer writing it. */
+  story: { title: string; at: string | null; documents: number; behind: number; updated: string[] } | null
+  story_offer: boolean
   headline: string | null
   contradictions: number
   /** Inferred relationships to verify (D399): the only leads that need judgement. */
@@ -181,7 +185,7 @@ export interface StartHereItem { rid: string; rids: string[]; kind: ReviewKind; 
 
 /** Worth your time (D492): the open items that could change what the reporter believes or does next.
  * `title` and `reason` are the model's, or the item's own title when the reporter added it. */
-export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests'; title: string; reason: string; note: string | null; name: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
+export interface WorthItem { rid: string; rids: string[]; kind: 'contradictions' | 'leads' | 'requests' | 'notes'; title: string; reason: string; note: string | null; name: string | null; sha: string | null; detail: string[]; by: 'model' | 'reporter' | null; new: boolean }
 export interface WorthList { judged: boolean; items: WorthItem[] }
 /** Why an item was set aside under Housekeeping (D492). */
 export type SetAside = 'sides' | 'slip' | 'repeat' | 'have'
@@ -237,6 +241,8 @@ export interface DocumentDetail extends DocumentRow {
   facts: Fact[]
   /** `summary` with each sentence linked to the document's facts it restates (D516). */
   summary_md: string | null
+  /** Leads and open questions the model noted while reading it (D517), one a line; [] for none. */
+  reading_notes: string[]
   entities: (EntityRef & { role: string | null })[]
   pages: { page: number; text: string }[]
   file_metadata: Record<string, unknown>
@@ -370,7 +376,7 @@ export interface EntitySynthesis {
   facts_total: number | null
   facts_shown: number | null
   stale: 'merge' | 'undo' | string | null
-  stale_notice: string | null          // the out-of-date warning the note shows (D285)
+  stale_notice: string | null          // the out-of-date warning the note shows (D285, D520)
   /** The summary and analysis with their citations rendered as fact links (D283). */
   summary_md?: string
   analysis_md?: string | null
@@ -683,12 +689,8 @@ export interface Estimate {
 }
 
 /** `contradictions.estimate`: what a contradiction re-check would send and cost (D287). */
-export interface RecheckEstimate {
-  scope: 'entities' | 'all'
-  entities: { id: string; name: string; facts: number; documents: number; calls: number }[]
-  skipped: { id: string; name: string; reason: 'too_few_facts' | 'too_large' | 'not_found'; facts?: number; calls?: number }[]
-  calls: number
-  facts: number
+/** What a call the reporter asks for would send and cost, shown before it starts. */
+export interface ModelCallEstimate {
   est_tokens: number
   real_tokens: number | null
   cost_low: number | null
@@ -702,6 +704,14 @@ export interface RecheckEstimate {
   billing?: Billing[]
   busy: boolean
   engine_ready: boolean
+}
+
+export interface RecheckEstimate extends ModelCallEstimate {
+  scope: 'entities' | 'all'
+  entities: { id: string; name: string; facts: number; documents: number; calls: number }[]
+  skipped: { id: string; name: string; reason: 'too_few_facts' | 'too_large' | 'not_found'; facts?: number; calls?: number }[]
+  calls: number
+  facts: number
   max_entity_calls: number
 }
 
@@ -819,6 +829,8 @@ export interface OpParams {
   'unhide-entities': { ids: string[] }
   'add-contradiction': { entity: string; label: string; a: string; a_doc: string; a_page?: number; b: string; b_doc: string; b_page?: number }
   'recheck-contradictions': { ids?: string[]; all?: boolean }
+  'write-story': Record<string, never>
+  'write-summary': { id: string }
   migrate: NoParams
   'rebuild-timeline': NoParams
   'rebuild-notes': NoParams
@@ -1181,7 +1193,6 @@ export interface Methods {
   'vault.notes': [{ vault: string }, { path: string; kind: 'query' | 'request' | 'wiki'; title: string; modified: string; newer: number }[]]
   'vault.readFile': [{ vault: string; path: string }, { text: string; exists: boolean }]
   'vault.sessionPrimer': [{ vault: string }, { text: string; chars: number; budget: number }]
-  'vault.currentState': [{ vault: string }, { text: string }]
   'vault.startBrief': [{ vault: string; question: string }, { ok: true }]
   'vault.briefForm': [{ vault: string }, { text: string }]
   'vault.writeFile': [{ vault: string; path: string; text: string; base?: string }, { ok: boolean }]
@@ -1215,6 +1226,10 @@ export interface Methods {
   'jobs.undoMerge': [{ vault: string; id: string }, Job]
   'jobs.recheckContradictions': [{ vault: string; ids?: string[]; all?: boolean }, Job]
   'contradictions.estimate': [{ vault: string; ids?: string[]; all?: boolean }, RecheckEstimate]
+  'story.estimate': [{ vault: string }, ModelCallEstimate]
+  'jobs.writeStory': [{ vault: string }, Job]
+  'entity.summaryEstimate': [{ vault: string; id: string }, ModelCallEstimate]
+  'jobs.writeSummary': [{ vault: string; id: string }, Job]
   'jobs.migrate': [{ vault: string }, Job]
   'migrations.status': [{ vault: string }, MigrationStatus]
   'migrations.estimate': [{ vault: string }, MigrationEstimate]

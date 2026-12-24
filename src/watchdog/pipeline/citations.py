@@ -96,14 +96,14 @@ def short_refs_in(text: str) -> list[str]:
 
 
 def cited_blocks(vault: Path, entities: dict) -> set[str]:
-    """The block ids of every fact an entity's written summary or a briefing cites (D497)."""
+    """The block ids of every fact an entity's written summary, a briefing or the story so far cites (D497)."""
     out: set[str] = set()
     for rec in entities.values():
         syn = (rec or {}).get("synthesis") or {}
         refs = {str(k).lower(): v for k, v in (syn.get("fact_refs") or {}).items()}
         for field in ("summary", "analysis"):
             out.update(block_id(refs[r]) for r in short_refs_in(syn.get(field) or "") if r in refs)
-    for page in sorted((Path(vault) / "briefings").glob("*.md")):
+    for page in [Path(vault) / "story.md", *sorted((Path(vault) / "briefings").glob("*.md"))]:
         try:
             text = page.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -303,12 +303,13 @@ CHECKED_DIRS = ("queries", "wiki", "briefings")
 
 
 def pages(vault: Path) -> list[Path]:
-    """The pages under `CHECKED_DIRS`: regular Markdown files that are inside the vault. A
+    """`story.md` and the pages under `CHECKED_DIRS`: regular Markdown files that are inside the vault. A
     symlink, or anything that resolves outside the vault, is skipped, so a check never reads a
     file elsewhere on the computer (D304)."""
     vault = Path(vault)
     root = vault.resolve()
-    out: list[Path] = []
+    story = vault / "story.md"
+    out = [story] if story.is_file() and not story.is_symlink() else []
     for d in CHECKED_DIRS:
         if (vault / d).is_dir():
             out += sorted(p for p in (vault / d).rglob("*.md")

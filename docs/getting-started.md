@@ -92,11 +92,11 @@ By default every step runs on Claude Haiku, Claude's fast, inexpensive model, so
 
 ## Read the briefing
 
-When the run finishes, the **Overview** shows the latest briefing under its headline, with a button to read the whole thing. It is a short account, a page at most, of what the documents show, what they don't say and up to three things to do next. Page numbers in it open the source. At the end, **Documents added** lists each document in the batch; click one to read its own summary.
+When the run finishes, the **Overview** shows the latest briefing under its headline, with a button to read the whole thing. It is a short account, a page at most, of what the documents show, what they change about what you already had, what is missing and up to three things to do next. Page numbers in it open the source. At the end, **Documents added** lists each document in the batch; click one to read its own summary.
 
-![The Overview of the sample investigation: counts of documents, entities and checked facts, the latest briefing and what is waiting on you.](images/app-overview.png)
+![The Overview of the sample investigation: a box to ask a question, the story so far and what is waiting on you.](images/app-overview.png)
 
-The Overview also opens with **Worth your time**, a short list of the open items that could change what you believe or do next, and shows what else is open, what is housekeeping and what is in progress, with each item linking to the screen that deals with it ([the Overview](using-watchdog.md#finding-your-way-around) explains each part). Every briefing Watchdog writes is kept under **Reports**.
+From your second batch on, the Overview opens with **the story so far**, a page on where the whole investigation stands, with the latest briefing below it. Under those is **Worth your time**, a short list of the open items that could change what you believe or do next. At the side is what else is open, what is housekeeping and what is in progress, with each item linking to the screen that deals with it ([the Overview](using-watchdog.md#finding-your-way-around) explains each part). Every briefing Watchdog writes is kept under **Reports**.
 
 ## Explore the results
 

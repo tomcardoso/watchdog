@@ -43,7 +43,7 @@ def vault(tmp_path, monkeypatch):
     found = {"contradictions": [_conflict("price", "acme", "Paid $5", "Paid nothing"),
                                 _conflict("price again", "bolt", "Paid $5", "Paid nothing"),
                                 _conflict("spelling", "acme", "Jon", "John", ("f-3", "f-4"))],
-             "inferred": [_inferred("acme", "Acme may own Bolt")]}
+             "inferred": [_inferred("acme", "Acme may own Bolt")], "unprofiled": [], "isolated": []}
     monkeypatch.setattr(leads, "scan", lambda _v, include_background=False: found)
     return v
 
@@ -235,3 +235,45 @@ def test_what_rests_only_on_background_documents_is_not_judged(vault, monkeypatc
     assert triage.worth_your_time(vault)["items"] == []
     background.run_mark(vault, ["c" * 64], False)
     assert [i["rid"] for i in triage.worth_your_time(vault)["items"]] == [lease]     # its place was kept
+
+
+# ── reading notes (D517) ─────────────────────────────────────────────────────────────────
+
+def _note(vault, sha, text):
+    d = vault / ".watchdog" / "extracted"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{sha}.json").write_text(json.dumps({"document": {"reading_notes": text}}), encoding="utf-8")
+
+
+def test_a_documents_notes_can_join_the_list_and_nothing_else(vault, monkeypatch):
+    claim, bill = "c" * 64, HELD_SHA
+    _note(vault, claim, "- Ask who signed for [[Bolt]].\n- Nobody explains the berth fee.")
+    _note(vault, bill, "- Routine form.")
+    seen = []
+    _run(vault, monkeypatch, {"berth fee": {"place": "worth", "title": "Who set the berth fee", "why": "Money."},
+                              "Routine form": {"place": "slip"}}, seen=seen)
+    assert "notes: written while reading Statement of claim · Statement of Claim" in seen[0][1]
+    state = worth.load(vault)["items"]
+    assert state[worth.note_id(claim)]["place"] == "worth" and state[worth.note_id(bill)]["place"] == "other"
+    [item] = [i for i in triage.worth_your_time(vault)["items"] if i["kind"] == "notes"]
+    assert item["title"] == "Who set the berth fee" and item["sha"] == claim and item["note"] == "documents/claim"
+    assert item["detail"][1] == "Nobody explains the berth fee." and "[[" not in item["detail"][0]
+    # In no queue and no count: only on the list.
+    assert not any(i["rid"].startswith("note:") for i in call("review.items", vault=str(vault))["items"])
+    # Not asked about again, and gone from the list once handled.
+    seen.clear()
+    _run(vault, monkeypatch, {}, seen=seen)
+    assert seen == []
+    resolutions.resolve(vault, [worth.note_id(claim)])
+    assert not [i for i in triage.worth_your_time(vault)["items"] if i["kind"] == "notes"]
+    assert next(r["kind"] for r in call("review.resolved", vault=str(vault))["items"]) == "notes"
+
+
+def test_ask_claude_and_the_document_page_get_the_notes(vault):
+    from watchdog import session_lookup
+    _note(vault, "c" * 64, "- Ask who signed.\n2) Check [[x]]")
+    [row] = session_lookup.find_documents(vault, name="Statement of claim")["documents"]
+    assert row["reading_notes"].startswith("- Ask who signed.")
+    assert worth.note_lines(row["reading_notes"]) == ["Ask who signed.", "Check [[x]]"]
+    doc = call("vault.document", vault=str(vault), sha="c" * 64)
+    assert doc["reading_notes"][0] == "Ask who signed." and "[[" not in doc["reading_notes"][1]
