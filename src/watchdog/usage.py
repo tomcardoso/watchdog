@@ -19,7 +19,8 @@ STAGE = {
     # number whether or not the pass ran.
     "extract": "extractor", "extract-section": "extractor", "verify": "extractor",
     "reconcile": "finalizer", "entity-synthesis": "finalizer", "timeline-dedup": "finalizer",
-    "timeline-precision": "finalizer", "briefing": "finalizer", "request-dedup": "finalizer",
+    "timeline-precision": "finalizer", "briefing": "finalizer",
+    "briefing-group": "finalizer", "gap-check": "finalizer", "request-dedup": "finalizer",
     "relationship-labels": "finalizer", "date-resolve": "finalizer", "role-targets": "finalizer",
     "fact-tags": "finalizer", "request-sources": "finalizer",
     "review-worth": "finalizer", "review-shortlist": "finalizer",

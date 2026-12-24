@@ -463,8 +463,13 @@ class CannedModel:
         canned = demo_story.BRIEFINGS[which]
         rows = json.loads(text.split("RESULTS:\n", 1)[1].split("\n\nEARLIER DOCUMENTS:", 1)[0])
         lines = [ln for r in rows for ln in r.get("key_facts") or [] if isinstance(ln, str)]
+        known = text.split("KNOWN BEFORE:\n", 1)[1].split("\n\nEARLIER BRIEFINGS:", 1)[0]
+        if known.startswith("["):
+            lines += [ln for e in json.loads(known) for ln in e["facts"]]
         return {"headline": canned["headline"],
                 "account": [{"heading": h, "text": cite(t, lines)} for h, t in canned["account"]],
+                "changes": [cite(x, lines) for x in canned.get("changes", [])],
+                "story_ideas": [cite(x, lines) for x in canned.get("story_ideas", [])],
                 "not_shown": [cite(x, lines) for x in canned["not_shown"]],
                 "next_steps": canned["next_steps"]}
 
@@ -526,6 +531,8 @@ class CannedModel:
                     "entity-synthesis": self.synthesis, "timeline-dedup": self.timeline_dedup,
                     "timeline-precision": self.timeline_precision, "request-dedup": self.request_dedup,
                     "briefing": self.briefing, "relationship-labels": self.relationship_labels,
+                    # What the sample's briefings call missing is missing from all of its documents.
+                    "gap-check": lambda text: {"answers": []},
                     "date-resolve": lambda text: {"answers": []},
                     "role-targets": self.role_targets,
                     # Every fact in the sample tags an entity its document defines (`check_story`).

@@ -954,10 +954,11 @@ def _index_corpus_passages(vault_path: Path, doc: dict, entity_entries: list[dic
     context = f"{title} — {dtype}."
     if names:
         context += " Mentions: " + ", ".join(names) + "."
-    from watchdog.pipeline.embed import add_document
-    add_document(vault_path, doc["filename"], pages, context=context, sha256=sha256)
+    # Full text first: it needs no model, so a search model that fails to load can't cost it.
     from watchdog.pipeline.fulltext import add_document as fts_add_document
     fts_add_document(vault_path, doc["filename"], sha256, pages, morgue_path=morgue_path)
+    from watchdog.pipeline.embed import add_document
+    add_document(vault_path, doc["filename"], pages, context=context, sha256=sha256)
 
 
 def _quote_verification_note(f: dict) -> str:

@@ -104,10 +104,10 @@ def _fts_escape(term: str) -> str:
     return '"' + term.replace('"', '""') + '"'
 
 
-def build_match(query: str) -> str:
+def build_match(query: str, any_word: bool = False) -> str:
     """Turn a plain-language query into a safe FTS5 MATCH expression: quoted substrings
-    become phrase clauses, bare words become individually-escaped AND clauses. Returns ""
-    for a query with no usable terms."""
+    become phrase clauses, bare words become individually-escaped AND clauses, or OR ones with
+    `any_word`. Returns "" for a query with no usable terms."""
     query = query.strip()
     if not query:
         return ""
@@ -115,21 +115,22 @@ def build_match(query: str) -> str:
     remainder = _QUOTED_RE.sub(" ", query)
     words = remainder.split()
     clauses = [_fts_escape(p) for p in phrases] + [_fts_escape(w) for w in words]
-    return " AND ".join(clauses)
+    return (" OR " if any_word else " AND ").join(clauses)
 
 
 _KEYS_IN_SQL = 900
 
 
 def search(vault_path: Path, query: str, limit: int = 5, kinds: list[str] | None = None,
-           keys: set[str] | None = None) -> list[dict]:
-    """Exact/phrase search, best matches first (FTS5 bm25 rank).
+           keys: set[str] | None = None, any_word: bool = False) -> list[dict]:
+    """Exact/phrase search, best matches first (FTS5 bm25 rank). With `any_word`, a row needs only
+    one of the words, and the ones with the most and rarest come first.
 
     Each hit is ``{kind, key, title, path, page, text}`` — ``text`` is the full indexed
     row (a page or a whole note) so the caller can window/highlight it exactly like the
     semantic search sections do. ``page`` is set only for ``kind == "corpus"``.
     """
-    match_expr = build_match(query)
+    match_expr = build_match(query, any_word)
     if not match_expr or not _db_path(vault_path).exists():
         return []
     sql = ("SELECT kind, key, title, path, page, text, bm25(fulltext) AS rank "

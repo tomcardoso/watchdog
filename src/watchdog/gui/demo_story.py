@@ -291,7 +291,8 @@ SYNTHESIS_LATER = {
 
 # Two briefings, one per ingest batch: the early run covers four documents from the City's side of
 # the story; the main run adds the registry, lobbying, audit and court records that connect them.
-# Each `account` part is (heading or None, text), as `schemas.BRIEFING` has it.
+# Each `account` part is (heading or None, text), as `schemas.BRIEFING` has it. `changes` (D505)
+# compares the new records with the first four, whose facts the prompt shows as KNOWN BEFORE.
 BRIEFINGS = {
     "early": {
         "headline": "The City paid far more for 14 Dockside Road than its own appraisal said the land was worth",
@@ -360,6 +361,19 @@ BRIEFINGS = {
             ("How it ended",
              "The City Auditor made five findings against the procurement. In November 2023 a court set the "
              "Pier 9 award aside for the work not yet done."),
+        ],
+        "changes": [
+            "The appraisal already here put the lot at $1,420,000 {{market value of 14 Dockside Road at $1,420,000}}. "
+            "Council was told an appraisal supported $3,900,000 {{described as the amount supported}}. The one the "
+            "City released does not.",
+            "The earlier documents left open whether Council knew Northgate belonged to Meridian. Asked about "
+            "affiliations before the vote, the procurement director said only that Northgate was a local firm in good "
+            "standing {{asked by Councillor Oyelaran}}.",
+        ],
+        "story_ideas": [
+            "The City paid about three times its own appraisal to a company tied to a voting councillor's family "
+            "{{City paid $4,350,000 to 7714882}}{{is her brother-in-law}}. Still to confirm: who owned the company, "
+            "and what the councillor told the Clerk.",
         ],
         "not_shown": [
             "Who owns 7714882 Holdings: the registry does not record it {{does not record the beneficial owners}}.",

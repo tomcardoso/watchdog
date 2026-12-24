@@ -343,12 +343,39 @@ BRIEFING = _obj(
             ),
             "description": "what the documents show, by subject",
         },
+        "changes": {"type": "array", "items": {"type": "string"},
+                    "description": "what the new documents confirm, contradict, answer or add to "
+                                   "what was already known, at most four; empty when nothing was known before"},
+        "story_ideas": {"type": "array", "items": {"type": "string"},
+                        "description": "a possible story and what would have to be confirmed, at "
+                                       "most two; usually empty"},
         "not_shown": {"type": "array", "items": {"type": "string"},
                       "description": "what the documents leave unanswered that matters, at most three"},
         "next_steps": {"type": "array", "items": {"type": "string"},
                        "description": "what to do next and what it would settle, at most three"},
     },
-    ["headline", "account", "not_shown", "next_steps"],
+    ["headline", "account", "changes", "story_ideas", "not_shown", "next_steps"],
+)
+
+# One group of a batch too large to brief in one call (D505): notes for the briefing to be
+# written from, with the facts' citations.
+BRIEFING_GROUP = _obj(
+    {"notes": {"type": "array", "items": {"type": "string"},
+               "description": "what this group of documents shows, most important first, at most 15"}},
+    ["notes"],
+)
+
+# Whether passages found in the full text answer something the briefing says is missing (D505).
+# Code checks that the passage is one the statement was shown and holds the answer's figures.
+GAP_CHECK = _obj(
+    {"answers": {"type": "array", "items": _obj(
+        {"item": {"type": "integer"},
+         "answered": {"type": "boolean"},
+         "passage": {"type": "string", "description": "the passage's letter, or empty"},
+         "answer": {"type": "string", "description": "what the passage shows, or empty"}},
+        ["item", "answered", "passage", "answer"],
+    )}},
+    ["answers"],
 )
 
 # Semantic dedup of one date's colliding timeline events. The model returns `groups` — one

@@ -450,7 +450,7 @@ def test_write_briefing_links_its_citations_and_stores_the_ref_map(tmp_path):
     assert (f"\n# The price outran the appraisal\n\nThe City bought the land ({paid}; {disputed}).\n\n"
             f"## What it cost\n\nPaid four times the appraisal ({paid}). Unsupported. *(check: source not found)* Invented. "
             "*(check: source not found)*\n\n"
-            "## What the documents don't say\n\n- Who gained.\n\n"
+            "## Looked for and not found\n\n- Who gained.\n\n"
             "## What to do next\n\n1. One.\n2. Two.\n3. Three.\n") in text
     assert "[f:" not in text and "Four." not in text
     side = json.loads((vault / ".watchdog" / "briefings" /
@@ -919,9 +919,10 @@ def test_cross_document_contradiction_caught_and_fed_to_briefing(tmp_path, monke
     # And it reached the briefing's flagged count — fed by reconciliation, not by any single doc.
     assert summary["post_ingest"]["contradictions"]
     assert "Contradictions flagged:** 1" in (vault / "log.md").read_text()
-    # The briefing prompt asks for both sources to be named, so the flag must carry them.
+    # The briefing says what each side says, so the flag must carry both claims (D505).
     flags = briefing_prompts[0].split("CONTRADICTION FLAGS:\n", 1)[1].split("\n", 1)[0]
-    assert '"sources": ["doc-one.pdf", "doc-two.pdf"]' in flags
+    assert "insolvent as of 2023-01-01 (doc-one.pdf, p. 1)" in flags
+    assert "insolvent as of 2024-06-01 (doc-two.pdf, p. 1)" in flags
 
 
 def test_reconcile_failure_leaves_batch_finalizable(tmp_path, monkeypatch):

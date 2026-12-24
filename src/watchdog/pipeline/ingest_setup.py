@@ -498,6 +498,8 @@ _POST_PER_OUTPUT_TOKEN = (3.0, 5.0)
 # chars/4 of the prompts the small passes send whatever the batch (relationship labels, timeline,
 # dates, role targets, fact tags, request sources): about 3,000 on each of the sample's runs.
 _SMALL_PASSES_EST = 3_000
+# The passages shown to the gap check (D505): up to six statements, five pages of 700 characters each.
+_GAP_PAGES_EST = 5_000
 
 
 def _stage_history(vault: Path, post: bool, max_runs: int,
@@ -613,10 +615,11 @@ def _stage_cost(tokens_low: float, tokens_high: float, history: list[dict], mode
 
 def _post_fixed_est() -> int:
     """chars/4 of the instructions post-processing sends whatever the batch: one reconcile, one
-    entity-synthesis and one briefing prompt, plus the small passes' allowance."""
+    entity-synthesis, one briefing and one gap-check prompt, the pages a gap check reads, and the
+    small passes' allowance."""
     from watchdog.pipeline import prompts
-    return _SMALL_PASSES_EST + sum(len(prompts._text(name)) // 4
-                                   for name in ("reconcile", "synthesis", "briefing"))
+    return _SMALL_PASSES_EST + _GAP_PAGES_EST + sum(len(prompts._text(name)) // 4
+                                   for name in ("reconcile", "synthesis", "briefing", "gap_check"))
 
 
 def post_stage_cost(vault: Path, tokens_low: float, tokens_high: float, model: str | None,
