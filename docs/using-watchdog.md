@@ -386,7 +386,7 @@ Every page Watchdog downloads or Claude reads is a visit from your own internet 
 - Downloads and register queries look like an ordinary web browser. To have Watchdog give its own name instead, turn on **Tell websites Watchdog is downloading** under [Web archiving](models-and-cost.md#web-archiving).
 - When Claude itself opens a page during a conversation, the site is told that the visitor is Claude.
 - Saving a page to the Wayback Machine makes a **public** copy with the date on it, which anyone can find, the site's owner included.
-- A saved page shown in Watchdog loads nothing from the internet. **Open original** opens it in your browser, which may contact the site, so Watchdog asks first.
+- A saved page shown in Watchdog loads nothing from the internet. **⋯ → Open original** opens it in your browser, which may contact the site, so Watchdog asks first.
 
 ## Reports
 

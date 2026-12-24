@@ -703,3 +703,9 @@ Tradeoff: Claude can't use a reporter's notes as a guide to what matters until t
 What providers may do with text differs more than the app let on, above all on a Claude plan, where an account setting allows training. A line with a link and the date it was checked now stands where a key is added or a sign-in happens (`gui/src/renderer/src/lib/providerTerms.ts`), and in one table in the docs. Auto-approve still skips the pause only on a subscription, because it exists to avoid unannounced charges; its wording now says that this is about cost, not privacy.
 
 Tradeoff: the terms are a dated copy that will go stale. The date is shown so a reader can tell, and there is no automatic check. Deleting every saved conversation makes Watchdog ask again. No migration: nothing stored changes.
+
+### D515 — The packaged app can't be started as a script runner, and opens only documents and folders it knows
+
+*2026-12-24.* Electron ships with switches that let another program start the app as a plain script runner or attach Node's debugger, under the app's name and with its folder permissions and access to stored keys. The packaged app now closes them (`electronFuses` in `electron-builder.config.cjs`), and checks its own code file against the signed copy. The window could also ask the computer to open any path; the main process now opens only folders and the kinds of document Watchdog reads, inside an allowed folder, and shows anything else in its folder instead (`openable.ts`).
+
+Tradeoff: nothing may start the packaged app through `ELECTRON_RUN_AS_NODE` or pass it `NODE_OPTIONS`; development and the end-to-end tests run an unpackaged Electron, which keeps both. Integrity checking works on macOS and Windows only. No migration: nothing stored changes.

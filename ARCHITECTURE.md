@@ -1345,6 +1345,8 @@ See D45–D48, D509.
   its transcript; its citations read as time ranges (D273).
   Each comes with a policy under which a saved page loads nothing from the internet, and the
   window's own session has no route out (`main/protocol.ts`, D512).
+  `shell.openPath` opens only folders and document kinds Watchdog reads, inside an allowed folder,
+  and shows anything else in its folder (`openable.ts`, D515).
 - **Engine (D267).** The app installs its own Python: a bundled `uv` creates a Python 3.12
   environment under the app's user-data folder (`engine/`) and installs the bundled wheel of the
   same version, then downloads the local models (`gui/src/main/engine.ts`,
