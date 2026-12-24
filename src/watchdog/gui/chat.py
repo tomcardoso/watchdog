@@ -369,7 +369,7 @@ def _record_session(vault: Path, kind: str = "session") -> None:
 
 
 # The first line of a question asked about one thing, as the app writes it (lib/askAbout.ts).
-_ABOUT_RE = re.compile(r"^About “(.+?)” \((?:briefings|documents|entities)/[^)]*\): ")
+_ABOUT_RE = re.compile(r"^About “(.+?)” \((?:briefings|documents|entities|queries|wiki)/[^)]*\): ")
 
 
 # A conversation that opens with a command is named for what it does.

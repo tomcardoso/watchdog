@@ -154,6 +154,9 @@ class SessionTools:
         if index_stats(vault)["total"] == 0:
             return _json({**_build_search_json(query, [], []),
                           "note": "This investigation has no search index yet; no documents have been processed."})
+        if allowed is None:
+            from watchdog import saved_pages
+            saved_pages.refresh_index(vault)
         min_score = threshold if threshold is not None else -1.0
         only = (set().union(*(doc_ids(sha, r.get("filename")) for sha, r in allowed.items()))
                 if allowed is not None else None)
@@ -567,6 +570,7 @@ class SessionTools:
         recorded, and the page's citations checked (D415). Returns the link to give the reporter."""
         import re
         from watchdog.gui.vaultio import split_frontmatter
+        from watchdog import saved_pages
         from watchdog.pipeline import citations, page_notes
         vault = self._require_writable()
         from watchdog.vault import session_may_write
@@ -600,6 +604,7 @@ class SessionTools:
                 text = page_notes.with_section(text, kept)
             elif page_notes.section(text) is None:
                 text = page_notes.with_section(text, "<!-- Journalist annotations — never overwritten. -->")
+            text = saved_pages.stamp(text)
             file.parent.mkdir(parents=True, exist_ok=True)
             page_notes._write_atomic(file, text if text.endswith("\n") else text + "\n")
         check = json.loads(self.check_citations([rel]))

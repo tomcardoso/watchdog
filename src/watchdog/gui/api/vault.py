@@ -1055,42 +1055,14 @@ def briefings(vault: str) -> list[dict]:
     return out
 
 
-def _saved_page_title(fm: dict, body: str, stem: str) -> str:
-    """A saved page's name in Reports: its `title` or first heading; for a saved answer written
-    before the query skill asked for a title, the question it answers; else the file name in
-    words (`who-owns-lot-14` → "Who owns lot 14")."""
-    title = vaultio.note_title(fm, body)
-    if title:
-        return title
-    question = fm.get("question")
-    if isinstance(question, str) and question.strip():
-        return " ".join(question.split())
-    words = re.sub(r"[-_]+", " ", stem).strip()
-    return words[:1].upper() + words[1:] if words else stem
-
-
 @method("vault.notes")
 def notes(vault: str) -> list[dict]:
-    """Pages Claude sessions write: saved answers and records-request drafts (`request-…`) in
-    `queries/`, thread pages in `wiki/`, most recently modified first."""
-    v = require_vault(vault)
-    out = []
-    for folder, kind in (("queries", "query"), ("wiki", "wiki")):
-        d = v / folder
-        if not d.is_dir():
-            continue
-        for f in d.rglob("*.md"):
-            if any(part.startswith(".") for part in f.relative_to(d).parts):
-                continue
-            fm, body = vaultio.split_frontmatter(vaultio.read_text(f))
-            modified = datetime.datetime.fromtimestamp(f.stat().st_mtime, datetime.timezone.utc)
-            # A records-request draft is filed to queries/ as `request-<slug>.md` (watchdog-request).
-            page_kind = "request" if kind == "query" and f.name.startswith("request-") else kind
-            out.append({"path": f.relative_to(v).as_posix(), "kind": page_kind,
-                        "title": _saved_page_title(fm, body, f.stem),
-                        "modified": modified.isoformat(timespec="seconds")})
-    out.sort(key=lambda n: n["modified"], reverse=True)
-    return out
+    """Pages conversations save: answers and records-request drafts (`request-…`) in `queries/`,
+    thread pages in `wiki/`, most recently modified first. `newer` counts the documents about a
+    page's subjects added since (D503)."""
+    from watchdog import saved_pages
+    return [{**p, "modified": datetime.datetime.fromtimestamp(p["modified"], datetime.timezone.utc)
+             .isoformat(timespec="seconds")} for p in saved_pages.pages(require_vault(vault))]
 
 
 # ── journalist-owned files ───────────────────────────────────────────────────────

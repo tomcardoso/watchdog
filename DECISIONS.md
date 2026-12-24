@@ -4087,3 +4087,13 @@ Tradeoff: a question the reporter walked away from is paid for in full, up to th
 Three smaller corrections. A pasted list or table keeps its line breaks in the first question. The `leads` tool leaves out contradictions Review set aside (D492), and says how many, so they don't return in a Find connections report. And the rule to say whose claim it is (D498) is in the investigation's instructions, so it reaches every conversation, including over facts recorded before that rule existed.
 
 Tradeoff: the prefix is visible text a reporter could type by accident; it needs curly quotes and a path to match. The allegation rule is unmeasured. No migration: the list is read from what is stored, and the instructions refresh when a conversation starts (D354).
+
+### D503 — Saved answers are found by later conversations
+
+*2026-12-24.* A page saved from a conversation was outside both search indexes and the primer, so the next conversation worked the same question out again, or contradicted the page without knowing it existed. The primer now lists saved answers and threads by title, search covers them, and the query command starts from them. A page counts the documents added since it was written that name an entity it links to, because an old answer read as current is worse than none. `save_page` writes the day itself: a model's idea of today's date can't be relied on for that count.
+
+The indexes are refreshed by the search that needs them, not by whatever wrote the page: a reporter edits these files in Obsidian too, and pages saved before this change have to be found.
+
+No migration: nothing stored changes, and the first search indexes the pages already there.
+
+Tradeoff: a page about someone named in most documents nearly always shows newer documents, and the first search after a page changes is slightly slower.

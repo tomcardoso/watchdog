@@ -382,11 +382,11 @@ export default function ChatWorkspace(p: Props) {
     // as if typed.
     // In the sample a question of the reporter's own waits in the box (D309): sending it is a
     // deliberate step there, with its cost explained.
-    if (p.prompt && demo) {
+    if (p.prompt && demo && !p.about) {
       setText(splitCommand(p.prompt).command?.name === '/watchdog-query' ? splitCommand(p.prompt).rest : p.prompt)
       setTimeout(() => composer.current?.focus(), 0)
     }
-    if (!p.prompt || demo) lastPrompt.current = null
+    if (!p.prompt || demo || p.about) lastPrompt.current = null
     else if (p.prompt !== lastPrompt.current) {
       lastPrompt.current = p.prompt
       handledPrompt.current = true
@@ -398,6 +398,11 @@ export default function ChatWorkspace(p: Props) {
     const page = p.about
     fresh()
     setAbout(page)
+    if (p.prompt) {
+      // Suggested wording waits in the box, to be changed or sent.
+      DRAFTS.set(`${vault}\u0000${p.view}\u0000`, p.prompt)
+      setTextState(p.prompt)
+    }
   }, [p.about]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (p.autoStart && !handledPrompt.current && !sessionRef.current && !p.session) {

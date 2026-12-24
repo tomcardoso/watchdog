@@ -21,7 +21,8 @@ export type Route =
   | { view: 'watchlist' }
   | { view: 'briefings'; path?: string }
   | { view: 'note'; path: string }
-  // `prompt` is sent at once; `about` opens an empty box for a question about that page (D502).
+  // `prompt` is sent at once; `about` opens a box for a question about that page (D502), with any
+  // `prompt` waiting in it.
   | { view: 'ask'; session?: string; prompt?: string; about?: About }
   | { view: 'context'; session?: string; start?: boolean }
   | { view: 'research'; session?: string }

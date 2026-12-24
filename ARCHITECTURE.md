@@ -1018,6 +1018,12 @@ Closing one mid-turn interrupts it first, so its cost is reported and recorded. 
 every working conversation in `lib/chats.ts`, whichever screen is open, for the sidebar's marks and
 the toasts; quitting asks first (`chat.working`, `quitGuard.ts`).
 
+**Saved pages (D503).** `saved_pages.py` lists `queries/` and `wiki/` for the primer and for
+Reports, with `newer`: how many documents naming a page's subjects were added since it was written.
+Each search calls `refresh_index`, which compares the pages' times and sizes with
+`.fulltext/saved-pages.json` and indexes only what changed, so an edit made in Obsidian is found and
+older investigations need no migration.
+
 **Session primer (D285).** The app appends `primer.session_text(vault)` (`build`, never
 raising) to a session's system prompt when it connects, at the start and on every resume (D299);
 the system prompt survives compaction. It holds the questions
