@@ -1,7 +1,8 @@
 # Watchdog — Architecture
 
 How the pipeline is built, and the rules that govern it (§15). This file describes the current
-state; the dated rationale for each decision is in [DECISIONS.md](DECISIONS.md), cited here as
+state; the dated rationale for each decision is in [DECISIONS.md](DECISIONS.md) (D1 to D399 in
+[DECISIONS-ARCHIVE.md](DECISIONS-ARCHIVE.md)), cited here as
 `Dn`. Keep it current: a change to the pipeline's structure, the code/model split, the
 vault/registry layout or an invariant updates this file in the same change (see
 [CLAUDE.md](CLAUDE.md)).
@@ -1016,6 +1017,13 @@ the same refresh (`vault.refresh_claude_setup`, writing only what differs) befor
 starts or resumes, where Watchdog has folder access (D354). The limit of all
 this: the Anthropic key still reaches the Claude Code process as `ANTHROPIC_API_KEY` in API-key mode,
 and nothing the session can start runs a command, so nothing else sees it.
+
+**Leaving a conversation (D501).** A turn never depends on the screen: `chat.leave` marks a session
+unwatched and its turn goes on; once idle and unwatched for `IDLE_CLOSE_S` (10 minutes) it closes,
+and `chat.get` on an open one watches it again and returns the answer so far and the cards waiting.
+Closing one mid-turn interrupts it first, so its cost is reported and recorded. The renderer keeps
+every working conversation in `lib/chats.ts`, whichever screen is open, for the sidebar's marks and
+the toasts; quitting asks first (`chat.working`, `quitGuard.ts`).
 
 **Session primer (D285).** The app appends `primer.session_text(vault)` (`build`, never
 raising) to a session's system prompt when it connects, at the start and on every resume (D299);
