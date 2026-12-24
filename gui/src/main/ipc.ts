@@ -11,7 +11,7 @@ import { ClaudeSignIn } from './claude'
 import { setAllowedRoots } from './protocol'
 import { addGrant, coveringGrant, isGranted, listGrants, requestGrant, revokeGrant } from './access'
 import { isSetAsideFolder, trashSetAside } from './setAside'
-import { getThumb, putThumb } from './thumbs'
+import { forgetThumbs, getThumb, pruneThumbs, putThumb } from './thumbs'
 import { prepareRequest } from './secrets'
 import { childEnv } from './childEnv'
 import { ensureListed, obsidianNeedsRestart } from './obsidian'
@@ -156,8 +156,10 @@ export function registerIpc(backend: PythonBackend, engine: Engine, claude: Clau
     }
   })
 
+  pruneThumbs()
   ipcMain.handle('thumbs:get', (_e, key: string) => getThumb(key))
   ipcMain.handle('thumbs:put', (_e, key: string, dataUrl: string) => putThumb(key, dataUrl))
+  ipcMain.handle('thumbs:forget', (_e, shas: string[]) => forgetThumbs(shas))
   ipcMain.on('app:version', (e) => {
     e.returnValue = app.getVersion()
   })

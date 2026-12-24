@@ -563,6 +563,7 @@ class SessionTools:
         import re
         from watchdog.gui.vaultio import split_frontmatter
         from watchdog.pipeline import citations, page_notes
+        from watchdog.pipeline.research import no_images
         vault = self._require_writable()
         from watchdog.vault import session_may_write
         rel = str(page or "").strip().replace("\\", "/").lstrip("/")
@@ -590,6 +591,7 @@ class SessionTools:
         with self._recording("save_page", [rel]), page_notes.lock(vault):
             old = file.read_text(encoding="utf-8") if file.is_file() else None
             kept = page_notes.section(old) if old is not None else None
+            text = no_images(text)      # before the reporter's Notes go back in, which stay as they are
             text, moved, stray = page_notes.rescue(text, kept)
             if kept is not None:
                 text = page_notes.with_section(text, kept)

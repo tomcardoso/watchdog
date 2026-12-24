@@ -444,9 +444,15 @@ function LogDialog({ p, onClose }: { p: Project; onClose: () => void }) {
 
 // The confirmation (the name typed out) is this dialog's; the operation removes without asking.
 async function deleteProject(p: Project, purge: boolean): Promise<void> {
-  await runAction('projects-delete', { slug: p.slug, purge }, null)
+  if (purge) await closeChatsIn(p)
+  const done = await runAction<{ documents?: string[]; left?: string[] }>('projects-delete', { slug: p.slug, purge }, null)
+  if (done.documents?.length) await window.watchdog.thumbs.forget(done.documents)
+  if (purge) useApp.getState().setJobs(await call('jobs.list', {}))
   const left = await call('projects.list', { all: true })
   if (left.some((x) => x.slug === p.slug)) throw new Error('Watchdog did not remove the investigation. Nothing was deleted.')
+  if (done.left?.length) {
+    toast({ kind: 'error', title: 'Some files could not be removed', body: done.left.join('\n'), sticky: true })
+  }
 }
 
 function RemoveDialog({ p, purge, onClose }: { p: Project; purge: boolean; onClose: () => void }) {
@@ -472,15 +478,18 @@ function RemoveDialog({ p, purge, onClose }: { p: Project; purge: boolean; onClo
         {purge ? (
           <>
             <Callout tone="danger" title="This cannot be undone">
-              The folder <span className="mono">{p.path}</span> and everything in it will be permanently deleted: your documents, extracted notes, briefings and any annotations. Watchdog’s usage and cost records for this investigation are deleted too. Nothing goes to the trash.
+              The folder <span className="mono">{p.path}</span> and everything in it will be permanently deleted: your documents, extracted notes, briefings and any annotations. So is what Watchdog keeps elsewhere on this computer: your Ask Claude and Web research conversations, including Claude Code’s own copies of them, the output of past runs, pictures of pages, and usage and cost records. Nothing goes to the trash.
             </Callout>
+            <p style={{ margin: 0 }} className="muted">
+              Watchdog cannot remove copies made by a backup such as Time Machine or a synced folder, files you exported, or what an AI provider keeps of the text it was sent.
+            </p>
             <Field label={<>Type <b>{p.name}</b> to confirm</>}>
               <input className="input" autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={p.name} />
             </Field>
           </>
         ) : (
           <p style={{ margin: 0 }} className="muted">
-            {p.name} disappears from this list and from Obsidian’s vault list. The folder and its files stay where they are, and you can add it back later with “Add existing folder”.
+            {p.name} disappears from this list and from Obsidian’s vault list. The folder, its files and your conversations about it stay where they are, and you can add it back later with “Add existing folder”.
           </p>
         )}
         {m.error && <Callout tone="danger">{m.error}</Callout>}

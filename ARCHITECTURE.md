@@ -1080,7 +1080,8 @@ occurrence, not an entry. It is written only in the finalize commit (`RegistryBa
 idempotently) or by `merge_entities.run`, under the registry lock, and regenerates `merges.md`. Each
 entry's `undo` keeps the merged record's extracted id, documents and fact ids, its registry
 snapshot and the backup path; the staged extraction keeps each moved entity's `extracted_id` and
-each fact's `extracted_entities`. Since D280, `undo.version` 2 adds `changes`: per document, the
+each fact's `extracted_entities`. Since D500, `events` keeps which timeline events
+named the merged record. Since D280, `undo.version` 2 adds `changes`: per document, the
 entity records, facts (with their tags then) and roles that carried the merged id just before the
 fold (`merge_log.carried_items`); a recurring decision accumulates them. A same-document section
 fold (`merge.py`, D282) is logged with rule `same-document-section` and `undo.available: false`.
@@ -1251,7 +1252,8 @@ the journalist's step (I5).
 - **Rendered capture (D61).** With the optional `[web]` extra, HTML is rendered in headless
   Chromium with the same address check on every subresource, then saved as one self-contained file
   with scripts stripped, assets inlined and a `default-src 'none'` CSP. Without it, the plain fetch
-  is sanitized with `nh3`.
+  is sanitized with `nh3`, image addresses included. Sites see an ordinary browser, or Watchdog's
+  name with `identify_downloads` (`research.user_agent`, D502).
 - **Durability.** The worklist survives a crashed session; processing runs warn when URLs are
   queued but not downloaded, and `research-fetch` finishes the download. Failed rows are
   retained. The worklist is shared by every session, so no session writes the file: `research_queue`,
@@ -1307,7 +1309,7 @@ See D45–D48.
   `skip_warning`; without it the operation declines the gate and sends nothing.
 - **Claude sessions** (`chat.*`) use the Claude Agent SDK with `cwd` set to the vault, the project
   source loaded for the vault's `CLAUDE.md` and `/watchdog-*` commands, and the app's own settings
-  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/`. Each
+  above it (Session boundaries, D304); transcripts are kept under `~/.watchdog/gui/chats/` (owner-only; Claude Code keeps its own copy, which goes when the chat is deleted, D501). Each
   session gets the in-process MCP server `watchdog` (`create_sdk_mcp_server`, its read-only tools
   pre-approved through `allowed_tools`, the writers asked), the primer in its system prompt, its
   hooks as Python callbacks, an allowlist of built-in tools and no shell (D299, D304). A tool runs
@@ -1319,6 +1321,8 @@ See D45–D48.
   to registered vault folders, and which answers byte-range requests (206) so a recording can
   seek. Thumbnails are cached in the app's user-data folder. A recording opens in a player above
   its transcript; its citations read as time ranges (D273).
+  Each comes with a policy under which a saved page loads nothing from the internet, and the
+  window's own session has no route out (`main/protocol.ts`, D502).
 - **Engine (D267).** The app installs its own Python: a bundled `uv` creates a Python 3.12
   environment under the app's user-data folder (`engine/`) and installs the bundled wheel of the
   same version, then downloads the local models (`gui/src/main/engine.ts`,
@@ -1575,3 +1579,9 @@ noted as such.
   once and never replaced. Text the reporter typed anywhere in a generated note below its
   frontmatter survives a rewrite, and the app never saves over a change it has not shown them.
   *History: D241, D451, D452, D453, D454.* Guarded by `tests/test_file_safety.py`.
+- **I24 — Deleting an investigation removes everything Watchdog keeps about it on this computer.**
+  Whatever is stored outside the folder and names an investigation or holds its text (chats, job
+  output, telemetry rows, page pictures, Claude Code's transcripts) is removed by
+  `watchdog/traces.py`, `telemetry_db.purge_vault` or the app's `forgetThumbs`; a new store outside
+  the folder is added there in the same change. A model call that is never resumed leaves no
+  transcript at all. *History: D261, D501.* Guarded by `tests/test_traces.py`.

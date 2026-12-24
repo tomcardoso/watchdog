@@ -251,3 +251,29 @@ def test_a_reporter_can_let_claude_read_their_notes(live, monkeypatch):
     api, _, _ = _turn(vault, [["Read", {"file_path": str(pages["entity"])}],
                               ["mcp__watchdog__find_text", {"words": ["Quill"]}]], monkeypatch)
     assert all(_SECRET in str(r["content"]) for r in api.tool_results())
+
+
+def test_a_processing_call_leaves_no_transcript_and_a_session_leaves_one(live, monkeypatch):
+    """Claude Code saves conversations in plain text. A document read on the subscription is never
+    resumed, so nothing of it stays; a chat's copy is found and removed with the chat (D501)."""
+    from watchdog import model_client, traces
+    home, vault = live
+    monkeypatch.chdir(vault)
+    kept = home / ".claude" / "projects"
+    with MockAPI() as api:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", api.url)
+        out = asyncio.run(asyncio.wait_for(model_client._agent_query(
+            "MARKER", "claude-haiku-5-5", {"ANTHROPIC_API_KEY": "sk-ant-test-not-a-key"}), 180))
+    assert out["text"] == "done" and not list(kept.rglob("*.jsonl"))
+    _turn(vault, [], monkeypatch)
+    assert len(list(kept.rglob("*.jsonl"))) == 1
+    assert traces.forget(vault)["transcripts"] == 1
+    assert not list(kept.rglob("*.jsonl"))
+
+
+def test_a_session_sends_no_usage_reports(live):
+    from watchdog.gui import chat
+    from watchdog.model_client import CLAUDE_QUIET_ENV
+    _, vault = live
+    env = chat.build_options(chat.Session(vault, "ask", None, "t"), None).env
+    assert CLAUDE_QUIET_ENV.items() <= env.items()
