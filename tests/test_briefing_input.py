@@ -1,4 +1,4 @@
-"""What the briefing is given and how a large batch is read (`pipeline/briefing_input.py`, D508)."""
+"""What the briefing is given and how a large batch is read (`pipeline/briefing_input.py`, D509)."""
 import asyncio
 import json
 import os

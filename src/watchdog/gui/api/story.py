@@ -1,4 +1,4 @@
-"""`story.estimate` and `jobs.writeStory`: the app's "Write the story so far" (D509).
+"""`story.estimate` and `jobs.writeStory`: the app's "Write the story so far" (D510).
 
 A run rewrites the story by itself. These are for writing it in between, or for the first time in
 an investigation made before there was one. The estimate is a read: it builds the prompt the call

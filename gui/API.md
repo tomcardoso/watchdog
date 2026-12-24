@@ -97,7 +97,7 @@ The sample is built by the `sample-create` job (see [operations](#operations)). 
 Summary = {               // overview.summary(), made JSON-safe
   name, path,
   briefing: {path, name, date, title|null}|null,   // title: its headline, null before D485
-  story: {title, at, documents, behind, updated: string[]}|null,   // story.md (D509); behind: documents added since; updated: its parts that cite the latest batch
+  story: {title, at, documents, behind, updated: string[]}|null,   // story.md (D510); behind: documents added since; updated: its parts that cite the latest batch
   story_offer: boolean,                         // no story, and more than one briefing: offer to write it
   headline|null,         // the latest briefing's status line, Markdown with fact links, from its sidecar (D285)
   contradictions, leads, gaps, near_duplicates, possible_same, alerts, requests, // waiting on you, not counting set_aside
@@ -184,8 +184,8 @@ EntityRow = {
 ```
 DocumentDetail = DocumentRow & {
   frontmatter: object, body: string,            // the document note
-  summary_md: string|null,                      // the summary with each sentence linked to the facts it restates, checked by code (D506); show this
-  reading_notes: string[],                      // leads and open questions the model noted while reading it (D507); not facts
+  summary_md: string|null,                      // the summary with each sentence linked to the facts it restates, checked by code (D507); show this
+  reading_notes: string[],                      // leads and open questions the model noted while reading it (D508); not facts
   facts: [{id, fact, page|null, basis: "stated"|"inferred", date|null, quote|null,
            entities: [{id, name, type}], figure_note|null, quote_note|null, added_by|null,
            passage|null, passage_page|null, passage_method: "quote"|"matched"|"unlocated"|null,
@@ -228,7 +228,7 @@ TimelineEvent = {
   date_inferred: bool,            // the model settled the date; show it as inferred (D330)
   entities: [{id, name, type}], sha|null, filename|null, page|null, note|null,
   disputed: bool,        // the reporter disputes the fact behind the event; show the label (D285)
-  document_type|null, warnings: string[]   // what to be careful of in the fact behind it (inferred, figure or quote not on the page, D506)
+  document_type|null, warnings: string[]   // what to be careful of in the fact behind it (inferred, figure or quote not on the page, D507)
 }
 
 PipelineState = {
@@ -445,7 +445,7 @@ RecheckEstimate = {
 | Method | Params | Result |
 |---|---|---|
 | `contradictions.estimate` | `{vault, ids?: string[], all?: bool}` | `RecheckEstimate` — a read: `recheck.plan` priced by `ingest_setup.recheck_cost_estimate` (D287), plus `billing: Billing[]` (D290) and `sample: bool` (D307: prepared answers, $0). The app shows it and asks before `jobs.recheckContradictions` |
-| `story.estimate` | `{vault}` | `ModelCallEstimate` — a read: what writing the story so far now would send (`story.est_tokens`) and cost on the finishing step's writing model, with sign-in, billing and whether a run holds the vault (D509) |
+| `story.estimate` | `{vault}` | `ModelCallEstimate` — a read: what writing the story so far now would send (`story.est_tokens`) and cost on the finishing step's writing model, with sign-in, billing and whether a run holds the vault (D510) |
 | `jobs.writeStory` | `{vault}` | `Job` — writes `story.md` (`write-story`); errors `busy`, `auth_required`, `key_missing`, `engine_not_ready` |
 
 ## migrations
