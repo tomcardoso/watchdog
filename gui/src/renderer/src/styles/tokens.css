@@ -159,8 +159,8 @@
 
   /* PDF text selection and find-in-document */
   --pdf-selection: rgba(60, 110, 230, 0.3);
-  --find-hit: rgba(250, 204, 21, 0.45);
-  --find-current: rgba(250, 204, 21, 0.9);
+  --find-hit: rgba(250, 204, 21, 0.28);
+  --find-current: rgba(250, 204, 21, 0.34);
   --find-current-ring: rgba(161, 98, 7, 0.95);
 
   /* Version history diffs (D286): a line's tint, and the stronger tint of the words that changed */
